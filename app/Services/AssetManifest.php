@@ -82,7 +82,8 @@ class AssetManifest
 
     /**
      * Every asset file, keyed by relative path (for example "js/lib/http.js")
-     * and sorted by it in byte order.
+     * and sorted by it in byte order. Links are skipped: a link could point
+     * at a file outside the folders.
      *
      * @return array<string, string>
      */
@@ -95,6 +96,8 @@ class AssetManifest
         $files = [];
 
         foreach ($this->directories as $prefix => $directory) {
+            $directory = rtrim($directory, '/\\');
+
             if (! is_dir($directory)) {
                 continue;
             }
@@ -105,7 +108,7 @@ class AssetManifest
 
             /** @var SplFileInfo $file */
             foreach ($iterator as $file) {
-                if (! $file->isFile() || ! isset(self::CONTENT_TYPES[$file->getExtension()])) {
+                if ($file->isLink() || ! $file->isFile() || ! isset(self::CONTENT_TYPES[$file->getExtension()])) {
                     continue;
                 }
 

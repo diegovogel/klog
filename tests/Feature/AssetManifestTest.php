@@ -120,6 +120,34 @@ describe('asset lookup', function () {
         'empty path' => '',
     ]);
 
+    it('lists the same files when a folder is given with a trailing slash', function () {
+        $manifest = new AssetManifest([
+            'css' => $this->root.'/css/',
+            'js' => $this->root.'/js/',
+        ]);
+
+        expect($manifest->files())->toBe(($this->manifest)()->files())
+            ->and($manifest->version())->toBe(($this->manifest)()->version());
+    });
+
+    it('skips links, so a file outside the folders is never listed', function () {
+        $files = ($this->manifest)()->files();
+        $version = ($this->manifest)()->version();
+
+        symlink($this->root.'/secret.txt', $this->root.'/js/leak.js');
+        symlink($this->root.'/css/app.css', $this->root.'/css/alias.css');
+        symlink($this->root.'/js/lib', $this->root.'/js/linked');
+        symlink($this->root.'/missing.js', $this->root.'/js/broken.js');
+
+        $manifest = ($this->manifest)();
+
+        expect($manifest->files())->toBe($files)
+            ->and($manifest->version())->toBe($version)
+            ->and($manifest->path('js/leak.js'))->toBeNull()
+            ->and($manifest->path('css/alias.css'))->toBeNull()
+            ->and($manifest->path('js/linked/http.js'))->toBeNull();
+    });
+
     it('lists the real entry points of the app', function () {
         expect(app(AssetManifest::class)->files())
             ->toHaveKey('css/app.css', resource_path('css/app.css'))
