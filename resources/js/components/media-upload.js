@@ -441,7 +441,7 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
     // ---- Helpers ----
 
     /**
-     * Extract a human-readable error message from an Axios error response.
+     * Extract a human-readable error message from a failed request's response.
      * Falls back to a generic message if nothing useful is found.
      */
     function extractErrorMessage (err) {
