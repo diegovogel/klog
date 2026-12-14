@@ -241,5 +241,20 @@ describe('WebClippingContentService', function () {
             expect($result['content'])->not->toContain('<img')
                 ->and($result['content'])->not->toContain('onerror');
         });
+
+        it('strips attributes from encoded allowed tags after entity decoding', function (string $body, string $expected) {
+            Http::fake(['*' => Http::response("<body>{$body}</body>")]);
+
+            $result = $this->service->extractText('https://example.com');
+
+            expect($result['content'])->toBe($expected);
+        })->with([
+            'named entities' => ['&lt;p onclick=alert(1)&gt;Text&lt;/p&gt;', '<p>Text</p>'],
+            'numeric entities' => ['&#60;h1 onfocus=alert(1) autofocus tabindex=0&#62;Text&#x3c;/h1&#x3e;', '<h1>Text</h1>'],
+            'uppercase tag' => ['&lt;P ONCLICK=alert(1)&gt;Text&lt;/P&gt;', '<P>Text</P>'],
+            'newline before the attribute' => ["&lt;p\nonclick=alert(1)&gt;Text&lt;/p&gt;", '<p>Text</p>'],
+            'quoted closing bracket' => ['&lt;p title="&gt;" onclick=alert(1)&gt;Text&lt;/p&gt;', '<p>Text</p>'],
+            'slash before the attribute' => ['&lt;p/onclick=alert(1)&gt;Text&lt;/p&gt;', 'Text</p>'],
+        ]);
     });
 });
