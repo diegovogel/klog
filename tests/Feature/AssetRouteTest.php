@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Services\AssetManifest;
 
 /**
@@ -109,4 +110,27 @@ describe('asset route', function () {
         'null byte' => 'css/app.css%00.php',
         'env file' => '.env',
     ]);
+});
+
+describe('layout asset tags', function () {
+    it('links the versioned stylesheet and module script on the login page', function () {
+        $assets = app(AssetManifest::class);
+
+        $this->get('/login')
+            ->assertSuccessful()
+            ->assertSee('<link rel="stylesheet" href="'.$assets->url('css/app.css').'">', false)
+            ->assertSee('<script type="module" src="'.$assets->url('js/app.js').'"></script>', false)
+            ->assertDontSee('/build/', false);
+    });
+
+    it('links the versioned stylesheet and module script on the feed', function () {
+        $assets = app(AssetManifest::class);
+
+        $this->actingAs(User::factory()->create())
+            ->get('/')
+            ->assertSuccessful()
+            ->assertSee('<link rel="stylesheet" href="'.$assets->url('css/app.css').'">', false)
+            ->assertSee('<script type="module" src="'.$assets->url('js/app.js').'"></script>', false)
+            ->assertDontSee('/build/', false);
+    });
 });
