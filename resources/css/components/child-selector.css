@@ -28,6 +28,7 @@
     border: 1px solid var(--klog-border);
     border-radius: var(--klog-radius);
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     margin: 0;

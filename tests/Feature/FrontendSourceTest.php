@@ -82,6 +82,33 @@ describe('stylesheet imports', function () {
     });
 });
 
+describe('vendor prefixes', function () {
+    it('writes the -webkit- twin above every property Safari still needs it for', function () {
+        $checked = 0;
+
+        foreach (frontendFiles('css', 'css') as $file) {
+            if ($file->getRelativePathname() === 'pico.min.css') {
+                continue;
+            }
+
+            $css = $file->getContents();
+
+            preg_match_all('/(?<![\w-])(user-select|backdrop-filter)\s*:\s*([^;}]+);/', $css, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+            foreach ($matches as $match) {
+                $twin = '-webkit-'.$match[1][0].': '.trim($match[2][0]).';';
+
+                expect(str_ends_with(rtrim(substr($css, 0, $match[0][1])), $twin))
+                    ->toBeTrue($file->getRelativePathname().' needs "'.$twin.'" on the line above "'.$match[0][0].'"');
+
+                $checked++;
+            }
+        }
+
+        expect($checked)->toBeGreaterThanOrEqual(5);
+    });
+});
+
 describe('removed build tooling', function () {
     it('leaves no mention of axios or vite in the front end', function () {
         $files = [
