@@ -19,16 +19,60 @@ function frontendFiles(string $directory, string $extension): array
     ));
 }
 
+/**
+ * The module specifiers a script loads: static imports (bindings may span
+ * several lines), re-exports and import() calls, wherever they are on a line.
+ *
+ * @return array<int, string>
+ */
+function importSpecifiers(string $source): array
+{
+    $bindings = '[\w$*{},\s]+?';
+    $specifier = '([\'"`])([^\'"`\n]+)\1';
+
+    $patterns = [
+        '/(?<![\w$.])import(?![\w$])\s*(?:'.$bindings.'\s*from\s*)?'.$specifier.'/',
+        '/(?<![\w$.])export(?![\w$])\s*'.$bindings.'\s*from\s*'.$specifier.'/',
+        '/(?<![\w$.])import\s*\(\s*'.$specifier.'/',
+    ];
+
+    $found = [];
+
+    foreach ($patterns as $pattern) {
+        preg_match_all($pattern, $source, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+        foreach ($matches as $match) {
+            $found[$match[2][1]] = $match[2][0];
+        }
+    }
+
+    ksort($found);
+
+    return array_values($found);
+}
+
 describe('script imports', function () {
+    it('finds every form of import', function (string $source, array $expected) {
+        expect(importSpecifiers($source))->toBe($expected);
+    })->with([
+        'side-effect import' => ["import './a.js'", ['./a.js']],
+        'named import' => ["import { post, del } from './http.js'", ['./http.js']],
+        'default and namespace imports' => ["import a from \"./a.js\"\nimport * as b from './b.js'", ['./a.js', './b.js']],
+        'import over several lines' => ["import {\n    post,\n    del,\n} from './http'\n", ['./http']],
+        'import without spaces' => ["import{a}from'./a.js';import'./b.js'", ['./a.js', './b.js']],
+        'import after another statement' => ["const x = 1; import './late'", ['./late']],
+        're-exports' => ["export * from './a.js'\nexport {\n    b,\n} from './b.js'", ['./a.js', './b.js']],
+        'import() call' => ["const a = await import('./a.js')\nimport(\n    \"./b.js\"\n)", ['./a.js', './b.js']],
+        'import() call with a template literal' => ['import(`./components/tag-input`)', ['./components/tag-input']],
+        'bare specifier' => ["import axios from 'axios'", ['axios']],
+        'no imports' => ["export const important = 'import'\nexport function get (url) { return fetch(url) }\nconst text = \"imports nothing from here\"", []],
+    ]);
+
     it('uses relative specifiers that end in .js and point at a file', function () {
-        $pattern = '/^\s*(?:import|export)\b[^\'"\n;]*?[\'"]([^\'"\n]+)[\'"]|\bimport\(\s*[\'"]([^\'"\n]+)[\'"]\s*\)/m';
         $checked = 0;
 
         foreach (frontendFiles('js', 'js') as $file) {
-            preg_match_all($pattern, $file->getContents(), $matches, PREG_SET_ORDER);
-
-            foreach ($matches as $match) {
-                $specifier = $match[2] ?? $match[1];
+            foreach (importSpecifiers($file->getContents()) as $specifier) {
                 $label = $file->getRelativePathname().' imports '.$specifier;
 
                 expect(str_starts_with($specifier, './') || str_starts_with($specifier, '../'))->toBeTrue($label.' (not relative)')
