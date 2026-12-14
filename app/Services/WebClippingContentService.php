@@ -83,14 +83,17 @@ class WebClippingContentService
         $html = strip_tags($html, self::ALLOWED_TAGS);
 
         // Remove attributes from remaining tags (strip_tags keeps them)
-        $html = preg_replace('/<(\w+)\s[^>]*>/', '<$1>', $html);
+        $html = $this->stripAttributes($html);
 
         // Decode HTML entities
         $html = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
         // Re-apply strip_tags after entity decoding to catch any encoded tags
-        // that were decoded into real tags (e.g., &lt;script&gt; → <script>)
+        // that were decoded into real tags (e.g., &lt;script&gt; → <script>).
+        // An encoded allowed tag survives this with its attributes, event
+        // handlers included, and the result is rendered unescaped.
         $html = strip_tags($html, self::ALLOWED_TAGS);
+        $html = $this->stripAttributes($html);
 
         // Collapse runs of whitespace (spaces/tabs) within text to single spaces
         $html = preg_replace('/[^\S\n]+/', ' ', $html);
@@ -107,5 +110,14 @@ class WebClippingContentService
         $html = trim($html);
 
         return $html !== '' ? $html : null;
+    }
+
+    /**
+     * Reduce every opening tag to its bare name, dropping all content if the
+     * pattern fails rather than letting unfiltered markup through.
+     */
+    private function stripAttributes(string $html): string
+    {
+        return preg_replace('/<(\w+)\s[^>]*>/', '<$1>', $html) ?? '';
     }
 }
