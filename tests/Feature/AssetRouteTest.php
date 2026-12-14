@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Services\AssetManifest;
+use Illuminate\Testing\TestResponse;
 
 /**
  * The directives of a Cache-Control header, sorted, so the assertion does not
@@ -15,6 +16,18 @@ function cacheControlDirectives(?string $header): array
     sort($directives);
 
     return $directives;
+}
+
+/**
+ * A cached error under an asset address would outlive the mistake by a year,
+ * so an error must never carry the long-lived header of a served file.
+ */
+function expectNotCacheable(TestResponse $response): void
+{
+    expect((string) $response->headers->get('Cache-Control'))
+        ->not->toContain('immutable')
+        ->not->toContain('max-age')
+        ->not->toContain('public');
 }
 
 describe('asset route', function () {
@@ -86,8 +99,19 @@ describe('asset route', function () {
         $this->get('/assets/0000000000000000/css/app.css')->assertNotFound();
     });
 
+    it('does not let an error be cached', function (string $method, int $status) {
+        $response = $this->call($method, app(AssetManifest::class)->url('css/app.css'));
+
+        expect($response->getStatusCode())->toBe($status);
+
+        expectNotCacheable($response);
+    })->with([
+        'POST' => ['POST', 405],
+        'DELETE' => ['DELETE', 405],
+    ]);
+
     it('returns 404 for a version that is not the current one', function (string $version) {
-        $this->get("/assets/{$version}/css/app.css")->assertNotFound();
+        expectNotCacheable($this->get("/assets/{$version}/css/app.css")->assertNotFound());
     })->with([
         'another hash' => '0000000000000000',
         'a word' => 'latest',
@@ -98,7 +122,7 @@ describe('asset route', function () {
     it('returns 404 for a path that is not an asset file', function (string $path) {
         $version = app(AssetManifest::class)->version();
 
-        $this->get("/assets/{$version}/{$path}")->assertNotFound();
+        expectNotCacheable($this->get("/assets/{$version}/{$path}")->assertNotFound());
     })->with([
         'unknown stylesheet' => 'css/missing.css',
         'unknown script' => 'js/missing.js',
