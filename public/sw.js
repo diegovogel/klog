@@ -1,4 +1,4 @@
-const CACHE_NAME = 'klog-v1'
+const CACHE_NAME = 'klog-v2'
 const OFFLINE_URL = '/offline'
 
 // Pre-cache the offline page on install
@@ -45,8 +45,8 @@ self.addEventListener('fetch', (event) => {
         return
     }
 
-    // Vite assets (content-hashed, immutable) — Cache First
-    if (url.pathname.startsWith('/build/assets/')) {
+    // Versioned assets (the version is in the path, immutable): Cache First
+    if (url.pathname.startsWith('/assets/')) {
         event.respondWith(
             caches.match(request).then((cached) => {
                 if (cached) {
