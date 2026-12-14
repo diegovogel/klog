@@ -13,18 +13,17 @@ now.
 - **Backend:** Laravel 12 / PHP 8.2+
 - **Database:** SQLite (single file at `storage/database.sqlite`)
 - **Frontend:** Blade templates, plain CSS, vanilla JS (no Vue/React/Livewire)
-- **Build:** Vite 7 with `laravel-vite-plugin`
+- **Build:** none. CSS and JS are served as written (see "No build step" below)
 - **Testing:** Pest v3 with `pest-plugin-laravel`
 - **Linting:** Laravel Pint
 
 ## Key Commands
 
 ```bash
-composer setup          # Install deps, generate key, migrate, build frontend
-composer dev            # Run dev servers (Laravel, queue, pail logs, Vite HMR)
+composer setup          # Install deps, generate key, migrate
+composer dev            # Run dev servers (Laravel, queue, pail logs)
 composer test           # Clear config cache and run Pest tests
 ./vendor/bin/pint       # Format code with Laravel Pint
-npm run build           # Production build
 php artisan migrate     # Run migrations
 php artisan db:seed     # Seed database
 php artisan user:create          # Create a new user (interactive)
@@ -50,6 +49,19 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
 - **Polymorphic media** — `Media` attaches to `Memory` and `WebClipping` via `mediable_type`/`mediable_id`
 - **Private media storage** — media files are stored on the `local` disk (`storage/app/private/`) and served through
   an auth-protected `MediaController`. No public symlink. URLs use `route('media.show', $filename)`
+- **No build step, versioned asset path.** CSS and JS are served as written from `resources/css` and
+  `resources/js`: native CSS `@import` and nesting, ES modules, and `fetch` through `resources/js/lib/http.js`.
+  They are served at `/assets/{version}/css/...` and `/assets/{version}/js/...` by `AssetController` (route
+  `assets.show`); build the address with `AssetManifest::url()`. The version is the first 16 hex characters of a
+  SHA-256 over the sorted relative paths and contents of every `.css` and `.js` file in those two folders. It is
+  in the path, not in a query string, because the files load each other with relative `@import` and `import`
+  lines: a relative address keeps the path prefix but drops any query string, so only a version in the path
+  cache-busts the nested files too. A request for any version but the current one is a 404, so a page from
+  before a deploy can never get new content cached under an old address (responses are `immutable` for a year).
+  A requested path is resolved only by exact lookup in the scanned file list, never by building a filesystem
+  path from it. The route is registered in the `then:` hook of `bootstrap/app.php`, outside the `web` middleware
+  group, so asset requests start no session and set no cookie. With no bundler, every import needs its full
+  relative specifier including `.js`; `tests/Feature/FrontendSourceTest.php` checks that.
 - **Session-based auth with optional 2FA** — no public registration, no password reset flow. Users are created
   via `php artisan user:create` or admin invite (see "Two-tier roles" below). Public routes: `/login` and
   `/invites/{token}`. Two-factor authentication supports two methods: email (always available) and authenticator
@@ -218,7 +230,7 @@ issue comment (not a review) starting with "Codex Review: Didn't find any major 
 ```
 app/Console/Commands/ — Artisan commands (user:create, user:reset-password, media:migrate-to-private, clippings:*, 2fa:*, search:reindex, demo:reset)
 app/Enums/            — PHP enums (MemoryType, MediaType, MimeType, TwoFactorMethod, ProcessingStatus, UserRole)
-app/Http/Controllers/ — Controllers (Auth/LoginController, Auth/DemoLoginController, Auth/TwoFactorChallengeController, Auth/InviteController, AccountSettingsController, AppSettingsController, ScreenshotSettingsController, SettingsController, TwoFactorSettingsController, UserManagementController, MediaController, UploadController, UrlCheckController, SearchController)
+app/Http/Controllers/ — Controllers (Auth/LoginController, Auth/DemoLoginController, Auth/TwoFactorChallengeController, Auth/InviteController, AccountSettingsController, AppSettingsController, ScreenshotSettingsController, SettingsController, TwoFactorSettingsController, UserManagementController, MediaController, AssetController, UploadController, UrlCheckController, SearchController)
 app/Http/Middleware/  — Custom middleware (EnsureTwoFactorChallenge, EnsureUserActive, RequireAdmin, BlockInDemo, SecurityHeaders)
 app/Http/Requests/    — Form request validation (Auth/*, Settings/*, InitUploadRequest, StoreChunkRequest, SearchRequest, CheckUrlRequest)
 app/Models/           — Eloquent models
@@ -227,7 +239,7 @@ app/Logging/          — Custom Monolog handlers (EmailLogHandler)
 app/Listeners/        — Event listeners (StampAuthCreatedAt for the session-epoch comparison)
 app/Mail/             — Mailable classes (ErrorOccurred, TwoFactorCodeMail, UserInvited)
 app/Jobs/             — Queued jobs (OptimizeMedia, InstallScreenshotsJob, UninstallScreenshotsJob)
-app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, HostValidator, SearchService, SearchIndexer)
+app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer)
 database/migrations/  — Schema definitions
 database/factories/   — Test data factories
 database/seeders/     — Database seeders
