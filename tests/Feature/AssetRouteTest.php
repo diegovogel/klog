@@ -69,6 +69,23 @@ describe('asset route', function () {
         expect(app('router')->getRoutes()->getByName('assets.show')->gatherMiddleware())->toBe([]);
     });
 
+    it('keeps serving assets while the app is in maintenance mode', function () {
+        config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
+
+        $this->app->maintenanceMode()->activate(['status' => 503, 'retry' => 60]);
+
+        $this->get('/login')->assertServiceUnavailable();
+
+        $response = $this->get(app(AssetManifest::class)->url('css/app.css'));
+
+        $response->assertSuccessful();
+
+        expect(cacheControlDirectives($response->headers->get('Cache-Control')))
+            ->toBe(['immutable', 'max-age=31536000', 'public']);
+
+        $this->get('/assets/0000000000000000/css/app.css')->assertNotFound();
+    });
+
     it('returns 404 for a version that is not the current one', function (string $version) {
         $this->get("/assets/{$version}/css/app.css")->assertNotFound();
     })->with([

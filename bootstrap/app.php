@@ -29,6 +29,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo('/login');
         $middleware->append(SecurityHeaders::class);
 
+        // CSS and JS were static files before and stayed reachable in maintenance
+        // mode. Keep that, so a page rendered just before "down" (every demo
+        // reset, every deploy) still gets its styles and scripts.
+        $middleware->preventRequestsDuringMaintenance(except: ['assets/*']);
+
         // In demo mode the per-IP write throttles must see the real client IP.
         // Trust ONLY the specific fronting proxy CIDRs given in DEMO_TRUSTED_PROXIES
         // (comma-separated). Left unset, no forwarded headers are trusted, so
