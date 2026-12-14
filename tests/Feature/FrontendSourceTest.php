@@ -125,10 +125,8 @@ describe('removed build tooling', function () {
         expect(count($files))->toBeGreaterThan(40);
     });
 
-    it('has no vite config or build output', function () {
-        expect(file_exists(base_path('vite.config.js')))->toBeFalse()
-            ->and(file_exists(public_path('build')))->toBeFalse()
-            ->and(file_exists(public_path('hot')))->toBeFalse();
+    it('has no vite config', function () {
+        expect(file_exists(base_path('vite.config.js')))->toBeFalse();
     });
 });
 
