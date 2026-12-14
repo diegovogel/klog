@@ -57,8 +57,14 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   before a deploy can never get new content cached under an old address (responses are `immutable` for a year).
   A requested path is resolved only by exact lookup in the scanned file list, never by building a filesystem
   path from it. The route is registered in the `then:` hook of `bootstrap/app.php`, outside the `web` middleware
-  group, so asset requests start no session and set no cookie. With no bundler, every import needs its full
-  relative specifier including `.js`; `tests/Feature/FrontendSourceTest.php` checks that.
+  group, so asset requests start no session and set no cookie. It is also exempt from maintenance mode
+  (`preventRequestsDuringMaintenance(except:)`), because a page rendered just before `down` still needs its
+  CSS and JS, as it got them when they were static files. With no bundler, nothing is added or checked at build
+  time: every import needs its full relative specifier including `.js`, and `user-select` and `backdrop-filter`
+  need a hand-written `-webkit-` twin on the line above for Safari (Vite used to add it);
+  `tests/Feature/FrontendSourceTest.php` checks both. `resources/js/lib/http.js` has JavaScript tests in
+  `tests/js/http.test.mjs` (Node's built-in runner, no packages), which `tests/Feature/HttpHelperTest.php`
+  runs as part of the PHP suite when `node` is on the PATH.
 - **Session-based auth with optional 2FA** — no registration, no password reset flow. Users are created via
   `php artisan user:create`. All routes require authentication except `/login`. Two-factor authentication supports
   two methods: email (always available) and authenticator app (optional add-on). The `EnsureTwoFactorChallenge`
