@@ -1,0 +1,115 @@
+<?php
+
+use Illuminate\Support\Facades\File;
+use Symfony\Component\Finder\SplFileInfo;
+
+/**
+ * The front-end files are served as they are, with no bundler to resolve or
+ * rewrite anything. These checks catch what a bundler used to catch.
+ */
+
+/**
+ * @return array<int, SplFileInfo>
+ */
+function frontendFiles(string $directory, string $extension): array
+{
+    return array_values(array_filter(
+        File::allFiles(resource_path($directory)),
+        fn (SplFileInfo $file): bool => $file->getExtension() === $extension,
+    ));
+}
+
+describe('script imports', function () {
+    it('uses relative specifiers that end in .js and point at a file', function () {
+        $pattern = '/^\s*(?:import|export)\b[^\'"\n;]*?[\'"]([^\'"\n]+)[\'"]|\bimport\(\s*[\'"]([^\'"\n]+)[\'"]\s*\)/m';
+        $checked = 0;
+
+        foreach (frontendFiles('js', 'js') as $file) {
+            preg_match_all($pattern, $file->getContents(), $matches, PREG_SET_ORDER);
+
+            foreach ($matches as $match) {
+                $specifier = $match[2] ?? $match[1];
+                $label = $file->getRelativePathname().' imports '.$specifier;
+
+                expect(str_starts_with($specifier, './') || str_starts_with($specifier, '../'))->toBeTrue($label.' (not relative)')
+                    ->and(str_ends_with($specifier, '.js'))->toBeTrue($label.' (no .js extension)')
+                    ->and(is_file($file->getPath().'/'.$specifier))->toBeTrue($label.' (file not found)');
+
+                $checked++;
+            }
+        }
+
+        expect($checked)->toBeGreaterThanOrEqual(14);
+    });
+
+    it('imports every component from the entry script', function () {
+        $entry = File::get(resource_path('js/app.js'));
+
+        foreach (File::files(resource_path('js/components')) as $component) {
+            expect($entry)->toContain("import './components/".$component->getFilename()."'");
+        }
+    });
+});
+
+describe('stylesheet imports', function () {
+    it('points every @import at a file', function () {
+        $checked = 0;
+
+        foreach (frontendFiles('css', 'css') as $file) {
+            preg_match_all('/@import\s+(?:url\(\s*)?[\'"]?([^\'"\s);]+)/', $file->getContents(), $matches);
+
+            foreach ($matches[1] as $target) {
+                expect(is_file($file->getPath().'/'.$target))
+                    ->toBeTrue($file->getRelativePathname().' imports '.$target.' (file not found)');
+
+                $checked++;
+            }
+        }
+
+        expect($checked)->toBeGreaterThanOrEqual(17);
+    });
+
+    it('imports every stylesheet from the entry stylesheet', function () {
+        $entry = File::get(resource_path('css/app.css'));
+
+        foreach (frontendFiles('css', 'css') as $file) {
+            if ($file->getRelativePathname() === 'app.css') {
+                continue;
+            }
+
+            expect($entry)->toContain('@import "'.$file->getRelativePathname().'";');
+        }
+    });
+});
+
+describe('removed build tooling', function () {
+    it('leaves no mention of axios or vite in the front end', function () {
+        $files = [
+            ...array_map(fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(resource_path())),
+            base_path('package.json'),
+            base_path('package-lock.json'),
+        ];
+
+        foreach ($files as $file) {
+            expect(preg_match('/\b(axios|vite)\b/i', File::get($file)))
+                ->toBe(0, str_replace(base_path().'/', '', $file).' mentions axios or vite');
+        }
+
+        expect(count($files))->toBeGreaterThan(40);
+    });
+
+    it('has no vite config or build output', function () {
+        expect(file_exists(base_path('vite.config.js')))->toBeFalse()
+            ->and(file_exists(public_path('build')))->toBeFalse()
+            ->and(file_exists(public_path('hot')))->toBeFalse();
+    });
+});
+
+describe('service worker', function () {
+    it('caches the versioned asset path and not the old build path', function () {
+        $worker = File::get(public_path('sw.js'));
+
+        expect($worker)->toContain("url.pathname.startsWith('/assets/')")
+            ->not->toContain('/build/');
+    });
+});
