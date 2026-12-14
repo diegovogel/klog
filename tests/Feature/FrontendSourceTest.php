@@ -181,4 +181,9 @@ describe('service worker', function () {
         expect($worker)->toContain("url.pathname.startsWith('/assets/')")
             ->not->toContain('/build/');
     });
+
+    it('no longer uses the cache name from the build era, so that cache is dropped', function () {
+        expect(File::get(public_path('sw.js')))->toMatch("/^const CACHE_NAME = 'klog-v\d+'$/m")
+            ->not->toContain("'klog-v1'");
+    });
 });
