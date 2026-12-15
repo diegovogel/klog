@@ -652,3 +652,42 @@ func TestImport_SyncsEveryCreatedFolder(t *testing.T) {
 		}
 	}
 }
+
+// Codex review: a session whose chunk folder exists but lacks a part its row
+// records was not listed. Real rows hold the indices as strings, as
+// UploadController.php stores the validated chunk_index.
+func TestImport_ListsSessionsMissingARecordedChunk(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	db := openRaw(t, a.db)
+	ts := "2026-01-10 09:30:00"
+	exec(t, db, `INSERT INTO upload_sessions (id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks, received_chunk_indices, disk, created_at, updated_at)
+		VALUES ('0190a1b2-0000-7000-8000-000000000004', 1, 'half.mov', 'video/quicktime', 10, 3, 2, '["0","1"]', 'local', ?, ?)`, ts, ts)
+	exec(t, db, `INSERT INTO upload_sessions (id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks, received_chunk_indices, disk, created_at, updated_at)
+		VALUES ('0190a1b2-0000-7000-8000-000000000005', 1, 'ok.mov', 'video/quicktime', 10, 3, 2, '["0","1"]', 'local', ?, ?)`, ts, ts)
+	db.Close()
+	a.write(t, "storage/app/private/uploads/chunks/0190a1b2-0000-7000-8000-000000000004/0.part", "c0")
+	a.write(t, "storage/app/private/uploads/chunks/0190a1b2-0000-7000-8000-000000000005/0.part", "c0")
+	a.write(t, "storage/app/private/uploads/chunks/0190a1b2-0000-7000-8000-000000000005/1.part", "c1")
+
+	rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"0190a1b2-0000-7000-8000-000000000002", "0190a1b2-0000-7000-8000-000000000004"}
+	if got := slices.Sorted(slices.Values(rep.MissingChunks)); !slices.Equal(got, want) {
+		t.Errorf("missing chunks %v, want %v", got, want)
+	}
+}
+
+func TestHasEveryChunk(t *testing.T) {
+	copied := map[string]bool{"0.part": true, "1.part": true}
+	for indices, want := range map[string]bool{
+		`[]`: true, `[0,1]`: true, `["0","1"]`: true, `["0",1]`: true,
+		`[0,2]`: false, `["2"]`: false, `not json`: false, `[{}]`: false,
+	} {
+		if got := hasEveryChunk(indices, copied); got != want {
+			t.Errorf("hasEveryChunk(%s) = %v, want %v", indices, got, want)
+		}
+	}
+}

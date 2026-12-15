@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -122,6 +124,23 @@ func TestBackup(t *testing.T) {
 	}
 	if code, _, errOut := run(t, env, "backup", dest); code != 1 || !strings.Contains(errOut, "already exists") {
 		t.Fatalf("second backup to the same file: exit %d, %q", code, errOut)
+	}
+}
+
+// Codex review: an empty klog.sqlite (a touch, or a first start that stopped
+// before migrating) gave a "successful" backup holding nothing.
+func TestBackup_RefusesAnEmptyDatabase(t *testing.T) {
+	env, dir := testEnv(t)
+	if err := os.WriteFile(filepath.Join(dir, "klog.sqlite"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(t.TempDir(), "backup.sqlite")
+	code, out, errOut := run(t, env, "backup", dest)
+	if code != 1 || strings.Contains(out, "Backed up") || !strings.Contains(errOut, "not a Klog database") {
+		t.Fatalf("exit %d, out %q, err %q", code, out, errOut)
+	}
+	if _, err := os.Stat(dest); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a backup file was written: %v", err)
 	}
 }
 

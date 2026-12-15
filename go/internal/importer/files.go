@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,7 +24,7 @@ import (
 // upload session's chunk folder to <to>/chunks/<id>/. Each copy is read back
 // and compared with the source by size and SHA-256. Folders are created
 // 0700 and files 0600 (architecture 9.2); every written folder is fsynced.
-func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chunkSessions []string, rep *Report) error {
+func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chunkSessions []chunkSession, rep *Report) error {
 	media, err := ensureRoot(filepath.Join(to, "media"))
 	if err != nil {
 		return err
@@ -70,7 +71,8 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 		}
 	}
 
-	for _, id := range chunkSessions {
+	for _, cs := range chunkSessions {
+		id := cs.id
 		if !filepath.IsLocal(id) || strings.ContainsAny(id, `/\`) {
 			rep.Failures = append(rep.Failures, fmt.Sprintf("upload session %q: the id is not a folder name", id))
 			continue
@@ -84,6 +86,7 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 		if err != nil {
 			return fmt.Errorf("upload session %s chunks: %w", id, err)
 		}
+		copied := map[string]bool{}
 		for _, e := range entries {
 			name := path.Join(dir, e.Name())
 			named[name] = true
@@ -97,9 +100,13 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 				return fmt.Errorf("upload session %s: %w", id, err)
 			default:
 				rep.CopiedFiles++
+				copied[e.Name()] = true
 			}
 		}
 		dirs[filepath.Join(to, "chunks", id)] = true
+		if !hasEveryChunk(cs.indices, copied) {
+			rep.MissingChunks = append(rep.MissingChunks, id)
+		}
 	}
 
 	// Files no row names are listed, not copied.
@@ -202,4 +209,31 @@ func addFolders(dirs map[string]bool, base, rel string) {
 	for d := filepath.Dir(rel); d != "." && d != string(filepath.Separator); d = filepath.Dir(d) {
 		dirs[filepath.Join(base, d)] = true
 	}
+}
+
+// hasEveryChunk reports whether a regular file <index>.part was copied for
+// every index the row records. UploadController.php names the file after the
+// validated chunk_index as the form sent it, so the list holds strings ("0")
+// from real uploads, and numbers in rows written by hand or by tests. Indices
+// that do not parse count as missing: the session cannot be checked, so it
+// is listed like one with a missing part.
+func hasEveryChunk(indices string, copied map[string]bool) bool {
+	var idx []json.RawMessage
+	if err := json.Unmarshal([]byte(indices), &idx); err != nil {
+		return false
+	}
+	for _, raw := range idx {
+		var name string
+		if err := json.Unmarshal(raw, &name); err != nil {
+			var n json.Number
+			if err := json.Unmarshal(raw, &n); err != nil {
+				return false
+			}
+			name = n.String()
+		}
+		if !copied[name+".part"] {
+			return false
+		}
+	}
+	return true
 }

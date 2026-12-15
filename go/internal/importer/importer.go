@@ -200,7 +200,14 @@ type copier struct {
 	files []fileRef
 	// chunkSessions are incomplete upload sessions, whose chunk folders
 	// are copied.
-	chunkSessions []string
+	chunkSessions []chunkSession
+}
+
+// chunkSession is an incomplete upload session and the chunk indices its row
+// says were received (received_chunk_indices, Laravel's json cast).
+type chunkSession struct {
+	id      string
+	indices string
 }
 
 type fileRef struct {
@@ -416,7 +423,7 @@ func (c *copier) uploads(ctx context.Context, tx *store.Tx) error {
 			c.files = append(c.files, fileRef{owner: "upload session " + u.ID, path: u.Path.V})
 		}
 		if !u.CompletedAt.Valid {
-			c.chunkSessions = append(c.chunkSessions, u.ID)
+			c.chunkSessions = append(c.chunkSessions, chunkSession{id: u.ID, indices: u.ReceivedChunkIndices})
 		}
 		return nil
 	})

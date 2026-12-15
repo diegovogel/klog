@@ -44,11 +44,17 @@ func Backup(ctx context.Context, drv sqlite.Driver, path, dest string) (err erro
 
 	err = withSnapshot(ctx, drv, path, func(db *sql.DB) error {
 		// Any schema version is copied as it is (architecture 4.3), but only
-		// a Klog database.
-		if _, err := schemaVersion(ctx, db); err != nil {
+		// a Klog database. Version 0 is an empty file that was never
+		// migrated (a touch, or a first start that stopped early): there is
+		// nothing to back up, and a "backup" of it would only mislead.
+		v, err := schemaVersion(ctx, db)
+		if err != nil {
 			return err
 		}
-		_, err := db.ExecContext(ctx, vacuumIntoSQL, snapshot)
+		if v == 0 {
+			return fmt.Errorf("%s holds no Klog schema yet: %w", path, ErrNotKlog)
+		}
+		_, err = db.ExecContext(ctx, vacuumIntoSQL, snapshot)
 		return err
 	})
 	if err != nil {
