@@ -691,3 +691,32 @@ func TestHasEveryChunk(t *testing.T) {
 		}
 	}
 }
+
+// Codex review: a target inside the Laravel folder was accepted, so the
+// import wrote into the tree it must leave as it found it.
+func TestImport_RefusesATargetInsideTheLaravelFolder(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(filepath.Join(a.root, "storage"), link); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{
+		a.root,
+		filepath.Join(a.root, "data"),
+		filepath.Join(a.root, "storage", "app", "private", "klog"),
+		filepath.Join(link, "new", "data"),
+	} {
+		before := treeHashes(t, a.root)
+		if _, err := Run(context.Background(), options(t, a, to)); err == nil || !strings.Contains(err.Error(), "inside the Laravel folder") {
+			t.Errorf("--to=%s: err %v, want a refusal", to, err)
+		}
+		if after := treeHashes(t, a.root); !maps.Equal(before, after) {
+			t.Errorf("--to=%s changed the Laravel folder", to)
+		}
+	}
+	// A sibling whose name starts with the Laravel folder's is outside it.
+	if _, err := Run(context.Background(), options(t, a, a.root+"-data")); err != nil {
+		t.Errorf("a sibling folder was refused: %v", err)
+	}
+}

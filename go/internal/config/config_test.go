@@ -143,6 +143,10 @@ func TestLoad_Bounds(t *testing.T) {
 		{"KLOG_LISTEN=127.0.0.1:0", true}, {"KLOG_LISTEN=8080", false},
 		{"KLOG_URL=http://127.0.0.1", true}, {"KLOG_URL=https://x.example/", true},
 		{"KLOG_URL=ftp://x.example", false}, {"KLOG_URL=https://x.example?a=1", false},
+		// Codex review: a URL with a port and no host name parsed as valid.
+		{"KLOG_URL=https://:8080", false}, {"KLOG_URL=https://x.example:0", false},
+		{"KLOG_URL=https://x.example:70000", false}, {"KLOG_URL=https://x.example:8443", true},
+		{"KLOG_URL=http://[::1]:8080", true},
 		{"KLOG_PREVIOUS_SECRETS=" + testSecret + "," + testSecret, true}, {"KLOG_PREVIOUS_SECRETS=nope", false},
 	}
 	for _, tc := range cases {

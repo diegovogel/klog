@@ -65,6 +65,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkOutside(from, to); err != nil {
+		return nil, err
+	}
 
 	env, err := readLaravelEnv(filepath.Join(from, ".env"))
 	if err != nil {
@@ -180,6 +183,49 @@ func checkTarget(to string) error {
 		return fmt.Errorf("%s is not empty: import into a new, empty folder", to)
 	}
 	return nil
+}
+
+// checkOutside refuses a target inside the Laravel folder (or the Laravel
+// folder itself): the import must leave that tree as it found it, and the
+// new data would go with the PHP release when its folder is replaced. Both
+// paths are compared with symlinks resolved; the target may not exist yet,
+// so its nearest existing folder is resolved and the rest appended.
+func checkOutside(from, to string) error {
+	realFrom, err := filepath.EvalSymlinks(from)
+	if err != nil {
+		return err
+	}
+	realTo, err := resolveExisting(to)
+	if err != nil {
+		return err
+	}
+	rel, err := filepath.Rel(realFrom, realTo)
+	if err != nil {
+		return err
+	}
+	if rel == "." || filepath.IsLocal(rel) {
+		return fmt.Errorf("%s is inside the Laravel folder %s: import into a folder outside it", to, from)
+	}
+	return nil
+}
+
+func resolveExisting(p string) (string, error) {
+	var rest []string
+	for {
+		real, err := filepath.EvalSymlinks(p)
+		if err == nil {
+			return filepath.Join(append([]string{real}, rest...)...), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return "", err
+		}
+		rest = append([]string{filepath.Base(p)}, rest...)
+		p = parent
+	}
 }
 
 func removeDatabase(path string) {

@@ -455,6 +455,14 @@ func parseBaseURL(v string) (*url.URL, error) {
 	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil {
 		return nil, fmt.Errorf("want a URL without user, path, query or fragment, got %q", v)
 	}
+	if u.Hostname() == "" {
+		return nil, fmt.Errorf("want a URL with a host name, got %q", v)
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return nil, fmt.Errorf("want a port from 1 to 65535, got %q", v)
+		}
+	}
 	u.Path = ""
 	return u, nil
 }
