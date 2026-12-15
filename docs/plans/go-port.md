@@ -362,10 +362,10 @@ would add three modules and 38,000 lines.
 - **Chromium reaches pages only through a proxy in the binary**, as PHP does since
   [PR 53](https://github.com/diegovogel/klog/pull/53). A check of the URL before capture is not enough: a public page
   can redirect, meta-refresh or script the browser to an internal address, and Chromium's own Local Network Access
-  checks do not cover top-level navigation. The Go proxy listens on loopback for one capture and checks every
-  address at connect time, in the dialer's `Control` hook, against the same subnet list as outbound HTTP, with
-  IPv4-mapped IPv6 addresses unmapped first. It tries every checked address of a host, fails closed when a lookup
-  or check fails, and reports each refusal. Chromium starts with `--proxy-server`,
+  checks do not cover top-level navigation. The Go proxy listens on loopback for one capture. It checks every
+  address a host resolves to against the same subnet list as outbound HTTP, so an IPv4-mapped answer is refused as
+  in PHP, and checks again in the dialer's `Control` hook at connect time. It tries every checked address of a
+  host, fails closed when a lookup or check fails, and reports each refusal. Chromium starts with `--proxy-server`,
   `--proxy-bypass-list=<-loopback>` (without it Chromium sends loopback and link-local requests around the proxy)
   and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`.
 - **Which refusals skip a capture is PHP's rule.** A capture is skipped as "not a public address" when it failed
@@ -383,8 +383,7 @@ Decryption, TOTP, the QR encoder and the new AES-256-GCM format for stored secre
 - The app secret is part of every backup. Without it, 2FA secrets and recovery codes cannot be read.
 - **The QR code on the authenticator setup page may be broken in PHP.** By reading the library source, the page
   fails or prints text instead of a picture, and no test covers it. It is checked on a PHP install with the add-on
-  before phase 9 and, if broken, fixed in PHP first. Go draws its own SVG either way, with the manual key as the
-  fallback for very long email addresses.
+  before phase 9 and, if broken, fixed in PHP first. Go then shows the same code with its own SVG markup.
 
 ### Media conversion: libheif and FFmpeg, run by `os/exec`
 
