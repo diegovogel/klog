@@ -113,8 +113,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local
   Network Access checks don't cover top-level navigation. `<-loopback>` in the bypass list is required, or
   Chromium sends loopback and link-local requests around the proxy. The proxy reports each refusal. A capture is
-  skipped when a refused request was a page or frame (the screenshot would show the refusal) or the capture failed
-  after a refusal; a refused image or script only leaves that piece out.
+  skipped when it failed after a refusal, or when a refused plain-http request was a page or frame (the screenshot
+  would show the refusal). A refused image, script or https frame only leaves that piece blank: an https tunnel
+  doesn't say what it carries.
 - **Optional authenticator app add-on** — TOTP-based 2FA uses `pragmarx/google2fa` + `chillerlan/php-qrcode`,
   installed via `php artisan 2fa:install-authenticator`. Follows the same pattern as the screenshot feature:
   `AuthenticatorService::isAvailable()` uses `class_exists()` guard. The settings UI conditionally shows the

@@ -43,6 +43,19 @@ describe('screenshot proxy', function () {
             ->and($this->proxy->refusals())->toBe([]);
     });
 
+    it('tries every address a host resolves to, not only the first', function () {
+        // localhost resolves to ::1 as well as 127.0.0.1, and the target listens only on the second.
+        $address = $this->proxy->start(array_values(array_diff(HostValidator::NON_PUBLIC_SUBNETS, ['127.0.0.0/8', '::1/128', '::/96'])));
+        $host = 'localhost:'.$this->targetPort;
+
+        expect(throughProxy($address, "GET http://{$host}/ HTTP/1.1\r\nHost: {$host}\r\nConnection: close\r\n\r\n"))
+            ->toStartWith('HTTP/1.1 200')
+            ->toContain('internal secret')
+            ->and(throughProxy($address, "CONNECT {$host} HTTP/1.1\r\nHost: {$host}\r\n\r\nGET / HTTP/1.1\r\nHost: {$host}\r\nConnection: close\r\n\r\n"))
+            ->toStartWith("HTTP/1.1 200 Connection Established\r\n\r\nHTTP/1.1 200")
+            ->toContain('internal secret');
+    });
+
     it('reports a refused page or frame as a document, and anything else not', function () {
         $address = $this->proxy->start();
 

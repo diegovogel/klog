@@ -48,17 +48,27 @@ function isPublic (address) {
     return family !== 0 && !refused[family].check(address, TYPE[family])
 }
 
-// The address to connect to for this host, or null to refuse it, as when it
-// doesn't resolve.
-async function publicAddress (host) {
+// Where to connect for this host, or null to refuse it, as when it doesn't
+// resolve: the bare host, and a lookup that answers with only the addresses
+// checked here, every one of them public. Node tries each in turn, so one
+// unreachable address (IPv6 on a server without it) doesn't fail the rest.
+async function publicTarget (host) {
     const bare = host.replace(/^\[|\]$/g, '')
 
     try {
-        const addresses = net.isIP(bare) !== 0
-            ? [bare]
-            : (await dns.promises.lookup(bare, { all: true, verbatim: true })).map((entry) => entry.address)
+        const entries = net.isIP(bare) !== 0
+            ? [{ address: bare, family: net.isIP(bare) }]
+            : await dns.promises.lookup(bare, { all: true, verbatim: true })
 
-        return addresses.length > 0 && addresses.every(isPublic) ? addresses[0] : null
+        if (entries.length === 0 || !entries.every((entry) => isPublic(entry.address))) {
+            return null
+        }
+
+        const lookup = (hostname, options, callback) => options.all
+            ? callback(null, entries)
+            : callback(null, entries[0].address, entries[0].family)
+
+        return { host: bare, lookup, autoSelectFamily: true }
     } catch {
         return null
     }
@@ -77,15 +87,15 @@ const server = http.createServer(async (request, response) => {
         return
     }
 
-    const address = url.protocol === 'http:' ? await publicAddress(url.hostname) : null
-    if (address === null) {
+    const target = url.protocol === 'http:' ? await publicTarget(url.hostname) : null
+    if (target === null) {
         report({ refused: url.host, document: /^text\/html/.test(request.headers.accept || '') })
         response.writeHead(403, { 'Content-Type': 'text/plain' }).end('Refused: not a public address')
         return
     }
 
     const upstream = http.request({
-        host: address,
+        ...target,
         port: url.port || 80,
         method: request.method,
         path: url.pathname + url.search,
@@ -111,17 +121,17 @@ server.on('connect', async (request, socket, head) => {
     const separator = request.url.lastIndexOf(':')
     const host = request.url.slice(0, separator)
     const port = Number(request.url.slice(separator + 1))
-    const address = separator > 0 && Number.isInteger(port) && port > 0 && port < 65536
-        ? await publicAddress(host)
+    const target = separator > 0 && Number.isInteger(port) && port > 0 && port < 65536
+        ? await publicTarget(host)
         : null
 
-    if (address === null) {
+    if (target === null) {
         report({ refused: request.url, document: false })
         socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
         return
     }
 
-    const upstream = net.connect({ host: address, port, timeout: TIMEOUT_MS }, () => {
+    const upstream = net.connect({ ...target, port, timeout: TIMEOUT_MS }, () => {
         upstream.setTimeout(0)
         socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
         upstream.write(head)
