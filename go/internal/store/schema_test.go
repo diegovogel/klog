@@ -60,9 +60,8 @@ type masterRow struct {
 
 type laravelSchema struct {
 	Data struct {
-		Migrations []string         `json:"migrations"`
-		Master     []masterRow      `json:"master"`
-		Tables     map[string]table `json:"tables"`
+		Master []masterRow      `json:"master"`
+		Tables map[string]table `json:"tables"`
 	} `json:"data"`
 }
 
@@ -322,15 +321,6 @@ func compareDDL(t *testing.T, ctx context.Context, q store.Querier, master []mas
 		if !shared[key] && !slices.Contains(goOnlyTables, g.TblName) {
 			t.Errorf("%s: in Go's schema, not in Laravel's and not one of Go's own tables", key)
 		}
-	}
-}
-
-// The importer refuses a Laravel database that lacks any of these
-// migrations; the list must stay Laravel's.
-func TestSchema_LaravelMigrationsListed(t *testing.T) {
-	want := loadLaravelSchema(t)
-	if !slices.Equal(store.LaravelMigrations, want.Data.Migrations) {
-		t.Fatalf("store.LaravelMigrations differs from schema.json:\n got %v\nwant %v", store.LaravelMigrations, want.Data.Migrations)
 	}
 }
 

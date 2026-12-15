@@ -84,12 +84,3 @@ const (
 	MediableMemory      MediableType = "memory"
 	MediableWebClipping MediableType = "web_clipping"
 )
-
-// ParseMediableType reads a stored media.mediable_type.
-func ParseMediableType(s string) (MediableType, error) {
-	switch m := MediableType(s); m {
-	case MediableMemory, MediableWebClipping:
-		return m, nil
-	}
-	return "", fmt.Errorf("store: unknown mediable type %q", s)
-}

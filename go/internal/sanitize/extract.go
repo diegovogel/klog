@@ -17,8 +17,12 @@ var clippingStrip = []string{
 	"button", "menu",
 }
 
-// clippingAllow is WebClippingContentService::ALLOWED_TAGS.
-const clippingAllow = "<h1><h2><h3><h4><h5><h6><p><ul><ol><li><br><blockquote>"
+// clippingNames are WebClippingContentService::ALLOWED_TAGS, in order;
+// the stored-content check accepts the same names.
+var clippingNames = []string{"h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "br", "blockquote"}
+
+// clippingAllow is ALLOWED_TAGS as the strip_tags allow string.
+var clippingAllow = "<" + strings.Join(clippingNames, "><") + ">"
 
 func ci(word string) string {
 	var b strings.Builder
@@ -49,7 +53,6 @@ var (
 		return rs
 	}()
 	reAttributes = regexp.MustCompile(`<(\w+)` + ws + `[^>]*>`)
-	reSpaceRun   = regexp.MustCompile(`[\t\v\f\r ]+`) // [^\S\n]+
 	reBlankLines = regexp.MustCompile(`\n` + ws + `*\n`)
 	reBetween    = regexp.MustCompile(`>` + ws + `+<`)
 	reEmptyOpen  = regexp.MustCompile(`<(\w+)></`)
@@ -77,7 +80,13 @@ func extractContent(html string) (string, bool) {
 	if m := reBody.FindStringSubmatch(html); m != nil {
 		html = m[1]
 	}
-	for _, re := range reStrips {
+	for i, re := range reStrips {
+		// Both patterns start with "<tag", any case: without one, neither
+		// can match. Checked on the current html, since a removal can join
+		// a new "<tag".
+		if !hasTagOpen(html, clippingStrip[i]) {
+			continue
+		}
 		html = re.paired.ReplaceAllString(html, "")
 		html = re.single.ReplaceAllString(html, "")
 	}
@@ -88,13 +97,29 @@ func extractContent(html string) (string, bool) {
 	// attributes included (PR 49).
 	html = StripTags(html, clippingAllow)
 	html = stripAttributes(html)
-	html = reSpaceRun.ReplaceAllString(html, " ")
+	html = collapseSpace(html, false)
 	html = reBlankLines.ReplaceAllString(html, "\n")
 	html = reBetween.ReplaceAllString(html, "><")
 	html = Trim(html)
 	html = removeEmptyTags(html)
 	html = Trim(html)
 	return html, html != ""
+}
+
+// hasTagOpen reports whether s contains "<" followed by tag in any ASCII
+// case.
+func hasTagOpen(s, tag string) bool {
+	for i := strings.IndexByte(s, '<'); i >= 0; {
+		if rest := s[i+1:]; len(rest) >= len(tag) && equalFoldASCII(rest[:len(tag)], tag) {
+			return true
+		}
+		next := strings.IndexByte(s[i+1:], '<')
+		if next < 0 {
+			return false
+		}
+		i += 1 + next
+	}
+	return false
 }
 
 func stripAttributes(html string) string { return reAttributes.ReplaceAllString(html, "<$1>") }

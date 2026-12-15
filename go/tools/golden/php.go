@@ -8,29 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/diegovogel/klog/parity/harness"
 )
-
-// passthrough is what a generator inherits from the shell, as in the parity
-// harness: the PHP binary's own needs (Herd's shim reads HERD_PHP_*), never
-// an app setting.
-var passthrough = []string{"PATH", "HOME", "LANG", "PHPRC", "PHP_INI_SCAN_DIR"}
-
-// scratchDirs are the folders Laravel expects under its storage path.
-var scratchDirs = []string{
-	"storage/app/private",
-	"storage/app/public",
-	"storage/framework/cache/data",
-	"storage/framework/sessions",
-	"storage/framework/testing",
-	"storage/framework/views",
-	"storage/logs",
-	"bootstrap-cache",
-	"tmp",
-}
 
 // runScript runs tools/golden/php/<script> through boot.php against the
 // checkout at repo, in a scratch folder that holds the database, storage and
@@ -47,10 +27,14 @@ func runScript(repo, module, script string) ([]byte, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	for _, d := range scratchDirs {
-		if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(d)), 0o700); err != nil {
-			return nil, err
-		}
+	// Laravel's storage folders, as the parity harness makes them, and
+	// the bootstrap cache.
+	if err := harness.MakeStorageDirs(dir); err != nil {
+		return nil, err
+	}
+	cache := filepath.Join(dir, "bootstrap-cache")
+	if err := os.Mkdir(cache, 0o700); err != nil {
+		return nil, err
 	}
 	db := filepath.Join(dir, "database.sqlite")
 	if err := os.WriteFile(db, nil, 0o600); err != nil {
@@ -61,14 +45,9 @@ func runScript(repo, module, script string) ([]byte, error) {
 		return nil, err
 	}
 
-	env := map[string]string{}
-	for _, kv := range os.Environ() {
-		name, value, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(name, "HERD_PHP_") || slices.Contains(passthrough, name) {
-			env[name] = value
-		}
-	}
-	cache := filepath.Join(dir, "bootstrap-cache")
+	// What the PHP binary itself needs from the shell, as in the parity
+	// harness; never an app setting.
+	env := harness.InheritedEnv()
 	for k, v := range map[string]string{
 		"KLOG_GOLDEN_TMP":      dir,
 		"LARAVEL_STORAGE_PATH": filepath.Join(dir, "storage"),
@@ -99,21 +78,12 @@ func runScript(repo, module, script string) ([]byte, error) {
 	} {
 		env[k] = v
 	}
-	keys := make([]string, 0, len(env))
-	for k := range env {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	list := make([]string, 0, len(keys))
-	for _, k := range keys {
-		list = append(list, k+"="+env[k])
-	}
 
 	php := filepath.Join(module, "tools", "golden", "php")
 	cmd := exec.Command(harness.PHPBin(), "-d", "pcre.backtrack_limit=1000000000",
 		filepath.Join(php, "boot.php"), filepath.Join(php, script))
 	cmd.Dir = repo
-	cmd.Env = list
+	cmd.Env = harness.EnvList(env)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

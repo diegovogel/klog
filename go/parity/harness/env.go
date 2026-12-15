@@ -50,7 +50,8 @@ const BcryptCost = 10
 // shim find its php.ini.
 var passthrough = []string{"PATH", "HOME", "LANG", "PHPRC", "PHP_INI_SCAN_DIR"}
 
-func inheritedEnv() map[string]string {
+// InheritedEnv is the passthrough part of the process environment.
+func InheritedEnv() map[string]string {
 	env := map[string]string{}
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
@@ -73,7 +74,8 @@ var storageDirs = []string{
 	"tmp",
 }
 
-func makeStorageDirs(root string) error {
+// MakeStorageDirs creates storageDirs under root.
+func MakeStorageDirs(root string) error {
 	for _, d := range storageDirs {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
 			return err
@@ -97,7 +99,7 @@ type phpEnvSpec struct {
 // (checkPHPEnv) therefore insists that every name the app can read is either
 // set here or proven harmless.
 func phpEnv(s phpEnvSpec) map[string]string {
-	env := inheritedEnv()
+	env := InheritedEnv()
 	vars := map[string]string{
 		// Paths: everything the app writes lands under root or the template.
 		"LARAVEL_STORAGE_PATH": filepath.Join(s.root, "storage"),
@@ -325,7 +327,8 @@ func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))
 }
 
-func envList(m map[string]string) []string {
+// EnvList is m as sorted NAME=value lines, for exec.Cmd.Env.
+func EnvList(m map[string]string) []string {
 	out := make([]string, 0, len(m))
 	for _, k := range sortedKeys(m) {
 		out = append(out, k+"="+m[k])

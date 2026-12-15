@@ -2,8 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -11,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/diegovogel/klog/tools/internal/phptests"
 )
 
 // A generator writes one golden from a PHP script run against the PHP
@@ -168,38 +168,11 @@ func (g generator) sourceFiles(repo, module string) ([]string, error) {
 func hashFiles(repo string, files []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, f := range files {
-		b, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(f)))
+		sum, err := phptests.HashFile(filepath.Join(repo, filepath.FromSlash(f)))
 		if err != nil {
 			return nil, err
 		}
-		sum := sha256.Sum256(b)
-		out[f] = hex.EncodeToString(sum[:])
-	}
-	return out, nil
-}
-
-func packageVersions(repo string, names []string) (map[string]string, error) {
-	b, err := os.ReadFile(filepath.Join(repo, "composer.lock"))
-	if err != nil {
-		return nil, err
-	}
-	var lock struct {
-		Packages    []struct{ Name, Version string } `json:"packages"`
-		PackagesDev []struct{ Name, Version string } `json:"packages-dev"`
-	}
-	if err := json.Unmarshal(b, &lock); err != nil {
-		return nil, fmt.Errorf("composer.lock: %v", err)
-	}
-	out := map[string]string{}
-	for _, p := range append(lock.Packages, lock.PackagesDev...) {
-		if slices.Contains(names, p.Name) {
-			out[p.Name] = p.Version
-		}
-	}
-	for _, n := range names {
-		if _, ok := out[n]; !ok {
-			return nil, fmt.Errorf("composer.lock has no %s", n)
-		}
+		out[f] = sum
 	}
 	return out, nil
 }
@@ -215,20 +188,8 @@ func (g generator) staleness(repo, module string, meta Meta) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var diff []string
-	for path, sum := range current {
-		if old, ok := meta.Sources[path]; !ok {
-			diff = append(diff, "added "+path)
-		} else if old != sum {
-			diff = append(diff, "changed "+path)
-		}
-	}
-	for path := range meta.Sources {
-		if _, ok := current[path]; !ok {
-			diff = append(diff, "removed "+path)
-		}
-	}
-	versions, err := packageVersions(repo, g.packages)
+	diff := phptests.DiffSources(meta.Sources, current)
+	versions, err := phptests.PackageVersions(repo, g.packages)
 	if err != nil {
 		return nil, err
 	}
@@ -239,11 +200,13 @@ func (g generator) staleness(repo, module string, meta Meta) ([]string, error) {
 	return diff, nil
 }
 
-// encodeGolden writes the file: meta, then the data PHP printed, indented
-// without re-encoding any value (numbers and strings stay as PHP wrote them).
+// encodeGolden writes the file: meta, then the data PHP printed, without
+// re-encoding any value (numbers and strings stay as PHP wrote them).
+// Objects are indented; each element of an array is one compact line, so a
+// case is one line and a changed output is a one-line diff.
 func encodeGolden(meta Meta, data []byte) ([]byte, error) {
-	var indented bytes.Buffer
-	if err := json.Indent(&indented, bytes.TrimSpace(data), "  ", "  "); err != nil {
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, data); err != nil {
 		return nil, fmt.Errorf("the PHP script printed invalid JSON: %v", err)
 	}
 	var m bytes.Buffer
@@ -257,9 +220,74 @@ func encodeGolden(meta Meta, data []byte) ([]byte, error) {
 	out.WriteString("{\n  \"meta\": ")
 	out.Write(bytes.TrimRight(m.Bytes(), "\n"))
 	out.WriteString(",\n  \"data\": ")
-	out.Write(indented.Bytes())
+	layout(&out, compact.Bytes(), "  ", "  ")
 	out.WriteString("\n}\n")
 	return out.Bytes(), nil
+}
+
+// layout writes compact JSON with every object member on its own line and
+// every array element on its own line, the element itself compact. prefix
+// and indent are as in json.Indent.
+func layout(out *bytes.Buffer, compact []byte, prefix, indent string) {
+	type container struct{ expanded, object bool }
+	var stack []container
+	newline := func() {
+		out.WriteByte('\n')
+		out.WriteString(prefix)
+		for range stack {
+			out.WriteString(indent)
+		}
+	}
+	// expanded is whether the innermost open container is laid out over
+	// lines: every container whose ancestors are all objects.
+	expanded := func() bool { return len(stack) > 0 && stack[len(stack)-1].expanded }
+	inString, escaped := false, false
+	for i, c := range compact {
+		if inString {
+			out.WriteByte(c)
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+			out.WriteByte(c)
+		case '{', '[':
+			parentOpen := len(stack) == 0 || (stack[len(stack)-1].expanded && stack[len(stack)-1].object)
+			out.WriteByte(c)
+			stack = append(stack, container{expanded: parentOpen, object: c == '{'})
+			if parentOpen && i+1 < len(compact) && compact[i+1] != '}' && compact[i+1] != ']' {
+				newline()
+			}
+		case '}', ']':
+			wasExpanded := expanded()
+			empty := compact[i-1] == '{' || compact[i-1] == '['
+			stack = stack[:len(stack)-1]
+			if wasExpanded && !empty {
+				newline()
+			}
+			out.WriteByte(c)
+		case ',':
+			out.WriteByte(c)
+			if expanded() {
+				newline()
+			}
+		case ':':
+			out.WriteByte(c)
+			if expanded() {
+				out.WriteByte(' ')
+			}
+		default:
+			out.WriteByte(c)
+		}
+	}
 }
 
 // loadGolden reads a generated golden.

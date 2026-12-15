@@ -2,6 +2,7 @@ package sanitize
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -41,11 +42,19 @@ func Memory(input string) (HTML, bool) {
 		return HTML{}, false
 	}
 	s := StripTags(input, memoryAllow)
-	out := reMemoryTag.ReplaceAllStringFunc(s, func(m string) string {
-		sub := reMemoryTag.FindStringSubmatch(m)
-		return sanitizeTag(sub[1], sub[2])
-	})
-	return HTML{s: out}, true
+	var b strings.Builder
+	last := 0
+	for _, m := range reMemoryTag.FindAllStringSubmatchIndex(s, -1) {
+		attrs := ""
+		if m[4] >= 0 { // the attribute group is optional
+			attrs = s[m[4]:m[5]]
+		}
+		b.WriteString(s[last:m[0]])
+		b.WriteString(sanitizeTag(s[m[2]:m[3]], attrs))
+		last = m[1]
+	}
+	b.WriteString(s[last:])
+	return HTML{s: b.String()}, true
 }
 
 func sanitizeTag(name, attrString string) string {
@@ -62,11 +71,7 @@ func sanitizeTag(name, attrString string) string {
 	var kept []string
 	for _, m := range reMemoryAttr.FindAllStringSubmatch(attrString, -1) {
 		attr, value := LowerASCII(m[1]), m[2]
-		ok := false
-		for _, a := range allowed {
-			ok = ok || a == attr
-		}
-		if !ok {
+		if !slices.Contains(allowed, attr) {
 			continue
 		}
 		// Only http and https links (blocks javascript:, data: and so on).

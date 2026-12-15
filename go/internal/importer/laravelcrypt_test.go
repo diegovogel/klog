@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -42,14 +40,8 @@ type cryptGolden struct {
 
 func loadCryptGolden(tb testing.TB) (*cryptGolden, *keyring) {
 	tb.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "golden", "laravel_crypt.json"))
-	if err != nil {
-		tb.Fatal(err)
-	}
 	var g cryptGolden
-	if err := json.Unmarshal(b, &g); err != nil {
-		tb.Fatal(err)
-	}
+	readGolden(tb, "laravel_crypt.json", &g)
 	kr, err := newKeyring("base64:"+base64.StdEncoding.EncodeToString([]byte(g.Data.Keys.Current)), g.Data.Keys.Previous)
 	if err != nil {
 		tb.Fatal(err)

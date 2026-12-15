@@ -172,7 +172,7 @@ func (t *template) buildGo() error {
 func (t *template) buildPHP() error {
 	t.dbPath = filepath.Join(t.dir, "klog.sqlite")
 	t.opcacheDir = filepath.Join(t.dir, "opcache")
-	if err := makeStorageDirs(t.dir); err != nil {
+	if err := MakeStorageDirs(t.dir); err != nil {
 		return err
 	}
 	for _, d := range []string{"views", "bootstrap-cache", "opcache"} {
@@ -219,7 +219,7 @@ func (t *template) artisan(env map[string]string, args ...string) (string, error
 	argv = append(argv, "--no-interaction")
 	cmd := exec.Command(PHPBin(), argv...)
 	cmd.Dir = t.repo
-	cmd.Env = envList(env)
+	cmd.Env = EnvList(env)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -270,7 +270,7 @@ echo json_encode([
 func (t *template) verifyIsolation(env map[string]string) error {
 	cmd := exec.Command(PHPBin(), "-r", isolationProbe)
 	cmd.Dir = t.repo
-	cmd.Env = envList(env)
+	cmd.Env = EnvList(env)
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("isolation probe failed: %v\n%s", err, out)

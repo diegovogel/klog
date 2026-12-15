@@ -3,10 +3,10 @@ package secret
 import (
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"io"
 	"time"
+	"uuid"
 )
 
 // Every function here reads from the reader it is given (the app's random
@@ -84,15 +84,6 @@ func UUID7(r io.Reader, t time.Time) (string, error) {
 	copy(u[:6], ms[2:])
 	u[6] = u[6]&0x0f | 0x70
 	u[8] = u[8]&0x3f | 0x80
-	var s [36]byte
-	hex.Encode(s[0:8], u[0:4])
-	s[8] = '-'
-	hex.Encode(s[9:13], u[4:6])
-	s[13] = '-'
-	hex.Encode(s[14:18], u[6:8])
-	s[18] = '-'
-	hex.Encode(s[19:23], u[8:10])
-	s[23] = '-'
-	hex.Encode(s[24:], u[10:])
-	return string(s[:]), nil
+	// uuid.NewV7 would read crypto/rand and the wall clock, not r and t.
+	return uuid.UUID(u).String(), nil
 }

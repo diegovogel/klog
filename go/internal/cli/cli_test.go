@@ -65,9 +65,7 @@ func TestVersion(t *testing.T) {
 	}
 
 	env, dir := testEnv(t)
-	if _, err := store.Open(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default, store.Options{Migrate: true, Now: time.Now}); err != nil {
-		t.Fatal(err)
-	}
+	migrate(t, filepath.Join(dir, "klog.sqlite"))
 	_, out, _ = run(t, env, "version")
 	if !strings.Contains(out, "schema of the database 1\n") {
 		t.Errorf("with a database: %q", out)
@@ -115,9 +113,7 @@ func TestBackup(t *testing.T) {
 	if code, _, errOut := run(t, env, "backup", dest); code != 1 || !strings.Contains(errOut, "klog backup:") {
 		t.Fatalf("backup without a database: exit %d, %q", code, errOut)
 	}
-	if _, err := store.Open(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default, store.Options{Migrate: true, Now: time.Now}); err != nil {
-		t.Fatal(err)
-	}
+	migrate(t, filepath.Join(dir, "klog.sqlite"))
 	if code, out, errOut := run(t, env, "backup", dest); code != 0 || !strings.Contains(out, "Backed up") {
 		t.Fatalf("exit %d, out %q, err %q", code, out, errOut)
 	}
@@ -207,5 +203,17 @@ func TestServe_BindFailureIsAnError(t *testing.T) {
 	code, _, errOut = run(t, env, "serve")
 	if code != 1 || !strings.Contains(errOut, "address already in use") {
 		t.Errorf("port taken: exit %d, stderr %q", code, errOut)
+	}
+}
+
+// migrate creates a migrated database at path and closes it.
+func migrate(t *testing.T, path string) {
+	t.Helper()
+	db, err := store.Open(context.Background(), path, sqlite.Default, store.Options{Migrate: true, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

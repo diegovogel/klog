@@ -182,18 +182,3 @@ func CountRows(ctx context.Context, q Querier, table string) (int64, error) {
 	}
 	return n, nil
 }
-
-// EmptyDomain reports whether every domain table is empty (the importer
-// refuses a target that is not).
-func EmptyDomain(ctx context.Context, q Querier) (bool, error) {
-	for _, t := range Tables {
-		n, err := CountRows(ctx, q, t)
-		if err != nil {
-			return false, err
-		}
-		if n > 0 {
-			return false, nil
-		}
-	}
-	return true, nil
-}

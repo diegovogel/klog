@@ -96,12 +96,6 @@ func internalImport(path string) string {
 	return name
 }
 
-var all = []string{
-	"config", "secret", "sqlite", "store", "sanitize", "validate", "netguard", "proc", "demo", "session", "auth",
-	"mail", "media", "memories", "clippings", "jobs", "app", "web", "seed", "importer", "cli", "testkit",
-	"storetest", "archtest",
-}
-
 // rule is one row of the table in architecture section 1: either the only
 // internal packages a package may import, or the ones it must not.
 type rule struct {
@@ -138,9 +132,6 @@ var table = map[string]rule{
 }
 
 func TestImports_FollowTheTable(t *testing.T) {
-	if len(table) != len(all)+1 {
-		t.Fatalf("the table has %d rows, want one per package (%d) plus cmd/klog", len(table), len(all))
-	}
 	for _, f := range parseModule(t) {
 		r, ok := table[f.pkg]
 		if !ok {

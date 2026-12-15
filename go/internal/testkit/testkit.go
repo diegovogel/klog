@@ -64,7 +64,6 @@ type Option func(*options)
 type options struct {
 	env    []string
 	config []func(*config.Config)
-	seed   [32]byte
 }
 
 // WithDemo turns demo mode on.
@@ -77,9 +76,6 @@ func WithEnv(kv ...string) Option { return func(o *options) { o.env = append(o.e
 func WithConfig(fn func(*config.Config)) Option {
 	return func(o *options) { o.config = append(o.config, fn) }
 }
-
-// WithSeed changes the random source's seed.
-func WithSeed(seed [32]byte) Option { return func(o *options) { o.seed = seed } }
 
 // New builds an app in a temporary data folder and closes it when the test
 // ends.
@@ -106,7 +102,7 @@ func New(t testing.TB, opts ...Option) *App {
 	clock := &Clock{now: Start}
 	log := &syncBuffer{}
 	a, err := app.New(context.Background(), cfg, app.Options{
-		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8(o.seed)}, LogOut: log, Migrate: true,
+		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: log, Migrate: true,
 	})
 	if err != nil {
 		t.Fatalf("testkit: %v", err)

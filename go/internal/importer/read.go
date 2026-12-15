@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-
-	"github.com/diegovogel/klog/internal/store"
 )
 
 // The Laravel source is read with these statements (architecture 14, step
@@ -47,23 +45,6 @@ FROM memories_fts ORDER BY rowid`
 	srcSequenceSQL = `SELECT CAST(name AS TEXT), seq FROM sqlite_sequence`
 )
 
-// srcCountSQL counts a source table; the names are constants.
-var srcCountSQL = map[string]string{
-	"users":                         `SELECT count(*) FROM users`,
-	"user_invites":                  `SELECT count(*) FROM user_invites`,
-	"two_factor_remembered_devices": `SELECT count(*) FROM two_factor_remembered_devices`,
-	"memories":                      `SELECT count(*) FROM memories`,
-	"media":                         `SELECT count(*) FROM media`,
-	"web_clippings":                 `SELECT count(*) FROM web_clippings`,
-	"tags":                          `SELECT count(*) FROM tags`,
-	"memory_tag":                    `SELECT count(*) FROM memory_tag`,
-	"children":                      `SELECT count(*) FROM children`,
-	"child_memory":                  `SELECT count(*) FROM child_memory`,
-	"upload_sessions":               `SELECT count(*) FROM upload_sessions`,
-	"app_settings":                  `SELECT count(*) FROM app_settings`,
-	"memories_fts":                  `SELECT count(*) FROM memories_fts`,
-}
-
 // eachRow runs query and calls scan for every row.
 func eachRow(ctx context.Context, db *sql.DB, query string, scan func(*sql.Rows) error) error {
 	rows, err := db.QueryContext(ctx, query)
@@ -102,7 +83,7 @@ func checkMigrations(have []string) error {
 		seen[m] = true
 	}
 	var missing, unknown []string
-	for _, m := range store.LaravelMigrations {
+	for _, m := range laravelMigrations {
 		if !seen[m] {
 			missing = append(missing, m)
 		}

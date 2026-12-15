@@ -51,10 +51,8 @@ func run(args []string, stdout io.Writer) error {
 
 	selected := splitList(*only)
 	if len(selected) == 0 {
-		if *from != "" || *out != "" {
-			selected = []string{phpTestsFile}
-		} else {
-			selected = []string{phpTestsFile}
+		selected = []string{phpTestsFile}
+		if *from == "" && *out == "" {
 			for _, g := range generators {
 				selected = append(selected, g.file)
 			}
@@ -134,7 +132,7 @@ func newMeta(repo, module string, g generator) (Meta, error) {
 	if m.Sources, err = hashFiles(repo, files); err != nil {
 		return Meta{}, err
 	}
-	if m.Packages, err = packageVersions(repo, g.packages); err != nil {
+	if m.Packages, err = phptests.PackageVersions(repo, g.packages); err != nil {
 		return Meta{}, err
 	}
 	return m, nil

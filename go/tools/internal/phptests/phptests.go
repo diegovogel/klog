@@ -182,7 +182,7 @@ func unevaluable(s string) string {
 func SourceHashes(repo string, appFiles []string) (map[string]string, error) {
 	out := map[string]string{}
 	add := func(path string) error {
-		b, err := os.ReadFile(path)
+		sum, err := HashFile(path)
 		if err != nil {
 			return err
 		}
@@ -190,8 +190,7 @@ func SourceHashes(repo string, appFiles []string) (map[string]string, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(b)
-		out[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		out[filepath.ToSlash(rel)] = sum
 		return nil
 	}
 	err := filepath.WalkDir(filepath.Join(repo, "tests"), func(path string, d os.DirEntry, err error) error {
@@ -249,23 +248,49 @@ func AppSources(sources map[string]string) []string {
 // PestVersion is the pestphp/pest version in composer.lock. Pest's own code
 // (Str::evaluable, the list format) decides how names are printed.
 func PestVersion(repo string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(repo, "composer.lock"))
+	v, err := PackageVersions(repo, []string{"pestphp/pest"})
 	if err != nil {
 		return "", err
+	}
+	return v["pestphp/pest"], nil
+}
+
+// PackageVersions are the composer.lock versions of the named packages; a
+// name the lock lacks is an error.
+func PackageVersions(repo string, names []string) (map[string]string, error) {
+	b, err := os.ReadFile(filepath.Join(repo, "composer.lock"))
+	if err != nil {
+		return nil, err
 	}
 	var lock struct {
 		Packages    []struct{ Name, Version string } `json:"packages"`
 		PackagesDev []struct{ Name, Version string } `json:"packages-dev"`
 	}
 	if err := json.Unmarshal(b, &lock); err != nil {
-		return "", fmt.Errorf("composer.lock: %v", err)
+		return nil, fmt.Errorf("composer.lock: %v", err)
 	}
+	out := map[string]string{}
 	for _, p := range append(lock.Packages, lock.PackagesDev...) {
-		if p.Name == "pestphp/pest" {
-			return p.Version, nil
+		if slices.Contains(names, p.Name) {
+			out[p.Name] = p.Version
 		}
 	}
-	return "", fmt.Errorf("composer.lock has no pestphp/pest")
+	for _, n := range names {
+		if _, ok := out[n]; !ok {
+			return nil, fmt.Errorf("composer.lock has no %s", n)
+		}
+	}
+	return out, nil
+}
+
+// HashFile is the hex SHA-256 of a file's contents.
+func HashFile(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // DiffSources lists the files whose hash differs, appeared or disappeared.

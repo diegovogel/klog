@@ -56,7 +56,7 @@ func (i *Instance) Command(args ...string) string {
 		argv := append(append([]string(nil), allowedCommands[args[0]]...), args[1:]...)
 		cmd = exec.Command(i.tpl.binary, argv...)
 		cmd.Dir = i.Root
-		cmd.Env = envList(i.env)
+		cmd.Env = EnvList(i.env)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			i.t.Fatalf("klog %s: %v\n%s", strings.Join(argv, " "), err, out)

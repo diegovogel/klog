@@ -239,7 +239,7 @@ func TestLaravelCrypt_MatchesPHP(t *testing.T) {
 $e = new Illuminate\Encryption\Encrypter(base64_decode(substr($argv[2], 7)), 'aes-256-cbc');
 echo $e->decryptString($argv[3]), "\n", $e->encryptString('from php');`
 	cmd := exec.Command(PHPBin(), "-r", script, "--", autoload, key, enc)
-	cmd.Env = envList(inheritedEnv())
+	cmd.Env = EnvList(InheritedEnv())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("php: %v\n%s", err, out)

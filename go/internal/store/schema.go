@@ -260,7 +260,7 @@ func withSnapshot(ctx context.Context, drv sqlite.Driver, path string, fn func(*
 	if _, err := os.Stat(path); err != nil {
 		return fmt.Errorf("store: %w", err)
 	}
-	db, err := openSnapshot(drv, path)
+	db, err := openPool(drv, path, sqlite.Snapshot, 1)
 	if err != nil {
 		return err
 	}
@@ -285,10 +285,6 @@ func tidy(ctx context.Context, drv sqlite.Driver, path string) error {
 		err = closeErr
 	}
 	return err
-}
-
-func openSnapshot(drv sqlite.Driver, path string) (*sql.DB, error) {
-	return openPool(drv, path, sqlite.Snapshot, 1)
 }
 
 // IntegrityCheck runs PRAGMA integrity_check on a fresh connection: on a

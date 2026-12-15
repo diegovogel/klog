@@ -24,7 +24,8 @@ type IO struct {
 	Env        []string
 }
 
-// StdIO is the process's own streams and environment.
+// StdIO is the process's own streams and environment. IsTerminal answers
+// false until the password prompts add the ioctl check (architecture 12).
 func StdIO() IO {
 	return IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, IsTerminal: func() bool { return false }, Env: os.Environ()}
 }

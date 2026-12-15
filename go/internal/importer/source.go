@@ -22,11 +22,9 @@ type laravelEnv struct {
 	DBDatabase   string
 }
 
-var laravelEnvNames = map[string]bool{"APP_KEY": true, "APP_PREVIOUS_KEYS": true, "SESSION_SECURE_COOKIE": true, "DB_DATABASE": true}
-
 // readLaravelEnv reads the four names from a dotenv file: KEY=VALUE lines,
 // optional "export ", # comments, values in single or double quotes. Every
-// other line is skipped unread.
+// other line is ignored.
 func readLaravelEnv(path string) (laravelEnv, error) {
 	var e laravelEnv
 	f, err := os.Open(path)
@@ -41,7 +39,7 @@ func readLaravelEnv(path string) (laravelEnv, error) {
 		line = strings.TrimPrefix(line, "export ")
 		k, v, ok := strings.Cut(line, "=")
 		k = strings.TrimSpace(k)
-		if !ok || !laravelEnvNames[k] {
+		if !ok {
 			continue
 		}
 		v = dotenvValue(strings.TrimSpace(v))

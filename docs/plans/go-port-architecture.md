@@ -766,8 +766,9 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
 - The single writer serves every session save, throttle hit, chunk record and job claim, so a `Write` callback must
   be short. Inside it: no bcrypt, no SMTP, no child process, no outbound HTTP, no file copy whose size the client
   controls (chunk assembly included; a rename is fine), no response writing (`Commit` saves the session through
-  the writer), no error-level log (section 10), and no nested `Write`. `Write` puts a marker in the context; a
-  nested call panics under `go test` and returns an error otherwise, since a nested `BeginTx` on the one-connection
+  the writer), no error-level log (section 10), and no nested `Write`. `Write` records the goroutine running its
+  callback and puts a marker in the context; a nested call (from that goroutine whatever context it gets, or from
+  any goroutine given the callback's context) panics under `go test` and returns an error otherwise, since a nested `BeginTx` on the one-connection
   pool would wait for its own caller. Functions that write as part of a larger rule take the caller's `*Tx`
   (`store.Attempt`, `store.Hit`, `store.ClearAttempts`, `jobs.Enqueue`) and never open their own.
 - Ordering with the bcrypt semaphore (5.6): never acquire it inside a `Write`, never call `Write` while holding it.
@@ -1730,9 +1731,9 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
 - `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
   per request at info, message `request` (the parity harness skips only those records): method, route pattern,
   status, duration, user id. Paths are logged without query strings.
-- A redacting handler wraps the JSON handler: attributes named `password`, `password_confirmation`,
-  `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization` and every
-  `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
+- The JSON handler's `ReplaceAttr` redacts: attributes named `password`, `password_confirmation`,
+  `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization`, every
+  attribute inside a group with one of those names, and every `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
   with one exception: the log mail transport (9.8), chosen with `KLOG_MAIL_TRANSPORT=log`, writes each whole message
   as a debug record marked `mail_transport=log`, which the level threshold never filters, as Laravel's
   `LogTransport` does. `testkit` scans captured logs in `t.Cleanup` for the test's passwords, codes, tokens and

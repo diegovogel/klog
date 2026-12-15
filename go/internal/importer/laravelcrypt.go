@@ -226,6 +226,12 @@ func (kr *keyring) decryptStringList(payload string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseStringList(b)
+}
+
+// parseStringList reads a decrypted 'encrypted:array' value as a list of
+// strings.
+func parseStringList(b []byte) ([]string, error) {
 	var list []string
 	if err := json.Unmarshal(b, &list); err != nil {
 		return nil, fmt.Errorf("laravel decrypt: decrypted value is not a JSON list of strings: %w", err)

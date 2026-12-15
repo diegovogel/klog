@@ -1,12 +1,12 @@
-package store
+package importer
 
-// LaravelMigrations is every migration of the Laravel app, in order. `klog
+// laravelMigrations is every migration of the Laravel app, in order. `klog
 // import-laravel` refuses a source whose migrations table lacks any of them:
 // the Go schema starts from Laravel's final schema, so a data migration
 // Laravel has not run (2026_12_14_234722_strip_attributes_from_web_clipping_content, for
-// one) would never run. TestSchema_LaravelMigrationsListed keeps it equal
+// one) would never run. TestLaravelMigrations_MatchSchemaGolden keeps it equal
 // to testdata/golden/schema.json.
-var LaravelMigrations = []string{
+var laravelMigrations = []string{
 	"0001_01_01_000000_create_users_table",
 	"0001_01_01_000001_create_cache_table",
 	"0001_01_01_000002_create_jobs_table",

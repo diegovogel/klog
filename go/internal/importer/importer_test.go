@@ -13,6 +13,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -31,7 +32,8 @@ var importNow = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 
 type schemaGolden struct {
 	Data struct {
-		Master []struct {
+		Migrations []string `json:"migrations"`
+		Master     []struct {
 			Type string `json:"type"`
 			Name string `json:"name"`
 			SQL  string `json:"sql"`
@@ -39,14 +41,14 @@ type schemaGolden struct {
 	} `json:"data"`
 }
 
-func readGolden(t *testing.T, name string, v any) {
-	t.Helper()
+func readGolden(tb testing.TB, name string, v any) {
+	tb.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "golden", name))
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 }
 
@@ -210,7 +212,7 @@ func treeHashes(t *testing.T, root string) map[string]string {
 }
 
 func TestImport_CopiesEverything(t *testing.T) {
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	a.seed(t)
 	before := treeHashes(t, a.root)
 	// An existing folder that others may read: the files made in it are
@@ -251,7 +253,7 @@ func TestImport_CopiesEverything(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(to, "klog.sqlite")); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("imported database: %v, %v; want mode 0600", st, err)
 	}
-	if after := treeHashes(t, a.root); !maps(before, after) {
+	if after := treeHashes(t, a.root); !maps.Equal(before, after) {
 		t.Fatalf("the Laravel folder changed:\nbefore %v\nafter  %v", before, after)
 	}
 
@@ -339,7 +341,7 @@ func TestImport_CopiesEverything(t *testing.T) {
 // while the import runs (a task that started before `artisan down`) fails
 // the import (architecture 14, step 2).
 func TestImport_SourceChangedDuringImport(t *testing.T) {
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	a.seed(t)
 	o := options(t, a, filepath.Join(t.TempDir(), "data"))
 	o.afterCopy = func() {
@@ -360,17 +362,14 @@ func TestImport_SourceChangedDuringImport(t *testing.T) {
 }
 
 // TestLaravelReads_Prepare prepares every statement the importer runs on
-// the Laravel database (each const named ...SQL in the package, and every
-// count) against a database built from Laravel's own schema (schema.json).
+// the Laravel database (each const named ...SQL in the package, and store's
+// counts, which the report runs on it too) against a database built from Laravel's own schema (schema.json).
 // They read Laravel's schema, so store's TestQueries_Prepare cannot.
 func TestLaravelReads_Prepare(t *testing.T) {
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	db := openRaw(t, a.db)
 	defer db.Close()
 	queries := map[string]string{}
-	for table, q := range srcCountSQL {
-		queries["srcCountSQL["+table+"]"] = q
-	}
 	paths, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -403,7 +402,7 @@ func TestLaravelReads_Prepare(t *testing.T) {
 			}
 		}
 	}
-	if len(queries) < 20 {
+	if len(queries) < 14 {
 		t.Fatalf("found only %d statements: the scan is broken", len(queries))
 	}
 	for name, q := range queries {
@@ -414,31 +413,30 @@ func TestLaravelReads_Prepare(t *testing.T) {
 		}
 		stmt.Close()
 	}
+	// The report counts the source with store's own statements.
 	for _, table := range append(slices.Clone(store.Tables), "memories_fts") {
-		if _, ok := srcCountSQL[table]; !ok {
-			t.Errorf("no Laravel count for %s", table)
+		if _, err := store.CountRows(context.Background(), db, table); err != nil {
+			t.Errorf("counting Laravel's %s: %v", table, err)
 		}
 	}
 }
 
-func maps(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
+// The importer refuses a Laravel database that lacks any of these
+// migrations; the list must stay Laravel's.
+func TestLaravelMigrations_MatchSchemaGolden(t *testing.T) {
+	var want schemaGolden
+	readGolden(t, "schema.json", &want)
+	if !slices.Equal(laravelMigrations, want.Data.Migrations) {
+		t.Fatalf("laravelMigrations differs from schema.json:\n got %v\nwant %v", laravelMigrations, want.Data.Migrations)
 	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
 }
 
 func TestImport_RefusesUnmigratedSource(t *testing.T) {
 	strip := "2026_12_14_234722_strip_attributes_from_web_clipping_content"
-	if !slices.Contains(store.LaravelMigrations, strip) {
+	if !slices.Contains(laravelMigrations, strip) {
 		t.Fatalf("%s is not a Laravel migration any more", strip)
 	}
-	without := slices.DeleteFunc(slices.Clone(store.LaravelMigrations), func(m string) bool { return m == strip })
+	without := slices.DeleteFunc(slices.Clone(laravelMigrations), func(m string) bool { return m == strip })
 	a := newLaravelApp(t, without)
 	to := filepath.Join(t.TempDir(), "data")
 	_, err := Run(context.Background(), options(t, a, to))
@@ -449,7 +447,7 @@ func TestImport_RefusesUnmigratedSource(t *testing.T) {
 		t.Fatal("a database was created")
 	}
 
-	b := newLaravelApp(t, append(slices.Clone(store.LaravelMigrations), "2099_01_01_000000_from_the_future"))
+	b := newLaravelApp(t, append(slices.Clone(laravelMigrations), "2099_01_01_000000_from_the_future"))
 	if _, err := Run(context.Background(), options(t, b, filepath.Join(t.TempDir(), "d"))); err == nil || !strings.Contains(err.Error(), "does not know") {
 		t.Fatalf("source with an unknown migration: %v", err)
 	}
@@ -457,7 +455,7 @@ func TestImport_RefusesUnmigratedSource(t *testing.T) {
 
 func TestImport_RefusesARunningSource(t *testing.T) {
 	ctx := context.Background()
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	if err := os.Remove(filepath.Join(a.root, "storage", "framework", "down")); err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +470,7 @@ func TestImport_RefusesARunningSource(t *testing.T) {
 }
 
 func TestImport_RefusesANonEmptyTarget(t *testing.T) {
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	to := t.TempDir()
 	if err := os.WriteFile(filepath.Join(to, "klog.sqlite"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -483,7 +481,7 @@ func TestImport_RefusesANonEmptyTarget(t *testing.T) {
 }
 
 func TestImport_DecryptFailureImportsNothing(t *testing.T) {
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	a.seed(t)
 	other := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
 	a.write(t, ".env", "APP_KEY=base64:"+other+"\n")
@@ -504,7 +502,7 @@ func TestImport_DecryptFailureImportsNothing(t *testing.T) {
 }
 
 func TestImport_UnknownMediableTypeStops(t *testing.T) {
-	a := newLaravelApp(t, store.LaravelMigrations)
+	a := newLaravelApp(t, laravelMigrations)
 	db := openRaw(t, a.db)
 	exec(t, db, `PRAGMA journal_mode = DELETE`)
 	exec(t, db, `INSERT INTO media (id, mediable_type, mediable_id, filename, original_filename, mime_type, size, disk, path, type, "order", processing_status)

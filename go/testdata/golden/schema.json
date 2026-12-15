@@ -70,2178 +70,446 @@
       "2026_12_14_234722_strip_attributes_from_web_clipping_content"
     ],
     "master": [
-      {
-        "type": "index",
-        "name": "app_settings_key_unique",
-        "tbl_name": "app_settings",
-        "sql": "CREATE UNIQUE INDEX \"app_settings_key_unique\" on \"app_settings\" (\"key\")"
-      },
-      {
-        "type": "index",
-        "name": "child_memory_child_id_memory_id_unique",
-        "tbl_name": "child_memory",
-        "sql": "CREATE UNIQUE INDEX \"child_memory_child_id_memory_id_unique\" on \"child_memory\" (\"child_id\", \"memory_id\")"
-      },
-      {
-        "type": "index",
-        "name": "children_name_unique",
-        "tbl_name": "children",
-        "sql": "CREATE UNIQUE INDEX \"children_name_unique\" on \"children\" (\"name\")"
-      },
-      {
-        "type": "index",
-        "name": "failed_jobs_uuid_unique",
-        "tbl_name": "failed_jobs",
-        "sql": "CREATE UNIQUE INDEX \"failed_jobs_uuid_unique\" on \"failed_jobs\" (\"uuid\")"
-      },
-      {
-        "type": "index",
-        "name": "jobs_queue_index",
-        "tbl_name": "jobs",
-        "sql": "CREATE INDEX \"jobs_queue_index\" on \"jobs\" (\"queue\")"
-      },
-      {
-        "type": "index",
-        "name": "media_mediable_id_mediable_type_order_index",
-        "tbl_name": "media",
-        "sql": "CREATE INDEX \"media_mediable_id_mediable_type_order_index\" on \"media\" (\"mediable_id\", \"mediable_type\", \"order\")"
-      },
-      {
-        "type": "index",
-        "name": "media_mediable_type_mediable_id_index",
-        "tbl_name": "media",
-        "sql": "CREATE INDEX \"media_mediable_type_mediable_id_index\" on \"media\" (\"mediable_type\", \"mediable_id\")"
-      },
-      {
-        "type": "index",
-        "name": "media_path_index",
-        "tbl_name": "media",
-        "sql": "CREATE INDEX \"media_path_index\" on \"media\" (\"path\")"
-      },
-      {
-        "type": "index",
-        "name": "memories_memory_date_index",
-        "tbl_name": "memories",
-        "sql": "CREATE INDEX \"memories_memory_date_index\" on \"memories\" (\"memory_date\")"
-      },
-      {
-        "type": "index",
-        "name": "memory_tag_memory_id_tag_id_unique",
-        "tbl_name": "memory_tag",
-        "sql": "CREATE UNIQUE INDEX \"memory_tag_memory_id_tag_id_unique\" on \"memory_tag\" (\"memory_id\", \"tag_id\")"
-      },
-      {
-        "type": "index",
-        "name": "memory_tag_tag_id_index",
-        "tbl_name": "memory_tag",
-        "sql": "CREATE INDEX \"memory_tag_tag_id_index\" on \"memory_tag\" (\"tag_id\")"
-      },
-      {
-        "type": "index",
-        "name": "sessions_last_activity_index",
-        "tbl_name": "sessions",
-        "sql": "CREATE INDEX \"sessions_last_activity_index\" on \"sessions\" (\"last_activity\")"
-      },
-      {
-        "type": "index",
-        "name": "sessions_user_id_index",
-        "tbl_name": "sessions",
-        "sql": "CREATE INDEX \"sessions_user_id_index\" on \"sessions\" (\"user_id\")"
-      },
-      {
-        "type": "index",
-        "name": "tags_name_unique",
-        "tbl_name": "tags",
-        "sql": "CREATE UNIQUE INDEX \"tags_name_unique\" on \"tags\" (\"name\")"
-      },
-      {
-        "type": "index",
-        "name": "tags_slug_index",
-        "tbl_name": "tags",
-        "sql": "CREATE INDEX \"tags_slug_index\" on \"tags\" (\"slug\")"
-      },
-      {
-        "type": "index",
-        "name": "tags_slug_unique",
-        "tbl_name": "tags",
-        "sql": "CREATE UNIQUE INDEX \"tags_slug_unique\" on \"tags\" (\"slug\")"
-      },
-      {
-        "type": "index",
-        "name": "two_factor_remembered_devices_token_hash_unique",
-        "tbl_name": "two_factor_remembered_devices",
-        "sql": "CREATE UNIQUE INDEX \"two_factor_remembered_devices_token_hash_unique\" on \"two_factor_remembered_devices\" (\"token_hash\")"
-      },
-      {
-        "type": "index",
-        "name": "upload_sessions_user_id_completed_at_index",
-        "tbl_name": "upload_sessions",
-        "sql": "CREATE INDEX \"upload_sessions_user_id_completed_at_index\" on \"upload_sessions\" (\"user_id\", \"completed_at\")"
-      },
-      {
-        "type": "index",
-        "name": "user_invites_expires_at_index",
-        "tbl_name": "user_invites",
-        "sql": "CREATE INDEX \"user_invites_expires_at_index\" on \"user_invites\" (\"expires_at\")"
-      },
-      {
-        "type": "index",
-        "name": "user_invites_token_unique",
-        "tbl_name": "user_invites",
-        "sql": "CREATE UNIQUE INDEX \"user_invites_token_unique\" on \"user_invites\" (\"token\")"
-      },
-      {
-        "type": "index",
-        "name": "user_invites_user_id_unique",
-        "tbl_name": "user_invites",
-        "sql": "CREATE UNIQUE INDEX \"user_invites_user_id_unique\" on \"user_invites\" (\"user_id\")"
-      },
-      {
-        "type": "index",
-        "name": "users_deactivated_at_index",
-        "tbl_name": "users",
-        "sql": "CREATE INDEX \"users_deactivated_at_index\" on \"users\" (\"deactivated_at\")"
-      },
-      {
-        "type": "index",
-        "name": "users_email_unique",
-        "tbl_name": "users",
-        "sql": "CREATE UNIQUE INDEX \"users_email_unique\" on \"users\" (\"email\")"
-      },
-      {
-        "type": "table",
-        "name": "app_settings",
-        "tbl_name": "app_settings",
-        "sql": "CREATE TABLE \"app_settings\" (\"id\" integer primary key autoincrement not null, \"key\" varchar not null, \"value\" text, \"created_at\" datetime, \"updated_at\" datetime)"
-      },
-      {
-        "type": "table",
-        "name": "cache",
-        "tbl_name": "cache",
-        "sql": "CREATE TABLE \"cache\" (\"key\" varchar not null, \"value\" text not null, \"expiration\" integer not null, primary key (\"key\"))"
-      },
-      {
-        "type": "table",
-        "name": "cache_locks",
-        "tbl_name": "cache_locks",
-        "sql": "CREATE TABLE \"cache_locks\" (\"key\" varchar not null, \"owner\" varchar not null, \"expiration\" integer not null, primary key (\"key\"))"
-      },
-      {
-        "type": "table",
-        "name": "child_memory",
-        "tbl_name": "child_memory",
-        "sql": "CREATE TABLE \"child_memory\" (\"id\" integer primary key autoincrement not null, \"child_id\" integer not null, \"memory_id\" integer not null, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"child_id\") references \"children\"(\"id\") on delete cascade, foreign key(\"memory_id\") references \"memories\"(\"id\") on delete cascade)"
-      },
-      {
-        "type": "table",
-        "name": "children",
-        "tbl_name": "children",
-        "sql": "CREATE TABLE \"children\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime)"
-      },
-      {
-        "type": "table",
-        "name": "failed_jobs",
-        "tbl_name": "failed_jobs",
-        "sql": "CREATE TABLE \"failed_jobs\" (\"id\" integer primary key autoincrement not null, \"uuid\" varchar not null, \"connection\" text not null, \"queue\" text not null, \"payload\" text not null, \"exception\" text not null, \"failed_at\" datetime not null default CURRENT_TIMESTAMP)"
-      },
-      {
-        "type": "table",
-        "name": "job_batches",
-        "tbl_name": "job_batches",
-        "sql": "CREATE TABLE \"job_batches\" (\"id\" varchar not null, \"name\" varchar not null, \"total_jobs\" integer not null, \"pending_jobs\" integer not null, \"failed_jobs\" integer not null, \"failed_job_ids\" text not null, \"options\" text, \"cancelled_at\" integer, \"created_at\" integer not null, \"finished_at\" integer, primary key (\"id\"))"
-      },
-      {
-        "type": "table",
-        "name": "jobs",
-        "tbl_name": "jobs",
-        "sql": "CREATE TABLE \"jobs\" (\"id\" integer primary key autoincrement not null, \"queue\" varchar not null, \"payload\" text not null, \"attempts\" integer not null, \"reserved_at\" integer, \"available_at\" integer not null, \"created_at\" integer not null)"
-      },
-      {
-        "type": "table",
-        "name": "media",
-        "tbl_name": "media",
-        "sql": "CREATE TABLE \"media\" (\"id\" integer primary key autoincrement not null, \"mediable_type\" varchar not null, \"mediable_id\" integer not null, \"filename\" varchar not null, \"original_filename\" varchar not null, \"mime_type\" varchar not null, \"size\" integer not null, \"disk\" varchar not null default 'local', \"path\" varchar not null, \"type\" varchar not null, \"metadata\" text, \"order\" integer not null default '0', \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"captured_at\" datetime, \"processing_status\" varchar not null default 'complete')"
-      },
-      {
-        "type": "table",
-        "name": "memories",
-        "tbl_name": "memories",
-        "sql": "CREATE TABLE \"memories\" (\"id\" integer primary key autoincrement not null, \"title\" varchar, \"content\" text, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"memory_date\" date, \"user_id\" integer not null, foreign key(\"user_id\") references users(\"id\") on delete restrict on update no action)"
-      },
-      {
-        "type": "table",
-        "name": "memories_fts",
-        "tbl_name": "memories_fts",
-        "sql": "CREATE VIRTUAL TABLE memories_fts USING fts5(\n        title,\n        content,\n        tag_names,\n        clipping_urls,\n        tokenize = 'porter unicode61 remove_diacritics 2'\n    )"
-      },
-      {
-        "type": "table",
-        "name": "memories_fts_config",
-        "tbl_name": "memories_fts_config",
-        "sql": "CREATE TABLE 'memories_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID"
-      },
-      {
-        "type": "table",
-        "name": "memories_fts_content",
-        "tbl_name": "memories_fts_content",
-        "sql": "CREATE TABLE 'memories_fts_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3)"
-      },
-      {
-        "type": "table",
-        "name": "memories_fts_data",
-        "tbl_name": "memories_fts_data",
-        "sql": "CREATE TABLE 'memories_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"
-      },
-      {
-        "type": "table",
-        "name": "memories_fts_docsize",
-        "tbl_name": "memories_fts_docsize",
-        "sql": "CREATE TABLE 'memories_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"
-      },
-      {
-        "type": "table",
-        "name": "memories_fts_idx",
-        "tbl_name": "memories_fts_idx",
-        "sql": "CREATE TABLE 'memories_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"
-      },
-      {
-        "type": "table",
-        "name": "memory_tag",
-        "tbl_name": "memory_tag",
-        "sql": "CREATE TABLE \"memory_tag\" (\"id\" integer primary key autoincrement not null, \"memory_id\" integer not null, \"tag_id\" integer not null, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"memory_id\") references \"memories\"(\"id\") on delete cascade, foreign key(\"tag_id\") references \"tags\"(\"id\") on delete cascade)"
-      },
-      {
-        "type": "table",
-        "name": "migrations",
-        "tbl_name": "migrations",
-        "sql": "CREATE TABLE \"migrations\" (\"id\" integer primary key autoincrement not null, \"migration\" varchar not null, \"batch\" integer not null)"
-      },
-      {
-        "type": "table",
-        "name": "password_reset_tokens",
-        "tbl_name": "password_reset_tokens",
-        "sql": "CREATE TABLE \"password_reset_tokens\" (\"email\" varchar not null, \"token\" varchar not null, \"created_at\" datetime, primary key (\"email\"))"
-      },
-      {
-        "type": "table",
-        "name": "sessions",
-        "tbl_name": "sessions",
-        "sql": "CREATE TABLE \"sessions\" (\"id\" varchar not null, \"user_id\" integer, \"ip_address\" varchar, \"user_agent\" text, \"payload\" text not null, \"last_activity\" integer not null, primary key (\"id\"))"
-      },
-      {
-        "type": "table",
-        "name": "sqlite_sequence",
-        "tbl_name": "sqlite_sequence",
-        "sql": "CREATE TABLE sqlite_sequence(name,seq)"
-      },
-      {
-        "type": "table",
-        "name": "tags",
-        "tbl_name": "tags",
-        "sql": "CREATE TABLE \"tags\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"slug\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime)"
-      },
-      {
-        "type": "table",
-        "name": "two_factor_remembered_devices",
-        "tbl_name": "two_factor_remembered_devices",
-        "sql": "CREATE TABLE \"two_factor_remembered_devices\" (\"id\" integer primary key autoincrement not null, \"user_id\" integer not null, \"token_hash\" varchar not null, \"expires_at\" datetime not null, \"last_used_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade)"
-      },
-      {
-        "type": "table",
-        "name": "upload_sessions",
-        "tbl_name": "upload_sessions",
-        "sql": "CREATE TABLE \"upload_sessions\" (\"id\" varchar not null, \"user_id\" integer not null, \"original_filename\" varchar not null, \"mime_type\" varchar not null, \"total_size\" integer not null, \"total_chunks\" integer not null, \"received_chunks\" integer not null default '0', \"received_chunk_indices\" text not null default '[]', \"disk\" varchar not null default 'local', \"path\" varchar, \"completed_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade, primary key (\"id\"))"
-      },
-      {
-        "type": "table",
-        "name": "user_invites",
-        "tbl_name": "user_invites",
-        "sql": "CREATE TABLE \"user_invites\" (\"id\" integer primary key autoincrement not null, \"user_id\" integer not null, \"token\" varchar not null, \"expires_at\" datetime not null, \"accepted_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade)"
-      },
-      {
-        "type": "table",
-        "name": "users",
-        "tbl_name": "users",
-        "sql": "CREATE TABLE \"users\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"email\" varchar not null, \"email_verified_at\" datetime, \"password\" varchar not null, \"remember_token\" varchar, \"created_at\" datetime, \"updated_at\" datetime, \"two_factor_method\" varchar, \"two_factor_secret\" text, \"two_factor_recovery_codes\" text, \"two_factor_confirmed_at\" datetime, \"role\" varchar not null default 'member', \"deactivated_at\" datetime, \"session_invalidated_at\" datetime)"
-      },
-      {
-        "type": "table",
-        "name": "web_clippings",
-        "tbl_name": "web_clippings",
-        "sql": "CREATE TABLE \"web_clippings\" (\"id\" integer primary key autoincrement not null, \"memory_id\" integer not null, \"url\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"title\" varchar, \"content\" text, \"fetch_attempts\" integer not null default '0', \"screenshot_attempts\" integer not null default '0')"
-      }
+      {"type":"index","name":"app_settings_key_unique","tbl_name":"app_settings","sql":"CREATE UNIQUE INDEX \"app_settings_key_unique\" on \"app_settings\" (\"key\")"},
+      {"type":"index","name":"child_memory_child_id_memory_id_unique","tbl_name":"child_memory","sql":"CREATE UNIQUE INDEX \"child_memory_child_id_memory_id_unique\" on \"child_memory\" (\"child_id\", \"memory_id\")"},
+      {"type":"index","name":"children_name_unique","tbl_name":"children","sql":"CREATE UNIQUE INDEX \"children_name_unique\" on \"children\" (\"name\")"},
+      {"type":"index","name":"failed_jobs_uuid_unique","tbl_name":"failed_jobs","sql":"CREATE UNIQUE INDEX \"failed_jobs_uuid_unique\" on \"failed_jobs\" (\"uuid\")"},
+      {"type":"index","name":"jobs_queue_index","tbl_name":"jobs","sql":"CREATE INDEX \"jobs_queue_index\" on \"jobs\" (\"queue\")"},
+      {"type":"index","name":"media_mediable_id_mediable_type_order_index","tbl_name":"media","sql":"CREATE INDEX \"media_mediable_id_mediable_type_order_index\" on \"media\" (\"mediable_id\", \"mediable_type\", \"order\")"},
+      {"type":"index","name":"media_mediable_type_mediable_id_index","tbl_name":"media","sql":"CREATE INDEX \"media_mediable_type_mediable_id_index\" on \"media\" (\"mediable_type\", \"mediable_id\")"},
+      {"type":"index","name":"media_path_index","tbl_name":"media","sql":"CREATE INDEX \"media_path_index\" on \"media\" (\"path\")"},
+      {"type":"index","name":"memories_memory_date_index","tbl_name":"memories","sql":"CREATE INDEX \"memories_memory_date_index\" on \"memories\" (\"memory_date\")"},
+      {"type":"index","name":"memory_tag_memory_id_tag_id_unique","tbl_name":"memory_tag","sql":"CREATE UNIQUE INDEX \"memory_tag_memory_id_tag_id_unique\" on \"memory_tag\" (\"memory_id\", \"tag_id\")"},
+      {"type":"index","name":"memory_tag_tag_id_index","tbl_name":"memory_tag","sql":"CREATE INDEX \"memory_tag_tag_id_index\" on \"memory_tag\" (\"tag_id\")"},
+      {"type":"index","name":"sessions_last_activity_index","tbl_name":"sessions","sql":"CREATE INDEX \"sessions_last_activity_index\" on \"sessions\" (\"last_activity\")"},
+      {"type":"index","name":"sessions_user_id_index","tbl_name":"sessions","sql":"CREATE INDEX \"sessions_user_id_index\" on \"sessions\" (\"user_id\")"},
+      {"type":"index","name":"tags_name_unique","tbl_name":"tags","sql":"CREATE UNIQUE INDEX \"tags_name_unique\" on \"tags\" (\"name\")"},
+      {"type":"index","name":"tags_slug_index","tbl_name":"tags","sql":"CREATE INDEX \"tags_slug_index\" on \"tags\" (\"slug\")"},
+      {"type":"index","name":"tags_slug_unique","tbl_name":"tags","sql":"CREATE UNIQUE INDEX \"tags_slug_unique\" on \"tags\" (\"slug\")"},
+      {"type":"index","name":"two_factor_remembered_devices_token_hash_unique","tbl_name":"two_factor_remembered_devices","sql":"CREATE UNIQUE INDEX \"two_factor_remembered_devices_token_hash_unique\" on \"two_factor_remembered_devices\" (\"token_hash\")"},
+      {"type":"index","name":"upload_sessions_user_id_completed_at_index","tbl_name":"upload_sessions","sql":"CREATE INDEX \"upload_sessions_user_id_completed_at_index\" on \"upload_sessions\" (\"user_id\", \"completed_at\")"},
+      {"type":"index","name":"user_invites_expires_at_index","tbl_name":"user_invites","sql":"CREATE INDEX \"user_invites_expires_at_index\" on \"user_invites\" (\"expires_at\")"},
+      {"type":"index","name":"user_invites_token_unique","tbl_name":"user_invites","sql":"CREATE UNIQUE INDEX \"user_invites_token_unique\" on \"user_invites\" (\"token\")"},
+      {"type":"index","name":"user_invites_user_id_unique","tbl_name":"user_invites","sql":"CREATE UNIQUE INDEX \"user_invites_user_id_unique\" on \"user_invites\" (\"user_id\")"},
+      {"type":"index","name":"users_deactivated_at_index","tbl_name":"users","sql":"CREATE INDEX \"users_deactivated_at_index\" on \"users\" (\"deactivated_at\")"},
+      {"type":"index","name":"users_email_unique","tbl_name":"users","sql":"CREATE UNIQUE INDEX \"users_email_unique\" on \"users\" (\"email\")"},
+      {"type":"table","name":"app_settings","tbl_name":"app_settings","sql":"CREATE TABLE \"app_settings\" (\"id\" integer primary key autoincrement not null, \"key\" varchar not null, \"value\" text, \"created_at\" datetime, \"updated_at\" datetime)"},
+      {"type":"table","name":"cache","tbl_name":"cache","sql":"CREATE TABLE \"cache\" (\"key\" varchar not null, \"value\" text not null, \"expiration\" integer not null, primary key (\"key\"))"},
+      {"type":"table","name":"cache_locks","tbl_name":"cache_locks","sql":"CREATE TABLE \"cache_locks\" (\"key\" varchar not null, \"owner\" varchar not null, \"expiration\" integer not null, primary key (\"key\"))"},
+      {"type":"table","name":"child_memory","tbl_name":"child_memory","sql":"CREATE TABLE \"child_memory\" (\"id\" integer primary key autoincrement not null, \"child_id\" integer not null, \"memory_id\" integer not null, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"child_id\") references \"children\"(\"id\") on delete cascade, foreign key(\"memory_id\") references \"memories\"(\"id\") on delete cascade)"},
+      {"type":"table","name":"children","tbl_name":"children","sql":"CREATE TABLE \"children\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime)"},
+      {"type":"table","name":"failed_jobs","tbl_name":"failed_jobs","sql":"CREATE TABLE \"failed_jobs\" (\"id\" integer primary key autoincrement not null, \"uuid\" varchar not null, \"connection\" text not null, \"queue\" text not null, \"payload\" text not null, \"exception\" text not null, \"failed_at\" datetime not null default CURRENT_TIMESTAMP)"},
+      {"type":"table","name":"job_batches","tbl_name":"job_batches","sql":"CREATE TABLE \"job_batches\" (\"id\" varchar not null, \"name\" varchar not null, \"total_jobs\" integer not null, \"pending_jobs\" integer not null, \"failed_jobs\" integer not null, \"failed_job_ids\" text not null, \"options\" text, \"cancelled_at\" integer, \"created_at\" integer not null, \"finished_at\" integer, primary key (\"id\"))"},
+      {"type":"table","name":"jobs","tbl_name":"jobs","sql":"CREATE TABLE \"jobs\" (\"id\" integer primary key autoincrement not null, \"queue\" varchar not null, \"payload\" text not null, \"attempts\" integer not null, \"reserved_at\" integer, \"available_at\" integer not null, \"created_at\" integer not null)"},
+      {"type":"table","name":"media","tbl_name":"media","sql":"CREATE TABLE \"media\" (\"id\" integer primary key autoincrement not null, \"mediable_type\" varchar not null, \"mediable_id\" integer not null, \"filename\" varchar not null, \"original_filename\" varchar not null, \"mime_type\" varchar not null, \"size\" integer not null, \"disk\" varchar not null default 'local', \"path\" varchar not null, \"type\" varchar not null, \"metadata\" text, \"order\" integer not null default '0', \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"captured_at\" datetime, \"processing_status\" varchar not null default 'complete')"},
+      {"type":"table","name":"memories","tbl_name":"memories","sql":"CREATE TABLE \"memories\" (\"id\" integer primary key autoincrement not null, \"title\" varchar, \"content\" text, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"memory_date\" date, \"user_id\" integer not null, foreign key(\"user_id\") references users(\"id\") on delete restrict on update no action)"},
+      {"type":"table","name":"memories_fts","tbl_name":"memories_fts","sql":"CREATE VIRTUAL TABLE memories_fts USING fts5(\n        title,\n        content,\n        tag_names,\n        clipping_urls,\n        tokenize = 'porter unicode61 remove_diacritics 2'\n    )"},
+      {"type":"table","name":"memories_fts_config","tbl_name":"memories_fts_config","sql":"CREATE TABLE 'memories_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID"},
+      {"type":"table","name":"memories_fts_content","tbl_name":"memories_fts_content","sql":"CREATE TABLE 'memories_fts_content'(id INTEGER PRIMARY KEY, c0, c1, c2, c3)"},
+      {"type":"table","name":"memories_fts_data","tbl_name":"memories_fts_data","sql":"CREATE TABLE 'memories_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"},
+      {"type":"table","name":"memories_fts_docsize","tbl_name":"memories_fts_docsize","sql":"CREATE TABLE 'memories_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)"},
+      {"type":"table","name":"memories_fts_idx","tbl_name":"memories_fts_idx","sql":"CREATE TABLE 'memories_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID"},
+      {"type":"table","name":"memory_tag","tbl_name":"memory_tag","sql":"CREATE TABLE \"memory_tag\" (\"id\" integer primary key autoincrement not null, \"memory_id\" integer not null, \"tag_id\" integer not null, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"memory_id\") references \"memories\"(\"id\") on delete cascade, foreign key(\"tag_id\") references \"tags\"(\"id\") on delete cascade)"},
+      {"type":"table","name":"migrations","tbl_name":"migrations","sql":"CREATE TABLE \"migrations\" (\"id\" integer primary key autoincrement not null, \"migration\" varchar not null, \"batch\" integer not null)"},
+      {"type":"table","name":"password_reset_tokens","tbl_name":"password_reset_tokens","sql":"CREATE TABLE \"password_reset_tokens\" (\"email\" varchar not null, \"token\" varchar not null, \"created_at\" datetime, primary key (\"email\"))"},
+      {"type":"table","name":"sessions","tbl_name":"sessions","sql":"CREATE TABLE \"sessions\" (\"id\" varchar not null, \"user_id\" integer, \"ip_address\" varchar, \"user_agent\" text, \"payload\" text not null, \"last_activity\" integer not null, primary key (\"id\"))"},
+      {"type":"table","name":"sqlite_sequence","tbl_name":"sqlite_sequence","sql":"CREATE TABLE sqlite_sequence(name,seq)"},
+      {"type":"table","name":"tags","tbl_name":"tags","sql":"CREATE TABLE \"tags\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"slug\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime)"},
+      {"type":"table","name":"two_factor_remembered_devices","tbl_name":"two_factor_remembered_devices","sql":"CREATE TABLE \"two_factor_remembered_devices\" (\"id\" integer primary key autoincrement not null, \"user_id\" integer not null, \"token_hash\" varchar not null, \"expires_at\" datetime not null, \"last_used_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade)"},
+      {"type":"table","name":"upload_sessions","tbl_name":"upload_sessions","sql":"CREATE TABLE \"upload_sessions\" (\"id\" varchar not null, \"user_id\" integer not null, \"original_filename\" varchar not null, \"mime_type\" varchar not null, \"total_size\" integer not null, \"total_chunks\" integer not null, \"received_chunks\" integer not null default '0', \"received_chunk_indices\" text not null default '[]', \"disk\" varchar not null default 'local', \"path\" varchar, \"completed_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade, primary key (\"id\"))"},
+      {"type":"table","name":"user_invites","tbl_name":"user_invites","sql":"CREATE TABLE \"user_invites\" (\"id\" integer primary key autoincrement not null, \"user_id\" integer not null, \"token\" varchar not null, \"expires_at\" datetime not null, \"accepted_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade)"},
+      {"type":"table","name":"users","tbl_name":"users","sql":"CREATE TABLE \"users\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"email\" varchar not null, \"email_verified_at\" datetime, \"password\" varchar not null, \"remember_token\" varchar, \"created_at\" datetime, \"updated_at\" datetime, \"two_factor_method\" varchar, \"two_factor_secret\" text, \"two_factor_recovery_codes\" text, \"two_factor_confirmed_at\" datetime, \"role\" varchar not null default 'member', \"deactivated_at\" datetime, \"session_invalidated_at\" datetime)"},
+      {"type":"table","name":"web_clippings","tbl_name":"web_clippings","sql":"CREATE TABLE \"web_clippings\" (\"id\" integer primary key autoincrement not null, \"memory_id\" integer not null, \"url\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"title\" varchar, \"content\" text, \"fetch_attempts\" integer not null default '0', \"screenshot_attempts\" integer not null default '0')"}
     ],
     "tables": {
       "app_settings": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "key",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "value",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"key","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"value","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "app_settings_key_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "key"
-            ]
-          }
+          {"name":"app_settings_key_unique","unique":1,"origin":"c","partial":0,"columns":["key"]}
         ],
         "foreign_keys": []
       },
       "cache": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "key",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "value",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "expiration",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"key","type":"varchar","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"value","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"expiration","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_cache_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "key"
-            ]
-          }
+          {"name":"sqlite_autoindex_cache_1","unique":1,"origin":"pk","partial":0,"columns":["key"]}
         ],
         "foreign_keys": []
       },
       "cache_locks": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "key",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "owner",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "expiration",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"key","type":"varchar","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"owner","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"expiration","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_cache_locks_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "key"
-            ]
-          }
+          {"name":"sqlite_autoindex_cache_locks_1","unique":1,"origin":"pk","partial":0,"columns":["key"]}
         ],
         "foreign_keys": []
       },
       "child_memory": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "child_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "memory_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"child_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"memory_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "child_memory_child_id_memory_id_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "child_id",
-              "memory_id"
-            ]
-          }
+          {"name":"child_memory_child_id_memory_id_unique","unique":1,"origin":"c","partial":0,"columns":["child_id","memory_id"]}
         ],
         "foreign_keys": [
-          {
-            "id": 0,
-            "seq": 0,
-            "table": "memories",
-            "from": "memory_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          },
-          {
-            "id": 1,
-            "seq": 0,
-            "table": "children",
-            "from": "child_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          }
+          {"id":0,"seq":0,"table":"memories","from":"memory_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"},
+          {"id":1,"seq":0,"table":"children","from":"child_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"}
         ]
       },
       "children": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "name",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "deleted_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"name","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"deleted_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "children_name_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "name"
-            ]
-          }
+          {"name":"children_name_unique","unique":1,"origin":"c","partial":0,"columns":["name"]}
         ],
         "foreign_keys": []
       },
       "failed_jobs": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "uuid",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "connection",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "queue",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "payload",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "exception",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "failed_at",
-            "type": "datetime",
-            "notnull": 1,
-            "dflt_value": "CURRENT_TIMESTAMP",
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"uuid","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"connection","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"queue","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"payload","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"exception","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"failed_at","type":"datetime","notnull":1,"dflt_value":"CURRENT_TIMESTAMP","pk":0}
         ],
         "indexes": [
-          {
-            "name": "failed_jobs_uuid_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "uuid"
-            ]
-          }
+          {"name":"failed_jobs_uuid_unique","unique":1,"origin":"c","partial":0,"columns":["uuid"]}
         ],
         "foreign_keys": []
       },
       "job_batches": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "name",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "total_jobs",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "pending_jobs",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "failed_jobs",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "failed_job_ids",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "options",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 7,
-            "name": "cancelled_at",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 8,
-            "name": "created_at",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 9,
-            "name": "finished_at",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"varchar","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"name","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"total_jobs","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"pending_jobs","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"failed_jobs","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"failed_job_ids","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"options","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":7,"name":"cancelled_at","type":"INTEGER","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":8,"name":"created_at","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":9,"name":"finished_at","type":"INTEGER","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_job_batches_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "id"
-            ]
-          }
+          {"name":"sqlite_autoindex_job_batches_1","unique":1,"origin":"pk","partial":0,"columns":["id"]}
         ],
         "foreign_keys": []
       },
       "jobs": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "queue",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "payload",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "attempts",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "reserved_at",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "available_at",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "created_at",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"queue","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"payload","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"attempts","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"reserved_at","type":"INTEGER","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"available_at","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"created_at","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "jobs_queue_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "queue"
-            ]
-          }
+          {"name":"jobs_queue_index","unique":0,"origin":"c","partial":0,"columns":["queue"]}
         ],
         "foreign_keys": []
       },
       "media": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "mediable_type",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "mediable_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "filename",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "original_filename",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "mime_type",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "size",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 7,
-            "name": "disk",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": "'local'",
-            "pk": 0
-          },
-          {
-            "cid": 8,
-            "name": "path",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 9,
-            "name": "type",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 10,
-            "name": "metadata",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 11,
-            "name": "order",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": "'0'",
-            "pk": 0
-          },
-          {
-            "cid": 12,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 13,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 14,
-            "name": "deleted_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 15,
-            "name": "captured_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 16,
-            "name": "processing_status",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": "'complete'",
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"mediable_type","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"mediable_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"filename","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"original_filename","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"mime_type","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"size","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":7,"name":"disk","type":"varchar","notnull":1,"dflt_value":"'local'","pk":0},
+          {"cid":8,"name":"path","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":9,"name":"type","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":10,"name":"metadata","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":11,"name":"order","type":"INTEGER","notnull":1,"dflt_value":"'0'","pk":0},
+          {"cid":12,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":13,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":14,"name":"deleted_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":15,"name":"captured_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":16,"name":"processing_status","type":"varchar","notnull":1,"dflt_value":"'complete'","pk":0}
         ],
         "indexes": [
-          {
-            "name": "media_mediable_id_mediable_type_order_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "mediable_id",
-              "mediable_type",
-              "order"
-            ]
-          },
-          {
-            "name": "media_mediable_type_mediable_id_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "mediable_type",
-              "mediable_id"
-            ]
-          },
-          {
-            "name": "media_path_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "path"
-            ]
-          }
+          {"name":"media_mediable_id_mediable_type_order_index","unique":0,"origin":"c","partial":0,"columns":["mediable_id","mediable_type","order"]},
+          {"name":"media_mediable_type_mediable_id_index","unique":0,"origin":"c","partial":0,"columns":["mediable_type","mediable_id"]},
+          {"name":"media_path_index","unique":0,"origin":"c","partial":0,"columns":["path"]}
         ],
         "foreign_keys": []
       },
       "memories": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "title",
-            "type": "varchar",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "content",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "deleted_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "memory_date",
-            "type": "date",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 7,
-            "name": "user_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"title","type":"varchar","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"content","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"deleted_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"memory_date","type":"date","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":7,"name":"user_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "memories_memory_date_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "memory_date"
-            ]
-          }
+          {"name":"memories_memory_date_index","unique":0,"origin":"c","partial":0,"columns":["memory_date"]}
         ],
         "foreign_keys": [
-          {
-            "id": 0,
-            "seq": 0,
-            "table": "users",
-            "from": "user_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "RESTRICT",
-            "match": "NONE"
-          }
+          {"id":0,"seq":0,"table":"users","from":"user_id","to":"id","on_update":"NO ACTION","on_delete":"RESTRICT","match":"NONE"}
         ]
       },
       "memories_fts": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "title",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 1,
-            "name": "content",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "tag_names",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "clipping_urls",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"title","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":1,"name":"content","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"tag_names","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"clipping_urls","type":"","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [],
         "foreign_keys": []
       },
       "memories_fts_config": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "k",
-            "type": "",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "v",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"k","type":"","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"v","type":"","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_memories_fts_config_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "k"
-            ]
-          }
+          {"name":"sqlite_autoindex_memories_fts_config_1","unique":1,"origin":"pk","partial":0,"columns":["k"]}
         ],
         "foreign_keys": []
       },
       "memories_fts_content": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "c0",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "c1",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "c2",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "c3",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":0,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"c0","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"c1","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"c2","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"c3","type":"","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [],
         "foreign_keys": []
       },
       "memories_fts_data": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "block",
-            "type": "BLOB",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":0,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"block","type":"BLOB","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [],
         "foreign_keys": []
       },
       "memories_fts_docsize": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "sz",
-            "type": "BLOB",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":0,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"sz","type":"BLOB","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [],
         "foreign_keys": []
       },
       "memories_fts_idx": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "segid",
-            "type": "",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "term",
-            "type": "",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 2
-          },
-          {
-            "cid": 2,
-            "name": "pgno",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"segid","type":"","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"term","type":"","notnull":1,"dflt_value":null,"pk":2},
+          {"cid":2,"name":"pgno","type":"","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_memories_fts_idx_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "segid",
-              "term"
-            ]
-          }
+          {"name":"sqlite_autoindex_memories_fts_idx_1","unique":1,"origin":"pk","partial":0,"columns":["segid","term"]}
         ],
         "foreign_keys": []
       },
       "memory_tag": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "memory_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "tag_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"memory_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"tag_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "memory_tag_memory_id_tag_id_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "memory_id",
-              "tag_id"
-            ]
-          },
-          {
-            "name": "memory_tag_tag_id_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "tag_id"
-            ]
-          }
+          {"name":"memory_tag_memory_id_tag_id_unique","unique":1,"origin":"c","partial":0,"columns":["memory_id","tag_id"]},
+          {"name":"memory_tag_tag_id_index","unique":0,"origin":"c","partial":0,"columns":["tag_id"]}
         ],
         "foreign_keys": [
-          {
-            "id": 0,
-            "seq": 0,
-            "table": "tags",
-            "from": "tag_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          },
-          {
-            "id": 1,
-            "seq": 0,
-            "table": "memories",
-            "from": "memory_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          }
+          {"id":0,"seq":0,"table":"tags","from":"tag_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"},
+          {"id":1,"seq":0,"table":"memories","from":"memory_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"}
         ]
       },
       "migrations": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "migration",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "batch",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"migration","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"batch","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0}
         ],
         "indexes": [],
         "foreign_keys": []
       },
       "password_reset_tokens": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "email",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "token",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"email","type":"varchar","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"token","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_password_reset_tokens_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "email"
-            ]
-          }
+          {"name":"sqlite_autoindex_password_reset_tokens_1","unique":1,"origin":"pk","partial":0,"columns":["email"]}
         ],
         "foreign_keys": []
       },
       "sessions": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "user_id",
-            "type": "INTEGER",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "ip_address",
-            "type": "varchar",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "user_agent",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "payload",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "last_activity",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"varchar","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"user_id","type":"INTEGER","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"ip_address","type":"varchar","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"user_agent","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"payload","type":"TEXT","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"last_activity","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sessions_last_activity_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "last_activity"
-            ]
-          },
-          {
-            "name": "sessions_user_id_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "user_id"
-            ]
-          },
-          {
-            "name": "sqlite_autoindex_sessions_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "id"
-            ]
-          }
+          {"name":"sessions_last_activity_index","unique":0,"origin":"c","partial":0,"columns":["last_activity"]},
+          {"name":"sessions_user_id_index","unique":0,"origin":"c","partial":0,"columns":["user_id"]},
+          {"name":"sqlite_autoindex_sessions_1","unique":1,"origin":"pk","partial":0,"columns":["id"]}
         ],
         "foreign_keys": []
       },
       "sqlite_sequence": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "name",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 1,
-            "name": "seq",
-            "type": "",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"name","type":"","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":1,"name":"seq","type":"","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [],
         "foreign_keys": []
       },
       "tags": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "name",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "slug",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "deleted_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"name","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"slug","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"deleted_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "tags_name_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "name"
-            ]
-          },
-          {
-            "name": "tags_slug_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "slug"
-            ]
-          },
-          {
-            "name": "tags_slug_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "slug"
-            ]
-          }
+          {"name":"tags_name_unique","unique":1,"origin":"c","partial":0,"columns":["name"]},
+          {"name":"tags_slug_index","unique":0,"origin":"c","partial":0,"columns":["slug"]},
+          {"name":"tags_slug_unique","unique":1,"origin":"c","partial":0,"columns":["slug"]}
         ],
         "foreign_keys": []
       },
       "two_factor_remembered_devices": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "user_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "token_hash",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "expires_at",
-            "type": "datetime",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "last_used_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"user_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"token_hash","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"expires_at","type":"datetime","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"last_used_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "two_factor_remembered_devices_token_hash_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "token_hash"
-            ]
-          }
+          {"name":"two_factor_remembered_devices_token_hash_unique","unique":1,"origin":"c","partial":0,"columns":["token_hash"]}
         ],
         "foreign_keys": [
-          {
-            "id": 0,
-            "seq": 0,
-            "table": "users",
-            "from": "user_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          }
+          {"id":0,"seq":0,"table":"users","from":"user_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"}
         ]
       },
       "upload_sessions": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "user_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "original_filename",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "mime_type",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "total_size",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "total_chunks",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "received_chunks",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": "'0'",
-            "pk": 0
-          },
-          {
-            "cid": 7,
-            "name": "received_chunk_indices",
-            "type": "TEXT",
-            "notnull": 1,
-            "dflt_value": "'[]'",
-            "pk": 0
-          },
-          {
-            "cid": 8,
-            "name": "disk",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": "'local'",
-            "pk": 0
-          },
-          {
-            "cid": 9,
-            "name": "path",
-            "type": "varchar",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 10,
-            "name": "completed_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 11,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 12,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"varchar","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"user_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"original_filename","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"mime_type","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"total_size","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"total_chunks","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"received_chunks","type":"INTEGER","notnull":1,"dflt_value":"'0'","pk":0},
+          {"cid":7,"name":"received_chunk_indices","type":"TEXT","notnull":1,"dflt_value":"'[]'","pk":0},
+          {"cid":8,"name":"disk","type":"varchar","notnull":1,"dflt_value":"'local'","pk":0},
+          {"cid":9,"name":"path","type":"varchar","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":10,"name":"completed_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":11,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":12,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "sqlite_autoindex_upload_sessions_1",
-            "unique": 1,
-            "origin": "pk",
-            "partial": 0,
-            "columns": [
-              "id"
-            ]
-          },
-          {
-            "name": "upload_sessions_user_id_completed_at_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "user_id",
-              "completed_at"
-            ]
-          }
+          {"name":"sqlite_autoindex_upload_sessions_1","unique":1,"origin":"pk","partial":0,"columns":["id"]},
+          {"name":"upload_sessions_user_id_completed_at_index","unique":0,"origin":"c","partial":0,"columns":["user_id","completed_at"]}
         ],
         "foreign_keys": [
-          {
-            "id": 0,
-            "seq": 0,
-            "table": "users",
-            "from": "user_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          }
+          {"id":0,"seq":0,"table":"users","from":"user_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"}
         ]
       },
       "user_invites": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "user_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "token",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "expires_at",
-            "type": "datetime",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "accepted_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"user_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"token","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"expires_at","type":"datetime","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"accepted_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "user_invites_expires_at_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "expires_at"
-            ]
-          },
-          {
-            "name": "user_invites_token_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "token"
-            ]
-          },
-          {
-            "name": "user_invites_user_id_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "user_id"
-            ]
-          }
+          {"name":"user_invites_expires_at_index","unique":0,"origin":"c","partial":0,"columns":["expires_at"]},
+          {"name":"user_invites_token_unique","unique":1,"origin":"c","partial":0,"columns":["token"]},
+          {"name":"user_invites_user_id_unique","unique":1,"origin":"c","partial":0,"columns":["user_id"]}
         ],
         "foreign_keys": [
-          {
-            "id": 0,
-            "seq": 0,
-            "table": "users",
-            "from": "user_id",
-            "to": "id",
-            "on_update": "NO ACTION",
-            "on_delete": "CASCADE",
-            "match": "NONE"
-          }
+          {"id":0,"seq":0,"table":"users","from":"user_id","to":"id","on_update":"NO ACTION","on_delete":"CASCADE","match":"NONE"}
         ]
       },
       "users": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "name",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "email",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "email_verified_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "password",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "remember_token",
-            "type": "varchar",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 7,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 8,
-            "name": "two_factor_method",
-            "type": "varchar",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 9,
-            "name": "two_factor_secret",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 10,
-            "name": "two_factor_recovery_codes",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 11,
-            "name": "two_factor_confirmed_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 12,
-            "name": "role",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": "'member'",
-            "pk": 0
-          },
-          {
-            "cid": 13,
-            "name": "deactivated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 14,
-            "name": "session_invalidated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"name","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"email","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"email_verified_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"password","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"remember_token","type":"varchar","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":7,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":8,"name":"two_factor_method","type":"varchar","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":9,"name":"two_factor_secret","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":10,"name":"two_factor_recovery_codes","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":11,"name":"two_factor_confirmed_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":12,"name":"role","type":"varchar","notnull":1,"dflt_value":"'member'","pk":0},
+          {"cid":13,"name":"deactivated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":14,"name":"session_invalidated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
         ],
         "indexes": [
-          {
-            "name": "users_deactivated_at_index",
-            "unique": 0,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "deactivated_at"
-            ]
-          },
-          {
-            "name": "users_email_unique",
-            "unique": 1,
-            "origin": "c",
-            "partial": 0,
-            "columns": [
-              "email"
-            ]
-          }
+          {"name":"users_deactivated_at_index","unique":0,"origin":"c","partial":0,"columns":["deactivated_at"]},
+          {"name":"users_email_unique","unique":1,"origin":"c","partial":0,"columns":["email"]}
         ],
         "foreign_keys": []
       },
       "web_clippings": {
         "columns": [
-          {
-            "cid": 0,
-            "name": "id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 1
-          },
-          {
-            "cid": 1,
-            "name": "memory_id",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 2,
-            "name": "url",
-            "type": "varchar",
-            "notnull": 1,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 3,
-            "name": "created_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 4,
-            "name": "updated_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 5,
-            "name": "deleted_at",
-            "type": "datetime",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 6,
-            "name": "title",
-            "type": "varchar",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 7,
-            "name": "content",
-            "type": "TEXT",
-            "notnull": 0,
-            "dflt_value": null,
-            "pk": 0
-          },
-          {
-            "cid": 8,
-            "name": "fetch_attempts",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": "'0'",
-            "pk": 0
-          },
-          {
-            "cid": 9,
-            "name": "screenshot_attempts",
-            "type": "INTEGER",
-            "notnull": 1,
-            "dflt_value": "'0'",
-            "pk": 0
-          }
+          {"cid":0,"name":"id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":1},
+          {"cid":1,"name":"memory_id","type":"INTEGER","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":2,"name":"url","type":"varchar","notnull":1,"dflt_value":null,"pk":0},
+          {"cid":3,"name":"created_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":4,"name":"updated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":5,"name":"deleted_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":6,"name":"title","type":"varchar","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":7,"name":"content","type":"TEXT","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":8,"name":"fetch_attempts","type":"INTEGER","notnull":1,"dflt_value":"'0'","pk":0},
+          {"cid":9,"name":"screenshot_attempts","type":"INTEGER","notnull":1,"dflt_value":"'0'","pk":0}
         ],
         "indexes": [],
         "foreign_keys": []

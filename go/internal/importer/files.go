@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/diegovogel/klog/internal/store"
 )
 
 // copyFiles is step 5: every file a row names goes from <from>'s private
@@ -113,17 +116,13 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 		return err
 	}
 
-	sorted := make([]string, 0, len(dirs))
-	for d := range dirs {
-		sorted = append(sorted, d)
-	}
 	// Deepest first, so a folder is synced after the folders inside it.
-	slices.SortFunc(sorted, func(a, b string) int {
+	sorted := slices.SortedFunc(maps.Keys(dirs), func(a, b string) int {
 		return strings.Count(b, string(filepath.Separator)) - strings.Count(a, string(filepath.Separator))
 	})
 	sorted = append(sorted, filepath.Join(to, "media"), filepath.Join(to, "chunks"), to)
 	for _, d := range sorted {
-		if err := syncDir(d); err != nil {
+		if err := store.SyncPath(d); err != nil {
 			return err
 		}
 	}
@@ -190,16 +189,4 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 		return errMismatch
 	}
 	return nil
-}
-
-func syncDir(dir string) error {
-	f, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return fmt.Errorf("fsync %s: %w", dir, err)
-	}
-	return f.Close()
 }

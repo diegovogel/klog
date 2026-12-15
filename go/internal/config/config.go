@@ -146,9 +146,6 @@ var Names = []string{
 	"KLOG_CHROMIUM_NO_SANDBOX", "KLOG_DEMO", "KLOG_DEMO_EMAIL", "KLOG_DEMO_PASSWORD", "KLOG_DEMO_RESET_CRON",
 }
 
-// Secrets are the settings never printed.
-var Secrets = []string{"KLOG_SECRET", "KLOG_PREVIOUS_SECRETS", "KLOG_SMTP_PASSWORD"}
-
 // Load reads the settings. environ is the process environment (os.Environ);
 // envFile, when not empty, is the file named by --env-file. The environment
 // wins over the file. An empty value counts as unset.
@@ -565,8 +562,8 @@ func checkCron(v string) error {
 // redacted (`klog config check`).
 func (c *Config) Describe() [][2]string {
 	prev := make([]string, len(c.PreviousSecrets))
-	for i := range prev {
-		prev[i] = "[redacted]"
+	for i, p := range c.PreviousSecrets {
+		prev[i] = p.String()
 	}
 	proxies := make([]string, len(c.TrustedProxies))
 	for i, p := range c.TrustedProxies {

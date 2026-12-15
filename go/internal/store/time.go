@@ -20,7 +20,3 @@ func ParseTime(s string) (time.Time, error) {
 	}
 	return t, nil
 }
-
-// FormatDate is memory_date's stored form: midnight of the day, as the
-// datetime cast in Memory.php writes a date.
-func FormatDate(t time.Time) string { return t.Format("2006-01-02") + " 00:00:00" }

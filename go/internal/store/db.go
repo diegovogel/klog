@@ -92,7 +92,10 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error {
 // the demo wipe.
 func (db *DB) WriteFor(ctx context.Context, d time.Duration, fn func(tx *Tx) error) error {
 	gid := goroutineID()
-	if ctx.Value(writeMarker{}) != nil || db.writer.Load() == gid {
+	// The goroutine check catches the usual mistake, an inner Write given
+	// the outer ctx; the marker catches one given tx.Context() on another
+	// goroutine.
+	if InWrite(ctx) || db.writer.Load() == gid {
 		if testing.Testing() {
 			panic(ErrNestedWrite)
 		}
@@ -107,8 +110,10 @@ func (db *DB) WriteFor(ctx context.Context, d time.Duration, fn func(tx *Tx) err
 	}
 	db.writer.Store(gid)
 	// Both run on a panic in fn too, so the one write connection never stays
-	// inside a transaction.
-	defer db.writer.Store(0)
+	// inside a transaction. Commit and Rollback free the connection before
+	// this runs, so another goroutine's Write may already have stored its
+	// own id: clear only ours.
+	defer db.writer.CompareAndSwap(gid, 0)
 	defer sqlTx.Rollback()
 	if err := fn(&Tx{tx: sqlTx, ctx: ctx}); err != nil {
 		return err

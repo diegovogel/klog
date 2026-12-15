@@ -255,7 +255,7 @@ func (c *copier) reseal(id int64, column string, v store.Text, list bool) store.
 		return fail(err)
 	}
 	if list {
-		if _, err := c.keys.decryptStringList(v.V); err != nil {
+		if _, err := parseStringList(plaintext); err != nil {
 			return fail(err)
 		}
 	}
@@ -436,18 +436,11 @@ func (c *copier) sequences(ctx context.Context, tx *store.Tx) error {
 		if err := r.Scan(&name, &seq); err != nil {
 			return err
 		}
-		if !slices.Contains(copiedTables, name) {
+		if !slices.Contains(store.Tables, name) || notCopied[name] != "" {
 			return nil
 		}
 		return store.ImportSequence(ctx, tx, name, seq)
 	})
-}
-
-// copiedTables are the domain tables copied row for row; the others are
-// counted on the source side only.
-var copiedTables = []string{
-	"users", "user_invites", "memories", "media", "web_clippings", "tags", "memory_tag", "children",
-	"child_memory", "upload_sessions", "app_settings",
 }
 
 // notCopied are the domain tables left behind on purpose (step 4).
@@ -485,10 +478,14 @@ func (r *Report) countTables(ctx context.Context, src *sql.DB, dst *store.DB) er
 	for _, table := range append(slices.Clone(store.Tables), "memories_fts") {
 		var tc TableCount
 		tc.Table = table
-		if err := src.QueryRowContext(ctx, srcCountSQL[table]).Scan(&tc.Source); err != nil {
+		// Laravel's tables have the same names, so store's counts run
+		// unchanged on the source.
+		n, err := store.CountRows(ctx, src, table)
+		if err != nil {
 			return fmt.Errorf("counting the Laravel %s: %w", table, err)
 		}
-		n, err := store.CountRows(ctx, dst.Read(), table)
+		tc.Source = n
+		n, err = store.CountRows(ctx, dst.Read(), table)
 		if err != nil {
 			return err
 		}

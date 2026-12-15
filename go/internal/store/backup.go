@@ -58,7 +58,7 @@ func Backup(ctx context.Context, drv sqlite.Driver, path, dest string) (err erro
 	if err := os.Chmod(snapshot, 0o600); err != nil {
 		return err
 	}
-	if err := syncPath(snapshot); err != nil {
+	if err := SyncPath(snapshot); err != nil {
 		return err
 	}
 	if err := os.Link(snapshot, dest); err != nil {
@@ -70,10 +70,11 @@ func Backup(ctx context.Context, drv sqlite.Driver, path, dest string) (err erro
 	if err := os.RemoveAll(tmpDir); err != nil {
 		return err
 	}
-	return syncPath(dir)
+	return SyncPath(dir)
 }
 
-func syncPath(p string) error {
+// SyncPath fsyncs a file or folder.
+func SyncPath(p string) error {
 	f, err := os.Open(p)
 	if err != nil {
 		return err

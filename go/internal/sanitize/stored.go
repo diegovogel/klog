@@ -1,6 +1,7 @@
 package sanitize
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,9 +30,17 @@ import (
 // Clipping start tags (the extractor): an allowed name in any case, as
 // <name> or <name/>, never with attributes.
 
-var memoryNames = []string{"strong", "em", "a", "br"}
-
-var clippingNames = []string{"h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "br", "blockquote"}
+// memoryNames and linkAttrs come from the writer's own list, so the check
+// and the sanitizer cannot drift apart.
+var memoryNames, linkAttrs = func() (names, link []string) {
+	for _, t := range memoryTags {
+		names = append(names, t.name)
+		if t.name == "a" {
+			link = t.attrs
+		}
+	}
+	return names, link
+}()
 
 // StoredMemory is the read-path check for memories.content. Content that
 // passes comes back unchanged with ok true; anything else comes back escaped
@@ -159,7 +168,7 @@ func linkTag(s string, i int) int {
 	for strings.HasPrefix(s[j:], " ") {
 		j++
 		var name string
-		for _, n := range []string{"href", "target", "rel"} {
+		for _, n := range linkAttrs {
 			if strings.HasPrefix(s[j:], n+`="`) {
 				name = n
 			}
@@ -196,11 +205,8 @@ func escapedValue(v string) bool {
 		case 0, '"', '\'', '<', '>':
 			return false
 		case '&':
-			ok := false
-			for _, ref := range []string{"&amp;", "&quot;", "&#039;", "&lt;", "&gt;"} {
-				ok = ok || strings.HasPrefix(v[k:], ref)
-			}
-			if !ok {
+			refs := []string{"&amp;", "&quot;", "&#039;", "&lt;", "&gt;"}
+			if !slices.ContainsFunc(refs, func(r string) bool { return strings.HasPrefix(v[k:], r) }) {
 				return false
 			}
 		}

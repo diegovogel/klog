@@ -47,10 +47,6 @@ func HTMLSpecialChars(s string) string {
 	if !utf8.ValidString(s) {
 		return ""
 	}
-	return escapeSpecial(s)
-}
-
-func escapeSpecial(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + len(s)/8)
 	for i := 0; i < len(s); i++ {
