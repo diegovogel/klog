@@ -1,0 +1,348 @@
+package harness
+
+import (
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Options changes how an instance is started. There is deliberately no
+// option for concurrent PHP workers: `php -S` with PHP_CLI_SERVER_WORKERS
+// answers "database is locked" under parallel requests, so concurrency
+// cases stay native tests (architecture 13.7). There is no Reset either: a
+// test that needs a clean app starts another instance.
+type Options struct {
+	Demo bool // IS_DEMO=true (PHP), KLOG_DEMO=true (Go)
+
+	// Env sets Laravel settings for this instance. Only the names in
+	// overridable are accepted, and the interlock checks the result.
+	Env map[string]string
+
+	// ErrorsExpected skips the end-of-test check that the app logged
+	// nothing and mailed no error to the maintainer.
+	ErrorsExpected bool
+}
+
+// Instance is one running app with its own folder, database, mailbox and
+// port.
+type Instance struct {
+	Target  string
+	Root    string // instance folder
+	BaseURL string // http://127.0.0.1:PORT
+	Mail    *Sink
+
+	// Fixtures writes rows into this instance's database in the schema of
+	// its target. Use the CreateUser and CreateMemory helpers in tests.
+	Fixtures Fixtures
+
+	t        testing.TB
+	tpl      *template
+	opts     Options
+	env      map[string]string
+	proc     *process
+	closed   bool
+	exitSeen bool
+}
+
+// New starts a fresh instance and registers its cleanup with t. The test
+// must have declared its phase with GoFrom.
+func New(t testing.TB, opts Options) *Instance {
+	t.Helper()
+	if _, err := declaredPhase(t); err != nil {
+		t.Fatal(err)
+	}
+	target, err := Target()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkOverrides(opts.Env); err != nil {
+		t.Fatal(err)
+	}
+	tpl, err := sharedTemplate(target)
+	if err != nil {
+		t.Fatalf("harness template: %v", err)
+	}
+	root, err := os.MkdirTemp(filepath.Join(tpl.dir, "instances"), "i-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := &Instance{Target: target, Root: root, t: t, tpl: tpl, opts: opts}
+	t.Cleanup(i.Close)
+
+	if i.Mail, err = StartSink(); err != nil {
+		t.Fatalf("smtp sink: %v", err)
+	}
+	if target == TargetGo {
+		err = i.startGo()
+	} else {
+		err = i.startPHP()
+	}
+	if err != nil {
+		t.Fatalf("start %s app: %v\nserver output:\n%s", target, err, tail(i.ServerLog(), 30))
+	}
+	return i
+}
+
+func (i *Instance) startPHP() error {
+	if err := makeStorageDirs(i.Root); err != nil {
+		return err
+	}
+	dbPath := filepath.Join(i.Root, "klog.sqlite")
+	if err := copyFile(i.tpl.dbPath, dbPath); err != nil {
+		return err
+	}
+	i.env = phpEnv(phpEnvSpec{root: i.Root, shared: i.tpl.dir, appKey: i.tpl.appKey, mailPort: i.Mail.Port,
+		demo: i.opts.Demo, override: i.opts.Env})
+	// The interlock runs on every instance's own environment, not only the
+	// template's, so an option can never open a way around it.
+	if err := checkPHPEnv(i.tpl.scan, i.env, i.Root, i.tpl.dir); err != nil {
+		return err
+	}
+	w, err := newPHPWriter(dbPath, i.tpl.appKey, i.tpl.repo)
+	if err != nil {
+		return err
+	}
+	i.Fixtures = w
+
+	router := filepath.Join(i.tpl.repo, "vendor", "laravel", "framework", "src", "Illuminate", "Foundation", "resources", "server.php")
+	argv := []string{PHPBin()}
+	argv = append(argv, phpArgs()...)
+	// Every server is a new process with an empty opcache, so its first
+	// request would compile the whole framework. The file cache lets the
+	// servers of one run share compiled scripts from the template folder.
+	argv = append(argv, "-d", "opcache.file_cache="+i.tpl.opcacheDir)
+	// Port 0: PHP binds a free port and prints it, so there is no window in
+	// which another process can take the port between choosing and binding.
+	argv = append(argv, "-S", "127.0.0.1:0", router)
+	p, err := startProcess(processSpec{
+		argv: argv,
+		// server.php serves static files from the working directory. The
+		// router only reads there; every write goes to the instance folder.
+		dir:     filepath.Join(i.tpl.repo, "public"),
+		env:     envList(i.env),
+		logPath: i.serverLogPath(),
+		readyRE: phpReadyRE,
+	})
+	if err != nil {
+		return err
+	}
+	i.proc = p
+	i.BaseURL = "http://127.0.0.1:" + strconv.Itoa(p.port)
+	return nil
+}
+
+func (i *Instance) startGo() error {
+	dataDir := filepath.Join(i.Root, "data")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return err
+	}
+	i.env = goEnv(goEnvSpec{dataDir: dataDir, mailPort: i.Mail.Port, demo: i.opts.Demo})
+	for k, v := range goOverrides(i.opts.Env) {
+		i.env[k] = v
+	}
+	i.Fixtures = goWriter{}
+	p, err := startProcess(processSpec{
+		argv:    []string{i.tpl.binary, "serve"},
+		dir:     i.Root,
+		env:     envList(i.env),
+		logPath: i.serverLogPath(),
+		readyRE: goReadyRE,
+	})
+	if err != nil {
+		return err
+	}
+	i.proc = p
+	i.BaseURL = "http://127.0.0.1:" + strconv.Itoa(p.port)
+	return nil
+}
+
+type goEnvSpec struct {
+	dataDir  string
+	mailPort int
+	demo     bool
+}
+
+// goEnv is the Go app's whole environment, built from scratch (architecture
+// section 7). The secret is fixed: the Go-schema fixture writer of phase 3
+// seals 2FA columns with it.
+func goEnv(s goEnvSpec) map[string]string {
+	return map[string]string{
+		"PATH":                  os.Getenv("PATH"),
+		"KLOG_LISTEN":           "127.0.0.1:0",
+		"KLOG_URL":              appURL,
+		"KLOG_DATA_DIR":         s.dataDir,
+		"KLOG_SECRET":           base64.StdEncoding.EncodeToString([]byte("parity-harness-secret-32-bytes!!")),
+		"KLOG_LOG_LEVEL":        "debug",
+		"KLOG_MAIL_TRANSPORT":   "smtp",
+		"KLOG_SMTP_HOST":        "127.0.0.1",
+		"KLOG_SMTP_PORT":        strconv.Itoa(s.mailPort),
+		"KLOG_SMTP_TLS":         "none",
+		"KLOG_MAIL_FROM":        "klog@example.test",
+		"KLOG_MAIL_FROM_NAME":   "Klog",
+		"KLOG_MAINTAINER_EMAIL": MaintainerEmail,
+		"KLOG_DEMO":             strconv.FormatBool(s.demo),
+		"KLOG_BCRYPT_COST":      strconv.Itoa(BcryptCost),
+	}
+}
+
+func (i *Instance) serverLogPath() string { return filepath.Join(i.Root, "server.log") }
+
+// Close stops the server and the sink, checks that the test left the app
+// quiet, and removes the folder. New registers it with t.Cleanup.
+func (i *Instance) Close() {
+	if i.closed {
+		return
+	}
+	i.closed = true
+	if i.proc != nil {
+		if !i.opts.ErrorsExpected && !i.t.Failed() && !i.t.Skipped() {
+			i.requireQuiet()
+		}
+		// A server that died after the test's last response is still a
+		// failure. hasExited alone races the goroutine that reaps the
+		// watchdog, so the port is tried too, and after the stop, how the
+		// watchdog ended.
+		exited := i.proc.hasExited() || i.proc.refusing()
+		i.proc.stop()
+		if !i.exitSeen && (exited || i.proc.diedOnItsOwn()) {
+			i.t.Errorf("the %s server exited during the test", i.Target)
+		}
+	}
+	if i.Mail != nil {
+		i.Mail.Close()
+	}
+	if i.t.Failed() {
+		i.t.Logf("server log (tail):\n%s", tail(i.ServerLog(), 30))
+		if i.Target == TargetPHP {
+			i.t.Logf("laravel.log (tail):\n%s", tail(i.AppLog(), 30))
+		}
+	}
+	os.RemoveAll(i.Root)
+}
+
+// requireQuiet fails a test whose requests made the app log anything, or
+// mail an error to the maintainer. It turns any unexpected warning or
+// exception into a failure.
+func (i *Instance) requireQuiet() {
+	if i.Target == TargetPHP {
+		if log := i.AppLog(); log != "" {
+			i.t.Errorf("laravel.log is not empty:\n%.800s", log)
+		}
+	}
+	if _, ok := i.Mail.WaitFor(MaintainerEmail, 0); ok {
+		i.t.Error("an error mail was sent to the maintainer")
+	}
+}
+
+// checkAlive is called after every request: a server that has exited fails
+// the test even when the request itself got an answer.
+func (i *Instance) checkAlive(t testing.TB) {
+	t.Helper()
+	if i.proc != nil && i.proc.hasExited() {
+		i.exitSeen = true
+		t.Fatalf("the %s server has exited\nserver output:\n%s", i.Target, tail(i.ServerLog(), 30))
+	}
+}
+
+// ServerLog is the server's own output: php -S request lines and PHP
+// warnings, or the Go binary's stdout and stderr.
+func (i *Instance) ServerLog() string { return readFile(i.serverLogPath()) }
+
+// AppLog is Laravel's storage/logs/laravel.log. Empty on the Go target.
+func (i *Instance) AppLog() string {
+	if i.Target != TargetPHP {
+		return ""
+	}
+	return readFile(filepath.Join(i.Root, "storage", "logs", "laravel.log"))
+}
+
+// MediaPath is where uploaded files land: Laravel's local disk.
+func (i *Instance) MediaPath() string {
+	if i.Target == TargetGo {
+		return filepath.Join(i.Root, "data", "media")
+	}
+	return filepath.Join(i.Root, "storage", "app", "private")
+}
+
+// CreateUser writes a user fixture and returns its id.
+func (i *Instance) CreateUser(u User) int64 {
+	i.t.Helper()
+	id, err := i.Fixtures.CreateUser(u)
+	if err != nil {
+		i.t.Fatalf("CreateUser: %v", err)
+	}
+	return id
+}
+
+// CreateMemory writes a memory fixture and returns its id.
+func (i *Instance) CreateMemory(m Memory) int64 {
+	i.t.Helper()
+	id, err := i.Fixtures.CreateMemory(m)
+	if err != nil {
+		i.t.Fatalf("CreateMemory: %v", err)
+	}
+	return id
+}
+
+// SQL runs a statement against the instance database and returns its
+// output. The domain tables have the same shape on both targets (plan,
+// ground rule 6).
+func (i *Instance) SQL(query string) string {
+	i.t.Helper()
+	out, err := i.Fixtures.Exec(query)
+	if err != nil {
+		i.t.Fatalf("SQL: %v", err)
+	}
+	return out
+}
+
+// Rows runs a query and returns its rows as column maps.
+func (i *Instance) Rows(query string) []map[string]any {
+	i.t.Helper()
+	rows, err := i.Fixtures.Rows(query)
+	if err != nil {
+		i.t.Fatalf("Rows: %v", err)
+	}
+	return rows
+}
+
+func copyFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0o644)
+}
+
+func readFile(path string) string {
+	b, _ := os.ReadFile(path)
+	return string(b)
+}
+
+func tail(s string, lines int) string {
+	parts := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(parts) > lines {
+		parts = parts[len(parts)-lines:]
+	}
+	return strings.Join(parts, "\n")
+}
+
+// WaitFor polls cond until it holds or the timeout passes. Effects of a Go
+// background worker are not there when the response returns, as they are
+// with PHP's sync queue.
+func WaitFor(timeout time.Duration, cond func() bool) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		if cond() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

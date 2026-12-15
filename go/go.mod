@@ -1,0 +1,3 @@
+module github.com/diegovogel/klog
+
+go 1.27.5

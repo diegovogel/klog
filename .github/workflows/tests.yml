@@ -34,3 +34,61 @@ jobs:
 
       - name: Run tests
         run: php artisan test
+
+  # The Go port (docs/plans/go-port.md). Its parity suite starts the PHP app
+  # under php -S, so this job needs the same PHP setup as the one above.
+  go:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite3, pdo_sqlite, imagick
+          coverage: none
+
+      # The parity fixtures write into each test server's database with the sqlite3 CLI.
+      - name: Install sqlite3
+        run: sudo apt-get update && sudo apt-get install -y sqlite3
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+
+      - name: Check formatting
+        working-directory: go
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Vet
+        working-directory: go
+        run: go vet ./...
+
+      # Includes the parity suite against PHP (its default target) and the testmap gate.
+      - name: Run tests
+        working-directory: go
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=mod
+        run: go test -race -shuffle=on ./...
+
+      # Tests above parity/GO_PHASE are skipped on this target.
+      - name: Run the parity suite against Go
+        working-directory: go
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=mod
+        run: go test -race -shuffle=on ./parity/... -target=go

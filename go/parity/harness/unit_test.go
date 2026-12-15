@@ -1,0 +1,393 @@
+package harness
+
+import (
+	"encoding/base64"
+	"fmt"
+	"net/http"
+	"net/smtp"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestCommand_Allowlist(t *testing.T) {
+	for _, refused := range [][]string{
+		{"key:generate"}, {"storage:link"}, {"config:cache"}, {"optimize"}, {"view:cache"}, {"route:cache"},
+		{"clippings:install-screenshots"}, {"clippings:uninstall-screenshots"},
+		{"2fa:install-authenticator"}, {"2fa:uninstall-authenticator"},
+		{"queue:work", "--stop-when-empty"}, {"schedule:run"}, {"migrate:fresh"}, {"demo:reset"},
+		{"search:reindex", "--env=local"}, {"search:reindex", "--env", "local"}, {},
+	} {
+		if err := checkCommand(refused); err == nil {
+			t.Errorf("%v was allowed", refused)
+		}
+	}
+	for _, ok := range [][]string{{"search:reindex"}, {"clippings:fetch-content", "--limit=0"}, {"user:change-role", "a@b.test", "admin"}} {
+		if err := checkCommand(ok); err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+}
+
+func TestRoutePath(t *testing.T) {
+	for in, want := range map[string]string{
+		"/settings/screenshots/install":           "/settings/screenshots/install",
+		"/settings/screenshots/install/":          "/settings/screenshots/install",
+		"//settings//screenshots/install":         "/settings/screenshots/install",
+		"/Settings/Screenshots/Install":           "/settings/screenshots/install",
+		"/settings/screenshots/%69nstall":         "/settings/screenshots/install",
+		"/index.php/settings/screenshots/install": "/settings/screenshots/install",
+		"/":          "/",
+		"/index.php": "/",
+	} {
+		if got := routePath(in); got != want {
+			t.Errorf("routePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestClient_RefusesRoutesThatShellOut(t *testing.T) {
+	onSync := &Instance{Target: TargetPHP, BaseURL: "http://127.0.0.1:1", env: map[string]string{"QUEUE_CONNECTION": "sync"}}
+	queued := &Instance{Target: TargetPHP, BaseURL: "http://127.0.0.1:1", env: map[string]string{"QUEUE_CONNECTION": "database"}}
+	req := func(method, path string) *http.Request {
+		r, err := http.NewRequest(method, "http://127.0.0.1:1"+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	for _, path := range []string{"/settings/screenshots/install", "/settings/screenshots/uninstall/", "/index.php/settings/screenshots/%69nstall"} {
+		for _, inst := range []*Instance{onSync, queued} {
+			if err := inst.NewClient(t).refuse(req("POST", path)); err == nil {
+				t.Errorf("POST %s was not refused (queue %s)", path, inst.env["QUEUE_CONNECTION"])
+			}
+		}
+	}
+	// The toggle queues the install job only when the queue is not sync.
+	if err := onSync.NewClient(t).refuse(req("POST", "/settings/screenshots")); err != nil {
+		t.Errorf("toggle on a sync queue: %v", err)
+	}
+	if err := queued.NewClient(t).refuse(req("POST", "/settings/screenshots")); err == nil {
+		t.Error("toggle on a database queue was not refused")
+	}
+	// Opting in is possible only where nothing runs the queued job.
+	c := queued.NewClient(t)
+	c.AllowShellRoutes()
+	if err := c.refuse(req("POST", "/settings/screenshots/install")); err != nil {
+		t.Errorf("after opting in: %v", err)
+	}
+	if err := onSync.NewClient(t).refuse(req("GET", "/settings/screenshots/status")); err != nil {
+		t.Errorf("status route: %v", err)
+	}
+}
+
+func TestResponse_Location(t *testing.T) {
+	base := "http://127.0.0.1:4000"
+	for loc, want := range map[string]string{
+		"http://127.0.0.1:4000":                "/",
+		"http://127.0.0.1:4000/login":          "/login",
+		"http://127.0.0.1:4000/search?q=a%20b": "/search?q=a%20b",
+		"/two-factor/challenge":                "/two-factor/challenge",
+		"http://127.0.0.1:4001/login":          "http://127.0.0.1:4001/login",
+		"http://127.0.0.1/invites/abc?x=1":     "/invites/abc?x=1", // APP_URL, as Go mails it
+		"https://127.0.0.1:4000/login":         "https://127.0.0.1:4000/login",
+		"http://u@127.0.0.1:4000/login":        "http://u@127.0.0.1:4000/login",
+		"https://example.com/x":                "https://example.com/x",
+		"":                                     "",
+	} {
+		r := &Response{Header: http.Header{}, base: base}
+		if loc != "" {
+			r.Header.Set("Location", loc)
+		}
+		if got := r.Location(); got != want {
+			t.Errorf("Location(%q) = %q, want %q", loc, got, want)
+		}
+	}
+}
+
+// PHP mails links with the request's port, Go with KLOG_URL's none: both
+// lead to the same path.
+func TestInstance_LocalPath(t *testing.T) {
+	i := &Instance{BaseURL: "http://127.0.0.1:4000"}
+	for _, raw := range []string{"http://127.0.0.1:4000/invites/t0k?sig=1", "http://127.0.0.1/invites/t0k?sig=1", "/invites/t0k?sig=1"} {
+		if got, err := i.LocalPath(raw); err != nil || got != "/invites/t0k?sig=1" {
+			t.Errorf("LocalPath(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"http://127.0.0.1:4001/x", "https://127.0.0.1/x", "http://localhost/x", "mailto:a@b.test"} {
+		if got, err := i.LocalPath(raw); err == nil {
+			t.Errorf("LocalPath(%q) = %q, want an error", raw, got)
+		}
+	}
+}
+
+func TestResponse_Text(t *testing.T) {
+	r := &Response{Body: "<html><style>p{}</style><p>Sandwiches &amp; <b>sun</b>.</p>\n<script>alert(1)</script></html>"}
+	if got := r.Text(); got != "Sandwiches & sun ." {
+		t.Errorf("Text() = %q", got)
+	}
+}
+
+func TestSink_ReceivesAndDecodes(t *testing.T) {
+	s, err := StartSink()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	addr := fmt.Sprintf("127.0.0.1:%d", s.Port)
+	msg := "From: Klog <klog@example.test>\r\n" +
+		"To: ana@example.test\r\n" +
+		"Subject: =?utf-8?Q?Klog_=E2=80=94_Your_verification_code?=\r\n" +
+		"MIME-Version: 1.0\r\n" +
+		"Content-Type: multipart/alternative; boundary=b1\r\n\r\n" +
+		"--b1\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" +
+		"Your code is 123456.=\r\n.Line starting with a dot\r\n" +
+		"--b1--\r\n"
+	if err := smtp.SendMail(addr, nil, "klog@example.test", []string{"ana@example.test", "bea@example.test"}, []byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := s.WaitFor("BEA@example.test", time.Second)
+	if !ok {
+		t.Fatal("no message for bea")
+	}
+	if got.Subject != "Klog \u2014 Your verification code" {
+		t.Errorf("subject %q", got.Subject)
+	}
+	if got.Body != "Your code is 123456..Line starting with a dot" {
+		t.Errorf("body %q", got.Body)
+	}
+	if got.From != "klog@example.test" || len(got.To) != 2 {
+		t.Errorf("envelope %q -> %v", got.From, got.To)
+	}
+	if _, ok := s.WaitFor("nobody@example.test", 0); ok {
+		t.Error("found mail for an address that got none")
+	}
+	if s.Count() != 1 {
+		t.Errorf("Count() = %d", s.Count())
+	}
+}
+
+func TestSink_EveryWaiterWakes(t *testing.T) {
+	s, err := StartSink()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var wg sync.WaitGroup
+	results := make(chan bool, 3)
+	for range 3 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, ok := s.WaitFor("ana@example.test", 5*time.Second)
+			results <- ok
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
+	if err := smtp.SendMail(fmt.Sprintf("127.0.0.1:%d", s.Port), nil, "a@example.test", []string{"ana@example.test"},
+		[]byte("Subject: hi\r\n\r\nbody\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	close(results)
+	for ok := range results {
+		if !ok {
+			t.Error("a waiter missed the message")
+		}
+	}
+}
+
+func TestLaravelCrypt_RoundTrip(t *testing.T) {
+	key, err := newAppKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, plain := range []string{"", "x", "exactly sixteen!", `["$2y$04$abc"]`, strings.Repeat("ü", 100)} {
+		enc, err := LaravelEncrypt(key, plain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := LaravelDecrypt(key, enc)
+		if err != nil || got != plain {
+			t.Errorf("round trip of %q: %q, %v", plain, got, err)
+		}
+	}
+	enc, _ := LaravelEncrypt(key, "secret")
+	other, _ := newAppKey()
+	if _, err := LaravelDecrypt(other, enc); err == nil {
+		t.Error("decrypted with the wrong key")
+	}
+	if _, err := LaravelDecrypt("base64:short", enc); err == nil {
+		t.Error("accepted a short key")
+	}
+}
+
+// PHP's own Encrypter reads what LaravelEncrypt writes, and the other way
+// round: this is the format of the 2FA columns the importer must read.
+func TestLaravelCrypt_MatchesPHP(t *testing.T) {
+	repo, err := RepoDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	autoload := filepath.Join(repo, "vendor", "autoload.php")
+	if _, err := os.Stat(autoload); err != nil {
+		t.Skip("no PHP checkout with vendor/ beside the Go module")
+	}
+	key, _ := newAppKey()
+	enc, err := LaravelEncrypt(key, "from go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `require $argv[1];
+$e = new Illuminate\Encryption\Encrypter(base64_decode(substr($argv[2], 7)), 'aes-256-cbc');
+echo $e->decryptString($argv[3]), "\n", $e->encryptString('from php');`
+	cmd := exec.Command(PHPBin(), "-r", script, "--", autoload, key, enc)
+	cmd.Env = envList(inheritedEnv())
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("php: %v\n%s", err, out)
+	}
+	first, second, _ := strings.Cut(string(out), "\n")
+	if first != "from go" {
+		t.Errorf("PHP decrypted %q", first)
+	}
+	if got, err := LaravelDecrypt(key, second); err != nil || got != "from php" {
+		t.Errorf("Go decrypted PHP's payload as %q, %v", got, err)
+	}
+}
+
+func TestLit(t *testing.T) {
+	when := time.Date(2026, 1, 15, 12, 0, 5, 0, time.FixedZone("x", 3600))
+	for _, c := range []struct {
+		in   any
+		want string
+	}{
+		{nil, "NULL"},
+		{"it's", "'it''s'"},
+		{"Café", "'Café'"},
+		{42, "42"},
+		{int64(7), "7"},
+		{when, "'2026-01-15 11:00:05'"},
+	} {
+		got, err := lit(c.in)
+		if err != nil || got != c.want {
+			t.Errorf("lit(%#v) = %q, %v; want %q", c.in, got, err, c.want)
+		}
+	}
+	if _, err := lit("a\x00b"); err == nil {
+		t.Error("accepted a NUL byte")
+	}
+	if _, err := lit(1.5); err == nil {
+		t.Error("accepted a float")
+	}
+}
+
+func TestReadGoPhase(t *testing.T) {
+	dir := t.TempDir()
+	for content, want := range map[string]int{"2\n": 2, " 11 ": 11, "0": 0} {
+		path := filepath.Join(dir, "GO_PHASE")
+		os.WriteFile(path, []byte(content), 0o644)
+		if got, err := ReadGoPhase(path); err != nil || got != want {
+			t.Errorf("%q: %d, %v", content, got, err)
+		}
+	}
+	for _, bad := range []string{"", "two", "-1", "2\n3"} {
+		path := filepath.Join(dir, "GO_PHASE")
+		os.WriteFile(path, []byte(bad), 0o644)
+		if _, err := ReadGoPhase(path); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	// The checked-in file parses.
+	if _, err := GoPhase(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGoFrom_DeclaresThePhaseForSubtests(t *testing.T) {
+	if _, err := declaredPhase(t); err == nil {
+		t.Fatal("a test without GoFrom has a phase")
+	}
+	GoFrom(t, 2)
+	t.Run("sub", func(t *testing.T) {
+		if p, err := declaredPhase(t); err != nil || p != 2 {
+			t.Errorf("subtest phase %d, %v", p, err)
+		}
+	})
+}
+
+func TestGoWriter_NotImplementedUntilPhase3(t *testing.T) {
+	var f Fixtures = goWriter{}
+	if _, err := f.CreateUser(User{Email: "a@example.test"}); err != ErrGoFixtures {
+		t.Errorf("CreateUser: %v", err)
+	}
+	if _, err := f.CreateMemory(Memory{UserID: 1}); err != ErrGoFixtures {
+		t.Errorf("CreateMemory: %v", err)
+	}
+	if !strings.Contains(ErrGoFixtures.Error(), "not implemented until phase 3") {
+		t.Errorf("message %q", ErrGoFixtures)
+	}
+}
+
+func TestGoEnv_SecretIs32Bytes(t *testing.T) {
+	env := goEnv(goEnvSpec{dataDir: "/x", mailPort: 1})
+	key, err := base64.StdEncoding.DecodeString(env["KLOG_SECRET"])
+	if err != nil || len(key) != 32 {
+		t.Errorf("KLOG_SECRET decodes to %d bytes, %v", len(key), err)
+	}
+	if env["KLOG_LISTEN"] != "127.0.0.1:0" {
+		t.Errorf("KLOG_LISTEN = %q", env["KLOG_LISTEN"])
+	}
+}
+
+// A phase outside the plan would skip the test on Go for good.
+func TestGoFrom_RefusesPhasesOutsideThePlan(t *testing.T) {
+	for _, phase := range []int{1, 11, 44} {
+		rec := &fatalRecorder{TB: t}
+		func() {
+			defer func() { recover() }()
+			GoFrom(rec, phase)
+		}()
+		if !strings.Contains(rec.fatal, "parity phases are 2 to 10") {
+			t.Errorf("GoFrom(%d): %q", phase, rec.fatal)
+		}
+	}
+}
+
+// Both apps run at the fixtures' bcrypt cost, and that cost is one the Go
+// configuration accepts.
+func TestBcryptCost_SameOnBothTargets(t *testing.T) {
+	php := phpEnv(phpEnvSpec{root: "/r", shared: "/s", mailPort: 1})
+	goE := goEnv(goEnvSpec{dataDir: "/x", mailPort: 1})
+	want := fmt.Sprint(BcryptCost)
+	if php["BCRYPT_ROUNDS"] != want || goE["KLOG_BCRYPT_COST"] != want {
+		t.Errorf("BCRYPT_ROUNDS %q, KLOG_BCRYPT_COST %q, fixtures %d", php["BCRYPT_ROUNDS"], goE["KLOG_BCRYPT_COST"], BcryptCost)
+	}
+	if BcryptCost < 10 || BcryptCost > 15 {
+		t.Errorf("BcryptCost %d is outside KLOG_BCRYPT_COST's 10 to 15", BcryptCost)
+	}
+}
+
+// Shutdown must not wait for killGroup's deadline: on Linux a killed reaper
+// stays in its group as a zombie until it is reaped.
+func TestTemplate_RemoveIsPrompt(t *testing.T) {
+	tp := &template{dir: t.TempDir()}
+	if err := tp.startReaper(); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	tp.remove()
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("remove took %s", d)
+	}
+	if _, err := os.Stat(tp.dir); !os.IsNotExist(err) {
+		t.Errorf("template folder still there: %v", err)
+	}
+	if !groupGone(tp.reaper.Process.Pid, time.Second) {
+		t.Error("the reaper's group survived")
+	}
+}
