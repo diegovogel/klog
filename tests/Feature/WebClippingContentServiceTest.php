@@ -1,10 +1,17 @@
 <?php
 
+use App\Services\HostValidator;
 use App\Services\WebClippingContentService;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
-    $this->service = new WebClippingContentService;
+    $this->mock(HostValidator::class)
+        ->shouldReceive('resolvePublic')
+        ->andReturnUsing(fn (string $host): ?array => in_array($host, ['127.0.0.1', '169.254.169.254', 'internal.example'], true)
+            ? null
+            : ['93.184.215.14']);
+    $this->service = app(WebClippingContentService::class);
 });
 
 describe('WebClippingContentService', function () {
@@ -18,6 +25,41 @@ describe('WebClippingContentService', function () {
 
             expect($result['title'])->toBe('Test Page')
                 ->and($result['content'])->toBe('<p>Hello world</p>');
+        });
+
+        it('fetches nothing from a private address', function (string $url) {
+            Http::fake();
+
+            expect($this->service->extractText($url))->toBe(['title' => null, 'content' => null]);
+
+            Http::assertNothingSent();
+        })->with([
+            'loopback' => 'http://127.0.0.1:8080/admin',
+            'cloud metadata' => 'http://169.254.169.254/latest/meta-data/',
+            'a name that resolves to a private address' => 'https://internal.example/',
+        ]);
+
+        it('stops at a redirect to a private address', function () {
+            Http::fake([
+                'https://example.com/*' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data/']),
+                '*' => Http::response('<html><body><p>secret</p></body></html>'),
+            ]);
+
+            expect($this->service->extractText('https://example.com/go'))->toBe(['title' => null, 'content' => null]);
+
+            Http::assertSentCount(1);
+        });
+
+        it('follows a redirect to another public page', function () {
+            Http::fake([
+                'https://example.com/old' => Http::response('', 301, ['Location' => '/new']),
+                'https://example.com/new' => Http::response('<html><head><title>Moved</title></head><body><p>Here now</p></body></html>'),
+            ]);
+
+            expect($this->service->extractText('https://example.com/old'))
+                ->toBe(['title' => 'Moved', 'content' => '<p>Here now</p>']);
+
+            Http::assertSent(fn (Request $request): bool => $request->url() === 'https://example.com/new');
         });
 
         it('returns null for failed HTTP requests', function () {
