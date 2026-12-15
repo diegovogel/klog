@@ -2,7 +2,11 @@
 
 Status: approved 2026-12-14. Work in progress, phase by phase.
 
-Companion document: [go-port-manual-qa.md](go-port-manual-qa.md), the manual test procedure for the finished port.
+Companion documents:
+
+- [go-port-architecture.md](go-port-architecture.md): how the Go app is built, package by package. This plan wins
+  where the two disagree.
+- [go-port-manual-qa.md](go-port-manual-qa.md): the manual test procedure for the finished port.
 
 ## Goal
 
@@ -199,7 +203,8 @@ app after cutover would not be there, which is acceptable for one occasional use
    schedule stay. Nothing is designed yet. Diego reviews this section of the settings page when it is built
    (phase 8).
 3. **No separate queue worker or cron entry.** The binary runs the job worker and the scheduler itself.
-4. **ImageMagick is no longer required** if the HEIC spike succeeds.
+4. **ImageMagick is no longer required.** libheif's command-line decoder reads HEIC, HEIF and AVIF, and FFmpeg
+   does the rest. Once the server's FFmpeg is 8.1 or later, FFmpeg alone is enough (see "Spike results").
 5. **Artisan commands become subcommands** of the binary (`klog user create`, `klog search reindex`, and so on).
 6. **No Vite, npm or Node.** See "Frontend assets".
 7. **New data layout and config names**, reached through the importer.
@@ -243,14 +248,17 @@ same files. The Go binary embeds them.
   media, several authors), built on the same fixture builders the tests use and a fixed random seed. It is what an
   agent environment or a local setup runs to get a database with realistic volume.
 
-Likely dependencies, each decided by a spike in phase 0: a SQLite driver with FTS5, `golang.org/x/crypto` (bcrypt),
-`golang.org/x/net/html` (the sanitizer and content extraction need an HTML parser), possibly `golang.org/x/image`,
-a Chromium driver and a QR encoder.
+Direct dependencies, decided by the phase 0 spikes: `github.com/ncruces/go-sqlite3` and `golang.org/x/crypto`
+(bcrypt). See "Spike results".
 
 ## Hosting
 
 Same server as today. Forge keeps what it already does well: the nginx site, TLS and a daemon entry that keeps the
 binary running. nginx proxies to the binary on a local port.
+
+The server needs `ffmpeg`, `libheif-examples` and `libheif-plugin-libde265` from apt, installed by name so apt
+never removes them as unused (see "Spike results"), and a Chromium for screenshots. Which OS release and packages it
+has today is checked before phase 6.
 
 How the binary gets there is decided in phase 11, simplest option first: build on the server in the deploy script,
 the way `composer install` runs today. If the server is too small to compile comfortably, CI builds the binary and
@@ -304,8 +312,163 @@ Settled on 2026-12-14:
   `npm run build --if-present`, which works before and after the Vite removal.
 - FFmpeg is installed locally (Homebrew) for the real-file conversion tests.
 
-Nothing is open at the moment.
+Decided on 2026-12-15 from the spike results, without input (Diego may overrule):
+
+- Media conversion uses libheif and FFmpeg as described under "Spike results", with output matching PHP. The media
+  bugs found in PHP are fixed there first.
+- The Go screenshot capture keeps PHP's proxy (PR 53) instead of leaving the browser unrestricted.
+- The architecture document is the working reference. Its "Open questions" table holds the decisions it made so work
+  could start.
+- The spike prototypes are archived outside this public repository, because they hold copies of a local database.
+  Each phase copies what it needs into `go/` and tests it there.
+
+Open: the production server's OS release and installed media packages, checked before phase 6.
 
 ## Spike results
 
-Filled in when phase 0 finishes.
+Run on 2026-12-14 and 15. Each spike was rebuilt and attacked by a second agent, and the corrections are folded in
+here.
+
+### SQLite driver: `github.com/ncruces/go-sqlite3`
+
+SQLite is compiled to WebAssembly and translated to Go, so no cgo, and a memory bug inside SQLite stays inside a
+bounds-checked block of memory. `modernc.org/sqlite` is also cgo-free and far more widely used, but it keeps tens of
+thousands of unchecked pointer operations. It is the fallback.
+
+- All driver-specific code (DSN, FTS5 registration, error mapping) lives in one package. CI also runs the database
+  tests against `modernc`, so the way out stays proven.
+- One write connection and a small read pool. `_txlock` is set explicitly, because the driver's default changed once
+  already.
+- `PRAGMA integrity_check` can report FTS5 corruption that is not there when a connection's FTS state is stale, with
+  any driver. Run it on a fresh connection.
+- A driver release that embeds an `x.y.0` SQLite waits until that SQLite has aged. v0.39.0 embeds 3.55.0 (released
+  2026-12-07), so this is checked again before cutover.
+- A panic in the database layer must not kill the worker or the scheduler. Both recover.
+- Timestamp columns are declared `TEXT`, so every driver returns the stored string unchanged.
+- **Search order for equal scores is not stable, in PHP either.** PHP on two platforms ordered 2 of 95 queries
+  differently. The parity suite compares results as sets within a group of near-equal scores.
+
+### Chromium: our own client, standard library only
+
+About 440 lines that drive Chromium over `--remote-debugging-pipe`. `chromedp` behaved the same in every test and
+would add three modules and 38,000 lines.
+
+- Start Chromium with `--disable-gpu`. Without it, full Chrome paints only the first 16,384 px of a page.
+- Each capture has a fixed overall time limit, so one hung page cannot block the job worker.
+- Above roughly 85,000 px the bottom of the picture is blank, with no error. PHP has the same limit. Tests check
+  pixels at the bottom of a tall page, not just the size.
+- Nothing has run on the server yet. The sandbox, the process cleanup and the choice of browser (Google Chrome from
+  apt first, because the system keeps it patched) are confirmed there in phase 8.
+- **Chromium reaches pages only through a proxy in the binary**, as PHP does since
+  [PR 53](https://github.com/diegovogel/klog/pull/53). A check of the URL before capture is not enough: a public page
+  can redirect, meta-refresh or script the browser to an internal address, and Chromium's own Local Network Access
+  checks do not cover top-level navigation. The Go proxy listens on loopback for one capture. It checks every
+  address a host resolves to against the same subnet list as outbound HTTP, so an IPv4-mapped answer is refused as
+  in PHP, and checks again in the dialer's `Control` hook at connect time. It tries every checked address of a
+  host, fails closed when a lookup or check fails, and reports each refusal. Chromium starts with `--proxy-server`,
+  `--proxy-bypass-list=<-loopback>` (without it Chromium sends loopback and link-local requests around the proxy)
+  and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`.
+- **Which refusals skip a capture is PHP's rule.** A capture is skipped as "not a public address" when it failed
+  after a refusal, or when a refused plain-http request was a page or a frame (the picture would show the refusal).
+  A refused image, script or https frame only leaves that piece blank, because an https tunnel does not say what
+  it carries.
+
+### Laravel data: standard library plus `golang.org/x/crypto` for bcrypt
+
+Decryption, TOTP, the QR encoder and the new AES-256-GCM format for stored secrets are small and live in the app.
+
+- Passwords are cut to 72 bytes before hashing and before comparing, which is what PHP does silently.
+- New hashes are written with the `$2y$` prefix, because Laravel rejects `$2a$`.
+- The importer accepts `APP_PREVIOUS_KEYS`, checks every decrypted secret and reports bad rows one by one.
+- The app secret is part of every backup. Without it, 2FA secrets and recovery codes cannot be read.
+- **The QR code on the authenticator setup page may be broken in PHP.** By reading the library source, the page
+  fails or prints text instead of a picture, and no test covers it. It is checked on a PHP install with the add-on
+  before phase 9 and, if broken, fixed in PHP first. Go then shows the same code with its own SVG markup.
+
+### Media conversion: libheif and FFmpeg, run by `os/exec`
+
+FFmpeg alone cannot replace ImageMagick on any Ubuntu LTS yet. iPhone photos are HEIC grids of 512 px tiles, and
+FFmpeg assembles them correctly only from 8.1. Ubuntu 22.04 ships 4.4, 24.04 ships 6.1 and 26.04 ships 8.0. Versions
+7.1 and 8.0 exit 0 and write a single tile or the depth map.
+
+- **Images:** libheif's `heif-dec` (called `heif-convert` before libheif 1.18) decodes HEIC, HEIF and AVIF to a
+  lossless PNG, then FFmpeg resizes it and writes the JPEG. With FFmpeg 8.1 or later, FFmpeg reads the file itself,
+  through `-filter_complex` on the tile-grid stream group. The binary picks the engine at startup by decoding a tiny
+  bundled HEIC, not by finding the program: Ubuntu dropped the HEVC plugin from libheif's defaults in February 2026,
+  and `heif-dec` runs without it but then fails every HEIC.
+- **Videos:** FFmpeg, as today.
+- **Every call is pinned:** forced demuxer chosen from the sniffed contents, `-protocol_whitelist file`, a decoder
+  whitelist, `-threads 2`, a wall-clock limit and an output file size limit (`prlimit --fsize`, since `-fs` is
+  ignored with `+faststart`). Each program runs in its own process group with a scrubbed environment.
+- **Checked before any program runs:** the file's own boxes must not run past its end, and no image may be larger
+  than 100 MP. libheif 1.17 decodes the whole image just to report its size, which costs 470 MB for a 144 MP grid.
+- **Checked after:** libheif 1.19 and later exit 0 on a damaged file and paint the missing tiles grey, so a
+  `Warning:` line from `heif-dec` refuses the file. A truncated WebM converts with exit 0 into a shorter video, so
+  FFmpeg's "File ended prematurely" refuses it. A converted video must be H.264, `yuv420p`, with its index first.
+- **The output matches PHP:** the ICC profile is stripped, sizes follow PHP's rules, and the JPEG setting is picked
+  in phase 6 to match Imagick's quality 85 by measured size and fidelity. The spike's own defaults (keep the
+  profile, other sizes, quality about 94) are not used. Like PHP, transparent areas come out black.
+- **These PHP bugs are fixed in PHP before phase 6** (ground rule 2):
+  - Videos keep their location metadata in the MP4. Photos lose it.
+  - A rotated phone video comes out 1080x1920, past the 1080 px limit, because the limit is computed before the
+    rotation is applied.
+  - HDR video (iPhones record it by default) comes out as 10-bit H.264, which browsers do not play. It needs tone
+    mapping, which was checked only on synthetic HLG footage.
+  - Odd frame sizes such as 641x361 fail, and so does a MOV whose first audio track is Apple's `apac` format.
+  - A HEIC holding several images converts one that is not the primary. iPhones write one image, so this is
+    unlikely to matter.
+- **Open until checked on the server:** the server's OS release and whether `libheif-plugin-libde265` is installed.
+  A server set up before February 2026 got the plugin as a dependency that apt may since have removed, so HEIC
+  conversion in production may already be failing. Real iPhone photos and HDR videos, and an x86-64 run, are tested
+  before cutover. Ubuntu's FFmpeg gets no security updates on 24.04 or 26.04 (it is in `universe`), which the
+  pinning above limits but does not remove.
+- The work folder needs room for the uncompressed PNG: about 36 MB for a 12 MP photo and 146 MB for 48 MP.
+
+### HTML sanitizer and text extraction: direct port, no HTML parser
+
+Output is byte-identical to PHP over 890,000 generated cases, with the standard library only.
+
+- The goldens come from one pinned PHP version, because PHP 8.6 changes `trim()`. They are kept in the repository as
+  fixed test data after cutover.
+- No meaningful mutation of the port may survive the goldens.
+- The check that parses the output the way a browser does needs `golang.org/x/net/html`. It lives in its own nested
+  module, so the app's `go.mod` never lists it.
+- The spike found stored XSS in the PHP text extractor. Fixed in PHP first
+  ([PR 49](https://github.com/diegovogel/klog/pull/49)).
+
+### Parity harness: one app instance per test, in parallel
+
+Each test gets its own temporary folder, a copy of a migrated database and its own mail sink.
+
+- A server counts as ready only when its own process reports its port, so a test can never talk to another test's
+  server.
+- No shared `Reset()`. Swapping the database file under a running server works only for PHP.
+- Concurrency tests stay native. PHP's development server returns "database is locked" under parallel requests.
+- The harness refuses routes and commands that run Composer or npm or write into the checkout, and fails on any
+  setting in `.env` that it does not pin.
+- Because fixtures are written into a running server's database, the Go app does not cache database rows in memory
+  between requests, and rate limits and emailed codes live in SQLite.
+
+### Found in PHP, copied as it is
+
+Not worth a PHP fix now. Each is a candidate for after cutover.
+
+- "Memory saved." and "Memory deleted." are flashed but never shown on the feed.
+- Text typed without JavaScript loses everything after a bare `<` (`I <3 you` becomes `I `).
+- An unclosed link in hand-written memory HTML runs on into the rest of the page.
+- `&` in a link's address is encoded twice.
+- An authenticator code can be used twice within its 90 seconds.
+- There is no Content-Security-Policy header. The inline `onclick` handlers have to move first.
+- Transparent areas of HEIC and AVIF photos turn black.
+
+### Found in PHP, fixed there first
+
+- Stored XSS in the clipping text extractor: [PR 49](https://github.com/diegovogel/klog/pull/49).
+- Chunked uploads trusted the type the browser claimed, and FFmpeg and ImageMagick picked a decoder from the
+  contents, so a playlist named `.mov` could make FFmpeg read another upload:
+  [PR 52](https://github.com/diegovogel/klog/pull/52).
+- The clipping content fetch and the screenshot browser reached internal addresses, the address check missed
+  several non-public ranges, and pinning tried only one address:
+  [PR 53](https://github.com/diegovogel/klog/pull/53).
+- Still to fix before their phase: the media bugs above (phase 6), and the rows of the architecture's defects
+  register marked "Fix in PHP".

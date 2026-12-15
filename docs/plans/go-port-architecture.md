@@ -1,0 +1,2309 @@
+# Klog Go port: architecture
+
+Status: final working reference for implementing agents. It decides; it does not offer options. Where it says
+"PHP", it means the Laravel app on `main` (after PRs 49 to 53). Where it cites a file, that file drove the
+decision. The plan `docs/plans/go-port.md` and its "Spike results" are binding and win over anything here.
+
+Base: the security proposal (best overall standing), reshaped to the minimal proposal's flat layout, with the
+judges' grafts applied and their reported flaws fixed. Section 0 lists PHP behavior that needs a decision before it
+is ported.
+
+Reading order for an agent starting a phase: section 18 (conventions), then the sections its phase touches.
+
+---
+
+## 0. PHP defects register
+
+Ground rule: PHP is the reference, and Go matches its observable behavior. A Go-only difference is allowed only
+when it is one of the plan's planned differences, when a PHP fix lands first (a row whose Decision is "Fix in PHP",
+with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
+requests (D18 to D20, D35, D37), where parity asserts the invariant only. Every other defect is either copied, or
+fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
+no to a PHP fix, and it is always "Copy", except D36, which `net/http` makes impossible to copy. Rows marked "plan"
+are already decided by the plan's "Found in PHP, copied as it is".
+
+This document cannot list every framework detail. The parity suite is the final judge: a difference it finds that
+this document missed is settled by the same rule (copy PHP, fix PHP first, or a race row), and a register row is
+added then.
+
+| # | Behavior in PHP | Evidence | Decision | Before phase | If declined |
+|---|---|---|---|---|---|
+| D1 | Clipping extractor kept attributes on entity-encoded tags (stored XSS) | `WebClippingContentService.php`, PR 49 | Fixed in PHP (PR 49). Goldens come from the fixed PHP | done | n/a |
+| D2 | Media served with `Cache-Control: public` (`response()->file()` builds a public `BinaryFileResponse`) | `MediaController.php` | Fix in PHP: send `private` | 6 | Copy `public` |
+| D3 | Security proposal F3 ("log out other devices keeps remember-me alive") | `vendor/.../SessionGuard.php` `userFromRecaller`, `logoutOtherDevices` | **Not a defect.** Laravel's recaller cookie carries a hash of the password hash, and `logoutOtherDevices` rehashes the password, so every other device's remember cookie stops matching. Go reproduces this (section 5) | n/a | n/a |
+| D4 | Content fetch reached private, loopback and link-local hosts, and reads unbounded bodies | `WebClippingContentService.php` | Host check: fixed in PHP (PR 53, `PublicHttpClient`). Body cap: fix in PHP, 5 MiB. Go uses `netguard` and ports the cap | 8 | Copy (no body cap) |
+| D5 | Authenticator setup and confirm do not require the password step | `TwoFactorSettingsController.php` (`showAuthenticatorSetup`, `confirmAuthenticator`) | Fix in PHP: `enable` stores a setup-authorized time in the session; setup and confirm require it within 10 minutes | 9 | Copy |
+| D6 | Chunk bytes are not bounded by `total_size` | `StoreChunkRequest.php` | Fix in PHP: in `UploadController::chunk`, after the 409 check and under a per-session lock (`Cache::lock("upload:<id>")`, the file store's lock) held from the check through storing the part and recording its index, reject a chunk when the bytes of the other stored parts (every index but this one, so a retried index replaces its old part instead of adding to it) plus this chunk exceed `total_size` (422 on `chunk`), with PHP tests for a retried first chunk and two parallel chunks. The lock also closes D37's lost-index race in PHP | 6 | Copy |
+| D7 | `user:reset-password` changes the password without bumping the session epoch or cycling `remember_token` | `ResetPasswordCommand.php` | Fix in PHP: same revocation as the web password change | 4 | Copy |
+| D8 | Unnamed `throttle:N,1` routes share one counter per user (`sha1(user id)`) | Laravel `ThrottleRequests::resolveRequestSignature` | Copy (never weaker than separate buckets) | n/a | n/a |
+| D9 | One completed upload can be attached to many memories; a `DELETE /uploads/{id}` after attach deletes the attached media file; the 03:00 cleanup deletes old completed sessions' rows but never their files | `MediaStorageService::attachUploadSessions`, `UploadController::cancel`, `routes/console.php` lines 53 to 56 | Fix in PHP: attaching deletes the `upload_sessions` row in the same transaction, so a second attach or a cancel is 404; the 03:00 cleanup also deletes the assembled file of each completed session it removes, unless a `media` row (soft-deleted ones included) has that path. The path check keeps the files of sessions attached before the fix deployed: their rows stay up to 7 days, and for types that are not converted the session path is the live media file. PHP tests: a session attached under the old code (row kept, same path) keeps its file through the cleanup; an unattached completed session loses row and file | 6 | Copy all three (cleanup deletes rows only) |
+| D10 | `POST /memories` is not a transaction: a bad upload id gives 404 after the memory row exists, and that memory is never indexed | `routes/web.php` lines 121 to 164 | Fix in PHP: wrap in `DB::transaction`, with a test that counts memories after the 404. Go creates the memory in one write transaction | 5 | Copy |
+| D11 | "Memory saved." and "Memory deleted." are flashed but never shown | `routes/web.php`, `memory-feed.blade.php` | Copy (plan). Test that the flash is consumed by the next request without appearing | n/a | n/a |
+| D12 | Sanitizer double-encodes `&` in `href`; text after a bare `<` is lost without JS; an unclosed link runs on | HTML spike | Copy (plan) | n/a | n/a |
+| D13 | Authenticator code reusable within its 90 s window | google2fa `verifyKey(..., 1)` | Copy (plan) | n/a | n/a |
+| D14 | Screenshot browser reached private network addresses | Chromium spike | Fixed in PHP (PR 53, `ScreenshotProxy`). Go ports the proxy (9.7) | done | n/a |
+| D15 | No CSP header | `SecurityHeaders.php` | Copy (plan) | n/a | n/a |
+| D16 | Every `GET /two-factor/challenge` mails a new code, unthrottled | `TwoFactorChallengeController::show` | Copy; candidate after cutover | n/a | n/a |
+| D17 | Limiter keys hold the full IPv6 address, so a /64 rotates freely | Laravel `RateLimiter`, `AppServiceProvider` | Copy; candidate after cutover | n/a | n/a |
+| D18 | Login throttle checks, then verifies, then hits: parallel requests exceed 5 attempts | `Requests/Auth/LoginRequest.php` | Go reserves the attempt atomically before bcrypt. Same end state, stricter under parallelism. Parity asserts the invariant only | n/a | n/a |
+| D19 | Recovery code verified, then removed: two parallel requests can both spend one code | `TwoFactorService.php` | Go finds the matching hash first, then removes exactly that hash inside one write transaction and fails if it is already gone (4.4) | n/a | n/a |
+| D20 | `lockForUpdate` is a no-op on SQLite; concurrent last-admin changes give the loser a 500 | `UserManagementController.php` | Go serializes on the single writer. Parity asserts "one admin remains", never the loser's status | n/a | n/a |
+| D21 | Restoring a trashed `Tag` (from `new_tags` on `POST /memories`, through `Tag::findOrCreateByName`) does not reindex the other memories pivoted to it | `Tag.php` lines 35 to 51, no observer on `Tag` | Fix in PHP: restoring a trashed tag in `Tag::findOrCreateByName` reindexes the tag's other live memories, with a PHP test. Go ports it: restore exactly as PHP (lookup by slug including trashed rows, restore) and reindex those memories in the same transaction, so the index invariant of 4.5 holds. Visible only when those memories were reindexed while the tag was trashed, and no route trashes a tag (only hand edits do). No Go code path soft-deletes a tag; one added later reindexes the affected memories | 5 | Copy |
+| D22 | `back()` trusts any `Referer` host; Symfony also accepts `X-HTTP-Method-Override`, `_method` in the query string, and any `_method` value: `_method=GET` routes a POST as a GET, which skips CSRF, and a value that is not all letters throws `SuspiciousOperationException` (a 400) | `UrlGenerator::previous`, Symfony `Request::getMethod` | Fix in PHP: `back()` uses the `Referer` only when it is same origin (else the session's previous URL, else `/`); `X-HTTP-Method-Override` is ignored; `_method` overrides only a POST, is read only from a urlencoded or JSON body (never the query string or a multipart part: no app form sends one there), and applies only when, trimmed as `TrimStrings` trims input, it is `PATCH`, `PUT` or `DELETE` (Symfony's `setAllowedHttpMethodOverride`; the PHP test pins `_method=%20DELETE%20`), any other value being ignored, so `_method=GET` can no longer skip CSRF and no `_method` gives a 400; a POST with `_method=DELETE` to a route without DELETE answers 405 as now. Each with a PHP test. Go ports the fixed rule on every POST row (2.4) | 3 | Copy |
+| D23 | Laravel's `Hash::check` throws on `$2a$` hashes (500) | parity spike F2 | Go writes `$2y$` only | n/a | n/a |
+| D24 | Demo reset failure leaves the site in maintenance mode | `DemoReset.php` | Copy (the next successful reset clears it) | n/a | n/a |
+| D25 | `HostValidator` accepted CGNAT (`100.64.0.0/10`, also Tailscale's range), multicast (`224.0.0.0/4`, `ff00::/8`), benchmarking (`198.18.0.0/15`), the documentation ranges and NAT64 (`64:ff9b::/96`, which can embed `127.0.0.1`) as public | `HostValidator.php` before PR 53 | Fixed in PHP (PR 53): one list, `HostValidator::NON_PUBLIC_SUBNETS`. `netguard` uses the same list; `hostvalidator_ips.json` is generated from PHP and checked in both directions | done | n/a |
+| D26 | Stored memory and clipping content is printed raw (`{!! !!}`) whatever it contains | `memory-card.blade.php` lines 11 and 40 | Fix in PHP: the memory card gets the stored-content check of 3.3: content that passes is printed raw, the rest is escaped and its row logged at warning, with a PHP test. Go ports it. Everything the app writes passes (fuzz property), so only hand-edited or legacy rows change; the importer report lists them before cutover | 5 | Copy |
+| D27 | Tag names that transliterate to nothing (`日本` and `東京` both give `""`) all get the slug `""`, so every such name after the first resolves to the first tag | `Tag.php` lines 30 and 38, `Str::slug` | Copy (the `slugs.json` golden pins it); candidate after cutover | n/a | n/a |
+| D28 | Chunked uploads stored the client's MIME type; FFmpeg and Imagick chose a decoder from the contents | `UploadController.php`, `MediaOptimizationService.php` before PR 52 | Fixed in PHP (PR 52): `MimeType::resolve` sniffs the assembled file, decoders are pinned. Go sniffs and pins the same way (9.3, 9.5) | done | n/a |
+| D29 | Video conversion keeps location metadata, ignores rotation when applying the 1080 px limit, outputs 10-bit H.264 for HDR, fails on odd sizes and on an `apac` first audio track; multi-image HEIC converts a non-primary image | ffmpeg-media spike, `MediaOptimizationService.php` | Fix in PHP, one row each in the PHP tests | 6 | Copy |
+| D30 | The authenticator setup page may print text or fail instead of showing a QR code; no test covers it | `AuthenticatorService::generateQrCodeSvg`, laravel-compat spike (source reading only) | Check on a PHP install with the add-on. If broken, fix in PHP with a test | 9 | Copy |
+| D31 | A deactivated user's login is answered at once, with no bcrypt and no timebox; a missing user gets the 200 ms timebox but no bcrypt. Response time tells which emails have an account | `LoginRequest::authenticate` (deactivated check before `Auth::attempt`), `SessionGuard::attempt`, `EloquentUserProvider::validateCredentials` | Fix in PHP: every failure (missing user, deactivated user, wrong password) runs one bcrypt comparison inside the 200 ms timebox of `SessionGuard::attempt`, with a PHP test. Go ports it | 4 | Copy |
+| D32 | PHP's runtime limit `max_file_uploads=20` (the default under FPM and `php -S`) silently drops file parts after the 20th, so the app's own "You may upload a maximum of 20 files." rule never fires in production and the extra photos are lost without a message | `StoreMemoryRequest.php` (`media` max 20), PHP's `max_file_uploads` | Fix in PHP: raise `max_file_uploads` to 100 in the server's PHP settings and in the parity target's `php -S` command, so Laravel's rule answers. PHP then still drops file parts past the 100th silently and answers the 20-file message. Go does the same, with no ceiling of its own and no 413: it spools the first 100 file parts whatever their field, ignores any file part past the 100th, and stops parsing after PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`, so 1,100 parts); validation then sees the files, so 21 to 100 `media[]` files get the 20-file message. The bytes are bounded by `KLOG_MAX_REQUEST_SIZE` anyway (2.5) | 5 | Copy (drop parts after the 20th silently) |
+| D33 | CSRF is the token alone: a cross-origin request carrying a valid token is accepted; Laravel also sets an `XSRF-TOKEN` cookie and accepts an `X-XSRF-TOKEN` header, which nothing in the app uses after PR 50 | Laravel `ValidateCsrfToken` (`handle`, `getTokenFromRequest`, `addCookieToResponse`) | Fix in PHP: the app's subclass of `ValidateCsrfToken`, put in its place in the `web` group, answers 419 (`TokenMismatchException`) to an unsafe request that fails the header check of Go's `http.CrossOriginProtection` (`Sec-Fetch-Site` not `same-origin` or `none`; without it, an `Origin` that matches neither the `Host` nor `APP_URL`), sets no `XSRF-TOKEN` cookie, and reads the token only from `_token` and `X-CSRF-TOKEN`, each with a PHP test. Go ports it (section 6) | 3 | Copy (token alone, after the body is parsed; `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header kept) |
+| D34 | Resending an invite shows a mail failure's own message (Symfony Mailer's text) under `invite` and logs nothing; a first invite shows a fixed text and logs the failure | `UserManagementController::resendInvite` (catches `RuntimeException`, which Symfony's `TransportException` extends) | Fix in PHP: `resendInvite` reports a mail failure and shows the invite failure text ("Could not send the invitation. Check the mail configuration and try again."), keeping the three refusal messages, with a PHP test. Go ports it (5.5) | 4 | Copy (the send error's own text under `invite`, not logged) |
+| D35 | The invite mail is sent inside the transaction that writes the stub user and the invite, so no other request sees the stub user while it sends, and a failed send rolls the `users` and `user_invites` id sequences back | `UserInviteService.php` lines 27 to 38 and 132 | Go writes first and undoes on a failed send (5.5), keeping SMTP out of the single writer. Under parallel requests two outcomes differ: while the mail sends, other requests can see the stub user, and when another row took a higher id meanwhile the `sqlite_sequence` values are not put back. A race between parallel requests (ground rule above): parity asserts the invariants only, one user per email and the loser's invite never usable | n/a | n/a |
+| D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | In phase 3, check what the reviewed nginx config (2.7) does with such a path in front of both apps. If nginx answers it, production is identical and the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). If nginx passes it through, fix in PHP: answer 400 with the same plain-text body and headers as `net/http` (`400 Bad Request`, `Content-Type: text/plain; charset=utf-8`, `Connection: close`), with a PHP test | 3 | Cannot be copied (`net/http` answers before any handler runs): a no reopens this row |
+| D37 | Overlapping chunk requests for one upload session (a retry overlapping a slow request) can lose an index or assemble twice: the controller reads `received_chunk_indices`, appends and writes it back without a lock, then assembles whenever the refreshed row looks complete | `UploadController.php` lines 49 to 63 | Go records the index atomically and marks the assembly in `kv` (9.3, 4.4), so no index is lost and one request assembles. A race between parallel requests (ground rule above): parity asserts the invariants only, one assembled file and every index recorded. Once D6's PHP fix lands, its per-session lock closes this race in PHP too, and the parity cases assert exact outcomes | n/a | n/a |
+| D38 | Laravel's global `HandleCors` answers CORS preflights and adds CORS headers on the paths of the framework's default `config/cors.php` (`api/*`, `sanctum/csrf-cookie`), though the app has no API and no such routes: `OPTIONS /api/x` with `Access-Control-Request-Method` gets a 204 with CORS headers, even during maintenance (it runs before that check), where any other unknown path gets the 404 page | `Foundation/Configuration/Middleware.php` `getGlobalMiddleware`, `Http/Middleware/HandleCors.php` | Fix in PHP: remove `HandleCors` from the global middleware in `bootstrap/app.php`, with a PHP test that `OPTIONS /api/x` with `Access-Control-Request-Method` gets what any unknown path gets. Go has no CORS step | 3 | Copy (a CORS step on those paths, as `HandleCors`) |
+| D39 | A captured screenshot has no size limit: a full-page PNG of any size is stored as media | `ScreenshotService.php`, `MediaStorageService::storeScreenshotForClipping` | Fix in PHP: delete a captured PNG over 50 MiB and count the attempt as failed, with a PHP test. Go ports it (9.7) | 8 | Copy (no cap) |
+| D40 | A device that signs in during the second of a revocation by another session survives it: `StampAuthCreatedAt` stamps `auth.created_at` = now + 1, `EnsureUserActive` treats a session as stale when `auth.created_at <= session_invalidated_at`, and a revocation (password change, log out other devices, deactivate) during second S stores S, so S + 1 <= S is false. The + 1 is there to keep the acting session, but it keeps every session created in that second | `StampAuthCreatedAt.php`, `EnsureUserActive::sessionPredatesInvalidation`, `AccountSettingsController.php` (`addSecond()`), `User::deactivate`; `LoginController`, `DemoLoginController` and `InviteController` re-stamp `now + 1` after `regenerate()` | Fix in PHP: an integer epoch. A migration adds `users.session_epoch` (unsigned integer, not null, default 0). The `Login` listener (every path, the recaller included) stores as `auth.epoch` the `session_epoch` of `$event->user`, the row whose password hash or remember token was just checked (loaded by `retrieveByCredentials` or `retrieveByToken`), never a later read: a revocation that commits between the check and a later read would hand a session authenticated by the old password or remember cookie the new epoch; with the checked row's value that session dies at its next request. Each revocation (and `user:reset-password` once D7 lands) increments `session_epoch` in the same update that writes `session_invalidated_at` (still written, now informational), in a transaction, and stores the new value, read back in that transaction, as the acting session's `auth.epoch`. `EnsureUserActive` treats a session as stale when its `auth.epoch` is below `session_epoch`; a session without `auth.epoch` (created before the deploy) is judged by the old timestamp rule, so the deploy revives no revoked session. PHP tests: a session created in the same second as another session's revocation dies, the acting session survives, a login racing a revocation keeps the checked row's epoch and dies at its next request, a pre-fix session is judged by the old rule. The fallback is removed in a later PHP release once `SESSION_LIFETIME` has passed since the deploy. Go ports it (5.3) with no fallback, since Laravel's sessions are not imported (section 14) | 4 | Copy (`auth_at` = now + 1, stale when `auth_at <= session_invalidated_at`) |
+
+`go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
+transport-level cases nginx answers in front of both apps, D36) and the rows of races between parallel requests (D18
+to D20, D35, D37), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
+planned difference, or it waits for its PHP fix.
+
+---
+
+## 1. Package layout
+
+```
+go/
+  go.mod              module github.com/diegovogel/klog; go 1.27; toolchain pinned (section 16)
+  go.sum
+  vendor/             committed output of `go mod vendor`
+  cmd/klog/main.go    os.Exit(cli.Main(context.Background(), os.Args[1:], cli.StdIO()))
+  internal/
+    config/  secret/  sqlite/  store/  sanitize/  validate/  netguard/  proc/  demo/
+    session/  auth/  mail/  media/  memories/  clippings/  jobs/  app/  web/  seed/
+    importer/  cli/
+    testkit/  storetest/  archtest/        test support only
+  parity/             black-box suite and harness (from the parity spike); imports nothing from internal/
+  testdata/golden/    JSON written by tools/golden from PHP; each file has a meta block (section 13)
+  tools/
+    golden/           PHP scripts that write the goldens (run against the PHP checkout, never by go test)
+    syncassets/       copies ../resources/{css,js} and ../public files into internal/web, and
+                      ../database/seeders/demo-assets into internal/seed/demo-assets (until cutover;
+                      //go:embed cannot reach outside its package directory)
+    htmloracle/       nested module: HTML5-oracle check on sanitizer and extractor output (golang.org/x/net/html)
+    moderncdb/        nested module: runs storetest against modernc.org/sqlite (fallback driver check)
+  deploy/
+    nginx-klog.conf   reviewed artifact (section 2.7)
+    klog.env.example
+  testmap.tsv
+```
+
+All application packages sit one level under `internal/`. Twenty-one production packages, three test-support
+packages.
+
+| Package | Owns | Must not import (internal) |
+|---|---|---|
+| `config` | Reading `KLOG_*` from the environment and an explicit env file, validation, the `Config` struct | anything except `secret` |
+| `secret` | `secret.Value` (redacting string type), AES-256-GCM `k1:` box with HKDF subkeys and row-bound AAD, HMAC helpers, random tokens, digits and UUIDs from an `io.Reader` | everything |
+| `sqlite` | The only driver-specific code: DSN, FTS5 registration, write connection and read pool, error mapping (`IsUnique`, `IsBusy`) | everything |
+| `store` | Schema files, migrations, every SQL statement, row structs, enums, transactions, the `kv` table and the rate limiter, `CheckSearchIndex` | everything except `sqlite`, `sanitize` |
+| `sanitize` | Ports of `strip_tags`, `html_entity_decode`, `htmlspecialchars`, PHP `trim`/`mb_strtolower`; `HtmlSanitizer`, the clipping extractor, `SearchIndexer::extractText`; the `sanitize.HTML` type and the stored-content check | everything |
+| `validate` | Ordered error lists with named bags, Laravel's English messages, `TrimStrings` and `ConvertEmptyStringsToNull`, rule helpers | everything |
+| `netguard` | Public-address policy, pinned dialer, redirect-following client, the URL probe | everything |
+| `proc` | The only user of `os/exec`: runner, process groups (killed as a group), scrubbed environment, timeouts, output caps, the heavy-program gate (`flock` on `data/heavy.lock`, shared with CLI runs), the startup scan for leftover children | everything |
+| `demo` | `demo.Policy`, the one place that knows whether demo mode is on | everything except `config` |
+| `session` | Session rows, the cookie, flash and old input, error bags, intended and previous URL, CSRF token, id rotation, commit before the first byte | everything except `store`, `secret`, `validate` |
+| `auth` | Passwords, login and its throttle, remember cookie, the session epoch (`Revoke`, `Stale`), email codes, TOTP and the QR matrix, recovery codes, remembered devices, invites, roles and deactivation with the last-admin guard | `web`, `cli`, `app`, `seed`, `importer`, `media`, `memories`, `clippings`, `jobs` |
+| `mail` | `mail.Sender`, SMTP and log senders, header safety, the three message templates, the error-mail `slog.Handler` and maintainer resolution | everything except `store`, `secret` |
+| `media` | MIME table and sniffing, upload sessions and chunk assembly, file moves through the data root (`os.Root`, 9.2), storing files, the ffmpeg conversion job, upload cleanup | `web`, `cli`, `app`, `auth`, `memories`, `clippings`, `seed`, `importer` |
+| `memories` | Create and delete memories with media, clippings, tags and children; tag slugs (`Str::slug` port) and find-or-restore of tags and children; card loading; feed; search (MATCH builder and filters) | `web`, `cli`, `app`, `auth`, `seed`, `importer` |
+| `clippings` | Content fetch through `netguard`, the Chromium pipe client, the capture proxy (forward proxy and CONNECT tunnels dialed through `netguard`'s dialer, refusal records), screenshot capture and the Chromium check | `web`, `cli`, `app`, `auth`, `memories`, `seed`, `importer` |
+| `jobs` | The jobs table worker, the scheduler loop, the cron parser | everything except `store` |
+| `app` | Composition root: `app.App` builds every service from `config`, owns the clock, random source, logger, maintenance flag, data-folder lock and the task table | `web`, `cli`, `importer`, `testkit` |
+| `web` | Route table, pipeline, request parsing and forms, handlers, templates, view models, pagination, dates, assets and public files (embedded), error pages, client IP | `cli`, `importer`, `seed` |
+| `seed` | Fixture builders (used by tests, `klog seed` and the demo seeder), dev seeder, demo seeder and its embedded assets, the demo data wipe | `web`, `cli`, `importer`, `app` |
+| `importer` | `klog import-laravel`, Laravel decryption, the import report. Deletable after cutover | `web`, `cli`, `seed`, `app` |
+| `cli` | Subcommands, flags, prompts, exit codes, terminal echo off for password prompts (ioctls in `term_linux.go` and `term_darwin.go`) | (top of the tree) |
+| `testkit` | In-process app and client, fake clock, mail recorder, scripted runner, resolver and browser, fixture wrappers, log secret scan. Imported only by `_test.go` files | `cli`, `importer` |
+| `storetest` | Store conformance tests as a normal package (`storetest.Run(t, driver)`), so the modernc nested module can run them | `web`, `cli` |
+| `archtest` | `_test.go` files only: import rules, API confinement, SQL and route rules, `testmap.tsv` completeness, all with `go/parser` | n/a |
+
+Naming rules: package names are one lowercase noun; no `util`, `common`, `helpers`, `models`, `services`, `base`,
+`core`. A file is named for the one thing in it (`store/invites.go`, `web/settings_users.go`). Exported names do
+not repeat the package (`auth.Service`, `store.User`). Sentinel errors are `ErrX` in the package that returns them.
+Interfaces exist only where a test substitutes the implementation: `mail.Sender`, `proc.Runner`,
+`netguard.Resolver`, `clippings.Browser`. Every other seam is a struct field (`Now func() time.Time`,
+`Rand io.Reader`).
+
+---
+
+## 2. HTTP layer
+
+### 2.1 Route table
+
+One literal slice in `web/routes.go`. A row is data; the pipeline is built from it once at startup. The table
+below also lists PHP routes Go does not register (row 36): those are not in the slice, so they answer 404 as any
+unknown path does, and the matrix test (2.9) asserts that 404.
+
+```go
+type Access uint8 // zero value is invalid on purpose
+const (
+    Static Access = iota + 1 // no session, no cookies, no CSRF: assets, public files, /up
+    Public                   // session started, user optional: manifest, offline
+    Guest                    // signed-in users are redirected to "/"
+    Auth                     // signed in, active, epoch ok; before 2FA (logout, challenge, resend)
+    Member                   // Auth + two-factor satisfied
+    Admin                    // Member + role admin
+)
+
+type Route struct {
+    Name    string      // Laravel route name; "" where PHP has none
+    Method  string      // GET, POST, PATCH, DELETE
+    Pattern string      // ServeMux pattern without the method, e.g. "/uploads/{uploadSession}/chunk"
+    Access  Access
+    Limit   Limit       // NoLimit, Unnamed(n), DemoWrites, DemoChunks
+    Demo    DemoRule    // zero invalid on unsafe methods: DemoAllow or DemoBlock
+    Body    Body        // NoBody, AnyBody, AnyBody.Files(spec) (2.4); zero invalid on unsafe methods
+    Bind    Binding     // NoBind, BindMemory, BindUser, BindUpload
+    PHP     string      // source, e.g. "app/Http/Controllers/UploadController.php@chunk"
+    Handle  HandlerFunc
+}
+
+type HandlerFunc func(w http.ResponseWriter, rq *Request) error
+```
+
+Startup panics (so every test fails too) when: `Access` is zero; an unsafe method has a zero `Body` or `Demo`;
+a name is duplicated; an unsafe row under `/settings/` is not `DemoBlock`; two rows share method and pattern.
+
+The 41 routes of `routes/web.php`, in file order. Body kinds copy PHP: `B` = any body PHP accepts on every unsafe
+route, that is a urlencoded form body, a JSON body and, on POST only, a multipart body (2.4); `B, files(chunk)` and
+`B, files(memory)` also name the file fields the handler reads from a multipart body. All handlers are methods in
+`web`; their files are listed below the table.
+
+| # | Method and pattern | Name | Access | Limit | Demo | Body | Bind | Handler | PHP source |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | GET /manifest.webmanifest | pwa.manifest | Public | | | | | `manifest` | `routes/web.php` closure |
+| 2 | GET /offline | offline | Public | | | | | `offline` | `routes/web.php` closure, `offline.blade.php` |
+| 3 | GET /login | login | Guest | | | | | `showLogin` | `Auth/LoginController@showLoginForm` |
+| 4 | POST /login | | Guest | | Allow | B | | `login` | `LoginController@login`, `Requests/Auth/LoginRequest.php` |
+| 5 | POST /demo/login | demo.login | Guest | Unnamed(10) | Allow | B | | `demoLogin` | `Auth/DemoLoginController@store` |
+| 6 | GET /invites/{token} | invites.show | Guest | | | | | `showInvite` | `Auth/InviteController@show` |
+| 7 | POST /invites/{token} | invites.accept | Guest | | Allow | B | | `acceptInvite` | `InviteController@accept`, `AcceptInviteRequest.php` |
+| 8 | POST /logout | logout | Auth | | Allow | B | | `logout` | `LoginController@logout` |
+| 9 | GET /two-factor/challenge | two-factor.challenge | Auth | | | | | `showChallenge` | `Auth/TwoFactorChallengeController@show` |
+| 10 | POST /two-factor/challenge | two-factor.verify | Auth | | Allow | B | | `verifyChallenge` | `@verify`, `TwoFactorChallengeRequest.php` |
+| 11 | POST /two-factor/resend | two-factor.resend | Auth | Unnamed(5) | Allow | B | | `resendCode` | `@resend` |
+| 12 | GET /media/{filename} | media.show | Member | | | | | `showMedia` | `MediaController@show` |
+| 13 | GET /url-check | url-check | Member | Unnamed(30) | | | | `checkURL` | `UrlCheckController@check`, `CheckUrlRequest.php` |
+| 14 | POST /uploads/init | uploads.init | Member | DemoWrites | Allow | B | | `initUpload` | `UploadController@init`, `InitUploadRequest.php` |
+| 15 | POST /uploads/{uploadSession}/chunk | uploads.chunk | Member | DemoChunks | Allow | B, files(chunk) | BindUpload | `storeChunk` | `UploadController@chunk`, `StoreChunkRequest.php` |
+| 16 | DELETE /uploads/{uploadSession} | uploads.cancel | Member | DemoWrites | Allow | B | BindUpload | `cancelUpload` | `UploadController@cancel`, `CancelUploadRequest.php` |
+| 17 | GET /{$} | | Member | | | | | `feed` | `routes/web.php` closure, `memory-feed.blade.php` |
+| 18 | GET /search | search | Member | | | | | `search` | `SearchController@index`, `SearchRequest.php` |
+| 19 | GET /memories/create | memories.create | Member | | | | | `createMemory` | `routes/web.php` closure |
+| 20 | POST /memories | memories.store | Member | DemoWrites | Allow | B, files(memory) | | `storeMemory` | `routes/web.php` closure, `StoreMemoryRequest.php` |
+| 21 | DELETE /memories/{memory} | memories.destroy | Member | DemoWrites | Allow | B | BindMemory | `destroyMemory` | `routes/web.php` closure |
+| 22 | GET /settings | settings | Member | | | | | `showSettings` | `SettingsController@show` |
+| 23 | GET /settings/two-factor/authenticator/setup | two-factor.authenticator.setup | Member | | | | | `showAuthenticatorSetup` | `TwoFactorSettingsController@showAuthenticatorSetup` |
+| 24 | PATCH /settings/account | settings.account.update | Member | | Block | B | | `updateAccount` | `AccountSettingsController@update`, `UpdateAccountRequest.php` |
+| 25 | PATCH /settings/password | settings.password.update | Member | | Block | B | | `updatePassword` | `@updatePassword`, `UpdatePasswordRequest.php` |
+| 26 | POST /settings/log-out-other-devices | settings.log-out-other-devices | Member | | Block | B | | `logOutOtherDevices` | `@logOutOtherDevices`, `LogOutOtherDevicesRequest.php` |
+| 27 | POST /settings/two-factor/enable | two-factor.enable | Member | | Block | B | | `enableTwoFactor` | `TwoFactorSettingsController@enable` (inline rules) |
+| 28 | POST /settings/two-factor/disable | two-factor.disable | Member | | Block | B | | `disableTwoFactor` | `@disable` (inline rules) |
+| 29 | POST /settings/two-factor/recovery-codes | two-factor.recovery-codes | Member | | Block | B | | `regenerateRecoveryCodes` | `@regenerateRecoveryCodes` (inline rules) |
+| 30 | POST /settings/two-factor/authenticator/confirm | two-factor.authenticator.confirm | Member | | Block | B | | `confirmAuthenticator` | `@confirmAuthenticator` (inline rules) |
+| 31 | GET /settings/screenshots/status | settings.screenshots.status | Admin | | | | | `screenshotStatus` | `ScreenshotSettingsController@status` |
+| 32 | PATCH /settings/maintainer-email | settings.maintainer-email.update | Admin | | Block | B | | `updateMaintainerEmail` | `AppSettingsController@updateMaintainerEmail`, `UpdateMaintainerEmailRequest.php` |
+| 33 | PATCH /settings/two-factor-expiration | settings.two-factor-expiration.update | Admin | | Block | B | | `updateTwoFactorExpiration` | `@updateTwoFactorExpiration`, `UpdateTwoFactorExpirationRequest.php` |
+| 34 | PATCH /settings/screenshots | settings.screenshots.update | Admin | | Block | B | | `updateScreenshotFlag` | `ScreenshotSettingsController@updateFlag` |
+| 35 | POST /settings/screenshots/install | settings.screenshots.install | Admin | | Block | B | | `startChromiumCheck` | `@install` (planned difference 2: starts the Chromium check) |
+| 36 | POST /settings/screenshots/uninstall | settings.screenshots.uninstall | Admin | | Block | B | | none: not in the slice, so 404 (planned difference 2) | `@uninstall` |
+| 37 | POST /settings/users/invite | settings.users.invite | Admin | | Block | B | | `inviteUser` | `UserManagementController@invite`, `InviteUserRequest.php` |
+| 38 | POST /settings/users/{user}/resend-invite | settings.users.resend-invite | Admin | | Block | B | BindUser | `resendInvite` | `@resendInvite` |
+| 39 | PATCH /settings/users/{user}/role | settings.users.role.update | Admin | | Block | B | BindUser | `updateRole` | `@updateRole`, `UpdateUserRoleRequest.php` |
+| 40 | POST /settings/users/{user}/deactivate | settings.users.deactivate | Admin | | Block | B | BindUser | `deactivateUser` | `@deactivate` |
+| 41 | POST /settings/users/{user}/reactivate | settings.users.reactivate | Admin | | Block | B | BindUser | `reactivateUser` | `@reactivate` |
+
+Handler files: `web/pwa.go` (1, 2), `web/auth_login.go` (3, 4, 5, 8), `web/auth_invite.go` (6, 7),
+`web/auth_challenge.go` (9 to 11), `web/media.go` (12), `web/urlcheck.go` (13), `web/uploads.go` (14 to 16),
+`web/memories.go` (17, 19 to 21), `web/search.go` (18), `web/settings.go` (22), `web/settings_account.go` (24 to
+26), `web/settings_twofactor.go` (23, 27 to 30), `web/settings_app.go` (31 to 35), `web/settings_users.go` (37 to
+41).
+
+Row 34 keeps both branches of `ScreenshotSettingsController::updateFlag` (lines 16 to 40), with the install
+replaced by the Chromium check (planned difference 2): save the flag; if it was turned on, the last Chromium check
+has not passed and the status slot can be reserved (8.1), enqueue `chromium_check` and flash the "enabled, checking
+Chromium" text; otherwise flash `Screenshots enabled.` or `Screenshots disabled.` as PHP. PHP's sync-queue
+exception does not apply (Go always has a worker). The text of the check flash is part of the screenshots section
+Diego reviews in phase 9 (section 19); until then it is "Screenshots enabled. Checking Chromium now."
+
+Rows that are not in `routes/web.php`:
+
+| Pattern | Access | PHP source | Notes |
+|---|---|---|---|
+| GET /assets/{version}/{path...} | Static | `bootstrap/app.php`, `AssetController.php`, `AssetManifest.php` | Section 3.5 |
+| GET /up | Static | `bootstrap/app.php` health route | Registered only when `KLOG_HEALTH_CHECK=true`. Answers during maintenance (Laravel's `ApplicationBuilder::withRouting` calls `PreventRequestsDuringMaintenance::except($health)`) |
+| GET /sw.js, /robots.txt, /favicon.ico, /favicon.svg, /favicon-96x96.png, /apple-touch-icon.png, /icons/{name} | Static | `public/` (served by nginx before) | Embedded copies. No security headers and no maintenance 503: PHP never saw these requests (2.2). Status, `Content-Type` and body match the parity target's `php -S` |
+
+`TestRoutes_Golden` renders the table (method, URI, name, effective middleware in Laravel names) to
+`web/testdata/routes.golden.tsv` and compares it with `testdata/golden/routes.json`, which `tools/golden` writes from
+PHP (`Router::gatherRouteMiddleware` per route, so the order is Laravel's sorted, effective order).
+
+### 2.2 Pipeline
+
+Each row's pipeline (below) is registered as that pattern's handler on one `http.ServeMux`, as a value of the
+unexported type `rowHandler`. `web.Server.ServeHTTP` does, for every request:
+
+1. Recover panics (500 page, logged at error).
+2. Count the request in the in-flight `sync.WaitGroup` that shutdown waits on (8.3).
+3. Path encoding (Laravel's `ValidatePathEncoding`, the first global middleware): when the percent-decoded path
+   (`r.URL.Path`) is not valid UTF-8, answer 400 "Malformed URL." (2.8). Before maintenance, so `/%FF` is 400
+   during maintenance too. A malformed escape (`/%zz`) never gets here: `net/http` answers it with a plain-text
+   400 while reading the request (D36).
+4. Maintenance (`PreventRequestsDuringMaintenance`, global): marker present (8.4), answer the 503 page with
+   `Retry-After: 5`, except for paths under `/assets/`, the public files and `/up` when it is registered. Unmatched
+   paths and `OPTIONS` get the 503 too.
+5. Body size (`ValidatePostSize`, global): a `Content-Length` above `KLOG_MAX_REQUEST_SIZE` (PHP's `post_max_size`)
+   is 413, for any path and method, before anything reads the body.
+6. Set the four security headers of `SecurityHeaders.php` on the response, except for the public files. PHP
+   appends `SecurityHeaders`, so it is the innermost global middleware: the 400, 503 and 413 of steps 3 to 5 never
+   pass through it and carry none of the headers, while 404, 405, `OPTIONS`, 419, 429, 500, assets and `/up` do.
+   The public files were served by nginx, outside PHP. `fail` also removes them from the one 413 found later,
+   while reading a body without `Content-Length` that passes the size limit (2.5), since that is PHP's
+   `ValidatePostSize` answer.
+7. Trim trailing slashes from the path, keeping `/`, on a shallow copy of the request and its URL (`Path` and
+   `RawPath`): Laravel matches `rtrim($pathInfo, '/') ?: '/'` (`Routing/Matching/UriValidator.php`), so
+   `/settings/` is the settings page and `//` is the feed.
+8. Method override, on every POST (2.4): a urlencoded or JSON body is read and parsed here, once (the `body` step
+   reuses it), and a `_method` of `PATCH`, `PUT` or `DELETE` becomes the method of the shallow copy. Laravel
+   resolves the method while routing, so the 405 of an overridden method comes before the session and the CSRF
+   check, as in PHP. There are no synthetic `POST` entries in the mux: classification sees the overridden method.
+9. Classify with `mux.Handler(r)`. It is a pre-check only: it never fills path wildcards, so its result is never
+   used to run a handler. An empty pattern is an unmatched route or method (2.8). A returned handler that is not a
+   `rowHandler` is ServeMux's own 307 redirect, for a non-canonical path (`//settings`, `/media/../settings`) or a
+   missing trailing slash before a `{path...}` wildcard (`/assets/abc`); Go answers the app's 404 there, as Laravel
+   does (its route regexes match neither form, and nginx passes the raw URI to both apps).
+10. Otherwise dispatch with `mux.ServeHTTP(w, r)`, which sets `r.PathValue` and `r.Pattern` and runs the row's
+    pipeline. No code maps a pattern string back to a row in order to run it.
+
+There is no CORS step: PHP's global `HandleCors` is removed first (D38), so `OPTIONS` on an unknown path, with or
+without `Access-Control-Request-Method`, is the 404 of any unknown path on both apps.
+
+There is no catch-all pattern. `TestRoutes_PathValues` requests every wildcard row and asserts that the handler
+sees the value. The route matrix (2.9) includes `//settings`, `/media/../settings`, `/settings/`, `/assets/abc`,
+`/media/%FF`, `/%FF`, an oversized `Content-Length`, `OPTIONS` requests (`OPTIONS /api/x` with
+`Access-Control-Request-Method` among them, D38), a POST with `_method=GET`, `_method=DELETE` on `POST /memories`,
+and unknown paths and `/%FF` during maintenance, on both targets. It also asserts whether the security headers are
+present. `/%zz` is in the matrix too: skipped as transport-level when nginx answers it, else compared once D36's PHP
+fix has landed.
+
+For a matched row, the pipeline is a slice of named steps built at startup from the row (only the steps the row
+needs), run in order. The order is Laravel's effective order for that route (`csrf`, `auth`, `throttle`,
+`bindings`, `user-active`, `two-factor`, `admin`, `block-in-demo`; on `POST /demo/login` the route's `throttle`
+runs before `guest`, as Laravel sorts it). `TestPipeline_Order` compares each row's step names, mapped to Laravel
+middleware names (`crossOrigin` and `csrf` both map to `csrf`), with the golden from 2.1.
+
+| # | Step | Laravel equivalent | What it does |
+|---|---|---|---|
+| 1 | `clientIP` | `trustProxies` | Section 2.6 |
+| 2 | `session` | `StartSession`, `ShareErrorsFromSession`, recaller | Load or start the session; remember-cookie login only where PHP resolves the user (5.3). Skipped for `Static` |
+| 3 | `crossOrigin` | `ValidateCsrfToken` (Go's header layer, section 6) | Unsafe methods: `http.CrossOriginProtection`, from the headers only, before any multipart part is read. 419 on failure |
+| 4 | `body` | `TrimStrings`, `ConvertEmptyStringsToNull` | Bounded parse of form and JSON bodies into `Input` (a POST's urlencoded or JSON body was already read for the method override, 2.2 step 8, and is reused), the query string merged under the body (2.4). Multipart: the parts up to `_token` (2.5) |
+| 5 | `csrf` | `ValidateCsrfToken` | Unsafe methods: the token (section 6). 419 on failure, after removing any file already spooled |
+| 6 | `guest` / `auth` | `guest`, `auth` | Guest rows: signed in, 302 to `/`. Others, not signed in: a non-JSON `GET` (not `HEAD`) stores the current URL as the intended URL, any other non-JSON request stores the previous URL as `back` resolves it (2.8), then 302 `/login`; JSON stores nothing and gets 401 (`Redirector::guest`) |
+| 7 | `throttle` | `throttle:*` | Section 11. On `demo.login` this step sits before `guest` |
+| 8 | `bindings` | `SubstituteBindings` | Load `{memory}` (soft-deleted is 404), `{user}`, `{uploadSession}`; 404 with Laravel's model message |
+| 9 | `user-active` | `EnsureUserActive.php` | `auth.Stale` true: kick (section 5.3) |
+| 10 | `two-factor` | `EnsureTwoFactorChallenge.php` | Section 5.4 |
+| 11 | `admin` | `RequireAdmin.php` | `abort(403)` |
+| 12 | `multipart` | PHP engine upload parsing | Stream the remaining parts to `data/tmp/http/` (2.5) |
+| 13 | `block-in-demo` | `BlockInDemo.php` | Redirect back with flash `error` (text copied from `BlockInDemo.php`) |
+| 14 | handler | controller, FormRequest | `authorize` (403), then parse and validate (422 or redirect back), then the body |
+
+The order of the checks therefore equals PHP's: path encoding (400), maintenance (503), body size from
+`Content-Length` (413), routing with the method override (404, 405), session, `CrossOriginProtection`, body parse,
+CSRF token, then the route's gates. `multipart`
+runs after the gates so an unauthenticated, throttled or forbidden client never makes the server spool a file sent
+after `_token`, which is where every form puts it, while the CSRF decision still happens first (2.5).
+
+### 2.3 What a handler gets
+
+```go
+type Request struct {
+    HTTP   *http.Request     // named field, not embedded: handlers read input only through In
+    Sess   *session.Session  // nil on Static rows
+    User   *store.User       // nil on Public and Guest rows
+    IP     netip.Addr
+    JSON   bool              // port of Request::expectsJson, golden-tested
+    In     *Input            // parsed, trimmed input (query for GET; body with the query merged under it otherwise)
+    Files  []web.File        // spooled multipart files, removed when the request ends
+    Memory *store.Memory     // set by BindMemory
+    Target *store.User       // set by BindUser
+    Upload *store.UploadSession // set by BindUpload
+    Now    time.Time         // app clock, read once per request
+}
+```
+
+Handlers are methods on `*web.Server`, which holds `*app.App` (services as fields), the parsed templates and the
+asset version. No context lookups, no container.
+
+### 2.4 Input parsing, `_method`, and validation entry
+
+- Body kinds copy PHP. Every unsafe row accepts a urlencoded form body, a JSON body and, on POST only, a multipart
+  body. A body is JSON when its `Content-Type` contains `/json` or `+json` (Laravel's `isJson`), and it is then read
+  as `getInputSource` reads it, so `_token` and `_method` can come from JSON. A PATCH or DELETE body without a
+  `Content-Type` is parsed as urlencoded, as Symfony's `Request::createFromGlobals` does on PHP 8.2 (`Request.php`
+  lines 300 to 310); a PATCH or DELETE body of any other non-JSON type, multipart included, is empty input, since
+  PHP fills `$_POST` only for a POST. A POST body that is not urlencoded, JSON or multipart, or has no
+  `Content-Type`, is empty input too. On a row that names no file fields, the file parts of a multipart body are
+  spooled as on any row (2.5) and reach the form parser keyed by field name, as `$request->all()` merges
+  files into what validation sees.
+- One parse step builds `Input`: from the query string on GET; on POST, PATCH and DELETE from the body with the
+  query string merged under it, as Laravel's `Request::input` does (`getInputSource()->all() +
+  $this->query->all()`). A key in both keeps the body's value, query parameters count for validation and are flashed
+  as old input, and a query-string `_token` is a `_token` (section 6). D22 still keeps `_method` out of the query
+  string (its PHP fix); D33's PHP fix keeps reading `_token` from the input, which includes the query. A
+  query-string `_token` does not end the multipart read of 2.5 early: a `_token` part later in the body would win,
+  as in PHP. The step applies `TrimStrings` to every string of both sources except
+  `password`, `password_confirmation` and `current_password`, then `ConvertEmptyStringsToNull`. The reference for
+  the trim is `Str::trim`: at both ends it removes any run of Unicode whitespace (`\s` with UCP, so U+0085,
+  U+1680, U+2028 and U+2029 too), of every code point of `Str::INVISIBLE_CHARACTERS` (supplementary ones included)
+  and of `" \n\r\t\v\0"`. A value that is not valid UTF-8 gets PHP's plain `trim()` set only (the regular
+  expression fails and `Str::trim` falls back), so a leading or trailing `\xFF` stays. The trim golden's corpus is
+  generated from that constant plus the Unicode `White_Space` set, each code point at the start and at the end,
+  with invalid UTF-8 cases.
+- `Request.ParseForm` is never used: it reads the body only for POST, PUT and PATCH, so a real `DELETE` carrying
+  `_token` in a urlencoded body (Laravel accepts it; Symfony parses form bodies for PUT, PATCH and DELETE) would
+  get 419. Urlencoded bodies of every unsafe method are read through the bounded reader (2.5) and parsed with the
+  port of PHP's `parse_str` (next item), never `url.ParseQuery`; a test sends a real `DELETE` with the token in the
+  body.
+- `Input` copies PHP's bracket parsing (the `parse_str` and `$_POST` rules) for urlencoded bodies, multipart text
+  parts and the query string: nested keys (`a[b][c]`), string keys, `name[]` appends, explicit indices kept in the
+  order sent (`a[2]` then `a[0]` stays in that order), a later scalar or array replacing an earlier value of the same
+  key, dots and spaces in a top-level name turned into `_`, and PHP's `max_input_nesting_level` of 64 (a deeper key
+  drops its top-level variable, as PHP does). Validation therefore sees PHP's shape and answers with the same keys
+  (`tags[]` from the form, `types[0]=photo` from Laravel pagination links). A JSON body keeps its own structure.
+  Golden `input_shape.json` (PHP's parsed array for a corpus of bodies and query strings) and `FuzzInputShape` pin
+  it.
+- JSON bodies decode into `map[string]any` on every unsafe row (the app's JavaScript sends JSON only to
+  `POST /uploads/init`); type checks are done by hand so a non-string `mime_type` or an array `total_size` gives 422
+  (`ChunkedUploadTest.php`, "returns validation errors instead of crashing"). A body that does not decode to an
+  object is empty input, so validation answers as PHP does: for what `json_decode` refuses (a syntax error, trailing
+  data after a valid object, invalid UTF-8, nesting deeper than its default depth of 512) it returns `null` and
+  Laravel's `json()` holds an empty bag, and a top-level array, string, number or `null` carries none of the form's
+  keys. `encoding/json` replaces invalid UTF-8 instead of failing, so the parser checks `utf8.Valid` first.
+- `_method` follows D22's fixed rule, on every POST row, not only on patterns that have a PATCH or DELETE row. Only
+  a POST is overridden, and only by a `_method` from a urlencoded or JSON body (never the query string, a multipart
+  part or `X-HTTP-Method-Override`) whose value, trimmed as `TrimStrings` trims it (`Str::trim`, which runs before
+  routing in PHP) and uppercased as Symfony does, is `PATCH`, `PUT` or `DELETE`. Any other value (`GET`, `POST`, an
+  unknown verb, anything that is not all letters) is ignored and the request stays a POST, so `_method=GET` cannot
+  skip CSRF and no `_method` gives a 400. The override is resolved before routing (2.2 step 8): the request goes to
+  the row with that method and pattern, else gets the 405 of an unmatched method (2.8) with the overridden method in
+  the message (`_method=PUT` gives "The PUT method is not supported..."), so `_method=DELETE` on `POST /memories` is
+  405, as in PHP. Real PATCH and DELETE requests match their own rows (the JavaScript sends a real DELETE to cancel
+  an upload).
+- Each form has one struct and one parse function in `web/forms_*.go`, for example
+  `func parseInitUpload(in *Input, lim media.Limits) (initUploadForm, *validate.Errors)`. The function checks the
+  rules in the order PHP declares them, using `validate` helpers for the messages. There is no rule engine and no
+  struct tags. `exists`, `unique` and `current_password` are plain store or `auth` calls inside the function.
+
+### 2.5 Body limits and multipart
+
+| Body | Limit |
+|---|---|
+| Any body, any route (forms, JSON, multipart, `uploads.chunk`) | `KLOG_MAX_REQUEST_SIZE` (default 100 MiB, PHP's `post_max_size`), the only size limit. A larger `Content-Length` is 413 before anything reads the body (2.2); a body without `Content-Length` (chunked transfer) is held to the same bound while it is read and gets the same 413 |
+| Fields of a urlencoded body or multipart text parts | The first 1,000 are kept and later ones ignored, copying PHP's `max_input_vars=1000`; every `name[]` value counts as one |
+| Query string | The first 1,000 fields are kept and later ones ignored, counted apart from the body, as PHP counts it. No length limit of its own beyond `MaxHeaderBytes` |
+| JSON (any unsafe row) | Read up to the body limit, as PHP reads it. A body that does not decode to an object is empty input (2.4) |
+| `uploads.chunk` | The body limit. The chunk part is spooled to disk, never held in memory, so a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation and gets the 422 `max` message, as in PHP |
+| One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default the server's value read in phase 3, 100 MiB until then). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
+| File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
+| Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored |
+
+A 413 is rendered as Laravel's `PostTooLargeException` (2.8). There is one: the body limit. No form, JSON, chunk,
+file-part or query-string limit of Go's own answers 413. Server: `ReadHeaderTimeout` 10 s,
+`IdleTimeout` 120 s, `MaxHeaderBytes` 64 KiB, no global read or write timeout (uploads, media streaming); every
+urlencoded or JSON body gets a 30 s read deadline through `http.ResponseController`, set where that body is read
+(2.2 step 8 for a POST, before the route is known; the `body` step for PATCH and DELETE). Both need the original
+writer:
+`http.MaxBytesReader` is given the `http.ResponseWriter` the server passed in (it type-asserts the server's
+response to close the connection on overflow), and every wrapping writer implements `Unwrap() http.ResponseWriter`
+so `ResponseController` reaches it (5.2).
+
+A `Content-Length` over `KLOG_MAX_REQUEST_SIZE` is answered by the global step before anything reads the body (2.2);
+a body without one is read through `http.MaxBytesReader` at the same bound, and its overflow is that same 413. The
+spooled file parts reach validation, so 21 files on `memories.store` redirect back with PHP's "You may upload a
+maximum of 20 files." messages (`CreateMemoryTest.php`, "rejects more than 20 files"), as PHP does once
+`max_file_uploads` is raised (D32). With more than 100 file parts the answer is the same message: PHP drops the
+parts past the 100th silently, and Go copies that, so a `chunk` or `media[]` part among the first 100 is kept
+whatever came before it; the body stays bounded by `KLOG_MAX_REQUEST_SIZE`. Fields past the 1,000th, in the body or
+in the query string, are dropped while parsing and never reach `Input`, the form parser or old input, as PHP drops
+them before Laravel starts.
+
+Memory budget for bodies. PHP holds at most one request body per FPM worker, so the pool size bounds memory; Go
+has no pool, and a urlencoded or JSON body is read into memory before the session or any gate. So every in-memory
+body read first takes its `Content-Length` (or, without one, the bound) from a process-wide byte budget,
+`KLOG_BODY_MEMORY_BUDGET` (default 256 MiB, at least `KLOG_MAX_REQUEST_SIZE`), and waits while the budget is
+short, as a request waits for a free FPM worker. The wait is bounded by the request's read deadline; on expiry the
+connection is closed, as PHP-FPM's queue timeout would. File parts and chunks are spooled to disk and take only
+their buffers from the budget. Spooled bytes have a budget of their own, since PHP's pool also bounds how many
+bodies are spooled at once: before a multipart body is read, the request reserves its `Content-Length` (or, without
+one, the bound) from `KLOG_SPOOL_DISK_BUDGET` (default 1 GiB, at least `KLOG_MAX_REQUEST_SIZE`) and waits while the
+budget is short, with the same deadline and the same close on expiry; the reservation is released when the request's
+spool folder is removed. A file part is written through one descriptor at a time, so descriptors stay at one per
+request. Nothing observable changes except waiting under load. Tests:
+`TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath` (success, parse error, 413, client
+disconnect, panic), `TestSpoolBudget_WaitsWhenShort` (anonymous multipart bodies with a file before `_token`).
+
+Multipart keeps Laravel's order (the token decides before any gate) and accepts what PHP accepts, while the memory
+form, sent as a browser sends it, is never spooled before the gates:
+
+1. The `body` step reads parts with `r.MultipartReader()`, in order, until a `_token` part or the end of the body.
+   Text parts go into `Input`; a file part met first is spooled as in step 3, so `_token` after file parts is
+   accepted as PHP accepts it. The memory form puts `@csrf` first (`memories/create.blade.php`) and browsers send
+   parts in document order, so for that form nothing is spooled before the decision.
+2. The `csrf` step takes the input's `_token` (the body's, else the query string's, 2.4) when it is non-empty,
+   else `X-CSRF-TOKEN` (`VerifyCsrfToken::getTokenFromRequest`, section 6). The chunk upload path
+   (`resources/js/lib/chunked-upload.js` through `resources/js/lib/http.js`) sends only the header, so its whole
+   body, up to `KLOG_MAX_REQUEST_SIZE`, is read first, the chunk spooled to disk as in step 3. On a failed check
+   the spooled files are removed before the 419.
+3. After the gates, the `multipart` step streams the rest: file parts into `data/tmp/http/<request id>/` through
+   `os.Root`, text parts into `Input`, within the file-part and part limits of the table above. Never
+   `ParseMultipartForm`, never the system temp folder.
+4. When a gate or any later step answers before the body was read to its end, and the request had no
+   `Content-Length`, the rest of the body is read and discarded at the same bound first; an overflow answers the
+   413 instead of that response, as 2.5's table promises. With a `Content-Length` the global step already
+   decided. Test: `TestBody_ChunkedOversizeBeforeEarlyGate` (a signed-in POST to `/login`, and a throttled one).
+
+### 2.6 Client IP
+
+nginx is a reverse proxy, so `RemoteAddr` is loopback. `KLOG_TRUSTED_PROXIES` (default `127.0.0.1/32,::1/128`)
+applies in every mode. Client IP: if the direct peer is not trusted, it is the peer. Otherwise as Symfony's
+`Request::getClientIps` (`normalizeAndFilterClientIps`): strip a port from each `X-Forwarded-For` entry
+(`[v6]:port`, `v4:port`), drop entries that are not IP addresses, append the peer, then walk from the right,
+skipping trusted addresses; the first untrusted address wins, and when every entry is trusted the leftmost
+trusted one is used. `*`, `0.0.0.0/0` and `::/0` refuse to start. The demo behind Cloudflare adds Cloudflare's
+ranges to the setting; nginx appends (2.7), so nothing is lost.
+
+A request is HTTPS (Symfony's `isSecure`) when the direct peer is trusted and its `X-Forwarded-Proto` is `https`
+(nginx sets it, 2.7), as PHP-FPM sees `HTTPS=on` from nginx; otherwise it is not. Only cookie `Secure` uses this
+(`KLOG_SESSION_SECURE_COOKIE`, section 7).
+
+### 2.7 nginx (reviewed artifact `go/deploy/nginx-klog.conf`)
+
+```nginx
+proxy_set_header Host              $host;                        # CrossOriginProtection compares Origin with Host
+proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;   # append, never overwrite
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_http_version 1.1;
+
+client_max_body_size 101m;
+
+location / {                 proxy_read_timeout 60s;  proxy_pass http://127.0.0.1:8080; }
+location = /memories {       proxy_request_buffering off; proxy_read_timeout 300s; proxy_pass http://127.0.0.1:8080; }
+location ^~ /uploads/ {      proxy_request_buffering off; proxy_read_timeout 120s; proxy_pass http://127.0.0.1:8080; }
+location ^~ /media/ {        proxy_buffering off;       proxy_read_timeout 300s; proxy_pass http://127.0.0.1:8080; }
+```
+
+The one size is `KLOG_MAX_REQUEST_SIZE` + 1 MiB on every location, so the app's own check answers every oversized
+body as PHP's `ValidatePostSize` does (2.2), and a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation (2.5); a
+smaller nginx limit would be a 413 PHP never sends. A change to the setting updates this file in the same PR.
+`klog config check` prints the value nginx must use. Phase 3 also checks what this file does with a malformed
+percent escape (`/%zz`, D36).
+
+### 2.8 Responses
+
+```go
+func (s *Server) render(w http.ResponseWriter, rq *Request, status int, page string, data any) error // buffer, then write
+func (s *Server) redirect(w http.ResponseWriter, rq *Request, to string) error   // 302, path-only target
+func (s *Server) back(w http.ResponseWriter, rq *Request) error                  // same-origin Referer, else previous URL, else "/"
+func (s *Server) json(w http.ResponseWriter, status int, v any) error
+func (s *Server) fail(w http.ResponseWriter, rq *Request, err error)             // the only error-to-response mapping
+```
+
+- Redirect targets are paths (`Location: /settings`); PHP sends absolute URLs from the request host. The parity
+  client normalizes both to a path (parity spike F5). `redirect` rejects anything not starting with a single `/`.
+- Previous URL: after the handler returns, whatever the response (a page, a redirect from a gate, an error from a
+  matched row), the session stores the request's path and query string as the previous URL when the method is
+  `GET` (not `HEAD`), a row with a session matched (an unknown path stores nothing), `X-Requested-With` is not
+  `XMLHttpRequest`, and none of `X-Moz`, `Purpose` and `Sec-Purpose` is `prefetch` (case-insensitive), as
+  `StartSession::storeCurrentUrl` and `Request::prefetch` do. The app has no Precognition routes. `back` uses it
+  when there is no same-origin `Referer` (D22). Tests: `TestSession_PreviousURLStoredOnEligibleGET` (each
+  exclusion), and a parity case submitting a form with no `Referer` after a GET.
+- Flash: `rq.Sess.Next()` is written for the next request; `rq.Sess.Flash()` is what the previous request left.
+  Lifetime is exactly one request of any kind, as Laravel's `_flash.new` and `_flash.old`.
+- Errors and old input: `fail` on `*validate.Errors` flashes the error bag and the input minus `password`,
+  `password_confirmation` and `current_password` (Laravel's `dontFlash`, which holds only those three, so `_token`
+  and `_method` are flashed as PHP flashes them), then `back`. For JSON it
+  answers 422 `{"message": <first message> + " (and N more error(s))", "errors": {field: [messages]}}`, keys in
+  rule order (`media-upload.js` `extractErrorMessage` shows the first).
+- Bags: `default`, `account`, `password`, `logout_others`, `invite` (`$errorBag` in `Requests/Settings/*.php`).
+  Controller-added errors `invite`, `role`, `deactivate`, `screenshots`, `code`, `method`, `password` go to
+  `default`, as PHP does.
+
+| Error | HTML | JSON |
+|---|---|---|
+| malformed path (not valid UTF-8 once percent-decoded) | 400 page | 400 `{"message":"Malformed URL."}` |
+| malformed percent escape (`/%zz`) | `net/http`'s plain-text 400 `400 Bad Request`, before any handler (D36) | same |
+| maintenance | 503 page, `Retry-After: 5` | 503 `{"message":"Service Unavailable"}`, `Retry-After: 5` |
+| `*validate.Errors` | flash, 302 back | 422 as above |
+| not signed in | 302 `/login` | 401 `{"message":"Unauthenticated."}` |
+| `abort(403)` (`RequireAdmin.php`) | 403 page | 403 `{"message":""}` |
+| FormRequest `authorize` false (chunk, cancel) | 403 page | 403 `{"message":"This action is unauthorized."}` |
+| binding miss, `firstOrFail` | 404 page | 404 with PHP's model message (golden) |
+| unmatched path | 404 page | 404 `{"message":"The route <path> could not be found."}` |
+| path matched, method not | 405 page, `Allow` | 405 `{"message":"The <METHOD> method is not supported for route <path>. Supported methods: <list>."}`, `Allow` |
+| `OPTIONS` on a matched path | 200, empty body, `Allow` (comma list without spaces), no session | same |
+| CSRF | 419 page "Page Expired" | 419 `{"message":"CSRF token mismatch."}` |
+| body too large | 413 page | 413 |
+| throttled | 429 page, `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining: 0`, `X-RateLimit-Reset` | 429 `{"message":"Too Many Attempts."}` with the same headers |
+| conflict (chunk on a completed session) | n/a | 409 `{"error":"Upload already complete."}` |
+| anything else | logged at error, 500 page | 500 `{"message":"Server Error"}` |
+
+- Unmatched requests follow `Routing/AbstractRouteCollection.php` (`handleMatchedRoute`, `checkForAlternateVerbs`,
+  `getRouteForMethods`), after the maintenance check (global in Laravel). The method list is computed from the
+  route table, never from ServeMux's `Allow` header (which lists the methods in alphabetical order): probe
+  `mux.Handler` with a copy of the request per verb of `Router::$verbs` order (`GET`, `HEAD`, `POST`, `PUT`,
+  `PATCH`, `DELETE`, `OPTIONS`) except the request's own (after the override of 2.2 step 8), and keep the verbs
+  whose pattern belongs to a row (`GET` rows also answer `HEAD`). The 405 `Allow` header joins them with `, `;
+  the `OPTIONS` answer joins them with `,`. `<path>` is Laravel's `Request::path()`: the raw path with leading and
+  trailing slashes trimmed, `/` for the root.
+- JSON error bodies and error page texts come from `testdata/golden/http_errors.json`, captured from PHP, as
+  templates with `<path>`, `<METHOD>` and `<list>` placeholders where Laravel builds the text from the request.
+  Error pages copy the text and markup of Laravel's framework views (`minimal.blade.php` and the per-status views)
+  into `web/templates/errors/`. A status without a framework view (400, 405, 413; Laravel has no `errors::4xx`)
+  gets the fallback exception page Laravel renders with debug off, copied from the same golden. The 400, the
+  maintenance 503 and every 413 carry no security headers (2.2). There is no debug mode; no response contains an
+  error string, stack or SQL (the 404 and 405 texts above are what Laravel sends with debug off, since HTTP
+  exception messages are kept).
+
+### 2.9 How a forgotten gate is caught
+
+1. Startup checks on the table (2.1).
+2. Generated tests over the table, in `web/matrix_test.go`: every row against every principal state (anonymous,
+   guest session, signed in with 2FA pending, member, admin, deactivated, stale epoch, demo on), asserting status
+   and `Location`. The same generator writes `parity/testdata/matrix.tsv`, which the parity suite runs against both
+   targets.
+3. `TestRoutes_Golden` and `TestPipeline_Order` against PHP.
+4. `archtest`: `ServeMux.Handle*` and `http.Handle*` only in `web/router.go`; `Route` literals only in
+   `web/routes.go`.
+
+---
+## 3. Templates
+
+### 3.1 Files
+
+Every Blade file maps to a Go template at the same relative path, `.blade.php` replaced by `.tmpl`, under
+`internal/web/templates/` (mail templates under `internal/mail/templates/`). A human or an agent finds the PHP
+source by name.
+
+| Blade (resources/views/) | Go template | Notes |
+|---|---|---|
+| `components/layouts/app.blade.php`, `public.blade.php` | `components/layouts/app.tmpl`, `public.tmpl` | Layouts; pages define `title` and `content` blocks |
+| `components/layouts/assets.blade.php` | `components/layouts/assets.tmpl` | Versioned asset URLs (3.5) |
+| `components/demo-banner.blade.php` | `components/demo-banner.tmpl` | Reads `Page.Demo` |
+| `components/memory-card.blade.php` + `app/View/Components/MemoryCard.php` | `components/memory-card.tmpl` + `web.cardView(...)` | The component class becomes a view-model builder |
+| `components/media-upload`, `media-capture`, `tag-input`, `child-selector`, `rich-editor`, `web-clippings` | same names `.tmpl` | Old input logic (`old('tags', $selected)`) moves into view-model builders |
+| `memory-feed.blade.php`, `memories/create.blade.php`, `search/index.blade.php`, `offline.blade.php` | same names `.tmpl` | |
+| `auth/login`, `auth/accept-invite`, `auth/two-factor-challenge` | same names `.tmpl` | The challenge page's inline toggle script is kept verbatim |
+| `settings/index.blade.php` and `settings/partials/*.blade.php` | `settings/index.tmpl`, `settings/partials/*.tmpl` | Each partial gets only its own bag and old input (`$accountFailed ? old('name') : $user->name`) |
+| `settings/two-factor-authenticator-setup.blade.php` | same name `.tmpl` + `components/qr.tmpl` | QR drawn from a module matrix (3.3) |
+| `vendor/pagination/tailwind.blade.php` | `vendor/pagination/tailwind.tmpl` | Laravel's default paginator view, customized with `pagination__` classes |
+| `emails/two-factor-code`, `user-invited`, `error-occurred` | `internal/mail/templates/*.tmpl` | |
+| Laravel framework error views (`minimal.blade.php`, `401` to `503`) | `errors/minimal.tmpl`, `errors/status.tmpl` | Text and markup copied |
+| The other `vendor/pagination/*` views | not ported | Unused |
+
+### 3.2 Mechanics
+
+- `web.NewViews(fsys fs.FS) (*Views, error)` parses at startup: one `*template.Template` per page, cloned from a
+  base set (layouts, components, partials) plus the page file. A parse error stops `serve`, so it fails every
+  test that builds a server.
+- `render` executes into a buffer and writes only on success, so a template error is a 500 page, never half a page.
+- Every page model embeds `web.Page{AppName, CSRF, Assets, Demo demo.Banner, Flash, Errors, Old}`.
+- Template functions are a closed list, none returns markup: `old`, `oldList`, `hasError`, `firstError` (Blade's
+  `$message` is the first message of a key), `errorsFor` (the admin key list on the settings page), `plural`
+  (`Str::plural` for the two English words used), `ucfirst`, `dateYMD`, `dateMJY`, `contains`. There is no `route`
+  function: view models carry ready path strings built by typed helpers in `web/paths.go`
+  (`paths.MemoryDestroy(id)`).
+- URLs in HTML are paths (`action="/settings/account"`); PHP's `route()` gives absolute URLs from the request
+  host. The page comparison normalizer resolves both against the page URL (an absolute-URL normalization row).
+- Inline scripts and `onclick` handlers stay as they are. Server values inside a script use `html/template`'s
+  JavaScript-context escaping (`{{.StatusURL}}` replaces `@json(route(...))` in `screenshots.blade.php`). That
+  escaper writes a string through `json.Marshal` (`html/template/js.go`, `jsValEscaper`), so Go emits
+  `"/settings/screenshots/status"`, while Blade's `@json` emits an absolute URL with escaped slashes. The page
+  comparison normalizer therefore also decodes JSON string literals inside inline scripts and resolves URL values
+  against the page URL, as it does for attributes (same normalization row).
+- Translation strings used by the pagination view (`__('pagination.previous')` is `&laquo; Previous`, escaped
+  again by Blade) are Go constants copied from Laravel's `lang/en`; goldens catch the double escaping.
+
+### 3.3 Trusted HTML is a type
+
+```go
+package sanitize
+
+type HTML struct{ s string }  // the only way trusted markup reaches a template
+
+func Memory(input string) (HTML, bool)          // write path: literal port of HtmlSanitizer::sanitize; false = PHP null
+func Extract(page []byte) (title string, content HTML, ok bool) // literal port of the extractor (post PR 49)
+func StoredMemory(s string) (HTML, bool)        // read path, stored-content check; false = escaped fallback
+func StoredClipping(s string) (HTML, bool)      // same for clipping content
+func IndexText(html string) string              // port of SearchIndexer::extractText
+func (h HTML) Template() template.HTML          // the only conversion to template.HTML in the code base
+func (h HTML) String() string                   // what the store writes
+```
+
+- `Memory` and `Extract` are the HTML spike's byte-identical ports (`html-parity/go/phpcompat` and
+  `html-parity/go/klog`, relative to the archive's `spikes/` folder; section 17), held to PHP goldens with no
+  normalization.
+- Read path: the stored-content check scans the stored string. Memory content may contain only `strong`, `em`,
+  `br`, `a` with `href` (http or https), `target`, `rel` in the exact form the sanitizer writes, plus bare `<p>` and
+  `</p>` (`DemoSeeder.php` `paragraphs()` writes them without the sanitizer). Clipping content may contain only
+  `h1` to `h6`, `p`, `ul`, `ol`, `li`, `br`, `blockquote` without attributes (`WebClippingContentService.php`
+  `ALLOWED_TAGS`). Content that passes is emitted byte for byte. Content that fails is emitted escaped, and the
+  card builder in `web` logs it at warning with the row id. This is the PHP fix of D26 (the memory card gets the
+  same check, with a PHP test, before phase 5), ported unchanged, so nothing differs. If D26 is declined, both
+  functions return the stored string as trusted HTML unchecked, as PHP prints it raw. The importer report lists
+  every failing row before cutover.
+- `FuzzSanitize` and `FuzzExtract` assert that every output of the write path passes the read-path check. A fuzz
+  hit is a PHP bug, fixed in PHP first. There is no idempotence property: the sanitizer is not idempotent.
+- QR code: `auth.QRMatrix(uri string) ([][]bool, error)` (the spike's encoder,
+  `laravel-compat/goqr/qrmin/qrmin.go`, with `laravel-compat/goqr/qrsvg/qrsvg.go` as the reference for size
+  attributes; byte mode, level L). PHP's library picks any version up to 40, while the spike's encoder stops at
+  version 10 (271 bytes), shorter than the otpauth URI for a 255-character email (the `max:255` of
+  `InviteUserRequest.php` and `UpdateAccountRequest.php`). Phase 9 extends the encoder to versions 1 to 40, as
+  PHP's, so it covers every URI PHP can draw; a URI past version 40 is an error and a 500, as PHP's library throws
+  on it. Golden `qr.json` pins it up to the longest case (13.5). `components/qr.tmpl` draws the SVG from the
+  matrix with explicit `width` and `height` (an SVG with only a `viewBox` renders at 0 x 0 in the existing
+  wrapper). The markup is Go's own; whether PHP shows a scannable code at all is D30.
+- `TestViewModels_NoRawHTMLFields` walks every view model by reflection and fails on any field of type
+  `template.HTML`, `JS`, `CSS`, `URL`, `HTMLAttr` or `Srcset`.
+
+### 3.4 Pagination and dates
+
+- `web.Paginator` reproduces `LengthAwarePaginator` with its `UrlWindow` (three pages on each side, `...`
+  elements), `firstItem`, `lastItem`, `total`, and Laravel's current-page resolution (`?page=abc`, `0` and negatives
+  mean page 1; a page past the end renders the empty state, as PHP).
+- Links are path plus query. The feed links carry only `page`. Search links keep the query string the way
+  `withQueryString()` does, arrays in indexed form (`types%5B0%5D=photo`), encoded as `Arr::query`, that is
+  `http_build_query(..., PHP_QUERY_RFC3986)` (a space is `%20`, not `+`; Go's `url.Values.Encode` is not used).
+- Dates are UTC (`config/app.php`). `memory_date` shows as `M j, Y` with `datetime="Y-m-d"`. The invite mail's
+  `diffForHumans` and `toDayDateTimeString`, and the error mail's time format, are small ports in `mail` with PHP
+  goldens.
+- Golden: `pagination.json` (a grid of totals, per-page and current pages, both link shapes, and a search query
+  holding a space and a non-ASCII character).
+
+### 3.5 Assets and public files
+
+- Source of truth until cutover: `resources/css`, `resources/js` and `public/` in the PHP tree. `go run
+  ./tools/syncassets` copies them to `internal/web/assets/{css,js}/` and `internal/web/public/`, and the demo
+  photos of `database/seeders/demo-assets/` to `internal/seed/demo-assets/`; all are embedded (`//go:embed`
+  patterns cannot contain `..`, so the copies are required). `TestAssets_SameAsPHP` fails when any copy differs
+  from the PHP file or one is missing.
+- Version: the first 16 hex characters of SHA-256 over every `.css` and `.js` file, taken in byte order of the
+  full relative path (`css/app.css`, `js/lib/http.js`), feeding path, NUL, contents, NUL, as
+  `AssetManifest::version()`. Collect all paths and `slices.Sort` them; a directory walk orders `js/lib/` before
+  `js/lib.js` and would differ. Symlinks are skipped (the embed set has none). `TestAssets_VersionMatchesPHP`
+  compares with `testdata/golden/assets.json`, written by PHP for the same tree.
+- `GET /assets/{version}/{path...}`: a version other than the current one (constant-time compare) is 404; the path
+  is an exact lookup in the scanned list, never used to build a filesystem path; `Content-Type` is
+  `text/css; charset=utf-8` or `text/javascript; charset=utf-8`; `Cache-Control: public, max-age=31536000,
+  immutable`; no session, no cookie, no CSRF; served during maintenance. The body, ranges and `Last-Modified` go
+  through the same `BinaryFileResponse` handler as media (9.4), as PHP's `response()->file()`. An embedded file
+  has no modification time, so `Last-Modified` is the running binary's modification time, read once at start (PHP
+  sends the file's, which a deploy also resets; parity normalizes the value).
+- `public/sw.js` is served unchanged (`CACHE_NAME = 'klog-v2'`, cache-first for `/assets/`, never caches
+  `/media/`), with the same headers as the other public files (2.1); PHP sends no `Cache-Control` of its own for
+  it.
+- Ported tests: `AssetRouteTest.php`, `AssetManifestTest.php`, `FrontendSourceTest.php`, `PwaTest.php`.
+
+### 3.6 Template tests
+
+- `TestTemplates_ParseAll`: every page executes with a zero and a full view model.
+- `TestTemplates_EscapeEveryField`: reflection fills every string field of every view model with a canary
+  (`"'><script>k</script>`) and asserts the raw canary never appears in the output.
+- Markup parity is judged by the plan's page comparison layer against PHP.
+
+---
+
+## 4. Data layer
+
+### 4.1 Access
+
+```go
+package sqlite
+type Driver struct {
+    Open     func(dsn string) (*sql.DB, error) // registers FTS5 on every connection (ncruces needs it)
+    IsUnique func(error) bool
+    IsBusy   func(error) bool
+}
+var Default Driver // github.com/ncruces/go-sqlite3 v0.39.0
+
+package store
+type DB struct{ w, r *sql.DB; drv sqlite.Driver }
+type Querier interface {
+    ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+    QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+    QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+type Tx struct{ tx *sql.Tx } // implements Querier; only DB.Write makes one
+
+func Open(ctx context.Context, path string, drv sqlite.Driver) (*DB, error)
+func (db *DB) Read() Querier
+func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN IMMEDIATE on the one write connection
+```
+
+- Writer: one connection (`SetMaxOpenConns(1)`). Readers: a pool of 4 with `query_only=ON`. DSN sets
+  `_txlock=immediate` explicitly. Pragmas: `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=5000`,
+  `synchronous=NORMAL`, `trusted_schema=OFF`. `PRAGMA integrity_check` only on a fresh connection.
+- Reads take a `Querier`. Every mutating function takes `*Tx`, so a write outside a transaction does not compile.
+- The single writer serves every session save, throttle hit, chunk record and job claim, so a `Write` callback must
+  be short. Inside it: no bcrypt, no SMTP, no child process, no outbound HTTP, no file copy whose size the client
+  controls (chunk assembly included; a rename is fine), no response writing (`Commit` saves the session through
+  the writer), no error-level log (section 10), and no nested `Write`. `Write` puts a marker in the context; a
+  nested call panics under `go test` and returns an error otherwise, since a nested `BeginTx` on the one-connection
+  pool would wait for its own caller. Functions that write as part of a larger rule take the caller's `*Tx`
+  (`store.Attempt`, `store.Hit`, `store.ClearAttempts`, `jobs.Enqueue`) and never open their own.
+- Ordering with the bcrypt semaphore (5.6): never acquire it inside a `Write`, never call `Write` while holding it.
+  Hash or verify first, then write.
+- `BeginTx` gets the caller's context plus a 15 s deadline, so a stuck writer fails requests instead of hanging
+  them (requests have no deadline of their own, 2.5). `store.WriteFor(ctx, d, fn)` gives migrations, the importer
+  and the demo wipe a longer one.
+- A `*sql.Rows` is closed before the next query is issued (the read pool has 4 connections and requests have no
+  deadline); `LoadCards` runs its `IN` queries one after another.
+- SQL is `const` strings at the top of each `store` file with `?` parameters. Dynamic SQL exists only in
+  `store.searchSQL(filters)` and `store.inList(n)`, both assembling constant fragments. `archtest` checks that the
+  query argument of every `Exec`/`Query`/`QueryRow`/`Prepare` call is a constant or one of those two calls.
+- No row is cached in memory between requests (parity harness requirement). Settings, users and limits are read
+  from SQLite each time.
+- Never log at error level inside a write transaction (the error-mail handler needs the writer; section 10).
+- A panic inside the store is recovered by whoever runs the work (request, worker, scheduler) and does not kill
+  them.
+- Driver fallback: `storetest.Run(t, drv)` holds the store conformance tests; `tools/moderncdb` runs them against
+  `modernc.org/sqlite` v1.64.0 in CI without adding it to the app's `go.mod`.
+
+### 4.2 Conventions that keep Laravel's data
+
+- Timestamps in domain tables stay TEXT `2006-01-02 15:04:05` UTC, bound and scanned as strings by
+  `store.FormatTime` and `store.ParseTime`; the new schema declares them `TEXT` (SQLite spike: every driver turns
+  `datetime` columns into `time.Time`). `memory_date` keeps Laravel's stored form (`Y-m-d 00:00:00`, from the
+  `datetime` cast in `Memory.php`) and range filters compare text exactly as `scopeFilterByDateRange` does
+  (`>= start of day`, `<= end of day`). `created_at` and `updated_at` are written where Eloquent would. Go-owned
+  tables (`sessions`, `kv`, `jobs`) use INTEGER Unix seconds.
+- Soft deletes: `memories`, `media`, `tags`, `children`, `web_clippings`. `TestQueries_SoftDelete` scans every SQL
+  constant: a statement reading one of those tables filters `deleted_at IS NULL` unless the constant's name ends in
+  `WithTrashed` (for example `children.*` validation, which `StoreMemoryRequest.php` lets include trashed rows).
+- Enums are string types with `Parse` functions; an unknown stored value is an error, never a default.
+- Polymorphic media: `mediable_type` is `memory` or `web_clipping` (the importer maps the class names). Two typed
+  readers, `MediaForMemories` and `ScreenshotsForClippings`; no generic one.
+- N+1: `store.LoadCards(ctx, q, ids)` returns complete card data (authors, media, clippings, screenshots, tags,
+  children, the user count for the author label) in a fixed number of `IN` queries. Feed and search both use it.
+  `TestFeed_QueryCountIsConstant` counts statements for 1 and 10 memories through a counting `Querier`.
+- Deterministic order, so results do not depend on SQLite's plan. Feed: `ORDER BY memory_date DESC, id DESC`. PHP's
+  `latest('memory_date')` has no tie-break, so the feed's ties come in the order PHP's query returns them; that order
+  is pinned, expected to be `id DESC`, and confirmed against PHP in phase 5 by golden `feed_order.json` (PHP's feed
+  pages for memories sharing a `memory_date`, inserted out of date order). If PHP's order differs, Go's `ORDER BY`
+  copies it. Parity compares the feed order exactly on both targets. Search: `ORDER BY rank, memories.id`; parity
+  compares sets within near-equal score groups, since PHP itself orders them differently across platforms (SQLite
+  spike). Clipping batches: `ORDER BY id` (PHP's `limit(10)` in `FetchClippingContent.php` and
+  `ScreenshotClippings.php` has no order).
+- Inside a card, `LoadCards` orders tags by tag id, children by child id, media and clippings by id. PHP's eager
+  loads have no `ORDER BY` (`Memory.php` `tags()`, `children()`, `media()`; `MemoryCard.php` uses them as loaded),
+  and on this schema SQLite returns them in id order, so a card lists tags and children in creation order, not
+  alphabetically. A page-comparison fixture has tag and child names that are not in id order.
+- Option lists (the create form's tags and children, the search page's children and users, the settings user list)
+  are separate queries sorted `ORDER BY name, id` (`routes/web.php` `memories/create` closure,
+  `SearchController.php`, `SettingsController.php`; PHP's `orderBy('name')` plus an `id` tie-break).
+
+### 4.3 Schema and versions
+
+- `store/schema/0001_init.sql` is Laravel's final schema for the domain tables (`users`, `user_invites`,
+  `memories`, `media`, `web_clippings`, `tags`, `memory_tag`, `children` and its pivot, `upload_sessions`,
+  `app_settings`, `two_factor_remembered_devices`, `memories_fts` with the tokenizer string copied from its
+  Laravel migration), same column names, minus `media.disk`, `upload_sessions.disk` and the framework tables, plus
+  the Go tables `sessions`, `kv`, `jobs` and `schema_versions`. `users.remember_token` stays (section 5).
+- Versioning (the plan's schema-version table): `schema_versions(version INTEGER PRIMARY KEY, applied_at INTEGER
+  NOT NULL)`, one row per applied file, no checksums; plus `PRAGMA application_id = 0x4B4C4F47` so a foreign
+  SQLite file is never mistaken for Klog. Later changes are `0002_*.sql` and up, each applied in one write
+  transaction together with its `schema_versions` row. At open: a different `application_id` refuses ("not a Klog
+  database"); a version above the binary's newest refuses to start; a lower one is migrated by `serve` and
+  `import-laravel`, `backup` and `version` read it unchanged, and every other command refuses it.
+- `TestSchema_MatchesLaravel` compares `PRAGMA table_info` and `index_list` of the Go schema with
+  `testdata/golden/schema.json` (dumped from a freshly migrated Laravel database), with the listed differences.
+  `TestQueries_Prepare` prepares every SQL constant against the migrated schema.
+
+### 4.4 Transactions that carry a rule
+
+| Rule | Where | How |
+|---|---|---|
+| Last active admin cannot be demoted or deactivated; no self-demotion or self-deactivation | `auth.ChangeRole`, `auth.Deactivate`, shared by settings and `klog user change-role` | One `Write`: load target, count active admins, refuse with the PHP messages (`UserManagementController.php`, `ChangeUserRoleCommand.php`), update. The single writer serializes; PHP's `lockForUpdate` is a no-op on SQLite (D20) |
+| Invite accepted once, never after expiry | `auth.AcceptInvite` | `UPDATE user_invites SET accepted_at = ?1, updated_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND expires_at > ?1`; 0 rows is 404 |
+| Recovery code spent once | `auth.VerifyChallenge` | Find the matching hash outside any `Write` (up to 8 bcrypt compares, `TwoFactorService.php` lines 89 to 105), then in one `Write` re-read the column and remove that exact hash string; if it is already gone, the attempt fails as an invalid code (D19) |
+| Upload attached once | `memories.Create` | Claim deletes the `upload_sessions` row in the memory transaction (D9) |
+| Chunk index recorded once, assembly started once | `media.StoreChunk` | One short `Write` adds the index to `received_chunk_indices` when absent and, when that completes the set, inserts the assembly marker in `kv` (keyed by the session id, 10 minutes) unless one is there; only the request that inserted it assembles. Overlapping requests for one session lose no index and assemble once (D37) |
+| Memory with all its parts | `memories.Create` | Memory, media rows, jobs, clippings, children, tags (found, restored or created as `Child::findOrCreateByName` and `Tag::findOrCreateByName` do) and the FTS rows in one `Write` (D10, D21) |
+| Throttle counts | `store.Attempt(ctx, tx, ...)` | Increment-and-read inside the caller's short `Write`, before the guarded work (section 11) |
+| An invite whose mail fails leaves no rows; a failed resend keeps the old invite | `auth.Invite`, `auth.ResendInvite` | Invite: one `Write` inserts the stub user and the invite (a concurrent invite of the same email fails on the unique index here, before any mail), then the mail is sent, and a send failure deletes both in a second `Write`. Resend: mail first, then one `Write` that replaces the invite (5.5) |
+
+### 4.5 The FTS index without an observer
+
+- Only `store/memories.go` holds SQL that writes `memories`, `memory_tag`, the children pivot,
+  `web_clippings.url`, `tags.deleted_at` or `memories_fts` (`archtest` checks the constants). Its mutators
+  (`CreateMemory`, `SoftDeleteMemory`, `RestoreMemory`, `ForceDeleteMemory`, `SyncTags`, `AttachTags`,
+  `AddClipping`, `RestoreTag`) end with the private `reindex(ctx, tx, id)` or `unindex`, in the same transaction;
+  `RestoreTag` reindexes every live memory pivoted to the tag (D21).
+- Tags and children are found or created as PHP does: a tag by `Str::slug(trim(name))` including trashed rows,
+  restored when trashed, else created with that slug (`Tag.php`); a child by trimmed name including trashed rows,
+  restored when trashed, else created (`Child.php`). Child names are not indexed, so restoring a child needs no
+  reindex. Tests: a `new_tags` value whose slug matches a trashed tag, and a `new_children` value matching a
+  trashed child, both restore the row instead of failing on the unique index.
+- Indexed text: title, content through `sanitize.IndexText`, names of non-trashed tags, URLs of non-trashed
+  clippings (`SearchIndexer.php`).
+- Proof: `store.CheckSearchIndex(ctx, q) error` recomputes the expected row of every live memory and diffs the
+  table. `testkit` runs it in `t.Cleanup` of every test that opened a database; a test that desynchronizes on
+  purpose calls `testkit.AllowStaleIndex(t)`. `klog search reindex` uses the same recompute.
+- Slugs: `memories.Slug` ports `Str::slug` with its defaults (`Str::ascii` for language `en`, `_` to `-`, `@` to
+  `-at-`, lowercase, drop what is not a letter, number, space or `-`, collapse, trim `-`). The transliteration map
+  is generated, not hand-written: `tools/golden` dumps the replacement map `voku/portable-ascii` applies for `en`
+  (multi-character keys included, in the order it applies them) to `testdata/golden/ascii_en.json`, and `go
+  generate` turns it into `internal/memories/ascii_en.go`. `slugs.json` (13.5) pins the results, including the
+  empty slug of D27.
+
+### 4.6 Backups and portability
+
+PHP's database uses the rollback journal, so the file alone was always complete. Go runs WAL, so a plain copy of
+`klog.sqlite` while the server runs can miss committed data in `klog.sqlite-wal`. Decisions:
+
+- `klog backup DEST` opens its own connection with `mode=ro` and without `query_only` (`query_only` refuses the
+  writes `VACUUM INTO` makes to its output, with "attempt to write a readonly database", so the read pool cannot run
+  it; on a `mode=ro` connection SQLite opens the `INTO` file read-write itself). It creates a temporary folder in
+  `DEST`'s directory with `os.MkdirTemp` (mode 0700, which a umask can only narrow) and runs `VACUUM INTO` a new
+  file inside it. SQLite creates that file with the umask's mode, but no other local user can reach it through the
+  folder. The target is never a pre-created empty file: SQLite documents accepting one, but macOS's own SQLite
+  3.54.0 refuses it with "output file already exists". It then sets the file to 0600, fsyncs it, hard-links it to
+  `DEST` (which fails if `DEST` exists, so an existing file is never replaced), removes the temporary file and
+  folder, and fsyncs `DEST`'s directory, so the link and the removals survive a power loss; only then does it
+  report success. Any error removes the temporary folder and what is in it. SQLite
+  documents the output of `VACUUM INTO` as a consistent snapshot, and in WAL mode the read does not block the
+  running server. `storetest` runs a backup beside concurrent writes, opens the result and compares row counts,
+  against both drivers, which also confirms the behavior on the SQLite version the driver embeds.
+- A clean shutdown that drained every request checkpoints with `TRUNCATE` (8.3), so a stopped data folder is one
+  database file; after a forced stop the `-wal` file remains and SQLite recovers it at the next open.
+- Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
+  the older schema unchanged (4.3). The deploy notes say so.
+- A complete backup is: the database snapshot, copies of `data/media/` and `data/chunks/` consistent with it,
+  `KLOG_SECRET` and every value in `KLOG_PREVIOUS_SECRETS` (sealed columns are never re-sealed after a rotation, so
+  rows sealed under an older secret need it; without them, 2FA secrets and recovery codes cannot be read; plan).
+  `deploy/klog.env.example` says so next to the secrets, and adds: drop a previous secret only after `klog
+  secrets status` reports no column sealed with it.
+- `klog backup --media DEST` makes the database snapshot and the file copies consistent. Every removal of a file or
+  folder under `data/media/` or `data/chunks/` (a conversion's old original after commit, an upload cancel, the
+  chunk folder deleted by assembly, the 03:00 cleanup, the invite purge, the demo reset) holds a shared `flock` on
+  `data/locks/file-removals`, in the server and in every CLI process. The backup takes that lock exclusively, runs
+  `VACUUM INTO`, copies `data/media/` and `data/chunks/` (hard links when `DEST` is on the same file system,
+  otherwise copies created 0600 in folders created 0700), and releases the lock. A chunk file is in place before the
+  `Write` that records its index (9.3), so every index in the snapshot has its file; files added meanwhile are
+  extras no row names, and no file a snapshot row names can be removed before it is copied. A removal waiting on the
+  lock is deferred, never dropped. Every copied file is fsynced, then every directory written once its entries are
+  final, `DEST`'s own directory last, before success is reported. Tests: `TestBackup_MediaConsistentWithSnapshot` (a
+  conversion commits and removes its original during the backup), `TestBackup_ChunksConsistentWithSnapshot` (a chunk
+  arrives and an assembly deletes its folder during the backup), `TestBackup_RemovalWaitsForLock`.
+
+---
+
+## 5. Sessions and authentication
+
+### 5.1 What is stored where
+
+| Item | Client | Server |
+|---|---|---|
+| Session | Cookie `klog_session`: 32 random bytes, base64url. `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` as `KLOG_SESSION_SECURE_COOKIE` decides (section 7), `Max-Age` = `KLOG_SESSION_LIFETIME` minutes, re-sent on every response that has a session | `sessions(id_hash BLOB PRIMARY KEY, user_id INTEGER, auth_epoch INTEGER, two_factor_ok INTEGER, csrf_token TEXT, data TEXT, created_at INTEGER, last_seen_at INTEGER)`; `id_hash` = SHA-256 of the cookie value |
+| Signed-in user, epoch stamp | | `user_id`, `auth_epoch` (PHP `auth.epoch`, D40) |
+| 2FA passed in this session | | `two_factor_ok` (PHP `two_factor_confirmed`) |
+| CSRF token | `_token` fields, `<meta name="csrf-token">` | `csrf_token`: 40 alphanumeric characters (Laravel's length) |
+| Flash, old input, error bags, intended URL, previous URL | | `data`: JSON of `session.Data` |
+| Pending authenticator secret | | `data.pending_totp`, sealed (`k1:`, AAD `session-pending-totp:<id_hash hex>`); PHP `two_factor_setup_secret` |
+| Flashed recovery codes | Shown once on `/settings` | `data` flash, sealed the same way |
+| Remember me | Cookie `klog_remember`: `<user id>\|<base64url HMAC-SHA256(k_remember, user id, remember_token, password hash)>`. Same attributes, `Max-Age` 400 days (Laravel's 576000 minutes) | `users.remember_token` (60 characters, as Laravel) |
+| 2FA remembered device | Cookie `two_factor_remember` (name kept; `TwoFactorChallengeTest.php` asserts it): 64 characters | `two_factor_remembered_devices`: SHA-256 hex, `expires_at`, `last_used_at` (unchanged) |
+| Email code | Mailed | `kv["two_factor_code:<user id>"]` = HMAC-SHA256(k_code, user id, code), 10 minutes |
+| Login throttle, 2FA failures, route throttles | | `kv` (section 11) |
+| TOTP secret, recovery codes | | `users.two_factor_secret`, `users.two_factor_recovery_codes`, sealed `k1:` with AAD `users.<column>:<id>`; codes stay bcrypt hashes inside |
+| Password | | `users.password`, bcrypt `$2y$` |
+| Session epoch | | `users.session_epoch` (integer, D40), written with `users.session_invalidated_at` only by `auth.Revoke` |
+| Invite token | Mailed URL | `user_invites.token` (unchanged) |
+
+Subkeys come from `KLOG_SECRET` through HKDF-SHA256 with labels `klog/columns/v1`, `klog/session/v1`,
+`klog/remember/v1`, `klog/email-code/v1`. Every response of a row with the `session` step saves a session and sets
+its cookie, a guest's included, as Laravel's `StartSession` does on the database driver; the 04:30 housekeeping
+deletes expired rows (8.2). Sessions expire `KLOG_SESSION_LIFETIME` minutes after `last_seen_at`, which is
+written on every request that has a session, as Laravel's database session handler writes `last_activity` on
+every save, so a session expires exactly when PHP's would.
+
+### 5.2 Session mechanics
+
+```go
+package session
+type Store struct { /* db, now, rand, box, lifetime, secure */ }
+type Session struct {
+    UserID      int64  // 0 = guest
+    AuthEpoch   int64  // users.session_epoch when signed in or moved by Revoke
+    TwoFactorOK bool
+    CSRF        string
+    Data        Data
+    /* id hash, isNew, lastSeen */
+}
+func (s *Store) Load(ctx context.Context, r *http.Request) (*Session, error) // never nil
+// Called inside the login's Write with u, the users row the credential was checked against: new id and CSRF,
+// old row gone, AuthEpoch = u.SessionEpoch (the checked row's value, never a later read, 5.3, D40),
+// TwoFactorOK = false.
+func (s *Store) Login(tx *store.Tx, sess *Session, u *store.User) error
+func (s *Store) Invalidate(sess *Session)           // logout and kick: delete row, new id, empty data, new CSRF
+func (s *Store) Commit(w http.ResponseWriter, sess *Session) http.ResponseWriter
+```
+
+There is no id rotation on 2FA success: `TwoFactorChallengeController::verify` only puts `two_factor_confirmed` in
+the session, and the id was already regenerated at login.
+
+- `Store.Login` is the only function that attaches a user. Password login, demo login, invite accept and the
+  remember cookie all call it. Laravel regenerates the id in all four (the recaller path through
+  `SessionGuard::updateSession`), keeping the data and deleting the old row (`regenerate(true)`). It also replaces
+  `_token` (`Session\Store::regenerate` calls `regenerateToken`), so Go replaces the CSRF token on login as on
+  logout and kick: a form loaded before login answers 419 after it, as in PHP.
+- `Commit` wraps the writer: on the first `WriteHeader` or `Write`, before any byte leaves, it saves the session
+  (every request does, with `last_seen_at`, 5.1) and sets `Set-Cookie`. This covers pages, redirects, JSON, 204
+  and media files (9.4). A save error at that point becomes a 500, since nothing was sent yet. If a pipeline
+  returns without writing anything, net/http would finish the response on the inner writer and skip the hook, so
+  the pipeline calls the commit itself after the handler returns when nothing was written.
+- Every wrapping writer (`Commit`'s, the status-capturing one of the request log) implements
+  `Unwrap() http.ResponseWriter`, so `http.ResponseController` (read deadlines, flushing) reaches the server's
+  writer. `TestResponseWriter_Unwrap` calls `SetReadDeadline` through the full wrapper stack of a form route and
+  expects success. `Unwrap` does not reach `io.ReaderFrom`: `io.Copy` only type-asserts the writer it is given. So
+  each wrapper also implements `ReadFrom(io.Reader) (int64, error)`, keeping its own bookkeeping (`Commit`'s runs
+  the commit hook first; the log wrapper records status 200 if unset and the byte count), then delegating with
+  `if rf, ok := inner.(io.ReaderFrom); ok { return rf.ReadFrom(r) }; return io.Copy(struct{ io.Writer }{inner}, r)`
+  so it never recurses into itself. `TestResponseWriter_ReadFrom` serves a media file through the full stack and
+  checks that the inner writer's `ReadFrom` ran (sendfile).
+- Save is update-only for a row that was loaded (`UPDATE ... WHERE id_hash = ?`), and never writes `user_id` or
+  `auth_epoch`: only `Store.Login` sets them and only `auth.Revoke` moves the acting session's epoch, so a slow
+  request on the acting session that saves after a revocation cannot put the old epoch back
+  (`TestSession_SaveKeepsRevokedEpoch`). INSERT happens only for an id
+  created in this request. A loaded row that is gone (logged out or deactivated meanwhile) is not recreated.
+  `TestSession_LogoutRaceDoesNotResurrect` runs a slow request alongside a logout.
+- Flash generations: at load, `Data.Flash` takes what the previous request put in `Data.Next`, and `Data.Next`
+  starts empty. A flash therefore lives for exactly one following request, whatever kind (Laravel's `ageFlashData`).
+
+### 5.3 Login, the epoch and revocation
+
+Login (`LoginRequest.php`, `LoginController.php`): validate (`email` required, string, email; `password` required,
+string); reserve a throttle attempt on the `LoginRequest::throttleKey()` key (5 per 60 s); throttled is the
+`auth.throttle` message on `email`, not a 429; load the user by email; missing, deactivated or wrong password all
+run one bcrypt comparison (against a fixed dummy hash when there is no user), take at least 200 ms (the timebox of
+`SessionGuard::attempt`, which covers all three in PHP once D31 lands) and fail with the one `auth.failed` message
+on `email`. If D31 is declined, Go copies PHP: a deactivated user is answered at once with no bcrypt, and a missing
+user gets the timebox without one. Success clears the throttle, rehashes when the stored cost
+differs from `KLOG_BCRYPT_COST` (Laravel's `rehash_on_login`; the UPDATE matches the hash that was verified, so a
+password changed meanwhile is never overwritten), calls `Store.Login`, sets the remember cookie when
+asked, and redirects to the intended URL or `/`. Before setting the remember cookie it writes a fresh 60-character
+`remember_token` when the stored one is empty, in the same `Write` as the login (`ensureRememberTokenIsSet`), so
+the cookie's HMAC never covers an empty token.
+
+```go
+// The only predicate (EnsureUserActive.php, with D40's fix).
+func Stale(u *store.User, s *session.Session) bool {
+    if u.Deactivated() { return true }
+    return s.AuthEpoch < u.SessionEpoch
+}
+
+type Keep struct {
+    Session    *session.Session // moved to the new epoch; nil for deactivation and the CLI
+    DeviceHash string           // remembered 2FA device to keep
+}
+
+// The only writer of users.session_epoch and users.session_invalidated_at: one UPDATE increments the epoch and
+// sets session_invalidated_at to now, in the caller's Write; keep.Session takes the epoch that UPDATE returns.
+func (a *Service) Revoke(ctx context.Context, tx *store.Tx, userID int64, keep Keep) error
+```
+
+The epoch is an integer column, never NULL (default 0), so nothing is parsed and nothing fails closed.
+`session_invalidated_at` is still written as PHP writes it, but nothing compares it. A session signed in before a
+revocation carries the old epoch and dies at its next request, even within the same second; the acting session
+moves to the new epoch and is kept. A login checks its credential (bcrypt, the remember cookie's HMAC) against a
+users row read before its `Write`, so a revocation can commit in between; reading the epoch afresh in the `Write`
+would then give a session authenticated by the old password or remember token the new epoch. `Store.Login`
+therefore stores the epoch of the row that was checked, as PHP's fixed listener does: a login that raced a
+revocation succeeds on the old epoch and its session dies at the next request with `auth.failed`, exactly as in
+PHP. The rehash on login matches only the hash that was verified (below), so it never overwrites a password
+changed meanwhile. A revocation that commits before the row is read is seen by the check itself.
+Go never sees a session from before D40 (Laravel's sessions are not imported, section 14), so it has no fallback to
+the timestamp rule PHP keeps for those. Tests: `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept`,
+`TestLogin_RacingRevokeDiesNextRequest`. If D40 is declined, Go copies PHP: `sessions.auth_at` instead of
+`auth_epoch`, `Store.Login` and Revoke's kept session stamp now + 1, a session is stale when `auth_at` is at or
+before `session_invalidated_at` (NULL never stale), and a value that does not parse counts as stale and is logged at
+error (fail closed, as Laravel's datetime cast throws on it).
+
+Effects on the user's row and devices, per event. Each column is compared on both targets by a parity case
+(`users` row before and after, `sessions` rows, device rows, cookies), including one that presents only a remember
+cookie afterwards, and one where logout on device A makes device B's remember cookie fail (logout cycles
+`remember_token`).
+
+| Event | `password` | `remember_token` | `session_epoch`, `session_invalidated_at` | Session rows | Remembered devices | Cookies on the acting device |
+|---|---|---|---|---|---|---|
+| Logout | unchanged | cycled if not empty | unchanged | current deleted | unchanged | session replaced, remember cleared when the request carried one (`clearUserDataFromStorage`), `two_factor_remember` cleared, 302 `/login` |
+| Kick by `user-active` | unchanged | cycled if not empty | unchanged | current deleted | unchanged | as logout, plus `auth.failed` on `email` (`EnsureUserActive.php`) |
+| Password change | new hash | cycled | incremented, now | kept (others die by the epoch and see `auth.failed`) | all deleted | session moved to the new epoch, `two_factor_remember` cleared |
+| Log out other devices | rehashed (same password, new salt), so other remember cookies stop matching | unchanged | incremented, now | kept | all but the current device deleted | session moved to the new epoch; remember cookie re-issued (new HMAC) only if the request carried a valid `klog_remember` cookie (`logoutOtherDevices`) |
+| Deactivate (admin) | unchanged | cycled | incremented, now | all of the user's deleted | all deleted | n/a |
+| `klog user reset-password` | new hash | cycled if D7 is accepted | incremented, now if D7 is accepted | kept | as the web change if D7 is accepted | n/a |
+
+Session rows of other devices are kept on password change and log-out-others so that their next request is kicked
+with the `auth.failed` message, as in PHP; only deactivation deletes them (as `User::deactivate()` does on the
+database driver).
+
+The remember cookie is checked only where PHP resolves the user, since Laravel reads the recaller cookie only when
+something asks the guard for the user: rows with `guest`, `auth` or `user-active` middleware (`Guest`, `Auth`,
+`Member` and `Admin` access), and `Public` rows whose PHP template calls `auth()`. On any other row a remember
+cookie is never read and logs nobody in. A phase 4 task lists the `Public` rows whose PHP template (layout,
+components and view composers included) calls `auth()` and gives them the same check; on `main` today no Blade
+view calls `auth()`, `@auth` or `Auth::`, so the list for `manifest` and `offline` is expected to be empty. Where
+it applies, the check runs in the `session` step when there is no signed-in session: parse the id,
+load the user (a deactivated one too: the `user-active` step then kicks it, as in PHP), reject a user whose stored
+`remember_token` is empty before computing anything (`EloquentUserProvider::retrieveByToken`), recompute the HMAC
+over id, `remember_token` and password hash, compare in constant time. A match calls `Store.Login` (new id and CSRF
+token as `SessionGuard::updateSession`, inside a `Write`, with the row the HMAC was checked against, so
+`AuthEpoch` is that row's `session_epoch` as D40's `Login` listener stores it on the recaller path, and an epoch
+moved since logs nobody in) and never carries `two_factor_ok`. A mismatch leaves the cookie alone and
+sends no `Set-Cookie` for it, as PHP.
+
+### 5.4 Two-factor state machine
+
+Per session: `two_factor_ok`. A user "has 2FA" when `two_factor_method` is set and `two_factor_confirmed_at` is not
+null.
+
+| State | `GET /two-factor/challenge` | Member routes |
+|---|---|---|
+| Not signed in | 302 `/login` | 302 `/login` |
+| Signed in, no 2FA | 302 `/` | pass |
+| Signed in, 2FA, not passed | Email method: issue a new 6-digit code (replacing the previous), mail it, render. Authenticator: render | a valid `two_factor_remember` cookie for this user sets `two_factor_ok` and `last_used_at`; otherwise 302 `/two-factor/challenge` |
+| Passed | 302 `/` | pass |
+
+`POST /two-factor/challenge`, in `TwoFactorChallengeController::verify` order: first the rules of
+`TwoFactorChallengeRequest.php` (redirect back with errors); then, if the user has 5 failures in 10 minutes
+(`two_factor_challenge:<id>`), the error "Too many attempts. Please wait before trying again." on `code`; then
+verification. `recovery=1`: uppercase ASCII and spend a recovery code (4.4). Otherwise by method: email code
+(constant-time HMAC compare, deleted on success) or TOTP (RFC 6238, SHA-1, 6 digits, 30 s, one step each way, no
+replay tracking, D13). Failure: count it (`store.Hit` in its own short `Write`), "The provided code is invalid." on
+`code`. Success: clear the counter, set `two_factor_ok` (no id rotation, 5.2), create a device row and cookie when
+`remember` is set (`TwoFactorConfigService`: `app_settings.two_factor_remember_days`, else
+`KLOG_TWO_FACTOR_REMEMBER_DAYS`), redirect to the intended URL or `/`. Bcrypt compares for recovery codes run
+before any `Write` (4.1). `POST /two-factor/resend` sends only for the
+email method and flashes `status`. Logout is `Auth` level, so a user stuck at the challenge can leave.
+
+Settings: enable, disable and regenerate check the current password (inline rules in
+`TwoFactorSettingsController.php`, included in the validation goldens). Email method: confirmed at once, 8 recovery
+codes (`XXXXX-XXXXX`, uppercase, each bcrypt at `KLOG_BCRYPT_COST`, 12 by default, as `Hash::make`) flashed
+once. Authenticator: the pending secret (32 base32 characters) goes into the session, setup renders QR and manual
+key, confirm checks a code against it, then saves secret, method, `confirmed_at` and codes. With D5 accepted,
+setup and confirm also require the setup-authorized time set by `enable` within 10 minutes. The authenticator is
+always available (planned difference 1).
+
+### 5.5 Invites
+
+PHP sends the invite mail inside the transaction that writes the rows (`UserInviteService.php` lines 27 to 38 and
+65 to 71, the send at line 132), so a mail failure rolls everything back: no stub user ever becomes visible, the
+`users` id sequence does not advance, and on resend the old invite survives. Go keeps SMTP out of the single
+writer (4.1) and gets the same outcomes: invite writes first and undoes on a failed send, resend sends first and
+writes after.
+
+- `auth.Invite`: after validation (`InviteUserRequest.php`), generate the token (64 random alphanumeric characters,
+  checked unused), the expiry (now + 2 days) and the stub user's random 40-character password (hashed before the
+  `Write`). In one `Write`, create the stub user and the invite, after reading the `sqlite_sequence` values of
+  `users` and `user_invites`. A concurrent invite for the same email therefore fails on the unique `users.email`
+  before it sends anything, as in PHP, where the loser waits for the write lock and then hits the constraint; it
+  gets the `invite` error below. Then render and send the mail (the invitee's name comes from the form). On a send
+  failure a second `Write` deletes the invite and the stub user only if that invite row still has this token with
+  `accepted_at` null and the user is still the unaccepted stub (same password hash); a resend or an accept that ran
+  during the send wins, nothing is deleted, and the failure is still logged and shown. When it does delete, it puts
+  back the two `sqlite_sequence` values read before, so the next ids are those PHP's rollback leaves (if another row
+  took a higher id meanwhile, the values stay: D35). The admin gets PHP's `invite` error ("Could not send the
+  invitation. Check the mail configuration and try again.") and the failure is logged at error
+  (`InviteHandlesMailFailureTest.php`). While the mail is sending, other requests can see the stub user; PHP holds
+  the write lock instead. Both are races between parallel requests (D35): parity asserts the invariants only, one
+  user per email and the loser's invite never usable, and `TestInvite_ParallelSameEmail` checks them natively. A
+  crash between the first `Write` and the send leaves an invite that was never mailed; resend covers it.
+- `auth.ResendInvite`: refuse with the PHP messages ("Reactivate the user before resending their invite.", "This
+  user was not invited; cannot resend an invite.", "User has already accepted their invite."); generate the new
+  token and expiry and send the mail; then in one `Write` re-check those three conditions, delete the old invite
+  and insert the new one (`user_invites.user_id` is unique, so the delete comes first). A send failure writes
+  nothing and the old link stays valid (`InviteResendKeepsOldOnFailureTest.php`). The admin gets the invite
+  failure text above under `invite`, and the send error is logged at error, as PHP after D34 (today PHP's
+  `resendInvite` shows Symfony Mailer's own message and logs nothing). If D34 is declined, Go copies PHP: the send
+  error's own text under `invite`, not logged (the parity case compares the field, since Symfony's wording cannot
+  be reproduced). `TestInvite_ResendTwiceInARow` resends twice and expects exactly one invite row, holding the
+  second token.
+- Accept: the FormRequest order is kept: validation first (redirect back with errors even for a bad token), then
+  the token lookup (404 when missing, expired, accepted or the user is deactivated), then the claim UPDATE (4.4),
+  name, password, `email_verified_at`, `Store.Login`, flash "Welcome to <app>.", redirect `/`.
+- `PurgeExpiredInvites` (04:00): delete expired unaccepted invites, and the stub user when it has no non-trashed
+  memories.
+
+### 5.6 Passwords
+
+- `auth.hashInput(pw string) []byte` reproduces PHP's bcrypt input: cut to 72 bytes (and whatever PHP does with
+  NUL bytes, pinned by the golden). `golang.org/x/crypto/bcrypt` verifies `$2y$` hashes as they are; new hashes are
+  written with the `$2y$` prefix (D23). Golden `bcrypt.json`: PHP hashes for ASCII, multibyte, empty, 71 to 100
+  bytes and NUL cases.
+- Cost: `KLOG_BCRYPT_COST`, 10 to 15 in configuration. Tests set cost 4 through a `testkit` option, never through
+  configuration.
+- A semaphore (size `max(2, GOMAXPROCS/2)`) bounds concurrent bcrypt work, so a login flood cannot starve the
+  server. It is never taken inside a `Write` and never held across one (4.1): login reserves its throttle attempt
+  in a short `Write`, verifies under the semaphore, then writes the result (clear, rehash computed beforehand,
+  an empty `remember_token` filled, session) in another short `Write`. Password changes, invite accept,
+  log-out-other-devices and recovery-code generation hash first and write after.
+
+---
+
+## 6. CSRF
+
+Decision: both mechanisms, with the header check landing in PHP first (D33). The per-session token decides;
+`http.CrossOriginProtection` runs before it.
+
+- The token is part of the contract: every form has `_token`, the layout has `<meta name="csrf-token">`, and
+  `resources/js/lib/http.js` sends `X-CSRF-TOKEN`. The parity suite posts the way a browser does, so the check must
+  exist and answer 419 like Laravel's `ValidateCsrfToken`, or the apps differ observably.
+- `CrossOriginProtection` (standard library) rejects unsafe requests whose `Sec-Fetch-Site` is not `same-origin` or
+  `none`, or whose `Origin` does not match the `Host`, from the headers alone, before any multipart part is read (a
+  urlencoded or JSON POST body was already read for the method override, 2.2 step 8, as PHP reads every body
+  first). `KLOG_URL`'s origin is added as a
+  trusted origin, and nginx passes the original `Host` (2.7). Its deny handler renders the 419 response. Laravel's
+  `ValidateCsrfToken` checks only the token, so this step waits for D33, which makes PHP's CSRF middleware run the
+  same header check with the same 419. If D33 is declined, Go copies PHP: no `crossOrigin` step, and the token
+  decides alone once the body is parsed.
+- The token alone would need the body before deciding, which for multipart means reading upload bytes; the header
+  check alone would let requests without `Sec-Fetch-Site` and `Origin` through and make the `_token` fields
+  decoration that no test could tell from a real check.
+- Order of the request checks, so the outcomes equal PHP's (2.2): path encoding (400), maintenance (503), body
+  size from `Content-Length` (413), routing with the method override (404, 405), session, `CrossOriginProtection`
+  (headers only), body parse, CSRF token. `_method=GET` is ignored (D22), so a POST never skips this check.
+- Token: 40 alphanumeric characters per session, replaced on login, logout and kick (5.2); accepted from the
+  input's `_token` (a JSON body's too, 2.4) or `X-CSRF-TOKEN` only, compared with `subtle.ConstantTimeCompare`.
+  The input includes the query string (2.4), so a `_token` in the query string counts when the body has none, as
+  Laravel's `input('_token')`.
+  No `XSRF-TOKEN` cookie and no `X-XSRF-TOKEN` header: Laravel sets the one and accepts the other, nothing in the
+  app uses either after PR 50, and D33 turns both off in PHP. If D33 is declined, Go copies both. `SameSite=Lax`
+  is a third layer.
+- Safe methods never change domain state: `TestMatrix_GETHasNoSideEffects` snapshots the domain tables around every
+  GET row. Its exceptions, each as in PHP and named in the test: `GET /two-factor/challenge` issuing and mailing a
+  code (D16), a valid `two_factor_remember` cookie updating its device's `last_used_at` (5.4), and the kick of a
+  stale or deactivated session cycling `users.remember_token` (5.3).
+
+---
+
+## 7. Configuration
+
+Read once by `config.Load(environ []string, envFile string) (*Config, error)`, validated as a whole (all errors
+reported together), passed down as plain structs. Sources: the process environment, and the file named by the
+global flag `klog --env-file=PATH` (no automatic loading). The file format is `KEY=VALUE` lines, `#` comments,
+optional double quotes, no interpolation; it must not be readable by group or others. The process environment wins
+over the file. An unknown `KLOG_*` name in either source refuses to start. `klog config check` prints the effective
+values with secrets redacted and the nginx size from 2.7. No `.env` library.
+
+| Name | Laravel name | Default | Validation |
+|---|---|---|---|
+| `KLOG_URL` | `APP_URL` | required | Absolute `http` or `https` URL without path or query. Decides the trusted origin and mailed links, never cookie `Secure` |
+| `KLOG_APP_NAME` | `APP_NAME` | `Klog` | 1 to 60 characters, no control characters |
+| `KLOG_LISTEN` | (php-fpm socket) | `127.0.0.1:8080` | host:port; warning when not loopback |
+| `KLOG_DATA_DIR` | `storage/`, `DB_DATABASE` | required | Existing directory owned by the process user, not writable by group or others |
+| `KLOG_SECRET` (secret) | `APP_KEY` | required | Base64 of exactly 32 bytes |
+| `KLOG_PREVIOUS_SECRETS` (secret) | `APP_PREVIOUS_KEYS` | empty | Comma list, same format; opened but never used to seal |
+| `KLOG_TRUSTED_PROXIES` | `DEMO_TRUSTED_PROXIES` (and FPM's `REMOTE_ADDR`) | `127.0.0.1/32,::1/128` | CIDR list; `*`, `0.0.0.0/0`, `::/0` refuse to start |
+| `KLOG_SESSION_LIFETIME` | `SESSION_LIFETIME` | `120` (minutes) | 5 to 525600 |
+| `KLOG_SESSION_SECURE_COOKIE` | `SESSION_SECURE_COOKIE` | unset | Three states, as PHP's `session.secure`: true, every cookie the app sets is `Secure`; false, none is; unset (PHP's default), a cookie is `Secure` exactly when the request is HTTPS, as Symfony's `Response::prepare` marks cookies whose `secure` is null (`setSecureDefault`). Applies to the session, remember and `two_factor_remember` cookies. The importer reports PHP's value to carry over (section 14) |
+| `KLOG_BCRYPT_COST` | `BCRYPT_ROUNDS` | `12` | 10 to 15 |
+| `KLOG_LOG_LEVEL` | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `KLOG_MAIL_TRANSPORT` | `MAIL_MAILER` | `smtp` | `smtp` or `log` (log writes each whole message, 9.8) |
+| `KLOG_SMTP_HOST` | `MAIL_HOST` | `127.0.0.1` | Hostname or IP |
+| `KLOG_SMTP_PORT` | `MAIL_PORT` | `2525` | 1 to 65535 |
+| `KLOG_SMTP_TLS` | `MAIL_SCHEME` | `auto` | `auto` (implicit TLS on 465, else STARTTLS when offered), `starttls`, `implicit`, `none`. `none` with a username requires `KLOG_SMTP_HOST` to be exactly `localhost`, `127.0.0.1` or `::1` (the only names `net/smtp` sends AUTH to without TLS) |
+| `KLOG_SMTP_USERNAME` | `MAIL_USERNAME` | empty | |
+| `KLOG_SMTP_PASSWORD` (secret) | `MAIL_PASSWORD` | empty | Never sent without TLS, except to those three host names |
+| `KLOG_MAIL_FROM` | `MAIL_FROM_ADDRESS` | required when transport is `smtp` | One address |
+| `KLOG_MAIL_FROM_NAME` | `MAIL_FROM_NAME` | the app name | No CR or LF |
+| `KLOG_MAINTAINER_EMAIL` | `MAINTAINER_EMAIL` | empty | One address |
+| `KLOG_HEALTH_CHECK` | `HEALTH_CHECK_ENABLED` | `false` | bool |
+| `KLOG_TWO_FACTOR_REMEMBER_DAYS` | `TWO_FACTOR_REMEMBER_DAYS` | `30` | Same bounds as `UpdateTwoFactorExpirationRequest.php` |
+| `KLOG_UPLOAD_CHUNK_SIZE` | `UPLOAD_CHUNK_SIZE` | `2097152` (bytes) | 65536 to 16777216 |
+| `KLOG_UPLOAD_MAX_FILE_SIZE` | `UPLOAD_MAX_FILE_SIZE` (in MB there) | unset: `app` uses `demo.Policy.MaxUploadSize(524288000)`, so `524288000`, or `26214400` when `KLOG_DEMO`; `config` keeps a value only when the variable is set, and a set value wins in demo too, as PHP | Bytes, 1048576 to 5368709120. PHP's value is in MB: multiply it by 1048576. The validation error says so |
+| `KLOG_UPLOAD_SESSION_TTL` | `UPLOAD_SESSION_TTL` | `24` (hours) | 1 to 720 |
+| `KLOG_MAX_REQUEST_SIZE` | PHP `post_max_size` / the 100 MB proxy limit | `104857600` (bytes) | 1048576 to 2147483648 |
+| `KLOG_UPLOAD_PART_MAX_SIZE` | PHP `upload_max_filesize` | the server's value (phase 3), `104857600` until read | bytes, at most `KLOG_MAX_REQUEST_SIZE` |
+| `KLOG_SPOOL_DISK_BUDGET` | none (PHP's FPM pool bounds spooling instead, 2.5) | `1073741824` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
+| `KLOG_BODY_MEMORY_BUDGET` | none (PHP's FPM pool bounds memory instead, 2.5) | `268435456` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
+| `KLOG_IMAGE_MAX_DIMENSION` | `IMAGE_MAX_DIMENSION` | `2048` | 256 to 8192 |
+| `KLOG_IMAGE_QUALITY` | `IMAGE_QUALITY` | `85` | 1 to 100 |
+| `KLOG_VIDEO_MAX_DIMENSION` | `VIDEO_MAX_DIMENSION` | `1080` | 240 to 4320 |
+| `KLOG_VIDEO_CRF` | `VIDEO_CRF` | `23` | 0 to 51 |
+| `KLOG_VIDEO_PRESET` | `VIDEO_PRESET` | `ultrafast` | One of the x264 preset names (it becomes an argument) |
+| `KLOG_FFMPEG_PATH` | `FFMPEG_PATH` | `ffmpeg` | Resolved to an absolute path at start; missing: conversion jobs fail and log a warning |
+| `KLOG_FFPROBE_PATH` | `FFPROBE_PATH` | `ffprobe` | Same |
+| `KLOG_CHROMIUM_PATH` | Puppeteer's download | auto-detect (the spike's `FindChromium` order) | Absolute path to an executable. Set but wrong is an error shown in settings, never a silent fallback |
+| `KLOG_CHROMIUM_NO_SANDBOX` | `SCREENSHOTS_NO_SANDBOX` | `false` (PHP: `true`) | bool |
+| `KLOG_DEMO` | `IS_DEMO` | `false` | bool |
+| `KLOG_DEMO_EMAIL` | `DEMO_EMAIL` | `demo@example.com` | One address |
+| `KLOG_DEMO_PASSWORD` | `DEMO_PASSWORD` | `demo1234` | At least 8 characters; public by design, not a secret |
+| `KLOG_DEMO_RESET_CRON` | `DEMO_RESET_CRON` | `0 */2 * * *` | Must parse (section 8.2) |
+
+- Fixed values of `config/klog.php` (`email_code_ttl` 10, `recovery_code_count` 8, `max_attempts` 5,
+  `decay_minutes` 10, chunk limit 500, 14 fetch and screenshot attempts) are constants next to the code that uses
+  them, with a comment naming the PHP source.
+- Secrets are `secret.Value`: `String`, `LogValue`, `MarshalJSON` and `GoString` all print `[redacted]`; `Reveal`
+  is called only in `secret`, `mail` and `app` (`archtest`). The environment of child processes is built from
+  scratch, so no `KLOG_*` value reaches ffmpeg or Chromium.
+- `os.Getenv` and `os.Environ` appear only in `cmd/klog` and `cli`.
+
+---
+
+## 8. Background work
+
+### 8.1 Jobs
+
+```sql
+CREATE TABLE jobs (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,                -- 'optimize_media' | 'chromium_check'
+  payload TEXT NOT NULL,             -- JSON
+  state TEXT NOT NULL CHECK (state IN ('queued','running','done','failed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL,
+  run_after INTEGER NOT NULL,
+  started_at INTEGER, finished_at INTEGER,
+  last_error TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX jobs_ready ON jobs (state, run_after, id);
+```
+
+| Kind | Replaces | Attempts, timeout | On final failure |
+|---|---|---|---|
+| `optimize_media {media_id}` | `Jobs/OptimizeMedia.php` (tries 2, timeout 1200 s) | 2, 1200 s; each ffmpeg run 600 s | `processing_status = failed`, as `OptimizeMedia::failed` |
+| `chromium_check` | `InstallScreenshotsJob`, `UninstallScreenshotsJob` (planned difference 2) | 1, 120 s | Status `failed` with the message |
+
+- `jobs.Enqueue(ctx, tx, kind, payload)` takes the caller's transaction, so a media row and its job commit
+  together.
+- One worker goroutine. Claim in a `Write`: oldest `queued` row with `run_after <= now` becomes `running`,
+  `attempts + 1`. Run with the kind's deadline. Then `done`, or `queued` again immediately (Laravel's database queue
+  retries without backoff), or `failed` plus the kind's failure hook. A panic is recovered and counts as a failure.
+- The screenshot status keeps PHP's key, shape and lifetime. PHP keeps it in the cache, never in `app_settings`
+  (`ScreenshotFeatureService.php` lines 12, 69, 122 to 130; the project CLAUDE.md lists it under `AppSetting`,
+  which is wrong): Go stores `kv["screenshots.install.status"]` = JSON `{state, message, action,
+  state_changed_at}` with a one-hour expiry, written on every state change (`markStatus`). A missing or expired
+  row reads as `{"state":"idle","message":null,"action":null}`. "stuck" is derived as PHP does (queued over 300 s,
+  running over 900 s), logged once per `state_changed_at` through a second `kv` row with the same one-hour expiry.
+  Reserving the slot (`tryReserve`) is one `Write` that reads the row and writes `queued` unless a non-stuck
+  `queued` or `running` state is there.
+- The outcome of the last Chromium check is separate and persistent: `kv["screenshots.chromium_check"]` = JSON `{ok,
+  checked_at, path, version, message}`, no expiry. When `serve` starts with no such record, screenshots enabled and
+  not in demo mode (a fresh import, where Laravel's cached status is not copied), it enqueues a `chromium_check`
+  itself, so the 02:00 task runs on an imported install without a manual step
+  (`TestServe_FirstStartChecksChromium`). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
+  bool, "enabled": bool}` as PHP, where `installed` now means "that record says ok" (planned difference 2) and
+  `enabled` follows `ScreenshotFeatureService::isEnabled`: a missing `screenshots_enabled` row means enabled.
+- Crash: `serve` first takes an exclusive `flock` on `data/klog.lock` (refusing to start when another server holds
+  it), and only then treats `running` rows as stale: requeued if attempts remain, else failed with the hook. A
+  conversion works only inside `data/tmp/<pid>/convert/<job id>/` (9.5), which the startup sweep removes once its
+  owner is gone (9.2).
+
+### 8.2 Scheduler
+
+A 5-field cron parser (numbers, `*`, lists, ranges, steps; fuzzed) and one goroutine that wakes at each minute
+boundary of the app clock and runs the due tasks one after another, each with `recover` and a log line. The
+scheduler never runs two tasks at once and never overlaps itself; a missed minute is not replayed. Times are UTC.
+
+| When | Task | Condition | PHP source |
+|---|---|---|---|
+| 01:00 | Fetch clipping content, limit 10 | not demo | `routes/console.php`, `FetchClippingContent.php` |
+| 02:00 | Capture screenshots, limit 10 | not demo, enabled (a missing `screenshots_enabled` row means enabled), last Chromium check ok | `routes/console.php`, `ScreenshotClippings.php` |
+| 03:00 | Upload cleanup: incomplete sessions created more than the TTL ago lose chunks and row; completed sessions older than 7 days lose their row, and with D9 also their assembled file unless a `media` row (soft-deleted ones included) has that path, as the fixed PHP (sessions attached before D9 deployed keep their files); without D9, the row only, as PHP | always | `routes/console.php` lines 41 to 57 |
+| 03:30 | Prune expired remembered devices | always | `TwoFactorService::pruneExpiredRememberedDevices` |
+| 04:00 | Purge expired invites | always | `UserInviteService::purgeExpired` |
+| 04:30 | Housekeeping: expired sessions, expired `kv` rows, `done`/`failed` jobs older than 7 days, and the orphan sweep of `data/tmp` (9.2: only folders whose owner is gone, such as Chromium profiles left by a crash) | always | Laravel's session lottery and cache expiry |
+| `KLOG_DEMO_RESET_CRON` | Demo reset | demo only | `DemoReset.php` |
+
+Heavy programs never overlap: `proc`'s gate is an exclusive `flock` on `data/heavy.lock` (non-blocking attempts
+every 250 ms until the context ends), taken by ffmpeg (worker), Chromium (scheduler, check job) and the CLI commands
+that run them beside a live server (`klog clippings screenshot`, `klog screenshots check`). A lock file rather than
+an in-process semaphore, so those CLI runs share it. Database writes are serialized by the single writer anyway.
+
+### 8.3 Shutdown
+
+`http.Server.Shutdown` returns when its context expires even though handlers are still running, and it cancels no
+request context; `Server.Close` does not wait for handlers either. Long handlers are normal here (media streams,
+100 MiB uploads, no write timeout). So `serve` builds the server with a `BaseContext` derived from a cancellable
+root context, and `web.Server` counts in-flight requests in a `sync.WaitGroup` (2.2). On SIGTERM or SIGINT
+(`signal.NotifyContext`), in this order:
+
+1. Call the `stop` function `NotifyContext` returned, so a second signal kills the process at once.
+2. `http.Server.Shutdown` with a 20 s deadline (no new connections, so no new jobs). If it times out: `Close` (drops
+   the connections), cancel the base context (handlers see `r.Context()` done), and wait on the in-flight group
+   for up to 5 s more.
+3. Cancel the scheduler and the worker together and wait up to 5 s: a running child process group is killed; the
+   running job goes back to `queued` without spending its attempt, written with `context.WithoutCancel` plus a
+   5 s timeout (a cancelled context would make `BeginTx` fail at once); a running task stops at its next context
+   check.
+4. Drain the error-mail queue until it is empty: no record is dropped (section 10). Each send is bounded by the
+   SMTP deadlines of 9.8, so a stalled mail server delays the stop by those deadlines per queued send, and
+   supervisor's SIGKILL after `stopwaitsecs` is the outer bound.
+5. If the in-flight group is empty: `PRAGMA wal_checkpoint(TRUNCATE)`. Then close the database (`sql.DB.Close`
+   waits for queries already running). With handlers still running, the checkpoint is skipped and a warning
+   logged; the `-wal` file stays and SQLite recovers it at the next open.
+6. Release `data/klog.lock`.
+
+`TestServe_ShutdownWithLongRequest` keeps a media stream open across SIGTERM and asserts the sequence: the
+request is cut after the deadlines, the job is requeued with its attempt refunded, and the database closes without
+a panic. The fixed deadlines add up to about 30 s, plus the mail drain, which is quick unless the mail server
+stalls. The Forge daemon must therefore wait longer before SIGKILL than supervisor's default `stopwaitsecs` (10 s):
+`go/deploy/` documents the daemon entry with `stopwaitsecs=60`.
+Children run in their own process groups, which supervisor's `stopasgroup` and `killasgroup` do not reach; after a
+SIGKILL the startup scan of 9.7 removes them.
+
+### 8.4 Maintenance mode
+
+A marker file `data/maintenance`, checked on every request (one `stat`), as Laravel's `FileBasedMaintenanceMode`
+checks `storage/framework/down`. It survives a crash. While present, every request
+except `/assets/...`, the public files and `/up` answers 503 with `Retry-After: 5` (`down --retry=5`), unmatched
+paths included. `klog maintenance on|off` sets it. The demo reset sets it and removes it only on success (D24).
+
+---
+## 9. Seams and outside work
+
+### 9.1 The seams
+
+```go
+package app
+
+type Deps struct {
+    Now      func() time.Time  // production: time.Now().UTC
+    Rand     io.Reader         // production: crypto/rand.Reader
+    Mail     mail.Sender       // production: SMTP or log sender from config
+    Runner   proc.Runner       // production: proc.Exec{}
+    Resolver netguard.Resolver // production: net.DefaultResolver
+    Dial     func(ctx context.Context, network, addr string) (net.Conn, error) // production: net.Dialer.DialContext
+    Browser  clippings.Browser // production: clippings.Chrome (spawns through proc)
+    DataDir  string
+    Log      *slog.Logger
+}
+
+func ProductionDeps(cfg *config.Config, log *slog.Logger) Deps
+func New(ctx context.Context, cfg *config.Config, d Deps) (*App, error) // opens roots, store, services; starts nothing
+func (a *App) Serve(ctx context.Context, h http.Handler) error          // lock, sweep, requeue, worker, scheduler, then HTTP with h
+```
+
+`app` never imports `web` (the package table): `cli serve` builds the app, then `web.New(a)`, and passes that
+handler to `Serve`, which owns the listener, the timeouts and the shutdown order.
+
+The four interfaces (the only ones in the code base):
+
+```go
+package mail
+type Message struct {
+    To      string
+    Subject string
+    HTML    string
+    Text    string // empty when the PHP mailable has no text part
+}
+type Sender interface{ Send(ctx context.Context, m Message) error }
+
+package proc
+type Cmd struct {
+    Path      string        // absolute, resolved at startup
+    Args      []string
+    Dir       string        // inside the owner's data/tmp/<pid>/ (9.2)
+    Env       []string      // built from scratch: PATH, HOME=Dir, LANG=C.UTF-8, TMPDIR=Dir
+    Timeout   time.Duration
+    MaxStdout int64         // bytes kept; the rest is discarded and reported
+    MaxStderr int64
+    Heavy     bool          // takes the heavy-program gate, flock on data/heavy.lock (ffmpeg, Chromium)
+}
+type Result struct {
+    ExitCode       int
+    Signal         syscall.Signal // non-zero when a signal ended the child (SIGXFSZ: the output size cap, 9.5)
+    Stdout, Stderr []byte
+    Truncated      bool
+}
+type Runner interface{ Run(ctx context.Context, c Cmd) (Result, error) }
+func StartPiped(ctx context.Context, c Cmd) (*Piped, error) // Chromium only: fd 3 and 4 pipes, process group, Kill
+
+package netguard
+type Resolver interface {
+    LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
+}
+
+package clippings
+type Browser interface {
+    Capture(ctx context.Context, url string, o CaptureOptions) (png []byte, err error)
+    Check(ctx context.Context) (CheckReport, error) // the pipeline test behind "Check Chromium"
+}
+```
+
+How `proc.Exec` runs a child (`os/exec` facts that matter here): stdin is the null device; `SysProcAttr.Setpgid`
+puts the child in its own process group; `Cmd.Cancel` kills the whole group (`syscall.Kill(-pid, SIGKILL)`), since
+the default cancel kills only the leader; `Cmd.WaitDelay` is 5 s, because `Wait` otherwise also waits for the
+output-copy goroutines and Chromium's helpers inherit stderr; every child's work directory is under its owner's
+`data/tmp/<pid>/` (9.2), so its command line names that path, which the leftover-process scan of 9.7 relies on.
+
+Every other seam is a value: the clock (`Deps.Now`, read once per request into `rq.Now`), the random source
+(`secret.Token(r io.Reader, n int)`, `secret.Digits`, `secret.UUID`), and the data folder (`DataDir`, opened once
+as one `*os.Root`, 9.2). `archtest` forbids `time.Now`, `crypto/rand` and `math/rand` outside `app` and `testkit`,
+`os/exec` outside `proc`, and path-based `os` file functions (`Open`, `Create`, `OpenFile`, `Remove`,
+`RemoveAll`, `Rename`, `WriteFile`, `MkdirAll`) in `web`, `memories`, `media`, `clippings`, `jobs`, `auth`,
+`session` and `mail`. `http.DefaultClient`, `http.Get` and `net.Dial` are forbidden everywhere except `netguard`
+(which takes `Deps.Dial`) and `mail`.
+
+`testkit` supplies: a settable clock (`Set`, `Advance`), a seeded deterministic reader, a recording mail sender (and
+one that fails on demand), a scripted runner (expected command, canned result, recorded calls), a map resolver, and
+a browser fake returning fixed PNG bytes. The parity suite uses the real implementations with the PHP target's
+SMTP sink.
+
+### 9.2 Data folder
+
+```
+data/
+  klog.sqlite (+ -wal, -shm while running)
+  klog.lock               flock held by `serve` for its lifetime
+  heavy.lock              flock taken around each ffmpeg or Chromium run, by the server and by CLI commands
+  maintenance             present = maintenance mode
+  media/                  mirrors Laravel's storage/app/private/: media.path values are unchanged
+    uploads/YYYY/MM/<uuid>.<ext>
+    ...                   (screenshot paths as PHP writes them)
+  chunks/<upload id>/<index>.part
+  tmp/<pid>/              one folder per process (server or CLI run), holding owner.lock and its work:
+                          http/<request id>/, convert/<job id>/, chromium/<capture id>/, import/
+```
+
+Each process works only in its own `tmp/<pid>/` and holds an exclusive `flock` on its `owner.lock` for its
+lifetime; a path written `data/tmp/http/...` elsewhere in this document means that process's
+`data/tmp/<pid>/http/...`. A process that finds a folder left under its own pid (pid reuse) takes its lock and
+empties it first. The orphan sweep (at `serve` start and in the 04:30 housekeeping) handles only folders whose
+`owner.lock` it can take without waiting (or that have none), so their owner is gone: while holding that lock it
+runs the leftover-process scan of 9.7 on that folder, then removes it. A CLI run beside a live server (8.2) is
+never touched, since its own lock is held.
+
+`media.path` keeps PHP's values (`uploads/2026/12/<uuid>.jpg`), relative to `data/media/`, so the importer copies
+files without rewriting a column (the plan's `data/media/YYYY/MM/` was an example; ground rule 6 keeps columns as
+they are). Directories `0700`, files `0600`.
+
+`app` opens the data folder once as one `*os.Root` and hands it to the services. `os.Root.Rename` resolves both
+names against the same root, so every move between `tmp/`, `chunks/` and `media/` (no-JS uploads, chunk assembly,
+conversion output, screenshots) is a `Rename` on that one root; the three folders are on one filesystem, so a
+move is atomic. Sub-roots from `Root.OpenRoot("media")` are used only for confined reads (media serving).
+
+### 9.3 Uploads
+
+Contract with `resources/js/lib/chunked-upload.js` and `media-upload.js` (unchanged):
+
+| Step | Request | Go behavior |
+|---|---|---|
+| Init | `POST /uploads/init` JSON `{original_filename, mime_type, total_size, total_chunks}` | Rules of `InitUploadRequest.php` in order, with hand type checks. Row in `upload_sessions` (UUID id, owner, fields, `received_chunk_indices` `[]`), `data/chunks/<id>/` created. 201 `{"upload_id": "<uuid>"}` |
+| Chunk | `POST /uploads/{id}/chunk` multipart `chunk` (file `chunk.bin`) + `chunk_index`, header `X-CSRF-TOKEN` | In PHP's order (the FormRequest runs before the controller body, `UploadController.php` lines 32 to 36): owner check (403 with the FormRequest message); rules of `StoreChunkRequest.php` (`chunk` max = chunk size in KiB, `chunk_index` 0 to total-1; 422); then 409 `{"error":"Upload already complete."}` when `received_chunks` equals `total_chunks` (`UploadSession::isComplete`, not `completed_at`); then, under a per-session mutex (an in-process map keyed by session id; only the server writes chunks) held through storing the part and recording its index, D6: the bytes of the other stored parts (every index but this one) plus this chunk above `total_size` is 422 on `chunk`, so a retry is idempotent and parallel chunks are checked one after another (`TestUploads_RetriedChunkNotDoubleCounted`, `TestUploads_ParallelChunksBoundedByTotal`). Store `<index>.part` under `chunks/` (replacing a retried index). One short `Write` records the index once and, when that completes the set, marks the session as being assembled (a `kv` row keyed by its id, 10 minutes) so only that request assembles; overlapping requests for one session lose no index (D37, 4.4). Assembly runs outside any `Write` (4.1), as `UploadController::assembleFile`: concatenate in index order into the temporary `media/uploads/YYYY/MM/<uuid>.part`, compare the size with `total_size`, delete the chunk folder, sniff the file and resolve its type (below), rename it to `<uuid>.<extension of the resolved type>`; a second `Write` sets `mime_type` (the resolved type), `path` and `completed_at`. Answer as `UploadController::chunk`: `{received, total, complete, upload_id}`, `complete` being `isComplete` |
+| Assembly size mismatch | | As PHP: remove the partial file, keep the chunks, 500 (logged at error). `received_chunks` already equals `total_chunks` while `completed_at` stays null, so every retry of a chunk gets 409 and nothing is reassembled, and the session can never be attached; the JS retries a failed chunk three times, then shows "Upload failed". Test: after a mismatch, a retry of the last chunk answers 409 |
+| Assembly with unsupported contents | | As PHP (`UploadController.php` lines 129 to 136): the chunk folder is already gone; delete the assembled file and the `upload_sessions` row, answer 422 on `chunk` with "The file must be a supported image, video, or audio format.". A later chunk for that id is 404 (no row). Test: both answers, and no file left |
+| Cancel | `DELETE /uploads/{id}` | Owner check. Delete the chunk folder, the assembled file if any, the row. 204 |
+| Attach | `uploads[]` hidden inputs on `POST /memories` | Per id, inside the memory transaction: row with that id, owner and `completed_at` not null, else 404 for the whole request (nothing written). Create the `media` row (filename = basename without extension, path, type from the MIME table, order), enqueue `optimize_media` when the MIME type needs conversion, delete the `upload_sessions` row (D9) |
+| Cleanup 03:00 | | Section 8.2 |
+
+The no-JS path (`media[]` files in the memory form) streams to `data/tmp/<pid>/http/`, then moves each file into
+`uploads/YYYY/MM/` inside the same request (a `Rename` on the data root, before the memory `Write`; a failed
+`Write` removes the moved files), using the same `media.Store` function as assembly. Allowed MIME types and
+extensions come from `MimeType.php`. Both paths take the type the contents show, through one port of
+`MimeType::resolve(detected, claimed)` (as `UploadController.php` line 127 and `MediaStorageService.php` line
+115): the sniffed type decides, except that a sniffed `video/webm` or `video/mp4` becomes the client's claimed
+`audio/webm` or `audio/mp4`; contents of no supported type resolve to nothing. The type declared at init only
+picks the upload's route. The file name's extension differs as in PHP: assembly uses the resolved type's
+`extension()`, the no-JS path Symfony's `guessExtension()` of the sniffed type (else the client's extension), so
+an audio MP4 is `.m4a` from one and `.mp4` from the other. Golden `mimetypes.json` covers both paths.
+
+A failed memory submit re-renders the form with `title`, `memory_date`, `content`, `tags`, `new_tags`,
+`children` and `new_children` restored from old input. Uploaded files and clippings are not restored (the JS builds
+those inputs), as in PHP. `TestMemoriesCreate_OldInputRestored` pins both halves.
+
+### 9.4 Media serving
+
+`GET /media/{filename}`: `media` row by `filename` (soft-deleted rows are 404; there is no format filter on the
+parameter, as PHP), open `path` through the media root (missing file is 404), then the file handler with:
+`Content-Type` from the MIME table or `application/octet-stream`; `Content-Disposition: inline;
+filename="<original_filename with \ and " backslash-escaped, other bytes raw>"` (PHP `addcslashes`, no RFC 5987
+form); `Cache-Control` per D2; `Last-Modified` from the file. Any signed-in member may read any media, as PHP.
+
+The file handler is a small port of Symfony's `BinaryFileResponse::prepare` (what `response()->file()` returns),
+not `http.ServeContent`, which answers 304, multipart ranges and ranges on HEAD where PHP does not. It sends
+`Content-Length` and `Accept-Ranges: bytes`, and:
+
+- Never 304: PHP registers no middleware that compares `If-Modified-Since`, so it gets the full 200.
+- `Range` is read only on GET, only when `If-Range` is absent or equals the `Last-Modified` value, and only in the
+  single-range forms `bytes=a-b`, `bytes=a-` and `bytes=-n` (case-insensitive). Symfony's arithmetic: a missing
+  end is the last byte; a suffix `-n` is the last `n` bytes (all of them when `n` is longer); then if start is after
+  end, the full 200; otherwise the end is cut to the last byte, and a start now after it is 416 with
+  `Content-Range: bytes */<size>`, else 206 with `Content-Range: bytes <start>-<end>/<size>`. So 416 only comes
+  when the start is at or beyond the file size, and `bytes=<past the end>-` is the full 200.
+- Lists, other units and anything malformed are the full 200. HEAD sends the GET headers, no body, never a 206.
+- The body goes out with `io.Copy` from an `io.SectionReader`, so the writer wrappers' `ReadFrom` (5.2) reaches
+  sendfile.
+
+The assets route uses the same handler (3.5). Golden `media_headers.json` pins every header and status for ASCII,
+quotes, backslashes and non-ASCII names, each range case above, HEAD with `Range`, `If-Range`, and
+`If-Modified-Since` (still 200 with the body).
+
+### 9.5 Conversion (ffmpeg)
+
+`media` holds a thin runner, nothing more:
+
+```go
+type Converter struct {
+    FFmpeg, FFprobe string // absolute paths; empty = unavailable
+    HeifDec, HeifInfo string // libheif's tools; empty when the FFmpeg engine is used
+    Prlimit string         // absolute path on Linux; empty on macOS (output size checked after the run)
+    Run    proc.Runner
+    Limits ConvertLimits   // from KLOG_IMAGE_*, KLOG_VIDEO_*
+}
+func (c *Converter) Probe(ctx context.Context, in string) (Probe, error)
+func (c *Converter) Image(ctx context.Context, in, out string) error // HEIC, HEIF, AVIF to JPEG
+func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, WebM to H.264 MP4
+```
+
+- Arguments, the forced demuxer, the protocol whitelist, size and dimension checks and the decision rules belong to
+  the ffmpeg-media spike and start from its `media/` package, with its defaults changed to PHP's output (plan,
+  "Spike results"). The engine is picked at startup by decoding a bundled HEIC: libheif plus FFmpeg, or FFmpeg
+  alone from 8.1; neither works means images fail as when ffmpeg is missing. This document fixes only the frame.
+  The one layout: ffmpeg reads the original where it is (`media/<path>`) and writes into
+  `tmp/<pid>/convert/<job id>/`, the job's only work folder; the output is then renamed on the data root to PHP's
+  new path (same folder as the original, `<filename>.jpg` for images, `<filename>.mp4` for videos,
+  `MediaOptimizationService.php` lines 77 to 78 and 110 to 111); one `Write` updates the `media` row as PHP does
+  (images: `path`, `mime_type`, `size`, `processing_status = complete`; videos: the same plus `metadata` with
+  width, height and duration; `filename` never changes); the original is removed after commit when its path
+  differs. A test asserts that `filename` is unchanged and that an
+  image conversion leaves `metadata` as it was.
+- Ceilings: 600 s per ffmpeg run, 1200 s per job, stderr kept to 64 KiB. Each program's output file size is bounded
+  by what its input can legitimately produce, never by the upload cap, since a well-compressed upload expands: a
+  program writing an image (the `heif-dec` PNG, the resized JPEG) gets width x height x 8 bytes + 1 MiB from the
+  dimensions checked before it runs (16-bit RGBA; at most about 800 MB under the 100 MP check, and 385 MB for a
+  48 MP photo whose PNG is about 146 MB); an ffmpeg video run gets the probed duration x 100 Mbit/s + 16 MiB, far
+  above any 1080p H.264 at the encode settings. The phase 6 corpus checks that no real input comes near either
+  bound. PHP has no such limit, so the bound only stops a runaway program from filling the disk. ffmpeg's own `-fs`
+  is ignored with `-movflags +faststart`, which every video conversion uses, so on Linux every converter program
+  runs as `prlimit --fsize=<bound> -- <program> <args>` (the spike's exact commands; `prlimit` is util-linux's,
+  resolved at startup like ffmpeg, and missing it fails conversions as a missing ffmpeg does). A program ended by
+  SIGXFSZ (`Result.Signal`; exit 153 in a shell) is a failed conversion whose `last_error` names the size limit.
+  On macOS (development) there is no `prlimit`, so `Converter` checks the output's size after each run and fails
+  the conversion above the same bound. No `RLIMIT_AS` (it breaks ffmpeg's threads). The heavy-program gate means
+  ffmpeg never runs beside Chromium. Go sets no process priority or OOM score: the standard library has no
+  way to set them before `exec`, and setting them after start is racy (Linux applies nice per thread).
+- ffmpeg missing: the job fails at once with a clear `last_error`; the card shows the PHP failure text.
+
+### 9.6 Outbound HTTP (`netguard`)
+
+- `netguard.ResolvePublic(ctx, r Resolver, host string) ([]netip.Addr, error)`: port of
+  `HostValidator::resolvePublic`. An IP literal (brackets trimmed) is checked as written; a name is looked up with
+  network `ip`, and the answer is every address in the resolver's order, or an error when there is none or any
+  one is non-public. Non-public means inside `HostValidator::NON_PUBLIC_SUBNETS` (Symfony's
+  `IpUtils::PRIVATE_SUBNETS` plus `224.0.0.0/4`, `ff00::/8`, `100::/64` and `::ffff:0:0:0/96`), copied as one CIDR
+  list. Each `netip.Addr` is checked as given, never unmapped: both of Go's resolvers keep an A answer as 4 bytes
+  and an AAAA answer as 16 under network `ip`, so an IPv4-mapped AAAA answer (`::ffff:93.184.215.14`) arrives as
+  `Is4In6`, falls in `::ffff:0:0/96` and is refused, as in PHP. `hostvalidator_ips.json` holds the list
+  (generated from PHP) and a corpus of addresses with PHP's verdicts, mapped forms included; `FuzzResolvePublic`
+  and the unit tests check both directions against it.
+- `netguard.Client`: checks every hop, redirects included, as PHP's `PublicHttpClient` middleware does; dials only
+  the addresses `ResolvePublic` returned, in order, trying each in turn (the equivalent of PHP's `CURLOPT_RESOLVE`
+  entry listing them all); the dialer's `Control` hook checks the address it actually dials against the same list
+  as a second check (Go presents a mapped address as IPv4 there) and fails closed; ignores any proxy setting in
+  the environment; follows at most 5 redirects; sends PHP's headers; caps the body (D4).
+- URL probe (`GET /url-check`): port of `UrlCheckController.php`. The response is exactly `{"ok": bool, "status":
+  int, "reason": "auth"|"unreachable"|null}` (lines 41 to 48): 2xx is ok, 401, 403 and 407 are `auth`, any other
+  status or any error is `unreachable` (status 0 on error). HEAD first, GET with `Range: bytes=0-0` on 405 or 501,
+  at most 5 redirects, 5 s timeout, 3 s connect, user agent `Klog/1.0 (URL check)`. The partial-URL suggestion
+  (`google.com`) is computed in the browser by `resources/js/components/web-clippings.js` and stays there
+  unchanged. Golden `url_check.json` has that shape.
+- Content fetch (01:00 and `klog clippings fetch-content`): clippings with null content and `fetch_attempts < 14`,
+  `ORDER BY id`, limit 10 (0 = all); 15 s total, 10 s connect, 5 MiB body (D4), `sanitize.Extract`, store title and
+  content. As `FetchClippingContent.php` line 43, `fetch_attempts` is incremented in its own short `Write` before
+  each try, whether the try then succeeds, finds no content or fails. A test asserts `fetch_attempts` is 1 after a
+  successful first fetch.
+- Parity: loopback targets are refused by design, so success paths are tested natively with a fake resolver and an
+  in-process server reached through `Deps.Dial` (parity spike).
+
+### 9.7 Screenshots (Chromium)
+
+- Start from the Chromium spike's standard-library client. `clippings.Chrome` launches through `proc.StartPiped`
+  with `--remote-debugging-pipe`, `--headless`, `--disable-gpu` (plan),
+  `--user-data-dir=data/tmp/<pid>/chromium/<id>` (fresh per capture, removed after), `--no-first-run`,
+  `--no-default-browser-check`, downloads denied through CDP, and `--no-sandbox` only when
+  `KLOG_CHROMIUM_NO_SANDBOX=true`.
+- Capture: viewport 1280 x 960, PHP's user agent string, wait for network almost idle, 1000 ms delay, overlay CSS
+  and the three-phase dismissal script copied verbatim from `ScreenshotService.php`, full-page PNG. Both are added
+  the way Puppeteer's `addStyleTag` and `addScriptTag` add them for Browsershot (`ScreenshotService.php` lines 83
+  and 84): a `<style>` and a `<script>` element with the content inline, put into the page, so a strict page CSP
+  blocks them as it does in PHP. Limits: navigation 30 s, whole capture 60 s. A PNG over 50 MiB is deleted and the
+  attempt counts as failed, as the fixed PHP does (D39; if D39 is declined, no cap). Tests check pixels at the
+  bottom of a tall page (plan: above about 85,000 px the bottom is blank in PHP too), and that a page with a strict
+  CSP keeps its banner, as in PHP.
+- Selection and attempts as `ScreenshotClippings.php`. Without `--force`: live clippings with no live screenshot
+  and `screenshot_attempts < 14`. With `--force`: every live clipping, ignoring attempts and existing screenshots.
+  Both `ORDER BY id`, limit 10 (0 = all). For each: increment `screenshot_attempts` in its own short `Write`
+  before the try (success or failure, line 59); with `--force`, first delete the old screenshot file and
+  soft-delete its `media` row (lines 63 to 66), so a failed forced capture leaves the clipping without a
+  screenshot, as PHP; then capture and store the PNG at `uploads/YYYY/MM/<uuid>.png` as a new `media` row on the
+  clipping (`mediable_type = web_clipping`, `filename` the UUID, `original_filename` `screenshot.png`, `order` 0,
+  as `MediaStorageService::storeScreenshotForClipping`). Test: a failed forced capture leaves no live screenshot.
+- Browser discovery: `KLOG_CHROMIUM_PATH`, else the spike's `FindChromium` order with Google Chrome from apt first
+  on Linux (plan). The choice, the sandbox and the process cleanup are confirmed on the server in phase 8.
+- Kill: the process group on timeout or shutdown (`Cmd.Cancel`, 9.1). Leftovers after a SIGKILL of `klog` (their
+  groups are not klog's, so supervisor does not reach them): the leftover-process scan, on Linux, kills every
+  process of the same user whose `/proc/<pid>/cmdline` names one given folder (Chromium's `--user-data-dir`,
+  ffmpeg's output). The orphan sweep of 9.2 runs it on each owner folder whose owner is gone, before removing the
+  folder, so a CLI capture beside a live server (8.2) is never killed by a server start. After a capture that
+  timed out, it runs only on that capture's own `chromium/<id>/` folder, while still holding the heavy-program
+  gate. On macOS (development) there is no scan. The scan is tested on the Linux CI runner in phase 8: a test
+  server killed with SIGKILL mid-capture and started again removes the leftovers, and a server started beside a
+  running `klog clippings screenshot` leaves that capture alone.
+- Capture proxy, as PHP's `ScreenshotProxy` (D14): an HTTP forward proxy in the binary, on `127.0.0.1:0`, one per
+  capture. It handles plain requests and `CONNECT` tunnels. Each host goes through the same resolve step,
+  `netguard.ResolvePublic` (so an IPv4-mapped answer is refused, as in PHP), and is dialed through `netguard`'s
+  dialer, whose `Control` hook checks the dialed address again; any failed lookup or check fails closed. It tries
+  every checked address of a host and records each refusal, and for plain http whether it was a page
+  (`Accept` starting with `text/html`). Chromium gets `--proxy-server=http://127.0.0.1:<port>`,
+  `--proxy-bypass-list=<-loopback>` and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`. The URL is
+  checked before launch. A capture that failed after any refusal, or with a refused page or frame, is skipped as
+  "not a public address" (not an error, no mail); other refusals leave that piece blank. Tested with the PHP proxy
+  test's host list, which becomes a golden.
+
+### 9.8 Mail
+
+- Transports: SMTP and log. The log transport writes the whole message, as Laravel's `LogTransport` does, as a
+  debug record that `KLOG_LOG_LEVEL` never filters (Laravel's default `LOG_LEVEL` is `debug`, so PHP shows it while
+  Go's default is `info`) (`.env.example` uses `MAIL_MAILER=log`): headers and every part, with quoted-printable
+  bodies decoded, so 2FA codes and invite links can be read from the log. Test: `TestMailLog_HasWholeMessage`.
+- `net/smtp` is frozen and has no timeouts or contexts (`smtp.Dial` calls `net.Dial` without a deadline), and a
+  stalled server would otherwise hang a request handler (invite, resend, `GET /two-factor/challenge`, resend
+  code) or the error-mail goroutine forever. So `mail` dials itself: `net.Dialer{Timeout: 10 * time.Second}`
+  `.DialContext`, or `tls.Dialer` with that dialer for implicit TLS; then `conn.SetDeadline(now + 30 s)` for the
+  whole message, `context.AfterFunc(ctx, func() { conn.Close() })`, and `smtp.NewClient(conn, host)` on the raw
+  `conn` (it detects TLS by asserting `*tls.Conn`, so the connection is never wrapped). STARTTLS through
+  `Client.StartTLS` when `KLOG_SMTP_TLS` asks for it or `auto` sees it offered.
+- AUTH: `smtp.PlainAuth`, which refuses to send credentials without TLS unless the server name is exactly
+  `localhost`, `127.0.0.1` or `::1` (`net/smtp/auth.go`, `isLocalhost`); configuration enforces the same rule
+  (section 7). `net/smtp` has no `LOGIN` mechanism: phase 10 checks the production provider's EHLO `AUTH` list,
+  and if `PLAIN` is missing, `mail` adds a small `LOGIN` `smtp.Auth` (about 20 lines) with a test against the
+  parity SMTP sink.
+- Headers are built only by `mail`: every value has CR and LF removed, display names and subjects with non-ASCII
+  are encoded with `mime.QEncoding`, addresses go through `net/mail.ParseAddress`. `Date` and `Message-ID` always
+  set.
+- Messages, bodies rendered from `internal/mail/templates/` (golden `mail.json` from the parity SMTP sink):
+
+| Mail | Subject | PHP source |
+|---|---|---|
+| Two-factor code | `<app>`, space, the character U+2014 (written `\u2014` in Go source), space, `Your verification code` | `Mail/TwoFactorCodeMail.php` |
+| Invite | `You've been invited to <app>`; body with `/invites/<token>` as an absolute URL on `KLOG_URL`, `diffForHumans` and `toDayDateTimeString` of the expiry | `Mail/UserInvited.php` |
+| Error | `[<app>] Error: ` plus `Str::limit(message, 80)`: when `mb_strwidth` exceeds 80, cut to display width 80 with `mb_strimwidth` (East Asian wide and fullwidth characters count 2), right-trim PHP's `rtrim` characters, append `...` | `Mail/ErrorOccurred.php` line 24 |
+
+`mail.limitWidth` ports `Str::limit` with a width table that `tools/golden` generates from PHP's `mb_strwidth` over
+every code point (`strwidth.json`, turned into Go source by `go generate`). `str_limit.json` pins examples: 50 CJK
+characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` plus `...`.
+
+---
+
+## 10. Errors and logging
+
+- `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
+  per request at info: method, route pattern, status, duration, user id. Paths are logged without query strings.
+- A redacting handler wraps the JSON handler: attributes named `password`, `password_confirmation`,
+  `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization` and every
+  `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
+  with one exception: the log mail transport (9.8), chosen with `KLOG_MAIL_TRANSPORT=log`, writes each whole message
+  as a debug record marked `mail_transport=log`, which the level threshold never filters, as Laravel's
+  `LogTransport` does. `testkit` scans captured logs in `t.Cleanup` for the test's passwords, codes, tokens and
+  `KLOG_SECRET` and fails on a hit in any other record; with the SMTP transport, every record is scanned.
+- Errors are wrapped with `%w` and context; handlers return them; `web.Server.fail` is the only mapping to a
+  response (2.8). Expected outcomes (validation, not found, forbidden, throttled) are typed errors and log nothing
+  above info. Anything else is logged at error once, at the top (handler wrapper, worker, scheduler, CLI), with the
+  route or task name, and the error as an `err` attribute.
+- The exception: PHP's three in-place error logs are ported in place, with PHP's message text and an `error`
+  string attribute (the error's text, never `err`), and the code goes on as PHP's does. `Content fetch failed for
+  WebClipping #ID` and `Screenshot failed for WebClipping #ID` (with `url`; `FetchClippingContent.php` line 63,
+  `ScreenshotClippings.php` line 85) are logged per failed clipping, and the loop continues. `Media optimization
+  failed for Media #ID` (with `path` and `mime_type`; `OptimizeMedia.php` line 45) is logged by the job, which then
+  returns the error, and the worker reports that failure at the top as well, with the error's text as the message
+  and the error as `err`, as Laravel's `Worker::runJob` reports the rethrown exception (`Worker.php` line 470). So a
+  failed conversion attempt sends two differently keyed mails, as in PHP.
+- Error mail (`mail.ErrorHandler`, a `slog.Handler` in the chain): records at error level and above go to a bounded
+  queue of 100, and one goroutine sends them. A full queue makes the logging call wait for room (backpressure); no
+  record is ever dropped, as PHP's synchronous send inside `Log::error` never drops one. The wait is bounded only by
+  the SMTP deadlines of 9.8, as PHP's send is. The sender's own records are never queued (the context flag below),
+  so it never waits on itself. Dedupe as
+  `EmailLogHandler.php` lines 37 to 59: a record whose key `error_email:<md5(message)>` is in `kv` is skipped;
+  otherwise the key is set for 15 minutes after the send attempt, whether or not any send succeeded (PHP swallows
+  transport failures before `Cache::put`). Records logged while sending error mail are never mailed (context flag),
+  so a broken mailer cannot loop.
+- PHP sends inside `Log::error`, so every artisan run that logs at error has mailed before it exits. Go drains the
+  queue until it is empty before the process ends: `serve` at shutdown (8.3 step 4), and `cli.Main` for every other
+  subcommand, before it returns its exit code (section 12). Each send is bounded by the SMTP deadlines of 9.8.
+  `TestCLI_DrainsErrorMail`: `klog clippings fetch-content` with one failing fetch returns, and the mail recorder
+  already holds the mail.
+- Recipients, as `EmailLogHandler::sendErrorEmail` and `MaintainerResolverService.php`: first one resolved address,
+  the first non-empty of `app_settings.maintainer_email`, `KLOG_MAINTAINER_EMAIL` and
+  `app_settings.maintainer_email_autodiscovered` (the next one is not tried when sending to it fails). If there is
+  none, or sending to it fails, the users of `getUserEmailsInOrder` in turn: `deactivated_at IS NULL AND NOT EXISTS
+  (SELECT 1 FROM user_invites WHERE user_id = users.id AND accepted_at IS NULL) ORDER BY id`, which includes users
+  created by `klog user create` (they have no invite row) and excludes pending invitees. The first user address
+  that accepts the mail is stored as `maintainer_email_autodiscovered`. With no database (before migration), the
+  env value only. Test: a CLI-created admin with no invite row and no configured maintainer receives the mail.
+- Body as `emails/error-occurred.blade.php`: level name (`$record->level->name`, Monolog's enum case names
+  `Error`, `Critical`, `Alert`, `Emergency`), time
+  formatted `Y-m-d H:i:s T`, message, and the "Stack Trace" block when there is one. PHP fills it from an exception
+  in the log context (`getTraceAsString`). Go fills it from the record's `stack` attribute when present (panics:
+  the recover sites attach `runtime/debug.Stack()`), else from its `err` attribute as the wrapped error chain, one
+  `errors.Unwrap` level per line; without either, the block is omitted as in PHP. Only records that match PHP's
+  `exception` context carry `err` or `stack`: uncaught handler errors, panics, top-level CLI errors and the
+  worker's report of a failed job. The three in-place logs above carry an `error` string, so their mails have no
+  block, as in PHP. The PHP test "includes stack trace when exception is in context" maps to a Go test logging an
+  error with an `err` attribute.
+- The error mail needs the single writer for its `kv` row, so no code logs at error inside a `Write` callback: the
+  callback returns the error and the caller logs after the transaction ends (`archtest` flags `slog` error calls
+  lexically inside `Write` closures).
+- Panics: recovered per request (500), per job (failure), per task (logged). A panic during startup exits 1.
+
+---
+
+## 11. Rate limiting
+
+All counters live in the `kv` table (`key TEXT PRIMARY KEY, value TEXT, expires_at INTEGER`), so a test fixture or a
+restart sees them and nothing is cached in memory.
+
+```go
+// All take the caller's transaction (4.1): the caller opens one short Write around them.
+// Reserve-before-work: a blocked key is not incremented, an allowed one is.
+func Attempt(ctx context.Context, tx *Tx, key string, max int, decay time.Duration, now time.Time) (Decision, error)
+// Check-then-count, for limiters PHP checks first and hits only on failure (2FA challenge).
+func TooManyAttempts(ctx context.Context, q Querier, key string, max int, now time.Time) (bool, error)
+func Hit(ctx context.Context, tx *Tx, key string, decay time.Duration, now time.Time) error
+func ClearAttempts(ctx context.Context, tx *Tx, key string) error
+type Decision struct {
+    Allowed    bool
+    Remaining  int
+    RetryAfter time.Duration
+}
+```
+
+| Limiter | Key | Limit | Where it runs | When exceeded |
+|---|---|---|---|---|
+| Unnamed `throttle:N,1` (demo login 10, 2FA resend 5, URL check 30) | `sha1(<user id>)` signed in, `sha1("\|" + <ip>)` guest (Laravel's signature; shared across routes, D8) | N per 60 s | Pipeline step, before `guest` on `demo.login` | 429 page or JSON with `Retry-After`, `X-RateLimit-Reset`. Every response on the route carries `X-RateLimit-Limit` and `X-RateLimit-Remaining` |
+| `demo-writes` | client IP | 30 per minute, demo only | Pipeline step | Same. Outside demo: no limiter and no headers (`Limit::none()`) |
+| `demo-chunks` | client IP | 300 per minute, demo only | Pipeline step | Same |
+| Login | as `LoginRequest::throttleKey()` (lowercased, transliterated email + `\|` + ip; golden for non-ASCII) | 5 per 60 s | `auth.Login`, reserved before bcrypt (D18) | Validation error `auth.throttle` on `email` with seconds and minutes, not a 429 |
+| 2FA challenge | `two_factor_challenge:<user id>` | 5 per 10 minutes | `auth.VerifyChallenge` | "Too many attempts. Please wait before trying again." on `code` |
+
+Client IP comes from 2.6; IPv6 keys hold the full address (D17). Throttle keys are golden-tested
+(`throttle_keys.json`). The bcrypt semaphore (5.6) bounds CPU regardless of limits.
+
+---
+
+## 12. CLI
+
+`flag` only. One `flag.FlagSet` per subcommand. Global flag `--env-file=PATH` goes before the subcommand.
+
+```go
+package cli
+type IO struct{ In io.Reader; Out, Err io.Writer; IsTerminal func() bool }
+func Main(ctx context.Context, args []string, io IO) int // 0 ok, 1 failure, 2 usage
+```
+
+`Main` drains the error-mail queue until it is empty after every subcommand and before it returns the exit code, so
+a run that logged at error has mailed, as PHP's synchronous send has (section 10, `TestCLI_DrainsErrorMail`).
+
+Every ported command prints PHP's lines in PHP's order and exits with PHP's code, so the PHP tests that assert
+command output map to Go tests in `testmap.tsv`. Examples: `FetchClippingContent.php` ("All web clippings already
+have content.", "Found N web clipping(s) to fetch.", per clipping "  Fetched: URL", "  No content: URL" (counted as
+failed, no error log) or "  Failed: URL", then U+2014 and the error, "Fetched F/N clippings. X failed.", "R
+clipping(s) still need content."); `ScreenshotClippings.php` ("All web clippings already have screenshots.",
+"Found N web clipping(s) to screenshot.", per clipping "  Captured: URL", "  Skipped, not a public address: URL"
+(a capture proxy refusal: counted as failed, no error log) or "  Failed: URL", then U+2014 and the error,
+"Captured C/N screenshots. X failed.", "R clipping(s) still need screenshots."); `ReindexSearch.php` ("Rebuilding
+search index...", "Indexed N memories."); `DeleteMemoriesCommand.php` ("No memories found matching the criteria.",
+the confirmation, "  Deleted: TITLE (Y-m-d)", "Done. N memories deleted.", "Cancelled."). Each "  Failed: URL" line
+follows that clipping's in-place error log (section 10). Go source spells U+2014 as an escape, as for the
+two-factor subject (9.8). The one planned exception: `ScreenshotClippings.php`'s "Browsershot is not installed..."
+error becomes the Chromium check's message (planned difference 2), still exit 1.
+
+Password prompts turn terminal echo off in process, with the `ioctl`s of the `syscall` package (`TIOCGETA` and
+`TIOCSETA` on darwin, `TCGETS` and `TCSETS` on linux, in `cli/term_darwin.go` and `cli/term_linux.go`), restoring
+it on return and on SIGINT. Not `stty` through `proc`: `proc` starts children in their own process group, and a
+background process group that changes terminal settings is stopped by SIGTTOU, so the command would hang.
+`IsTerminal` is "the get-ioctl on stdin succeeds"; `os.ModeCharDevice` is not used, since `/dev/null` (stdin under
+cron and Forge) is a character device too. When stdin is not a terminal, the password is a plain line.
+
+| Command | Replaces | Notes |
+|---|---|---|
+| `klog serve` | php-fpm, `queue:work`, `schedule:work` | Flock, open and migrate, sweep `data/tmp`, requeue stale jobs, demo reset at start when `KLOG_DEMO`, worker, scheduler, HTTP. Signals per 8.3 |
+| `klog user create` | `user:create` (`CreateUserCommand.php`) | Same questions, order, validation and messages. Password read with echo off (see above) |
+| `klog user reset-password` | `user:reset-password` (`ResetPasswordCommand.php`) | Revocation per D7 |
+| `klog user change-role EMAIL ROLE` | `user:change-role` (`ChangeUserRoleCommand.php`) | Shares `auth.ChangeRole` (last-admin guard) |
+| `klog memories delete [--before=DATE] [--force]` | `memory:delete` (`DeleteMemoriesCommand.php`) | Exactly PHP's two options, confirmation text and output. When stdin is not a terminal the question gets its default answer, no, and the command prints "Cancelled.", as artisan does without a TTY |
+| `klog clippings fetch-content [--limit=10]` | `clippings:fetch-content` | 0 = no limit |
+| `klog clippings screenshot [--limit=10] [--force]` | `clippings:screenshot` | |
+| `klog screenshots check` | `clippings:install-screenshots`, `VerifyScreenshotPipeline.php` | Runs the Chromium check, prints the report (planned difference 2) |
+| `klog search reindex` | `search:reindex` | Recompute plus `CheckSearchIndex` |
+| `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names). While a server holds `data/klog.lock` it prints PHP's skip warning ("Another demo:reset is already running; skipping.") and exits 0, as `DemoReset.php` lines 36 to 42 do on a held lock, so a deploy script that still calls it does not fail; the running server resets the demo itself (at start and on its schedule) |
+| `klog seed` | `db:seed` | Dev seeders (plan), behaving as `db:seed` does: it runs on any database, with no refusal when it has users |
+| `klog import-laravel --from=DIR --to=DIR` | none | Section 14 |
+| `klog backup DEST` | none | 4.6. Reads an older schema unchanged (4.3); `--media` adds consistent copies of `data/media/` and `data/chunks/` |
+| `klog secrets status` | none | 4.6. Counts sealed values by the secret that opens them (current first, then each previous one), never prints a secret or a value |
+| `klog maintenance on\|off` | `down`, `up` | 8.4 |
+| `klog config check` | none | Effective config, redacted; nginx size |
+| `klog version` | none | Version, Go version, module versions, schema version. Reads an older schema unchanged (4.3) |
+
+Not ported: `media:migrate-to-private` (plan), `2fa:install-authenticator`, `2fa:uninstall-authenticator`
+(planned difference 1), `clippings:uninstall-screenshots` (planned difference 2). `import-laravel` refuses while a
+server holds the lock; `demo reset` skips with exit 0 (above); the user, memory, clipping, search and seed commands
+run beside a live server through the database's own locking, like artisan (`seed` writes in short transactions, as
+each Eloquent insert commits on its own), and the clipping commands take the heavy-program gate (8.2).
+
+---
+
+## 13. Test architecture
+
+### 13.1 Layers
+
+| Layer | Where | Runs against | Purpose |
+|---|---|---|---|
+| Unit | next to the code (`_test.go`) | functions | Ports (sanitizer, entities, cron, paginator, dates, TOTP), parsers, store queries |
+| In-process feature | `web`, `auth`, `media`, ... | `testkit.App`: real store on a temp file, real handlers, fakes for the seams | Most PHP tests (`testmap.tsv` is the source of truth for which and how many) |
+| Goldens | `testdata/golden/*.json` | PHP output | Byte-level fidelity of ports and messages |
+| Parity | `go/parity` | both targets over HTTP | Black-box equivalence, matrix, auth row effects, mail |
+| Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
+| Browser | Playwright script (plan) | both targets | JS flows |
+
+Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` (empty), CI with
+`-mod=vendor`, `GOPROXY=off`, `GOTOOLCHAIN=local`. The parity job runs on Linux with both targets for every port PR
+(plan phase 2 CI job). Fuzz targets run for a fixed time in a nightly job; their corpora are committed.
+
+Coverage gate (plan, "Quality gates"): CI runs the suite with `-coverprofile` and `-coverpkg=./internal/...`, and a
+CI step over `go tool cover -func` fails when line coverage is below 85.4% overall, or below 95% for `auth`
+(invites included), `session`, `netguard` (host validation), `sanitize`, `importer` and the upload files of
+`media` (upload sessions and chunk assembly). Mutation testing (plan, phase 11): a CI job mutates `auth`, `session`,
+`secret`, `netguard`, `sanitize` and the upload files of `media` and records the score; the target is agreed after
+the first run, and from then on the job fails below it. The mutation tool is screened like any module and never
+enters the app's `go.mod` (section 16).
+
+### 13.2 `testkit`
+
+```go
+func New(t *testing.T, opts ...Option) *App // temp data folder, migrated DB, clock at 2026-01-15 12:00:00 UTC, seeded rand, bcrypt cost 4
+func WithDemo() Option
+func WithConfig(fn func(*config.Config)) Option
+
+func (a *App) Client() *Client                            // cookie jar, does not follow redirects
+// Session row at u's session_epoch unless AuthEpoch(n); 2FA passed unless PendingTwoFactor().
+func (c *Client) ActingAs(u *store.User, o ...Acting) *Client
+func (c *Client) Get(path string) *Response
+func (c *Client) Post(path string, form url.Values) *Response // adds _token from the session
+func (c *Client) Patch(path string, form url.Values) *Response // POST with _method, as the browser form does
+func (c *Client) Delete(path string, form url.Values) *Response
+func (c *Client) PostJSON(path string, v any) *Response        // X-CSRF-TOKEN, Accept and X-Requested-With as http.js
+func (c *Client) PostMultipart(path string, parts ...Part) *Response
+
+func (r *Response) Status(t *testing.T, want int)
+func (r *Response) RedirectsTo(t *testing.T, path string)
+func (r *Response) SessionHasErrors(t *testing.T, bag string, keys ...string)
+func (r *Response) SessionHasNoErrors(t *testing.T)
+func (r *Response) JSONPath(t *testing.T, path string, want any)
+func (r *Response) Contains(t *testing.T, text string) // Blade assertSee: HTML-escaped needle
+func (a *App) Mail() *MailRecorder
+func (a *App) Clock() *Clock
+func (a *App) Seed() *seed.Builder
+func (a *App) DrainJobs(t *testing.T) // runs queued jobs to completion, like the sync queue
+func (a *App) Tick(t *testing.T, at time.Time) // runs the scheduler's tasks due at that minute
+func AllowStaleIndex(t *testing.T)
+```
+
+Helpers call `t.Helper()` and report with `t.Errorf` and `t.Fatalf`. No assertion or mocking library.
+
+### 13.3 Fixtures
+
+`seed.Builder` mirrors the Laravel factories and their modifiers (`User().Admin().Deactivated().WithEmailTwoFactor()`,
+`Media().Image()`, `.Video()`, `.Audio()`, `.HEIC()`, `.MOV()`, `.Processing()`, `.Failed()`, `Memory()`,
+`WebClipping()`, `Tag()`, `Child()`, `Invite()`). Builders write through `store` functions, so the search index
+stays correct and `CheckSearchIndex` holds. Fixture verbs for states production code reaches only through a
+revocation: `seed.SessionEpoch(u, n)` and `ActingAs(u, AuthEpoch(n))`. `archtest` allows the constants that write
+`session_epoch` and `session_invalidated_at` only in `auth` and that one `seed` verb. Fake data uses a seeded
+generator inside `seed`, never random per run.
+
+### 13.4 Test names and `testmap.tsv`
+
+- One top-level Go test per PHP `it`/`test`: `Test<PhpFileStem without "Test">_<Describe>_<It>`, each part in
+  CamelCase, one part per `describe` level (outermost first) and the `it` without its leading "it", e.g.
+  `TestChunkedUpload_ChunkedUpload_Init_RejectsFilesExceedingTheConfiguredMaxSize`. `go run ./tools/testmap
+  skeleton FILE` prints the names for a PHP file.
+- `go/testmap.tsv` columns: `php_file`, `describe`, `it`, `kind` (`go`, `parity`, `golden`, `dropped`), `target`
+  (Go package and test name, parity case, or golden file and case), `note` (the reason for `dropped`: a
+  planned-difference number, a D-number or a short phrase). One row per `it`, never per dataset case.
+- `tools/golden` writes `testdata/golden/php_tests.json` from Pest's `--list-tests` output, one entry per `it`.
+  Pest prints `P\Tests\Feature\ChunkedUploadTest::__pest_evaluable__chunked_upload__→__init__→_it_rejects_...`:
+  Pest builds the description as `` `chunked upload` → `init` → it rejects ... ``, doubles every `_`, and turns
+  spaces and every character other than ASCII letters, digits, `_` and non-ASCII bytes into `_`
+  (`Pest\Support\Str::evaluable`). The parser maps the class to the file (`tests/Feature/ChunkedUploadTest.php`),
+  drops the `__pest_evaluable_` prefix and a trailing dataset suffix (`"dataset "NAME""`), splits the rest on
+  `_→_`, strips the one `_` each backtick left at both ends of a `describe` level, and decodes `__` as `_` and a
+  single `_` as a space. Punctuation therefore reads as a space: lossy but stable, and the gate fails if two tests
+  decode the same. Nested levels are joined with ` → ` in the `describe` column. Dataset cases collapse into their
+  `it`, with the case names listed; the Go test runs a table of the same cases, named the same.
+- `archtest.TestTestmap_Complete` requires exactly one row per `php_tests.json` entry and no other rows, and
+  parses Go test files with `go/parser` to prove every `go` target exists.
+- PHP tests that become `dropped`: the authenticator and screenshot install and uninstall tests (planned
+  differences 1 and 2), `media:migrate-to-private`, `tests/Unit/ExampleTest.php` ("no behavior": it asserts
+  `true`), and the Vite-era leftovers if any remain. `tests/Feature/ExampleTest.php`'s two tests (a guest on `/`
+  is sent to `/login`; a signed-in user gets 200) are `parity` rows that point to those route-matrix cases.
+
+### 13.5 Goldens
+
+Written by PHP scripts in `go/tools/golden/` run from the PHP checkout with `php -d
+pcre.backtrack_limit=1000000000`. Each file has `meta`: PHP and PCRE versions, `LC_CTYPE`, and SHA-256 of every PHP
+source file it depends on. `TestGolden_SourcesCurrent` recomputes those hashes from `../` and fails when a PHP
+source changed without regenerating (skipped when the PHP tree is gone after cutover; the goldens stay as fixed
+data).
+
+| Golden | Content |
+|---|---|
+| `routes.json` | Method, URI, name, effective middleware per route |
+| `http_errors.json` | Error page texts and JSON bodies per status, with the 404 and 405 texts as templates (2.8); `Allow` lists and `OPTIONS` answers for a sample of paths |
+| `validation.json` | Every form, including the inline rules of `TwoFactorSettingsController.php`: inputs, error keys in order, messages, bag |
+| `trim.json`, `expects_json.json` | `TrimStrings` and `ConvertEmptyStringsToNull`; `expectsJson` per header set |
+| `sanitizer.json`, `extractor.json`, `entities.json`, `strip_tags.json`, `index_text.json` | From the HTML spike's corpus and generator, after PR 49 |
+| `search_match.json` | `buildMatchQuery` over the SQLite spike's `queries.json`, including NBSP, final sigma and dotted capital I |
+| `bcrypt.json`, `laravel_crypt.json`, `totp.json` | From the Laravel-compat spike |
+| `pagination.json`, `dates.json`, `mail.json` | Paginator grid; `diffForHumans`, `toDayDateTimeString`, formats; rendered mails |
+| `slugs.json`, `ascii_en.json` | `Str::slug` over every tag name in the PHP tests plus a Unicode corpus (CJK, Greek, Cyrillic, German, Nordic, Turkish, symbols, `@`, `_`, emoji, empty and whitespace-only); the `en` transliteration map (4.5) |
+| `strwidth.json`, `str_limit.json` | `mb_strwidth` per code point (as width ranges); `Str::limit(s, 80)` examples |
+| `hostvalidator_ips.json` | The address deny list and a corpus of addresses with PHP's verdict (9.6, D25) |
+| `qr.json` | otpauth URIs as google2fa's `getQRCodeUrl` writes them, from short ones up to the longest case (a 255-character email and a 60-character `KLOG_APP_NAME`), each with the version and module matrix PHP's QR library picks at level L; Go's `QRMatrix` must give the same (3.3) |
+| `input_shape.json` | PHP's parsed array (`parse_str` and `$_POST`) for a corpus of urlencoded bodies, multipart text parts and query strings: nested, string-keyed, appended and out-of-order indices, a scalar replaced by an array and back, mangled names, nesting past 64 (2.4) |
+| `feed_order.json` | PHP's feed pages over memories that share a `memory_date`, mixed with other dates and inserted out of date order; pins the tie order (4.2) |
+| `assets.json`, `schema.json`, `media_headers.json`, `mimetypes.json`, `url_check.json`, `throttle_keys.json`, `php_tests.json` | As named |
+
+### 13.6 Required named tests
+
+`TestRoutes_Golden`, `TestRoutes_PathValues`, `TestPipeline_Order`, `TestMatrix_*` (generated),
+`TestMatrix_GETHasNoSideEffects`, `TestSchema_MatchesLaravel`, `TestQueries_Prepare`, `TestQueries_SoftDelete`,
+`TestStore_NestedWritePanics`, `TestStore_BackupBesideWrites` (in `storetest`), `TestAssets_VersionMatchesPHP`,
+`TestAssets_SameAsPHP`, `TestTemplates_ParseAll`, `TestTemplates_EscapeEveryField`,
+`TestViewModels_NoRawHTMLFields`, `TestFeed_QueryCountIsConstant`, `TestSession_LogoutRaceDoesNotResurrect`,
+`TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept`, `TestLogin_RacingRevokeDiesNextRequest` (D40),
+`TestResponseWriter_Unwrap`, `TestResponseWriter_ReadFrom`, `TestMemoriesCreate_OldInputRestored`,
+`TestInvite_ResendTwiceInARow`, `TestInvite_ParallelSameEmail` (D35), `TestBody_ChunkedTransferOverLimit` (413
+without `Content-Length`), `TestInput_FieldsPastThe1000thIgnored` (body and query string, counted apart),
+`TestInput_JSONNotAnObjectIsEmpty` (syntax error, trailing data, invalid UTF-8, top-level array),
+`TestInput_QueryMergedUnderBody` (body wins on a shared key, a query-string `_token` passes CSRF),
+`TestUploads_OversizedChunkGets422` (spooled, never in memory), `TestSession_LastSeenEveryRequest`,
+`TestRemember_OnlyWherePHPResolvesUser` (a remember cookie on `offline` logs nobody in), `TestQRMatrix_Golden`
+(versions up to 40, `qr.json`), `TestInput_BodyKinds` (a JSON body carrying `_token` and `_method` on a form row, a
+PATCH without `Content-Type` read as urlencoded, a multipart PATCH read as empty input),
+`TestInput_PHPArrayShape` (`input_shape.json`), `TestMethodOverride_FixedRule` (`_method=GET` stays a POST and
+still needs the token, `_method=DELETE` on `POST /memories` is 405 with no session cookie, a value that is not all
+letters is ignored, the query string and a multipart part never override), `TestMultipart_FilePartsPastTheLimit`
+(21 and 150 file parts both give the 20-file message and no 413; parsing stops after 1,100 parts),
+`TestUploads_OverlappingChunks` (D37: one assembled file, every index recorded), `TestFeed_TieOrderMatchesPHP`
+(`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (true, false, and unset on an HTTPS and a plain
+request, for all three cookies), `TestErrorMail_FullQueueWaits` (a full queue blocks the logger and drops nothing),
+`TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
+`TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDs`, `TestServe_ShutdownWithLongRequest`,
+`TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
+`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, and fuzz targets `FuzzSanitize`, `FuzzExtract`,
+`FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
+`FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
+parsing, against `input_shape.json`), `FuzzRememberCookie`.
+
+### 13.7 Parity suite
+
+Starts from the parity-harness spike: one instance per test (own folder, own database copy, own SMTP sink, own port
+reported by the process), `Target` interface with `php` and `go`, fixtures written into the running server's
+database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail sink. The PHP target runs under
+`php -S` (artisan serve drops custom environment variables), always with `-d post_max_size=` the Go target's
+`KLOG_MAX_REQUEST_SIZE`, `-d upload_max_filesize=` and `-d max_input_vars=` the production values (section 19), and
+`-d max_file_uploads=100` once D32's PHP fix lands, so neither side's PHP CLI defaults (20M here) decide a case.
+Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
+holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`
+if phase 3 finds nginx answers it, D36) and the rows of races between parallel requests (D18 to D20, D35, D37;
+section 0), each with its reason or D-number; any other difference fails. A behavior difference never gets a row: a
+planned difference is covered by cases that name its number and state each target's own expected result, and a "Fix
+in PHP" row's cases compare equal once the PHP fix has landed. Concurrency tests stay native (plan: `php -S` answers
+"database is locked" under parallel requests); a parity case that touches D18 to D20, D35 or D37 asserts the
+invariant only. Specific cases required by this document: the users-row effects table (5.3), flash consumed but not
+shown (D11), remember-cookie-only requests, including one on `offline` (5.3), the generated matrix, mail subjects
+and bodies, and the request limits of 2.5: an oversized chunk (422 `max`), a form and a query string with more than
+1,000 fields, a non-object and a trailing-data JSON body on `uploads.init`, a query-string `_token` on a POST, and
+21 and 101 file parts on `memories.store` (D32). Also: a JSON body with `_token` on a form row and a PATCH without
+`Content-Type` (2.4), nested, string-keyed and repeated bracket keys (`input_shape.json` cases), `_method=GET` and
+`_method=DELETE` on `POST /memories` (D22), `OPTIONS /api/x` with `Access-Control-Request-Method` (D38), and the
+feed over memories that share a `memory_date`, compared in exact order (4.2).
+
+---
+
+## 14. Importer
+
+`klog import-laravel --from=<Laravel app root> --to=<new data folder>` (package `importer`, deleted in the PR after
+cutover; the last version with it is tagged).
+
+1. Read only `APP_KEY`, `APP_PREVIOUS_KEYS` and `SESSION_SECURE_COOKIE` from `<from>/.env`, and the database path
+   (`DB_DATABASE`, absolute or relative to `<from>`; default `storage/database.sqlite`, as `config/database.php` line
+   37). Never touch other values. The config step carries `SESSION_SECURE_COOKIE` over: the report prints the
+   `KLOG_SESSION_SECURE_COOKIE` line for the Go env file, or says to leave it unset when PHP's is unset.
+2. Refuse when `--to` has a database, or when the source app may still be running: `<from>/storage/framework/down`
+   must exist (the cutover runs `php artisan down` and stops the queue worker first; `down` also stops Laravel's
+   scheduler from starting tasks, since none of the app's tasks runs in maintenance mode), and neither
+   `<db>-journal` nor `<db>-wal` may exist. A task that started before `down` (a screenshot or fetch run) can still
+   be writing, so the cutover steps wait until no `artisan` process of the site runs, and the importer checks it
+   too: it records the source database's size, modification time and SHA-256 before opening it and again after the
+   last file is copied, and fails the import if they differ or a journal file appeared (on Linux it also refuses to
+   start while a process whose working folder is `<from>` runs `artisan`, read from `/proc`). Laravel's SQLite uses
+   the rollback journal (`journal_mode` is null in `config/database.php`), so a hot journal is the sign of a write
+   in progress, and `immutable=1` would read such a file inconsistently.
+3. Open the Laravel database with `mode=ro&immutable=1` (no lock or journal files appear in the source folder).
+   Every text, date and datetime column is selected as `CAST(col AS TEXT)` (integer columns are read as
+   integers): the driver decodes
+   columns declared `datetime` into `time.Time`, and `database/sql` would format those as RFC 3339 when scanned
+   into a string, silently turning `2026-01-15 00:00:00` into `2026-01-15T00:00:00Z` and breaking the text
+   comparisons of 4.2. An expression column has no declared type, so the stored text comes back unchanged.
+4. Create the new database through `store` migrations, then copy every domain row in one write transaction
+   (`store.WriteFor`), ids unchanged, columns per section 4.3:
+   - `media.mediable_type`: `App\Models\Memory` to `memory`, `App\Models\WebClipping` to `web_clipping`; any other
+     value stops the import.
+   - `users.two_factor_secret` and `two_factor_recovery_codes`: decrypt with the Laravel-compat spike's
+     `laravelcrypt` (current key, then previous keys), re-seal as `k1:` with AAD `users.<column>:<id>`; every
+     failure is reported by row and the import exits 1.
+   - Passwords (`$2y$`), `remember_token` and invites copied as they are, and `users.session_epoch` like any domain
+     column (D40).
+   - Laravel's `sessions` table: not copied (plan, "Data import": framework tables are not imported). Every device
+     signs in again after cutover, so Go never holds a session from before D40 and needs no fallback rule (5.3).
+   - `two_factor_remembered_devices`: not copied. Browsers hold the `two_factor_remember` cookie encrypted by
+     Laravel's `EncryptCookies` (web group; `bootstrap/app.php` makes no exception), so Go would hash the
+     encrypted value and never match a row; every device is challenged once after cutover, which is planned
+     difference 8. Laravel's remember-me cookies stop working for the same reason.
+   - `app_settings`: copied as they are (the screenshot status never lived there; it was in Laravel's cache, 8.1).
+   - `upload_sessions`: copied as they are, minus `disk` (the plan keeps their meaning), so an upload in flight at
+     cutover resumes and a completed one can still be attached. An incomplete session's chunk folder
+     (`storage/app/private/uploads/chunks/<id>/`) is copied to `data/chunks/<id>/`, file by file; a completed
+     session has none (PHP deletes it before setting `completed_at`), and its assembled file (its `path`) is copied
+     like a media file in step 5. Every copied file is verified by size and SHA-256, and a mismatch fails the
+     import. A missing folder or file does not: PHP can leave one behind (a crash between its chunk delete and its
+     update leaves an incomplete session with no chunks), so the row is copied as it is, unusable in Go as in PHP,
+     and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
+   - Media with `processing_status` pending or processing get a new `optimize_media` job.
+5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
+   `<to>/media/`, then verify the size and SHA-256 of the copy against the source; a mismatch is reported by media
+   id and fails the import. Files no row names are listed, not copied.
+6. Rebuild the search index, run `CheckSearchIndex`, `PRAGMA integrity_check`, and the stored-content check over all
+   memory and clipping content.
+7. Print the report: the config line of step 1, per-table row counts on both sides, media files missing, extra or
+   not matching (size or SHA-256, by media id), decrypt failures, stored content that failed the check (row ids),
+   users with 2FA. Exit 0 only when counts match and nothing failed.
+
+Tests (plan "Importer tests"): PHP seeds, the importer converts, PHP serves the original and Go the import;
+row-level equality per domain column, comparing the stored bytes of both sides (read as text with `CAST`) and
+pinning literal Laravel strings such as `2026-01-15 00:00:00`; Laravel passwords verify; Laravel 2FA secrets and
+codes work; every media file has the same SHA-256 at its new path; an incomplete upload session resumes in Go and a
+completed one attaches, with its chunks and file verified, and a session missing its chunks is copied and listed;
+search lists match; the source database and folder are byte-for-byte unchanged afterwards (the test lists and hashes
+every file under `<from>` before and after, which also proves that `mode=ro&immutable=1` left no lock or journal
+file); running twice, onto a non-empty target, without the `down` marker or beside a `-journal` file refuses; a
+write to the source database during the import fails it (`TestImport_SourceChangedDuringImport`).
+
+---
+
+## 15. Demo mode
+
+All demo behavior asks one value, `demo.Policy`, built from config. `TestDemo_Usages` (archtest) fails when a
+package other than those listed below calls it, or when `config.Demo` is read outside `demo` and `app`.
+
+```go
+package demo
+type Policy struct{ /* on, email, password, resetCron */ }
+func New(c config.Demo) Policy
+func (p Policy) On() bool
+func (p Policy) Banner() Banner                 // zero when off
+func (p Policy) LoginAccount() (email, password string, ok bool)
+func (p Policy) MaxUploadSize(normal int64) int64
+func (p Policy) ScreenshotsAllowed() bool       // false when on
+func (p Policy) ContentFetchScheduled() bool    // false when on
+func (p Policy) ResetSchedule() (string, bool)
+```
+
+| Behavior | PHP source | Go place |
+|---|---|---|
+| Banner on every page | `components/demo-banner.blade.php` | `web.Page.Demo` |
+| One-click login, offered only when the account exists | `Auth/DemoLoginController.php`, login view | `web.demoLogin`, `web.showLogin` |
+| Settings changes blocked | `BlockInDemo.php` | Pipeline step from `Route.Demo`; startup check that every unsafe `/settings/` row is `DemoBlock` |
+| Write and chunk throttles | `AppServiceProvider.php` | Throttle step, active only when `On()` |
+| Smaller upload cap | `config/klog.php` line 89 | `MaxUploadSize`, used only by `app` when resolving the default: an unset `KLOG_UPLOAD_MAX_FILE_SIZE` becomes `policy.MaxUploadSize(524288000)`, a set value passes through unchanged in demo too (section 7). `config` never reads demo state; validation and the upload form get the resolved value |
+| Screenshots forced off | `ScreenshotFeatureService.php`, `routes/console.php` | Scheduler and settings page through `ScreenshotsAllowed` |
+| Content fetch not scheduled | `routes/console.php` | Scheduler table |
+| Reset on a cron and on every deploy | `routes/console.php`, `DemoReset.php`, Forge deploy script | Scheduler entry; `serve` resets at start in demo mode, so the demo deploy script restarts the daemon instead of calling `klog demo reset` (which, beside a running server, only warns and exits 0, section 12) |
+| Demo data | `DemoSeeder.php`, `database/seeders/demo-assets/` | `seed.Demo`, assets embedded in `seed` |
+
+Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling `seed.WipeAll` and `seed.Demo`):
+
+1. Refuse unless demo is on. An in-process mutex stops overlapping resets.
+2. Pause the worker and cancel its running job (its child process group is killed; the job is requeued with
+   `context.WithoutCancel`, and the wipe removes it anyway), then wait for the worker to be idle, bounded by the
+   process kill plus `WaitDelay`. This comes before maintenance, so a long `optimize_media` run (up to 1200 s)
+   never keeps the public demo on a 503 page.
+3. Maintenance on.
+4. In one `store.WriteFor`: delete every domain row plus `sessions`, `kv` and `jobs`, and delete the
+   `sqlite_sequence` rows of the domain tables. PHP rebuilds with `migrate:fresh`, which restarts every
+   `AUTOINCREMENT` id, so the seeded demo always has the same ids (`/settings/users/{id}`, delete forms); deleting
+   the sequence rows gives Go the same.
+5. Empty `data/media/` and `data/chunks/`; run `seed.Demo` (copies the embedded photos into `uploads/YYYY/MM/` and
+   writes rows through `store`, content through the same `<p>` wrapping as `DemoSeeder::paragraphs`);
+   `CheckSearchIndex`.
+6. Maintenance off; resume the worker.
+
+Any failure leaves maintenance on, logs at error (so it is mailed) and returns (D24). `TestDemo_ResetGivesSameIDs`
+resets twice, with a memory and a user added in between, and compares every id. `TestDemo_Matrix` runs the
+generated route matrix with demo on.
+
+---
+
+## 16. Dependencies
+
+`go/go.mod` direct requirements (two, plan):
+
+| Module | Version | Why |
+|---|---|---|
+| `github.com/ncruces/go-sqlite3` | v0.39.0 (embeds SQLite 3.55.0; re-checked before cutover, plan) | SQLite with FTS5, no cgo |
+| `golang.org/x/crypto` | current at phase 3 | bcrypt only (HKDF, AES-GCM, HMAC are in the standard library) |
+
+Indirect, pulled by the driver: `github.com/ncruces/go-sqlite3-wasm/v6`, `github.com/ncruces/julianday`,
+`golang.org/x/sys`.
+
+Nested modules, never in the app's `go.mod`: `go/tools/htmloracle` (`golang.org/x/net/html`), `go/tools/moderncdb`
+(`modernc.org/sqlite` v1.64.0, the fallback driver's conformance run).
+
+Rules: `go.mod` has `go 1.27` and a `toolchain` line pinned to the patch release CI uses; `go/vendor/` is committed
+and builds use `-mod=vendor` with `GOPROXY=off` and `GOTOOLCHAIN=local`, so a build needs no network. A new module
+needs the owner's approval and a screening record (the package-install gate). Updates come only as security
+patches through the existing weekly routine, applied with `go get`, `go mod tidy`, `go mod vendor` in one PR.
+
+---
+
+## 17. Build order
+
+Phases are the plan's; this adds what each builds and where it starts. Phases 0 to 2 (spikes, Vite removal,
+harness) come first. Each feature phase begins with its parity tests passing against PHP and ends with them passing
+against Go, its `testmap.tsv` rows filled, its tables in the importer, gates green, and any register row due before
+it decided.
+
+Prototype files to start from. Paths are relative to the spike archive's `spikes/` folder; the archive is kept
+outside this public repository because it holds copies of a local database (section 19). The phase that needs a
+file copies it into `go/` and gives it tests there:
+
+| Prototype | Becomes | Phase |
+|---|---|---|
+| `sqlite/ncruces/drv.go` | `internal/sqlite` | 3 |
+| `sqlite/common/main.go`, `sqlite/php/lib.php`, `sqlite/queries.json` | `store` search SQL and MATCH builder; `search_match.json` generator | 7 (golden script in 3) |
+| `html-parity/go/phpcompat/{striptags,entities}.go` | `internal/sanitize` ports | 3 |
+| `html-parity/go/klog/{sanitizer,clipping_fixed}.go` | `sanitize.Memory`, `sanitize.Extract` (after PR 49) | 3 (used in 5 and 8) |
+| `html-parity/go/oracle/oracle.go` | `tools/htmloracle` | 3 |
+| `html-parity/{golden,corpus,entities_golden}.php` | `tools/golden` | 3 |
+| `laravel-compat/gostd/secretbox/secretbox.go` | `internal/secret` box | 3 |
+| `laravel-compat/gostd/totp/totp.go` | `auth` TOTP | 4 |
+| `laravel-compat/goqr/qrmin/qrmin.go` (and `laravel-compat/goqr/qrsvg/qrsvg.go` as reference for size attributes), extended from version 10 to 40 (3.3) | `auth.QRMatrix`, `components/qr.tmpl` | 9 |
+| `laravel-compat/gostd/laravelcrypt/laravelcrypt.go`, `laravel-compat/php/gen_fixtures.php` | `importer` | 3 (skeleton), 4 (2FA columns) |
+| `parity-harness/harness/*.go`, `parity-harness/parity/*_test.go` | `go/parity` | 2 |
+| `chromium/a-stdlib/{cdp,capture,find}.go`, `chromium/common/{common,find}.go`, `chromium/common/suite_test.go` | `clippings.Chrome` and its tests | 8 |
+| `ffmpeg-media/media/*.go`, `ffmpeg-media/tools/*.sh`, with the defaults changed to match PHP (plan, "Spike results") | `media.Converter` | 6 |
+
+| Phase | Builds | Notes |
+|---|---|---|
+| 3 Foundation | `config`, `secret`, `sqlite`, `store` schema and migrations, `sanitize` ports, `validate`, `session`, `web` router, pipeline, CSRF, errors, layouts, assets, public files, security headers, `/up`, PWA routes, maintenance, client IP; `app`; `cli serve, version, config check, maintenance, backup`; importer skeleton; `testkit`, `archtest`, `storetest`; goldens for routes, errors, validation of every form, trim, assets, schema; `deploy/` files | Validation goldens for all forms now, so phases 5 and 9 start from data (risk 3). Request limits copy PHP's (2.5): the one body limit, 1,000 fields per source, 1,100 multipart parts, query merged under the body, JSON that is not an object as empty input. Body kinds and PHP's bracket parsing (2.4, `input_shape.json`, `FuzzInputShape`); the fixed `_method` rule on every POST, before routing (2.2 step 8). No CORS step (D38). `last_seen_at` on every request and cookie `Secure` from `KLOG_SESSION_SECURE_COOKIE` (5.1). Check what `deploy/nginx-klog.conf` does with `/%zz` in front of both apps (D36). D22, D33, D36, D38 decided before |
+| 4 Auth | Login, logout, remember cookie, throttles, epoch and `Revoke`, `user-active`, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invite accept, invite and resend services, user subcommands | First: the users-row effects parity cases and the matrix (risk 1). List the `Public` rows whose PHP template calls `auth()` and give them the remember-cookie check (5.3). `TestInvite_ParallelSameEmail` (D35). The session epoch as D40 (5.3), with `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept` and `TestLogin_RacingRevokeDiesNextRequest`. D7, D31, D34, D40 decided before |
+| 5 Memories | Feed, create form (no-JS path included), store in one transaction, delete, tags, children, cards, paginator, `memories delete` | Feed tie order confirmed against PHP with `feed_order.json` and compared exactly (4.2). File parts as D32 (no 413). D10, D21, D26, D32 decided before |
+| 6 Media | Media roots, serving, uploads, chunk assembly, cleanup, job worker, converter, processing states | `TestUploads_OverlappingChunks` (D37). D2, D6, D9, D29 decided before; the server's OS and media packages checked. Converter runs on the Linux server in CI before the phase closes (risk 2) |
+| 7 Search | MATCH builder, filters, search page, reindex | Set comparison within near-equal score groups |
+| 8 Clippings | `netguard`, URL check, content fetch, Chromium client, the capture proxy, captures, Chromium check, settings screenshot status, the leftover-process scan | Overlay CSS and script injected as Puppeteer's `addStyleTag` and `addScriptTag` (9.7). D4's body cap and D39 decided before. Chromium confirmed on the server under the daemon user (risk 2); the scan tested on the Linux CI runner (9.7) |
+| 9 Settings and admin | Account, password, other devices, 2FA settings and authenticator setup, app settings, screenshots section, user management | D5, D30 decided before. The QR encoder extended to version 40, held to `qr.json` up to the longest case (3.3). Diego reviews the screenshots section |
+| 10 Operations | Error mail (a full queue waits, never drops; the drain in `cli.Main` empties it) and maintainer resolution, scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | |
+
+Riskiest three, in order:
+
+1. **Authentication state** (sessions, remember cookie, epoch, client IP behind nginx). A mistake locks people out
+   or lets a revoked device in, and it is invisible in normal use. Mitigation: the users-row effects table compared
+   on both targets, the generated matrix on both targets, `FuzzRememberCookie`, one attach function, one stale
+   predicate, one epoch writer.
+2. **External programs on Linux** (ffmpeg, Chromium under a daemon user, sandbox, process cleanup). Nothing has
+   run on the server yet. Mitigation: the thin runner, process groups killed as a group, the heavy-program gate,
+   the startup scan for leftover children, ceilings, the spikes' suites run on the server in phases 6 and 8 before
+   the phases close.
+3. **Validation and form fidelity** (messages, order, bags, old input across 20 forms). Small wording drift breaks
+   the parity suite everywhere. Mitigation: per-form parse functions held to `validation.json` from phase 3.
+
+---
+
+<!-- BEGIN CLAUDE.md: Go code conventions -->
+## 18. Code conventions (copy into CLAUDE.md)
+
+- **PHP is the reference.** Port behavior, copy, messages, form names and JSON shapes exactly; cite the PHP file in a
+  comment where the port is not obvious. A PHP defect is copied or fixed in PHP first, never fixed only in Go
+  (`docs/plans/go-port.md` ground rule 2; the defects register in `docs/plans/go-port-architecture.md`).
+- **Standard library first.** Direct dependencies are `ncruces/go-sqlite3` and `x/crypto` only. No framework, ORM,
+  router, assertion or mocking library. New modules need approval.
+- **Packages:** one level under `internal/`, one lowercase noun each, no `util`/`common`/`helpers`. Respect the
+  import table in the architecture doc; `archtest` enforces it.
+- **Handlers:** `func(w http.ResponseWriter, rq *web.Request) error`. Access, throttle, demo rule, body kind and
+  binding live in the route row in `web/routes.go`, never in the handler. Return errors; never write an error
+  response yourself.
+- **Forms:** one struct and one parse function per form, rules in PHP's declared order, messages from `validate`.
+- **SQL:** constant strings in `store` only, `?` parameters, writes only inside `store.DB.Write` (`*store.Tx`).
+  Soft-deleted tables filter `deleted_at IS NULL` unless the name ends in `WithTrashed`. Timestamps are TEXT
+  strings via `store.FormatTime`. Every order has a final `id` tie-break.
+- **Write callbacks are short:** no bcrypt, SMTP, child process, outbound HTTP, client-sized file copy, response
+  writing, error-level log or nested `Write` inside one; hash, send or copy first, then write. Never hold the
+  bcrypt semaphore across a `Write`.
+- **Trusted HTML** is `sanitize.HTML`; `template.HTML` appears nowhere else. Templates get view models with ready
+  path strings; no `route` function.
+- **Seams:** time from `rq.Now` or the injected clock, randomness from the injected reader, programs through `proc`,
+  outbound HTTP through `netguard`, files through `*os.Root`. No `time.Now`, `crypto/rand`, `os/exec`,
+  `http.DefaultClient` elsewhere.
+- **Secrets** are `secret.Value`; never log passwords, tokens, codes, cookies, SQL arguments or bodies. Never log at
+  error inside a write transaction.
+- **Demo** behavior goes through `demo.Policy` only.
+- **Tests:** one top-level test per PHP test, named `Test<PhpFile>_<Describe>_<It>`, a row in `go/testmap.tsv` for
+  each. Use `testkit` and `seed` builders; plain `t.Errorf`/`t.Fatalf`. Run `go test -race -shuffle=on ./...`,
+  `go vet ./...`, `gofmt -l .` before every commit.
+- **Goldens** come only from PHP via `go/tools/golden`; never edit one by hand. Regenerate when
+  `TestGolden_SourcesCurrent` says a PHP source changed.
+- **Assets:** edit CSS and JS in the PHP tree and run `go run ./tools/syncassets` until cutover.
+- **Errors:** wrap with `%w` and context; a typed error for expected outcomes; log once at the top. The exception
+  is a PHP `Log::error` in place, ported in place with PHP's message and an `error` string attribute (section 10).
+<!-- END CLAUDE.md: Go code conventions -->
+
+---
+
+## 19. Open questions (decided here so work can start; the owner may overrule)
+
+| Question | Working decision until answered | Needed by |
+|---|---|---|
+| Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D36, D38, D39, D40 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
+| Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Checked with `deploy/nginx-klog.conf` in phase 3. If nginx answers it, parity skips the case as transport-level; if it passes it through, PHP first answers `net/http`'s plain-text 400 | Phase 3 |
+| PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Phase 3 reads the server's values (with Diego's OK for the read); `KLOG_MAX_REQUEST_SIZE`'s default becomes the server's `post_max_size`, and `max_input_vars` the field count of 2.5 if it is not 1,000. `upload_max_filesize` becomes `KLOG_UPLOAD_PART_MAX_SIZE`'s default and goes to the parity target's `php -S` with `-d`, so a file part over it gets Laravel's `uploaded` message on both sides (2.5), chunks included | Phase 3 |
+| Fix the empty-slug tag collapse (D27) in PHP before the port, or after cutover | Copy now, candidate after cutover | Phase 5 |
+| PHP's feed order for memories that share a `memory_date` (`latest('memory_date')` has no tie-break) | `id DESC`, confirmed against PHP with `feed_order.json`; if PHP's order differs, Go's `ORDER BY` copies it, and parity compares the order exactly (4.2) | Phase 5 |
+| Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |
+| Production and demo time zone | UTC, as `config/app.php` | Phase 5 (dates on cards) |
+| Cloudflare ranges in `KLOG_TRUSTED_PROXIES` on the demo | Added on the demo only, listed in its env file | Phase 10 |
+| Who runs backups and how often | `klog backup` from a Forge scheduled job nightly (to a dated name, since it never overwrites), with `--media`, plus `KLOG_SECRET` and `KLOG_PREVIOUS_SECRETS` in the existing backup | Cutover |
+| Forge daemon stop timeout | `stopwaitsecs=60` (8.3), set when the daemon is created | Cutover rehearsal (demo) |
+| Screenshots settings design | Status badge, enable switch, "Check Chromium" button and its report; enabling before a passed check starts a check, with the flash "Screenshots enabled. Checking Chromium now." (2.1, row 34); Diego reviews | Phase 9 |
+| ffmpeg arguments, forced demuxer, limits | ffmpeg-media spike, with PHP's output (plan, "Spike results") | Phase 6 |
+| Durable home for the spike prototypes | Archived on Diego's machine outside the repository (sources, logs and results; no databases, samples or binaries). Not pushed: the repository is public and the spikes hold copies of a local database | Done |
+| ncruces locking and crash safety on Linux CI | Run `storetest` and the concurrency tests on the Linux CI runner in phase 3; modernc is the fallback | Phase 3 |
