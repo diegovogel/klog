@@ -2,7 +2,9 @@
 
 use App\Models\Media;
 use App\Models\WebClipping;
+use App\Services\ScreenshotProxy;
 use App\Services\ScreenshotService;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 describe('clippings:screenshot', function () {
@@ -33,6 +35,24 @@ describe('clippings:screenshot', function () {
             ->expectsOutput('All web clippings already have screenshots.')
             ->assertSuccessful();
     });
+
+    it('skips a clipping on a private address without starting a browser or logging an error', function (string $url) {
+        Storage::fake('local');
+        Log::spy();
+        $this->mock(ScreenshotProxy::class)->shouldNotReceive('start');
+        $clipping = WebClipping::factory()->create(['url' => $url]);
+
+        $this->artisan('clippings:screenshot')
+            ->expectsOutputToContain("Skipped, not a public address: {$url}")
+            ->assertSuccessful();
+
+        Log::shouldNotHaveReceived('error');
+        expect($clipping->fresh()->screenshot)->toBeNull();
+    })->with([
+        'cloud metadata' => 'http://169.254.169.254/latest/meta-data/',
+        'loopback' => 'http://127.0.0.1:8080/',
+        'not http' => 'file:///etc/passwd',
+    ]);
 
     it('captures screenshots for clippings without one', function () {
         Storage::fake('local');
@@ -94,7 +114,7 @@ describe('clippings:screenshot', function () {
         $mock->shouldReceive('capture')->twice()->andReturnUsing(function () use (&$callCount) {
             $callCount++;
             if ($callCount === 1) {
-                throw new \RuntimeException('Connection timed out');
+                throw new RuntimeException('Connection timed out');
             }
 
             $path = tempnam(sys_get_temp_dir(), 'klog_test_');
@@ -142,7 +162,7 @@ describe('clippings:screenshot', function () {
 
         $mock = Mockery::mock(ScreenshotService::class);
         $mock->shouldReceive('isAvailable')->once()->andReturn(true);
-        $mock->shouldReceive('capture')->once()->andThrow(new \RuntimeException('Failed'));
+        $mock->shouldReceive('capture')->once()->andThrow(new RuntimeException('Failed'));
         $this->app->instance(ScreenshotService::class, $mock);
 
         $clipping = WebClipping::factory()->create();

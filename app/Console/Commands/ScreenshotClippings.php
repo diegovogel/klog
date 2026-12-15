@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\WebClipping;
 use App\Services\MediaStorageService;
+use App\Services\NonPublicUrlException;
 use App\Services\ScreenshotService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -71,6 +72,9 @@ class ScreenshotClippings extends Command
 
                 $captured++;
                 $this->line("  Captured: {$clipping->url}");
+            } catch (NonPublicUrlException) {
+                $failed++;
+                $this->warn("  Skipped, not a public address: {$clipping->url}");
             } catch (\Throwable $e) {
                 if ($tempPath) {
                     @unlink($tempPath);

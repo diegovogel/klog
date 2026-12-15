@@ -2,6 +2,8 @@
 
 use App\Models\WebClipping;
 use App\Services\WebClippingContentService;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 describe('clippings:fetch-content', function () {
     it('reports when all clippings already have content', function () {
@@ -10,6 +12,21 @@ describe('clippings:fetch-content', function () {
         $this->artisan('clippings:fetch-content')
             ->expectsOutput('All web clippings already have content.')
             ->assertSuccessful();
+    });
+
+    it('fetches nothing for a clipping on a private address, and logs no error', function () {
+        Http::fake();
+        Log::spy();
+        $clipping = WebClipping::factory()->create(['url' => 'http://169.254.169.254/latest/meta-data/']);
+
+        $this->artisan('clippings:fetch-content --limit=0')
+            ->expectsOutputToContain('No content: http://169.254.169.254/latest/meta-data/')
+            ->assertSuccessful();
+
+        Http::assertNothingSent();
+        Log::shouldNotHaveReceived('error');
+        expect($clipping->fresh()->content)->toBeNull()
+            ->and($clipping->fresh()->fetch_attempts)->toBe(1);
     });
 
     it('fetches content for clippings without it', function () {

@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
-
 class WebClippingContentService
 {
     /** @var array<int, string> Elements to strip along with their contents */
@@ -16,6 +14,8 @@ class WebClippingContentService
     /** @var string Allowed structural tags for strip_tags() */
     private const ALLOWED_TAGS = '<h1><h2><h3><h4><h5><h6><p><ul><ol><li><br><blockquote>';
 
+    public function __construct(private PublicHttpClient $client) {}
+
     /**
      * Fetch a URL and extract its readable text content as minimal HTML.
      *
@@ -23,10 +23,15 @@ class WebClippingContentService
      */
     public function extractText(string $url): array
     {
-        $response = Http::timeout(15)
-            ->connectTimeout(10)
-            ->withUserAgent('Klog/1.0 (personal archiver)')
-            ->get($url);
+        try {
+            $response = $this->client->request()
+                ->timeout(15)
+                ->connectTimeout(10)
+                ->withUserAgent('Klog/1.0 (personal archiver)')
+                ->get($url);
+        } catch (NonPublicUrlException) {
+            return ['title' => null, 'content' => null];
+        }
 
         if (! $response->successful()) {
             return ['title' => null, 'content' => null];

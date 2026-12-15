@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /*
@@ -56,4 +57,48 @@ function requireTool(bool $available, string $name): void
 
     expect(getenv('CI'))->toBeFalsy("{$name} is required in CI");
     test()->markTestSkipped("{$name} is not installed in this environment");
+}
+
+/**
+ * Serve a PHP script on 127.0.0.1 for one test: every request runs it.
+ *
+ * @return array{0: Process, 1: int, 2: string} the server, its port, and the folder to delete afterwards
+ */
+function serveTestScript(string $php): array
+{
+    $folder = sys_get_temp_dir().'/klog-test-server-'.bin2hex(random_bytes(8));
+    mkdir($folder);
+    file_put_contents($folder.'/router.php', $php);
+
+    $socket = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr(strrchr(stream_socket_get_name($socket, false), ':'), 1);
+    fclose($socket);
+
+    $server = new Process([PHP_BINARY, '-S', '127.0.0.1:'.$port, $folder.'/router.php']);
+    $server->start();
+    $server->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'started'));
+
+    return [$server, $port, $folder];
+}
+
+/**
+ * Send raw bytes to a proxy and return everything it sends back.
+ */
+function throughProxy(string $proxy, string $bytes): string
+{
+    $socket = stream_socket_client('tcp://'.$proxy, $errno, $error, 5);
+    stream_set_timeout($socket, 5);
+    fwrite($socket, $bytes);
+
+    $reply = '';
+    while (! feof($socket)) {
+        $chunk = fread($socket, 8192);
+        if ($chunk === '' || $chunk === false) {
+            break;
+        }
+        $reply .= $chunk;
+    }
+    fclose($socket);
+
+    return $reply;
 }

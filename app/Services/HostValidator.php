@@ -2,8 +2,29 @@
 
 namespace App\Services;
 
+use Symfony\Component\HttpFoundation\IpUtils;
+
 class HostValidator
 {
+    /**
+     * Every subnet that is not on the public internet. PHP's own private and
+     * reserved flags miss shared address space (100.64.0.0/10, which Tailscale
+     * uses), benchmarking and documentation ranges, and IPv4 embedded in
+     * NAT64, 6to4 or mapped addresses, and what they refuse depends on how an
+     * address is written. Symfony's list covers those; multicast, the IPv6
+     * discard prefix and IPv4-translated addresses are added. This list alone
+     * decides, so the screenshot proxy, which is given it, applies the same rule.
+     *
+     * @var array<int, string>
+     */
+    public const NON_PUBLIC_SUBNETS = [
+        ...IpUtils::PRIVATE_SUBNETS,
+        '224.0.0.0/4',
+        'ff00::/8',
+        '100::/64',
+        '::ffff:0:0:0/96',
+    ];
+
     /**
      * Resolve the host and return its public IP(s), or null if any resolved IP is
      * private, loopback, link-local, or otherwise reserved. Callers should pin the
@@ -50,27 +71,28 @@ class HostValidator
     }
 
     /**
-     * Format `CURLOPT_RESOLVE` entries pinning the given `host:port` to the
-     * given IPs. Only call for non-IP hostnames — see {@see shouldPinDns()}.
+     * The `CURLOPT_RESOLVE` entry pinning the given `host:port` to the given
+     * IPs. One entry lists them all, so cURL tries each in turn: separate
+     * entries for one host replace each other, which left only the last
+     * address, often an IPv6 one a server without IPv6 can't reach. Only call
+     * for non-IP hostnames, see {@see shouldPinDns()}.
      *
      * @param  array<int, string>  $ips
-     * @return array<int, string>
      */
-    public static function curlResolveEntries(string $host, int $port, array $ips): array
+    public static function curlResolveEntry(string $host, int $port, array $ips): string
     {
-        return array_map(
-            fn (string $ip) => sprintf('%s:%d:%s', $host, $port, $ip),
+        $addresses = array_map(
+            fn (string $ip): string => str_contains($ip, ':') ? "[{$ip}]" : $ip,
             $ips,
         );
+
+        return sprintf('%s:%d:%s', $host, $port, implode(',', $addresses));
     }
 
     private function isPublicIp(string $ip): bool
     {
-        return (bool) filter_var(
-            $ip,
-            FILTER_VALIDATE_IP,
-            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE,
-        );
+        return filter_var($ip, FILTER_VALIDATE_IP) !== false
+            && ! IpUtils::checkIp($ip, self::NON_PUBLIC_SUBNETS);
     }
 
     /**
