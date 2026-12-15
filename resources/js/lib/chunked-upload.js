@@ -74,9 +74,10 @@ async function uploadWithRetry (fn, maxRetries = 3) {
     }
 }
 
-// A client error other than a timeout or rate limit will fail the same way
-// again, and a rejected upload's session is already gone, so retrying it would
-// only replace the server's message with a 404.
+// Retry only what can succeed on a second try: network errors, 5xx, 408 and
+// 429. Any other client error fails the same way again, and for a rejected
+// file the session is already gone, so a retry would only turn the server's
+// message into a 404.
 function isFinal (err) {
     const status = err.response?.status
     return status >= 400 && status < 500 && status !== 408 && status !== 429

@@ -102,6 +102,15 @@ enum MimeType: string
     }
 
     /**
+     * The extension a stored file of this type gets. WebM audio has no extension of its
+     * own in extensions(), which lists only what the file picker should offer.
+     */
+    public function extension(): string
+    {
+        return $this === self::WEBM_AUDIO ? 'webm' : $this->extensions()[0];
+    }
+
+    /**
      * Value for a file input's accept attribute. iOS Safari doesn't honor audio/* in the
      * file picker, so explicit extensions are listed to keep audio files selectable.
      */
@@ -160,8 +169,10 @@ enum MimeType: string
      * decoder it doesn't belong to. The one exception: finfo reports an
      * audio-only WebM or MP4 as video/*, because it sees the container and not
      * the tracks, so a client's audio/* claim for the same container stands.
+     *
+     * Returns null when the contents are not a supported format.
      */
-    public static function resolve(string $detected, string $claimed): string
+    public static function resolve(string $detected, string $claimed): ?self
     {
         $detected = self::normalize($detected);
         $claimed = self::normalize($claimed);
@@ -172,10 +183,10 @@ enum MimeType: string
         ];
 
         if (($audioOverrides[$detected] ?? null) === $claimed) {
-            return $claimed;
+            return self::from($claimed);
         }
 
-        return $detected;
+        return self::tryFrom($detected);
     }
 
     /**

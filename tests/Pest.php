@@ -1,5 +1,8 @@
 <?php
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,8 +14,8 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
-    ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
     ->in('Feature');
 
 /*
@@ -41,7 +44,16 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Skip a test that needs a tool this machine lacks, except in CI, where a
+ * missing tool fails the test so it can never pass by being skipped.
+ */
+function requireTool(bool $available, string $name): void
 {
-    // ..
+    if ($available) {
+        return;
+    }
+
+    expect(getenv('CI'))->toBeFalsy("{$name} is required in CI");
+    test()->markTestSkipped("{$name} is not installed in this environment");
 }

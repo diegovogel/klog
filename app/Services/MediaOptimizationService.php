@@ -11,21 +11,8 @@ use Symfony\Component\Process\Process;
 
 class MediaOptimizationService
 {
-    /** @var list<string> */
-    private const IMAGE_CONVERSION_TYPES = [
-        'image/heic',
-        'image/heif',
-        'image/avif',
-    ];
-
-    /** @var list<string> */
-    private const VIDEO_OPTIMIZATION_TYPES = [
-        'video/quicktime',
-        'video/webm',
-    ];
-
     /**
-     * ImageMagick decoder for each converted type. Without a prefix ImageMagick
+     * ImageMagick decoder for each type converted to JPEG. Without a prefix ImageMagick
      * picks the decoder from the file's contents, which would let a file named
      * .heic be read as SVG or MVG, formats that can reference other files.
      *
@@ -38,7 +25,7 @@ class MediaOptimizationService
     ];
 
     /**
-     * FFmpeg demuxer for each type it reads. A pinned demuxer, the file:
+     * FFmpeg demuxer for each type re-encoded to MP4. A pinned demuxer, the file:
      * protocol and nothing else keep FFmpeg from following a playlist (concat,
      * HLS) to other files or to the network.
      *
@@ -46,7 +33,6 @@ class MediaOptimizationService
      */
     private const FFMPEG_FORMATS = [
         'video/quicktime' => 'mov',
-        'video/mp4' => 'mov',
         'video/webm' => 'matroska',
     ];
 
@@ -57,12 +43,12 @@ class MediaOptimizationService
 
     public function needsImageConversion(Media $media): bool
     {
-        return in_array($media->mime_type, self::IMAGE_CONVERSION_TYPES);
+        return isset(self::IMAGICK_FORMATS[$media->mime_type]);
     }
 
     public function needsVideoOptimization(Media $media): bool
     {
-        return in_array($media->mime_type, self::VIDEO_OPTIMIZATION_TYPES);
+        return isset(self::FFMPEG_FORMATS[$media->mime_type]);
     }
 
     public function convertImage(Media $media): void
@@ -147,7 +133,8 @@ class MediaOptimizationService
         $process->setTimeout(600);
         $process->mustRun();
 
-        $outputProbe = $this->probeVideo($outputPath, self::FFMPEG_FORMATS[MimeType::MP4->value]);
+        // The output is the MP4 written above, which FFmpeg's mov demuxer reads.
+        $outputProbe = $this->probeVideo($outputPath, 'mov');
 
         if ($media->path !== $newPath) {
             $disk->delete($media->path);

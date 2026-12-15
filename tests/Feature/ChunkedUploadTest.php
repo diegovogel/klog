@@ -5,6 +5,31 @@ use App\Models\UploadSession;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+
+/**
+ * Upload a whole file as the one chunk of a new session, as a signed-in user.
+ *
+ * @return array{0: UploadSession, 1: TestResponse}
+ */
+function uploadSingleChunk(string $contents, string $claimedMime, string $filename): array
+{
+    $user = User::factory()->create();
+    $session = UploadSession::create([
+        'user_id' => $user->id,
+        'original_filename' => $filename,
+        'mime_type' => $claimedMime,
+        'total_size' => strlen($contents),
+        'total_chunks' => 1,
+    ]);
+
+    $response = test()->actingAs($user)->postJson(route('uploads.chunk', $session), [
+        'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $contents),
+        'chunk_index' => 0,
+    ]);
+
+    return [$session, $response];
+}
 
 describe('chunked upload', function () {
     describe('init', function () {
@@ -271,21 +296,10 @@ describe('chunked upload', function () {
 
         it('rejects a file whose contents are not a supported format, whatever type it claims', function (string $contents, string $claimed) {
             Storage::fake('local');
-            $user = User::factory()->create();
-            $session = UploadSession::create([
-                'user_id' => $user->id,
-                'original_filename' => 'clip.mov',
-                'mime_type' => $claimed,
-                'total_size' => strlen($contents),
-                'total_chunks' => 1,
-            ]);
 
-            $this->actingAs($user)
-                ->postJson(route('uploads.chunk', $session), [
-                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $contents),
-                    'chunk_index' => 0,
-                ])
-                ->assertUnprocessable()
+            [$session, $response] = uploadSingleChunk($contents, $claimed, 'clip.mov');
+
+            $response->assertUnprocessable()
                 ->assertJsonValidationErrors(['chunk' => 'supported image, video, or audio format']);
 
             expect(UploadSession::find($session->id))->toBeNull()
@@ -299,23 +313,11 @@ describe('chunked upload', function () {
 
         it('stores the type the contents show, not the one the client claimed', function () {
             Storage::fake('local');
-            $user = User::factory()->create();
             $jpeg = UploadedFile::fake()->image('photo.jpg', 20, 20)->getContent();
-            $session = UploadSession::create([
-                'user_id' => $user->id,
-                'original_filename' => 'photo.heic',
-                'mime_type' => 'image/heic',
-                'total_size' => strlen($jpeg),
-                'total_chunks' => 1,
-            ]);
 
-            $this->actingAs($user)
-                ->postJson(route('uploads.chunk', $session), [
-                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $jpeg),
-                    'chunk_index' => 0,
-                ])
-                ->assertSuccessful()
-                ->assertJson(['complete' => true]);
+            [$session, $response] = uploadSingleChunk($jpeg, 'image/heic', 'photo.heic');
+
+            $response->assertSuccessful()->assertJson(['complete' => true]);
 
             $session->refresh();
             expect($session->mime_type)->toBe('image/jpeg')
@@ -326,23 +328,12 @@ describe('chunked upload', function () {
 
         it('keeps an audio claim for an audio-only WebM, which finfo calls video', function () {
             Storage::fake('local');
-            $user = User::factory()->create();
             // A WebM EBML header: finfo reads the container, not the tracks.
             $webm = hex2bin('1a45dfa39f4286810142f7810142f2810442f381084282847765626d42878104428581021853806701ffffffffffffff');
-            $session = UploadSession::create([
-                'user_id' => $user->id,
-                'original_filename' => 'note.webm',
-                'mime_type' => 'audio/webm',
-                'total_size' => strlen($webm),
-                'total_chunks' => 1,
-            ]);
 
-            $this->actingAs($user)
-                ->postJson(route('uploads.chunk', $session), [
-                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $webm),
-                    'chunk_index' => 0,
-                ])
-                ->assertSuccessful();
+            [$session, $response] = uploadSingleChunk($webm, 'audio/webm', 'note.webm');
+
+            $response->assertSuccessful();
 
             $session->refresh();
             expect((new finfo(FILEINFO_MIME_TYPE))->buffer($webm))->toBe('video/webm')

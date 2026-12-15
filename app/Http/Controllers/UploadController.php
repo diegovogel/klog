@@ -7,6 +7,7 @@ use App\Http\Requests\CancelUploadRequest;
 use App\Http\Requests\InitUploadRequest;
 use App\Http\Requests\StoreChunkRequest;
 use App\Models\UploadSession;
+use Illuminate\Http\File;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -86,7 +87,7 @@ class UploadController extends Controller
      * Join the chunks into one file and give it the type its contents show.
      *
      * The client's MIME type only chose the upload's route here. The assembled
-     * bytes are sniffed like a direct upload's, because FFmpeg and ImageMagick
+     * bytes are sniffed with the same guesser as a direct upload's, because FFmpeg and ImageMagick
      * pick a decoder from a file's contents: a text playlist sent as video/quicktime
      * would otherwise reach FFmpeg and make it read other files on the server.
      *
@@ -123,10 +124,10 @@ class UploadController extends Controller
 
         $disk->deleteDirectory($session->chunksDirectory());
 
-        $mimeType = MimeType::resolve((string) (new \finfo(FILEINFO_MIME_TYPE))->file($outputPath), $session->mime_type);
+        $type = MimeType::resolve((string) (new File($outputPath))->getMimeType(), $session->mime_type);
 
-        if (MimeType::tryFrom($mimeType) === null) {
-            unlink($outputPath);
+        if ($type === null) {
+            $disk->delete($assemblyPath);
             $session->delete();
 
             throw ValidationException::withMessages([
@@ -134,34 +135,13 @@ class UploadController extends Controller
             ]);
         }
 
-        $finalPath = $directory.'/'.$uuid.'.'.$this->guessExtension($mimeType);
+        $finalPath = $directory.'/'.$uuid.'.'.$type->extension();
         $disk->move($assemblyPath, $finalPath);
 
         $session->update([
-            'mime_type' => $mimeType,
+            'mime_type' => $type->value,
             'path' => $finalPath,
             'completed_at' => now(),
         ]);
-    }
-
-    private function guessExtension(string $mimeType): string
-    {
-        return match ($mimeType) {
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/gif' => 'gif',
-            'image/webp' => 'webp',
-            'image/heic' => 'heic',
-            'image/heif' => 'heif',
-            'image/avif' => 'avif',
-            'video/quicktime' => 'mov',
-            'video/mp4' => 'mp4',
-            'video/webm' => 'webm',
-            'audio/mpeg' => 'mp3',
-            'audio/wav' => 'wav',
-            'audio/mp4' => 'm4a',
-            'audio/webm' => 'webm',
-            default => 'bin',
-        };
     }
 }

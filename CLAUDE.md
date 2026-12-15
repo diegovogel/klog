@@ -126,9 +126,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `MediaStorageService` dispatches the job after creating Media records. Media records track state via
   `processing_status` column (ProcessingStatus enum: Pending, Processing, Complete, Failed).
   Uploads take the type their bytes show (`MimeType::resolve`), never only the client's claim, and the
-  optimizer names its decoder (`HEIC:`/`AVIF:` for Imagick, `-f mov|matroska -protocol_whitelist file`
-  for FFmpeg): both tools otherwise pick a decoder from the contents, and a playlist or SVG upload
-  could then read other files. The memory
+  optimizer pins the Imagick decoder and the FFmpeg demuxer and protocols: both tools otherwise pick a
+  decoder from the contents, and a playlist or SVG upload could then read other files. The memory
   card UI shows placeholders for processing media and error messages for failures. Config in
   `config/klog.php` under `media_optimization` key. Client-side image resize reads the same config values
   via data attributes on the upload component.

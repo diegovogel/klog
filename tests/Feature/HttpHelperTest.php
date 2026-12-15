@@ -13,10 +13,7 @@ use Symfony\Component\Process\ExecutableFinder;
 it('passes the fetch helper tests under Node', function () {
     $node = (new ExecutableFinder)->find('node');
 
-    if ($node === null) {
-        expect(getenv('CI'))->toBeFalsy('node is required in CI to run tests/js');
-        $this->markTestSkipped('node is not installed in this environment');
-    }
+    requireTool($node !== null, 'node');
 
     $result = Process::path(base_path())->timeout(60)->run([$node, '--test', 'tests/js/**/*.test.mjs']);
 
