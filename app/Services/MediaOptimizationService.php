@@ -24,6 +24,32 @@ class MediaOptimizationService
         'video/webm',
     ];
 
+    /**
+     * ImageMagick decoder for each converted type. Without a prefix ImageMagick
+     * picks the decoder from the file's contents, which would let a file named
+     * .heic be read as SVG or MVG, formats that can reference other files.
+     *
+     * @var array<string, string>
+     */
+    private const IMAGICK_FORMATS = [
+        'image/heic' => 'HEIC',
+        'image/heif' => 'HEIC',
+        'image/avif' => 'AVIF',
+    ];
+
+    /**
+     * FFmpeg demuxer for each type it reads. A pinned demuxer, the file:
+     * protocol and nothing else keep FFmpeg from following a playlist (concat,
+     * HLS) to other files or to the network.
+     *
+     * @var array<string, string>
+     */
+    private const FFMPEG_FORMATS = [
+        'video/quicktime' => 'mov',
+        'video/mp4' => 'mov',
+        'video/webm' => 'matroska',
+    ];
+
     public function needsOptimization(Media $media): bool
     {
         return $this->needsImageConversion($media) || $this->needsVideoOptimization($media);
@@ -47,7 +73,8 @@ class MediaOptimizationService
         $maxDimension = config('klog.media_optimization.image_max_dimension', 2048);
         $quality = config('klog.media_optimization.image_quality', 85);
 
-        $imagick = new Imagick($absolutePath);
+        $imagick = new Imagick;
+        $imagick->readImage(self::IMAGICK_FORMATS[$media->mime_type].':'.$absolutePath);
         $imagick->autoOrient();
 
         $width = $imagick->getImageWidth();
@@ -85,7 +112,8 @@ class MediaOptimizationService
         $disk = Storage::disk($media->disk);
         $inputPath = $disk->path($media->path);
 
-        $probeData = $this->probeVideo($inputPath);
+        $inputFormat = self::FFMPEG_FORMATS[$media->mime_type];
+        $probeData = $this->probeVideo($inputPath, $inputFormat);
         $width = $probeData['width'];
         $height = $probeData['height'];
         $duration = $probeData['duration'];
@@ -102,7 +130,7 @@ class MediaOptimizationService
         $ffmpeg = config('klog.media_optimization.ffmpeg_path', 'ffmpeg');
 
         $command = [
-            $ffmpeg, '-i', $inputPath,
+            $ffmpeg, '-protocol_whitelist', 'file', '-f', $inputFormat, '-i', 'file:'.$inputPath,
             '-c:v', 'libx264', '-crf', (string) $crf, '-preset', $preset,
             '-c:a', 'aac', '-b:a', '128k',
             '-movflags', '+faststart',
@@ -113,13 +141,13 @@ class MediaOptimizationService
         }
 
         $command[] = '-y';
-        $command[] = $outputPath;
+        $command[] = 'file:'.$outputPath;
 
         $process = new Process($command);
         $process->setTimeout(600);
         $process->mustRun();
 
-        $outputProbe = $this->probeVideo($outputPath);
+        $outputProbe = $this->probeVideo($outputPath, self::FFMPEG_FORMATS[MimeType::MP4->value]);
 
         if ($media->path !== $newPath) {
             $disk->delete($media->path);
@@ -141,13 +169,13 @@ class MediaOptimizationService
     /**
      * @return array{width: int, height: int, duration: float|null}
      */
-    private function probeVideo(string $path): array
+    private function probeVideo(string $path, string $format): array
     {
         $ffprobe = config('klog.media_optimization.ffprobe_path', 'ffprobe');
 
         $process = new Process([
-            $ffprobe, '-v', 'quiet', '-print_format', 'json',
-            '-show_streams', '-select_streams', 'v:0', $path,
+            $ffprobe, '-v', 'quiet', '-protocol_whitelist', 'file', '-f', $format,
+            '-print_format', 'json', '-show_streams', '-select_streams', 'v:0', 'file:'.$path,
         ]);
         $process->mustRun();
 

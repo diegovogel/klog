@@ -108,3 +108,18 @@ describe('MimeType enum', function () {
             ->and($accept)->toBe(array_values(array_unique($accept)));
     });
 });
+
+describe('resolve', function () {
+    it('takes the type from the contents, except an audio claim for an audio-only container', function (string $detected, string $claimed, string $expected) {
+        expect(MimeType::resolve($detected, $claimed))->toBe($expected);
+    })->with([
+        'contents match the claim' => ['image/jpeg', 'image/jpeg', 'image/jpeg'],
+        'contents win over the claim' => ['image/jpeg', 'image/heic', 'image/jpeg'],
+        'a playlist claimed as video stays text' => ['text/plain', 'video/quicktime', 'text/plain'],
+        'an alias is normalized' => ['audio/x-wav', 'audio/wav', 'audio/wav'],
+        'audio-only WebM keeps the audio claim' => ['video/webm', 'audio/webm', 'audio/webm'],
+        'audio-only MP4 keeps the audio claim' => ['video/mp4', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4'],
+        'an audio claim does not cross containers' => ['video/quicktime', 'audio/mp4', 'video/quicktime'],
+        'a video claim gets no audio override' => ['video/webm', 'video/webm', 'video/webm'],
+    ]);
+});

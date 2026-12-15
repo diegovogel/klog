@@ -153,6 +153,32 @@ enum MimeType: string
     }
 
     /**
+     * The type to store for a file, from what finfo detected in its contents
+     * and what the client said it was.
+     *
+     * The contents decide, so a file can't claim a type that sends it to a
+     * decoder it doesn't belong to. The one exception: finfo reports an
+     * audio-only WebM or MP4 as video/*, because it sees the container and not
+     * the tracks, so a client's audio/* claim for the same container stands.
+     */
+    public static function resolve(string $detected, string $claimed): string
+    {
+        $detected = self::normalize($detected);
+        $claimed = self::normalize($claimed);
+
+        $audioOverrides = [
+            self::WEBM_VIDEO->value => self::WEBM_AUDIO->value,
+            self::MP4->value => self::MP4_AUDIO->value,
+        ];
+
+        if (($audioOverrides[$detected] ?? null) === $claimed) {
+            return $claimed;
+        }
+
+        return $detected;
+    }
+
+    /**
      * @throws Exception
      */
     public static function mediaTypeFromMime(string $mimeType): string

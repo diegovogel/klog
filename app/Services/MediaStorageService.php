@@ -36,29 +36,11 @@ class MediaStorageService
     }
 
     /**
-     * Resolve the MIME type for an uploaded file.
-     *
-     * PHP's finfo detects audio-only files in video containers (WebM, MP4)
-     * as video/* because it sees the container format, not the tracks.
-     * When the client reports an audio/* MIME and finfo says video/* for the
-     * same container, we trust the client since validation already confirmed
-     * the MIME type is in our allowed list.
+     * Resolve the MIME type for an uploaded file from its contents.
      */
     private function resolveMimeType(UploadedFile $file): string
     {
-        $detected = MimeType::normalize((string) $file->getMimeType());
-        $clientMime = MimeType::normalize($file->getClientMimeType());
-
-        $audioOverrides = [
-            'video/webm' => 'audio/webm',
-            'video/mp4' => 'audio/mp4',
-        ];
-
-        if (isset($audioOverrides[$detected]) && $clientMime === $audioOverrides[$detected]) {
-            return $clientMime;
-        }
-
-        return $detected;
+        return MimeType::resolve((string) $file->getMimeType(), $file->getClientMimeType());
     }
 
     /**

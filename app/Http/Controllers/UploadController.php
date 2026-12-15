@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\MimeType;
 use App\Http\Requests\CancelUploadRequest;
 use App\Http\Requests\InitUploadRequest;
 use App\Http\Requests\StoreChunkRequest;
@@ -9,6 +10,7 @@ use App\Models\UploadSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class UploadController extends Controller
 {
@@ -80,20 +82,28 @@ class UploadController extends Controller
         return response()->json([], 204);
     }
 
+    /**
+     * Join the chunks into one file and give it the type its contents show.
+     *
+     * The client's MIME type only chose the upload's route here. The assembled
+     * bytes are sniffed like a direct upload's, because FFmpeg and ImageMagick
+     * pick a decoder from a file's contents: a text playlist sent as video/quicktime
+     * would otherwise reach FFmpeg and make it read other files on the server.
+     *
+     * @throws ValidationException when the contents are not a supported format.
+     */
     private function assembleFile(UploadSession $session): void
     {
-        $extension = $this->guessExtension($session->mime_type);
         $uuid = Str::uuid()->toString();
-        $filename = $uuid.'.'.$extension;
 
         $now = now();
         $directory = sprintf('uploads/%s/%s', $now->format('Y'), $now->format('m'));
-        $finalPath = $directory.'/'.$filename;
+        $assemblyPath = $directory.'/'.$uuid.'.part';
 
         $disk = Storage::disk(self::DISK);
         $disk->makeDirectory($directory);
 
-        $outputPath = $disk->path($finalPath);
+        $outputPath = $disk->path($assemblyPath);
         $outputStream = fopen($outputPath, 'wb');
 
         for ($i = 0; $i < $session->total_chunks; $i++) {
@@ -113,7 +123,22 @@ class UploadController extends Controller
 
         $disk->deleteDirectory($session->chunksDirectory());
 
+        $mimeType = MimeType::resolve((string) (new \finfo(FILEINFO_MIME_TYPE))->file($outputPath), $session->mime_type);
+
+        if (MimeType::tryFrom($mimeType) === null) {
+            unlink($outputPath);
+            $session->delete();
+
+            throw ValidationException::withMessages([
+                'chunk' => 'The file must be a supported image, video, or audio format.',
+            ]);
+        }
+
+        $finalPath = $directory.'/'.$uuid.'.'.$this->guessExtension($mimeType);
+        $disk->move($assemblyPath, $finalPath);
+
         $session->update([
+            'mime_type' => $mimeType,
             'path' => $finalPath,
             'completed_at' => now(),
         ]);

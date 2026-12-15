@@ -66,12 +66,20 @@ async function uploadWithRetry (fn, maxRetries = 3) {
             if (err.name === 'AbortError') {
                 throw err
             }
-            if (attempt === maxRetries) {
+            if (attempt === maxRetries || isFinal(err)) {
                 throw err
             }
             await delay(1000 * Math.pow(2, attempt))
         }
     }
+}
+
+// A client error other than a timeout or rate limit will fail the same way
+// again, and a rejected upload's session is already gone, so retrying it would
+// only replace the server's message with a 404.
+function isFinal (err) {
+    const status = err.response?.status
+    return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
 function delay (ms) {
