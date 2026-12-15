@@ -59,7 +59,7 @@ added then.
 | D29 | Video conversion keeps location metadata, ignores rotation when applying the 1080 px limit, outputs 10-bit H.264 for HDR, fails on odd sizes and on an `apac` first audio track; multi-image HEIC converts a non-primary image | ffmpeg-media spike, `MediaOptimizationService.php` | Fix in PHP, one row each in the PHP tests | 6 | Copy |
 | D30 | The authenticator setup page may print text or fail instead of showing a QR code; no test covers it | `AuthenticatorService::generateQrCodeSvg`, laravel-compat spike (source reading only) | Check on a PHP install with the add-on. If broken, fix in PHP with a test | 9 | Copy |
 | D31 | A deactivated user's login is answered at once, with no bcrypt and no timebox; a missing user gets the 200 ms timebox but no bcrypt. Response time tells which emails have an account | `LoginRequest::authenticate` (deactivated check before `Auth::attempt`), `SessionGuard::attempt`, `EloquentUserProvider::validateCredentials` | Fix in PHP: every failure (missing user, deactivated user, wrong password) runs one bcrypt comparison inside the 200 ms timebox of `SessionGuard::attempt`, with a PHP test. Go ports it | 4 | Copy |
-| D32 | PHP's runtime limit `max_file_uploads=20` (the default under FPM and `php -S`) silently drops file parts after the 20th, so the app's own "You may upload a maximum of 20 files." rule never fires in production and the extra photos are lost without a message | `StoreMemoryRequest.php` (`media` max 20), PHP's `max_file_uploads` | Fix in PHP: raise `max_file_uploads` to 100 in the server's PHP settings and in the parity target's `php -S` command, so Laravel's rule answers. PHP then still drops file parts past the 100th silently and answers the 20-file message. Go does the same, with no ceiling of its own and no 413: it spools the first 20 file parts, counts the rest up to the 100th while discarding their bytes, ignores any file part past the 100th, and stops parsing after PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`, so 1,100 parts); the form parser adds PHP's messages from the count. The bytes are bounded by `KLOG_MAX_REQUEST_SIZE` anyway (2.5) | 5 | Copy (drop parts after the 20th silently) |
+| D32 | PHP's runtime limit `max_file_uploads=20` (the default under FPM and `php -S`) silently drops file parts after the 20th, so the app's own "You may upload a maximum of 20 files." rule never fires in production and the extra photos are lost without a message | `StoreMemoryRequest.php` (`media` max 20), PHP's `max_file_uploads` | Fix in PHP: raise `max_file_uploads` to 100 in the server's PHP settings and in the parity target's `php -S` command, so Laravel's rule answers. PHP then still drops file parts past the 100th silently and answers the 20-file message. Go does the same, with no ceiling of its own and no 413: it spools the first 100 file parts whatever their field, ignores any file part past the 100th, and stops parsing after PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`, so 1,100 parts); validation then sees the files, so 21 to 100 `media[]` files get the 20-file message. The bytes are bounded by `KLOG_MAX_REQUEST_SIZE` anyway (2.5) | 5 | Copy (drop parts after the 20th silently) |
 | D33 | CSRF is the token alone: a cross-origin request carrying a valid token is accepted; Laravel also sets an `XSRF-TOKEN` cookie and accepts an `X-XSRF-TOKEN` header, which nothing in the app uses after PR 50 | Laravel `ValidateCsrfToken` (`handle`, `getTokenFromRequest`, `addCookieToResponse`) | Fix in PHP: the app's subclass of `ValidateCsrfToken`, put in its place in the `web` group, answers 419 (`TokenMismatchException`) to an unsafe request that fails the header check of Go's `http.CrossOriginProtection` (`Sec-Fetch-Site` not `same-origin` or `none`; without it, an `Origin` that matches neither the `Host` nor `APP_URL`), sets no `XSRF-TOKEN` cookie, and reads the token only from `_token` and `X-CSRF-TOKEN`, each with a PHP test. Go ports it (section 6) | 3 | Copy (token alone, after the body is parsed; `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header kept) |
 | D34 | Resending an invite shows a mail failure's own message (Symfony Mailer's text) under `invite` and logs nothing; a first invite shows a fixed text and logs the failure | `UserManagementController::resendInvite` (catches `RuntimeException`, which Symfony's `TransportException` extends) | Fix in PHP: `resendInvite` reports a mail failure and shows the invite failure text ("Could not send the invitation. Check the mail configuration and try again."), keeping the three refusal messages, with a PHP test. Go ports it (5.5) | 4 | Copy (the send error's own text under `invite`, not logged) |
 | D35 | The invite mail is sent inside the transaction that writes the stub user and the invite, so no other request sees the stub user while it sends, and a failed send rolls the `users` and `user_invites` id sequences back | `UserInviteService.php` lines 27 to 38 and 132 | Go writes first and undoes on a failed send (5.5), keeping SMTP out of the single writer. Under parallel requests two outcomes differ: while the mail sends, other requests can see the stub user, and when another row took a higher id meanwhile the `sqlite_sequence` values are not put back. A race between parallel requests (ground rule above): parity asserts the invariants only, one user per email and the loser's invite never usable | n/a | n/a |
@@ -359,7 +359,7 @@ asset version. No context lookups, no container.
   lines 300 to 310); a PATCH or DELETE body of any other non-JSON type, multipart included, is empty input, since
   PHP fills `$_POST` only for a POST. A POST body that is not urlencoded, JSON or multipart, or has no
   `Content-Type`, is empty input too. On a row that names no file fields, the file parts of a multipart body are
-  spooled and counted as on any row (2.5) and reach the form parser keyed by field name, as `$request->all()` merges
+  spooled as on any row (2.5) and reach the form parser keyed by field name, as `$request->all()` merges
   files into what validation sees.
 - One parse step builds `Input`: from the query string on GET; on POST, PATCH and DELETE from the body with the
   query string merged under it, as Laravel's `Request::input` does (`getInputSource()->all() +
@@ -418,7 +418,7 @@ asset version. No context lookups, no container.
 | Query string | The first 1,000 fields are kept and later ones ignored, counted apart from the body, as PHP counts it. No length limit of its own beyond `MaxHeaderBytes` |
 | JSON (any unsafe row) | Read up to the body limit, as PHP reads it. A body that does not decode to an object is empty input (2.4) |
 | `uploads.chunk` | The body limit. The chunk part is spooled to disk, never held in memory, so a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation and gets the 422 `max` message, as in PHP |
-| File parts, any multipart POST | 20 spooled; the 21st to the 100th are counted and their bytes discarded; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
+| File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
 | Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored |
 
 A 413 is rendered as Laravel's `PostTooLargeException` (2.8). There is one: the body limit. No form, JSON, chunk,
@@ -431,14 +431,15 @@ writer:
 response to close the connection on overflow), and every wrapping writer implements `Unwrap() http.ResponseWriter`
 so `ResponseController` reaches it (5.2).
 
-A `Content-Length` over `KLOG_MAX_REQUEST_SIZE` is answered by the global step before anything reads the body
-(2.2); a body without one is read through `http.MaxBytesReader` at the same bound, and its overflow is that same
-413. The count of discarded file parts reaches the form parser, so 21 files on `memories.store` redirect back with
-PHP's "You may upload a maximum of 20 files." messages (`CreateMemoryTest.php`, "rejects more than 20 files"), as
-PHP does once `max_file_uploads` is raised (D32). With more than 100 file parts the answer is the same message:
-PHP drops the parts past the 100th silently, and Go copies that; the body stays bounded by
-`KLOG_MAX_REQUEST_SIZE`. Fields past the 1,000th, in the body or in the query string, are dropped while parsing and
-never reach `Input`, the form parser or old input, as PHP drops them before Laravel starts.
+A `Content-Length` over `KLOG_MAX_REQUEST_SIZE` is answered by the global step before anything reads the body (2.2);
+a body without one is read through `http.MaxBytesReader` at the same bound, and its overflow is that same 413. The
+spooled file parts reach validation, so 21 files on `memories.store` redirect back with PHP's "You may upload a
+maximum of 20 files." messages (`CreateMemoryTest.php`, "rejects more than 20 files"), as PHP does once
+`max_file_uploads` is raised (D32). With more than 100 file parts the answer is the same message: PHP drops the
+parts past the 100th silently, and Go copies that, so a `chunk` or `media[]` part among the first 100 is kept
+whatever came before it; the body stays bounded by `KLOG_MAX_REQUEST_SIZE`. Fields past the 1,000th, in the body or
+in the query string, are dropped while parsing and never reach `Input`, the form parser or old input, as PHP drops
+them before Laravel starts.
 
 Memory budget for bodies. PHP holds at most one request body per FPM worker, so the pool size bounds memory; Go
 has no pool, and a urlencoded or JSON body is read into memory before the session or any gate. So every in-memory
@@ -1328,8 +1329,11 @@ type Deps struct {
 
 func ProductionDeps(cfg *config.Config, log *slog.Logger) Deps
 func New(ctx context.Context, cfg *config.Config, d Deps) (*App, error) // opens roots, store, services; starts nothing
-func (a *App) Serve(ctx context.Context) error                          // lock, sweep, requeue, worker, scheduler, HTTP
+func (a *App) Serve(ctx context.Context, h http.Handler) error          // lock, sweep, requeue, worker, scheduler, then HTTP with h
 ```
+
+`app` never imports `web` (the package table): `cli serve` builds the app, then `web.New(a)`, and passes that
+handler to `Serve`, which owns the listener, the timeouts and the shutdown order.
 
 The four interfaces (the only ones in the code base):
 
@@ -1512,14 +1516,19 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
   width, height and duration; `filename` never changes); the original is removed after commit when its path
   differs. A test asserts that `filename` is unchanged and that an
   image conversion leaves `metadata` as it was.
-- Ceilings: 600 s per ffmpeg run, 1200 s per job, stderr kept to 64 KiB, output size at most twice the resolved
-  upload cap (`KLOG_UPLOAD_MAX_FILE_SIZE`, section 7). ffmpeg's own `-fs` is ignored with `-movflags +faststart`,
-  which every video conversion uses, so on Linux every converter program runs as
-  `prlimit --fsize=<2 x cap> -- <program> <args>` (the spike's exact commands; `prlimit` is util-linux's, resolved
-  at startup like ffmpeg, and missing it fails conversions as a missing ffmpeg does). A program ended by SIGXFSZ
-  (`Result.Signal`; exit 153 in a shell) is a failed conversion whose `last_error` names the size limit. On macOS
-  (development) there is no `prlimit`, so `Converter` checks the output's size after each run and fails the
-  conversion above the same limit. No `RLIMIT_AS` (it breaks ffmpeg's threads). The heavy-program gate means
+- Ceilings: 600 s per ffmpeg run, 1200 s per job, stderr kept to 64 KiB. Each program's output file size is bounded
+  by what its input can legitimately produce, never by the upload cap, since a well-compressed upload expands: a
+  program writing an image (the `heif-dec` PNG, the resized JPEG) gets width x height x 8 bytes + 1 MiB from the
+  dimensions checked before it runs (16-bit RGBA; at most about 800 MB under the 100 MP check, and 385 MB for a
+  48 MP photo whose PNG is about 146 MB); an ffmpeg video run gets the probed duration x 100 Mbit/s + 16 MiB, far
+  above any 1080p H.264 at the encode settings. The phase 6 corpus checks that no real input comes near either
+  bound. PHP has no such limit, so the bound only stops a runaway program from filling the disk. ffmpeg's own `-fs`
+  is ignored with `-movflags +faststart`, which every video conversion uses, so on Linux every converter program
+  runs as `prlimit --fsize=<bound> -- <program> <args>` (the spike's exact commands; `prlimit` is util-linux's,
+  resolved at startup like ffmpeg, and missing it fails conversions as a missing ffmpeg does). A program ended by
+  SIGXFSZ (`Result.Signal`; exit 153 in a shell) is a failed conversion whose `last_error` names the size limit.
+  On macOS (development) there is no `prlimit`, so `Converter` checks the output's size after each run and fails
+  the conversion above the same bound. No `RLIMIT_AS` (it breaks ffmpeg's threads). The heavy-program gate means
   ffmpeg never runs beside Chromium. Go sets no process priority or OOM score: the standard library has no
   way to set them before `exec`, and setting them after start is racy (Linux applies nice per thread).
 - ffmpeg missing: the job fails at once with a clear `last_error`; the card shows the PHP failure text.
@@ -1993,24 +2002,30 @@ cutover; the last version with it is tagged).
      encrypted value and never match a row; every device is challenged once after cutover, which is planned
      difference 8. Laravel's remember-me cookies stop working for the same reason.
    - `app_settings`: copied as they are (the screenshot status never lived there; it was in Laravel's cache, 8.1).
-   - `upload_sessions`: not copied (in-flight uploads expire within a day anyway).
+   - `upload_sessions`: copied as they are, minus `disk` (the plan keeps their meaning), so an upload in flight at
+     cutover resumes and a completed one can still be attached. Each session's chunk folder
+     (`storage/app/private/uploads/chunks/<id>/`) is copied to `data/chunks/<id>/`, and a completed session's
+     assembled file (its `path`) is copied like a media file in step 5, both verified by size and SHA-256. A
+     missing chunk folder or file is reported by session id and fails the import. The 03:00 cleanup then
+     treats them as PHP's would.
    - Media with `processing_status` pending or processing get a new `optimize_media` job.
-5. Copy every file a `media.path` names from `<from>/storage/app/private/` to `<to>/media/`, then verify the size
-   and SHA-256 of the copy against the source; a mismatch is reported by media id and fails the import. Files no
-   row names are listed, not copied.
+5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
+   `<to>/media/`, then verify the size and SHA-256 of the copy against the source; a mismatch is reported by media
+   id and fails the import. Files no row names are listed, not copied.
 6. Rebuild the search index, run `CheckSearchIndex`, `PRAGMA integrity_check`, and the stored-content check over all
    memory and clipping content.
 7. Print the report: the config line of step 1, per-table row counts on both sides, media files missing, extra or
    not matching (size or SHA-256, by media id), decrypt failures, stored content that failed the check (row ids),
    users with 2FA. Exit 0 only when counts match and nothing failed.
 
-Tests (plan "Importer tests"): PHP seeds, the importer converts, PHP serves the original and Go the import; row-level
-equality per domain column, comparing the stored bytes of both sides (read as text with `CAST`) and pinning literal
-Laravel strings such as `2026-01-15 00:00:00`; Laravel passwords verify; Laravel 2FA secrets and codes work; every
-media file has the same SHA-256 at its new path; search lists match; the source database and folder are
-byte-for-byte unchanged afterwards (the test lists and hashes every file under `<from>` before and after, which
-also proves that `mode=ro&immutable=1` left no lock or journal file); running twice, onto a non-empty target,
-without the `down` marker or beside a `-journal` file refuses.
+Tests (plan "Importer tests"): PHP seeds, the importer converts, PHP serves the original and Go the import;
+row-level equality per domain column, comparing the stored bytes of both sides (read as text with `CAST`) and
+pinning literal Laravel strings such as `2026-01-15 00:00:00`; Laravel passwords verify; Laravel 2FA secrets and
+codes work; every media file has the same SHA-256 at its new path; an incomplete upload session resumes in Go and a
+completed one attaches, with its chunks and file verified; search lists match; the source database and folder are
+byte-for-byte unchanged afterwards (the test lists and hashes every file under `<from>` before and after, which also
+proves that `mode=ro&immutable=1` left no lock or journal file); running twice, onto a non-empty target, without the
+`down` marker or beside a `-journal` file refuses.
 
 ---
 
