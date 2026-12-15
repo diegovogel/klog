@@ -31,7 +31,7 @@ class PublicHttpClient
             $options['proxy'] = '';
             $options['curl'][CURLOPT_PROXY] = '';
             if (HostValidator::shouldPinDns($host)) {
-                $options['curl'][CURLOPT_RESOLVE] = HostValidator::curlResolveEntries($host, $port, $ips);
+                $options['curl'][CURLOPT_RESOLVE] = [HostValidator::curlResolveEntry($host, $port, $ips)];
             }
 
             return $handler($request, $options);

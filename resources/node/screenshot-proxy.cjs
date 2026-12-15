@@ -13,7 +13,9 @@
 // (HostValidator::NON_PUBLIC_SUBNETS).
 //
 // Prints JSON lines: {"port": N} once it listens on 127.0.0.1, then
-// {"refused": host} for each request it refuses.
+// {"refused": host, "document": bool} for each request it refuses. A document
+// is a plain-http request for a page or frame (Chromium asks for text/html
+// only then); a tunnel says nothing of what it carries, so it isn't one.
 
 'use strict'
 
@@ -77,7 +79,7 @@ const server = http.createServer(async (request, response) => {
 
     const address = url.protocol === 'http:' ? await publicAddress(url.hostname) : null
     if (address === null) {
-        report({ refused: url.host })
+        report({ refused: url.host, document: /^text\/html/.test(request.headers.accept || '') })
         response.writeHead(403, { 'Content-Type': 'text/plain' }).end('Refused: not a public address')
         return
     }
@@ -114,7 +116,7 @@ server.on('connect', async (request, socket, head) => {
         : null
 
     if (address === null) {
-        report({ refused: request.url })
+        report({ refused: request.url, document: false })
         socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
         return
     }

@@ -236,30 +236,30 @@ describe('url check (SSRF protection)', function () {
 
 describe('HostValidator::shouldPinDns', function () {
     it('returns true for hostnames that need DNS pinning', function () {
-        expect(\App\Services\HostValidator::shouldPinDns('example.com'))->toBeTrue();
+        expect(HostValidator::shouldPinDns('example.com'))->toBeTrue();
     });
 
     it('returns false for IPv4 literal hosts', function () {
-        expect(\App\Services\HostValidator::shouldPinDns('1.1.1.1'))->toBeFalse();
+        expect(HostValidator::shouldPinDns('1.1.1.1'))->toBeFalse();
     });
 
     it('returns false for bracketed IPv6 literal hosts (no DNS lookup happens; cURL rejects bracketed --resolve entries)', function () {
-        expect(\App\Services\HostValidator::shouldPinDns('[2606:4700:4700::1111]'))->toBeFalse();
+        expect(HostValidator::shouldPinDns('[2606:4700:4700::1111]'))->toBeFalse();
     });
 
     it('returns false for bare IPv6 literal hosts', function () {
-        expect(\App\Services\HostValidator::shouldPinDns('::1'))->toBeFalse();
+        expect(HostValidator::shouldPinDns('::1'))->toBeFalse();
     });
 });
 
-describe('HostValidator::curlResolveEntries', function () {
-    it('formats host:port:ip entries for hostnames', function () {
-        expect(\App\Services\HostValidator::curlResolveEntries('example.com', 443, ['1.2.3.4', '1.2.3.5']))
-            ->toBe(['example.com:443:1.2.3.4', 'example.com:443:1.2.3.5']);
+describe('HostValidator::curlResolveEntry', function () {
+    it('lists every address in one entry, so cURL tries each instead of only the last', function () {
+        expect(HostValidator::curlResolveEntry('example.com', 443, ['1.2.3.4', '1.2.3.5']))
+            ->toBe('example.com:443:1.2.3.4,1.2.3.5');
     });
 
-    it('formats hostname → IPv6 IP entries without bracketing the IP', function () {
-        expect(\App\Services\HostValidator::curlResolveEntries('example.com', 443, ['2606:4700::1']))
-            ->toBe(['example.com:443:2606:4700::1']);
+    it('brackets IPv6 addresses', function () {
+        expect(HostValidator::curlResolveEntry('example.com', 443, ['2606:4700::1', '1.2.3.4']))
+            ->toBe('example.com:443:[2606:4700::1],1.2.3.4');
     });
 });

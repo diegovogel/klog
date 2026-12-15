@@ -43,6 +43,17 @@ describe('screenshot proxy', function () {
             ->and($this->proxy->refusals())->toBe([]);
     });
 
+    it('reports a refused page or frame as a document, and anything else not', function () {
+        $address = $this->proxy->start();
+
+        throughProxy($address, "GET http://127.0.0.1:1/page HTTP/1.1\r\nHost: 127.0.0.1:1\r\nAccept: text/html,application/xhtml+xml,*/*;q=0.8\r\nConnection: close\r\n\r\n");
+        throughProxy($address, "GET http://127.0.0.1:2/pixel.png HTTP/1.1\r\nHost: 127.0.0.1:2\r\nAccept: image/avif,image/webp,*/*;q=0.8\r\nConnection: close\r\n\r\n");
+        throughProxy($address, "CONNECT 127.0.0.1:3 HTTP/1.1\r\nHost: 127.0.0.1:3\r\n\r\n");
+
+        expect($this->proxy->refusals())->toBe(['127.0.0.1:1', '127.0.0.1:2', '127.0.0.1:3'])
+            ->and($this->proxy->refusedDocuments())->toBe(['127.0.0.1:1']);
+    });
+
     it('stops when asked', function () {
         $address = $this->proxy->start();
         $this->proxy->stop();

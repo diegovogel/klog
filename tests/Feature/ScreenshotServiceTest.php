@@ -26,30 +26,50 @@ describe('capture', function () {
         $this->proxy->shouldReceive('start')->andReturn('127.0.0.1:4321');
         $this->proxy->shouldReceive('stop')->once();
 
+        $this->browser = Mockery::mock(Browsershot::class);
         $this->service = Mockery::mock(ScreenshotService::class, [app(PublicHttpClient::class), $this->proxy])->makePartial();
-        $this->service->shouldReceive('browsershot')->andReturn(
-            Mockery::mock(Browsershot::class)->shouldReceive('save')
-                ->andReturnUsing(function (string $path) {
-                    $this->savedPath = $path;
-                    file_put_contents($path, 'png');
-                })->getMock(),
-        );
+        $this->service->shouldReceive('browsershot')->andReturn($this->browser);
     });
 
-    it('returns the screenshot when the proxy refused nothing', function () {
-        $this->proxy->shouldReceive('refusals')->andReturn([]);
+    describe('when the browser saves a screenshot', function () {
+        beforeEach(function () {
+            $this->browser->shouldReceive('save')->andReturnUsing(function (string $path) {
+                $this->savedPath = $path;
+                file_put_contents($path, 'png');
+            });
+        });
 
-        $path = $this->service->capture('https://example.com/');
+        it('returns it when the proxy refused no page', function () {
+            $this->proxy->shouldReceive('refusedDocuments')->andReturn([]);
 
-        expect($path)->toBe($this->savedPath)->toBeFile();
-        unlink($path);
+            $path = $this->service->capture('https://example.com/');
+
+            expect($path)->toBe($this->savedPath)->toBeFile();
+            unlink($path);
+        });
+
+        it('discards it when the page navigated to a non-public address', function () {
+            $this->proxy->shouldReceive('refusedDocuments')->andReturn(['169.254.169.254:80']);
+
+            expect(fn () => $this->service->capture('https://example.com/'))
+                ->toThrow(NonPublicUrlException::class, '169.254.169.254:80')
+                ->and($this->savedPath)->not->toBeFile();
+        });
     });
 
-    it('discards the screenshot when the page reached a non-public address', function () {
-        $this->proxy->shouldReceive('refusals')->andReturn(['169.254.169.254:80']);
+    it('counts a capture that failed after a refusal as non-public, not as an error', function () {
+        $this->browser->shouldReceive('save')->andThrow(new RuntimeException('net::ERR_TUNNEL_CONNECTION_FAILED'));
+        $this->proxy->shouldReceive('refusals')->andReturn(['localtest.me:443']);
 
         expect(fn () => $this->service->capture('https://example.com/'))
-            ->toThrow(NonPublicUrlException::class, '169.254.169.254:80')
-            ->and($this->savedPath)->not->toBeFile();
+            ->toThrow(NonPublicUrlException::class, 'localtest.me:443');
+    });
+
+    it('passes on a failure the proxy had no part in', function () {
+        $this->browser->shouldReceive('save')->andThrow(new RuntimeException('Chrome crashed'));
+        $this->proxy->shouldReceive('refusals')->andReturn([]);
+
+        expect(fn () => $this->service->capture('https://example.com/'))
+            ->toThrow(RuntimeException::class, 'Chrome crashed');
     });
 });

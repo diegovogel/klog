@@ -71,18 +71,22 @@ class HostValidator
     }
 
     /**
-     * Format `CURLOPT_RESOLVE` entries pinning the given `host:port` to the
-     * given IPs. Only call for non-IP hostnames — see {@see shouldPinDns()}.
+     * The `CURLOPT_RESOLVE` entry pinning the given `host:port` to the given
+     * IPs. One entry lists them all, so cURL tries each in turn: separate
+     * entries for one host replace each other, which left only the last
+     * address, often an IPv6 one a server without IPv6 can't reach. Only call
+     * for non-IP hostnames, see {@see shouldPinDns()}.
      *
      * @param  array<int, string>  $ips
-     * @return array<int, string>
      */
-    public static function curlResolveEntries(string $host, int $port, array $ips): array
+    public static function curlResolveEntry(string $host, int $port, array $ips): string
     {
-        return array_map(
-            fn (string $ip) => sprintf('%s:%d:%s', $host, $port, $ip),
+        $addresses = array_map(
+            fn (string $ip): string => str_contains($ip, ':') ? "[{$ip}]" : $ip,
             $ips,
         );
+
+        return sprintf('%s:%d:%s', $host, $port, implode(',', $addresses));
     }
 
     private function isPublicIp(string $ip): bool

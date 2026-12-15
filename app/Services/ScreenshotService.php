@@ -35,17 +35,22 @@ class ScreenshotService
 
         try {
             $this->browsershot($url, $this->proxy->start())->save($tempPath);
+            $refusedDocuments = $this->proxy->refusedDocuments();
+        } catch (\Throwable $e) {
+            // A navigation the proxy refused can fail the capture outright.
             $refusals = $this->proxy->refusals();
+            throw $refusals === [] ? $e : new NonPublicUrlException(self::refusedMessage($refusals), previous: $e);
         } finally {
             $this->proxy->stop();
         }
 
-        // The page led somewhere the proxy refused, so what was captured may be
-        // the proxy's refusal instead of the page.
-        if ($refusals !== []) {
+        // The page went somewhere the proxy refused, so the screenshot shows the
+        // refusal, not the page. A refused image or script leaves the page as
+        // it is, only missing that piece.
+        if ($refusedDocuments !== []) {
             @unlink($tempPath);
 
-            throw new NonPublicUrlException('The page reached a non-public address: '.implode(', ', $refusals));
+            throw new NonPublicUrlException(self::refusedMessage($refusedDocuments));
         }
 
         return $tempPath;
@@ -222,5 +227,13 @@ class ScreenshotService
 
             throw $e;
         }
+    }
+
+    /**
+     * @param  array<int, string>  $hosts
+     */
+    private static function refusedMessage(array $hosts): string
+    {
+        return 'The page reached a non-public address: '.implode(', ', array_unique($hosts));
     }
 }

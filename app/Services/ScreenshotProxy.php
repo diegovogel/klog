@@ -76,7 +76,17 @@ class ScreenshotProxy
      */
     public function refusals(): array
     {
-        return array_values(array_filter(array_column($this->lines(), 'refused')));
+        return array_column(array_filter($this->lines(), fn (array $line): bool => isset($line['refused'])), 'refused');
+    }
+
+    /**
+     * The hosts of the pages and frames the proxy has refused so far.
+     *
+     * @return array<int, string>
+     */
+    public function refusedDocuments(): array
+    {
+        return array_column(array_filter($this->lines(), fn (array $line): bool => ($line['document'] ?? false) === true), 'refused');
     }
 
     public function stop(): void

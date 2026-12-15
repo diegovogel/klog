@@ -47,6 +47,15 @@ it('stops at a redirect to a non-public host, even when the caller turns redirec
         ->and($this->server->getErrorOutput())->not->toContain('/secret');
 });
 
+it('tries every address the host resolves to, not only the last', function (array $ips) {
+    $this->mock(HostValidator::class)->shouldReceive('resolvePublic')->andReturn($ips);
+
+    expect(app(PublicHttpClient::class)->request()->get($this->base.'/page')->body())->toBe('public page');
+})->with([
+    'the reachable one first' => [['127.0.0.1', '127.0.0.2']],
+    'the reachable one last' => [['127.0.0.2', '127.0.0.1']],
+]);
+
 it('ignores a proxy set by the caller', function () {
     expect(app(PublicHttpClient::class)->request()
         ->withOptions(['proxy' => 'http://127.0.0.1:9'])
