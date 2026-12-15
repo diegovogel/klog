@@ -44,6 +44,7 @@ button[type="submit"].search__submit {
     font-weight: 600;
     font-size: 0.875rem;
     color: var(--klog-text-secondary);
+    -webkit-user-select: none;
     user-select: none;
 }
 

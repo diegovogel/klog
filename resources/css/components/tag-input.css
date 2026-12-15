@@ -19,6 +19,7 @@
     background-color: var(--klog-primary);
     border: 1px solid var(--klog-primary);
     border-radius: var(--klog-radius);
+    -webkit-user-select: none;
     user-select: none;
 }
 
