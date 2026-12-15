@@ -31,35 +31,19 @@ function expectNotCacheable(TestResponse $response): void
 }
 
 describe('asset route', function () {
-    it('serves a stylesheet from its versioned address', function () {
-        $response = $this->get(app(AssetManifest::class)->url('css/app.css'));
+    it('serves each file from its versioned address', function (string $path, string $contentType) {
+        $response = $this->get(app(AssetManifest::class)->url($path));
 
         $response->assertSuccessful()
-            ->assertHeader('Content-Type', 'text/css; charset=utf-8')
+            ->assertHeader('Content-Type', $contentType)
             ->assertHeader('X-Content-Type-Options', 'nosniff');
 
         expect(cacheControlDirectives($response->headers->get('Cache-Control')))
             ->toBe(['immutable', 'max-age=31536000', 'public'])
-            ->and($response->streamedContent())->toBe(file_get_contents(resource_path('css/app.css')));
-    });
-
-    it('serves a script from its versioned address', function () {
-        $response = $this->get(app(AssetManifest::class)->url('js/app.js'));
-
-        $response->assertSuccessful()
-            ->assertHeader('Content-Type', 'text/javascript; charset=utf-8')
-            ->assertHeader('X-Content-Type-Options', 'nosniff');
-
-        expect(cacheControlDirectives($response->headers->get('Cache-Control')))
-            ->toBe(['immutable', 'max-age=31536000', 'public'])
-            ->and($response->streamedContent())->toBe(file_get_contents(resource_path('js/app.js')));
-    });
-
-    it('serves nested files under the same version', function (string $path, string $contentType) {
-        $this->get(app(AssetManifest::class)->url($path))
-            ->assertSuccessful()
-            ->assertHeader('Content-Type', $contentType);
+            ->and($response->streamedContent())->toBe(file_get_contents(resource_path($path)));
     })->with([
+        'entry stylesheet' => ['css/app.css', 'text/css; charset=utf-8'],
+        'entry script' => ['js/app.js', 'text/javascript; charset=utf-8'],
         'nested stylesheet' => ['css/components/memory-card.css', 'text/css; charset=utf-8'],
         'nested script' => ['js/lib/http.js', 'text/javascript; charset=utf-8'],
     ]);
@@ -154,24 +138,20 @@ describe('asset route', function () {
 });
 
 describe('layout asset tags', function () {
-    it('links the versioned stylesheet and module script on the login page', function () {
+    it('links the versioned stylesheet and module script', function (bool $signedIn, string $page) {
         $assets = app(AssetManifest::class);
 
-        $this->get('/login')
+        if ($signedIn) {
+            $this->actingAs(User::factory()->create());
+        }
+
+        $this->get($page)
             ->assertSuccessful()
             ->assertSee('<link rel="stylesheet" href="'.$assets->url('css/app.css').'">', false)
             ->assertSee('<script type="module" src="'.$assets->url('js/app.js').'"></script>', false)
             ->assertDontSee('/build/', false);
-    });
-
-    it('links the versioned stylesheet and module script on the feed', function () {
-        $assets = app(AssetManifest::class);
-
-        $this->actingAs(User::factory()->create())
-            ->get('/')
-            ->assertSuccessful()
-            ->assertSee('<link rel="stylesheet" href="'.$assets->url('css/app.css').'">', false)
-            ->assertSee('<script type="module" src="'.$assets->url('js/app.js').'"></script>', false)
-            ->assertDontSee('/build/', false);
-    });
+    })->with([
+        'public layout, login page' => [false, '/login'],
+        'app layout, feed' => [true, '/'],
+    ]);
 });

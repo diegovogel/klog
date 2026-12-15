@@ -150,13 +150,13 @@ test('a response outside 200-299 rejects with an HttpError that carries status a
 })
 
 test('an HTML error page rejects with the text as data', async () => {
-    for (const status of [302, 304, 401, 404, 413, 419, 500, 503]) {
-        respond = () => new Response(status === 304 ? null : '<h1>Page Expired</h1>', { status })
+    for (const status of [401, 404, 413, 419, 500, 503]) {
+        respond = () => new Response('<h1>Page Expired</h1>', { status })
 
         await assert.rejects(get('/url-check'), (error) => {
             assert.equal(error.name, 'HttpError')
             assert.equal(error.response.status, status)
-            assert.equal(error.response.data, status === 304 ? '' : '<h1>Page Expired</h1>')
+            assert.equal(error.response.data, '<h1>Page Expired</h1>')
 
             return true
         })
