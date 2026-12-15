@@ -862,7 +862,8 @@ PHP's database uses the rollback journal, so the file alone was always complete.
   writes `VACUUM INTO` makes to its output, with "attempt to write a readonly database", so the read pool cannot
   run it; on a `mode=ro` connection SQLite opens the `INTO` file read-write itself). It runs `VACUUM INTO` a
   temporary name in `DEST`'s directory, fsyncs the file, hard-links it to `DEST` (which fails if `DEST` exists, so
-  an existing file is never replaced) and removes the temporary name; any error removes the temporary file. SQLite
+  an existing file is never replaced), removes the temporary name, and fsyncs `DEST`'s directory, so the link and
+  the removal survive a power loss; only then does it report success. Any error removes the temporary file. SQLite
   documents the output of `VACUUM INTO` as a consistent snapshot, and in WAL mode the read does not block the
   running server.
   `storetest` runs a backup beside concurrent writes, opens the result and compares row counts, against both
@@ -871,19 +872,23 @@ PHP's database uses the rollback journal, so the file alone was always complete.
   database file; after a forced stop the `-wal` file remains and SQLite recovers it at the next open.
 - Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
   the older schema unchanged (4.3). The deploy notes say so.
-- A complete backup is: the database snapshot, a copy of `data/media/` consistent with it, `KLOG_SECRET` and every
-  value in `KLOG_PREVIOUS_SECRETS` (sealed columns are never re-sealed after a rotation, so rows sealed under an
-  older secret need it; without them, 2FA secrets and recovery codes cannot be read; plan).
+- A complete backup is: the database snapshot, copies of `data/media/` and `data/chunks/` consistent with it,
+  `KLOG_SECRET` and every value in `KLOG_PREVIOUS_SECRETS` (sealed columns are never re-sealed after a rotation, so
+  rows sealed under an older secret need it; without them, 2FA secrets and recovery codes cannot be read; plan).
   `deploy/klog.env.example` says so next to the secrets, and adds: drop a previous secret only after `klog
   secrets status` reports no column sealed with it.
-- `klog backup --media DEST` makes the database snapshot and the media copy consistent. Every removal of a file
-  under `data/media/` (a conversion's old original after commit, an upload cancel, the 03:00 cleanup, the
-  invite purge, the demo reset) holds a shared `flock` on `data/locks/media-removals`, in the server and in every
-  CLI process. The backup takes that lock exclusively, runs `VACUUM INTO`, then copies `data/media/` (hard links
-  when `DEST` is on the same file system, copies otherwise) and releases the lock. Files added meanwhile are
-  extras no row names; no file a snapshot row names can be removed before it is copied. The wait is bounded:
-  a removal waiting on the lock is deferred, never dropped. Tests: `TestBackup_MediaConsistentWithSnapshot` (a
-  conversion commits and removes its original during the backup), `TestBackup_RemovalWaitsForLock`.
+- `klog backup --media DEST` makes the database snapshot and the file copies consistent. Every removal of a file or
+  folder under `data/media/` or `data/chunks/` (a conversion's old original after commit, an upload cancel, the
+  chunk folder deleted by assembly, the 03:00 cleanup, the invite purge, the demo reset) holds a shared `flock` on
+  `data/locks/file-removals`, in the server and in every CLI process. The backup takes that lock exclusively, runs
+  `VACUUM INTO`, copies `data/media/` and `data/chunks/` (hard links when `DEST` is on the same file system,
+  copies otherwise), and releases the lock. A chunk file is in place before the `Write` that records its index
+  (9.3), so every index in the snapshot has its file; files added meanwhile are extras no row names, and no file a
+  snapshot row names can be removed before it is copied. A removal waiting on the lock is deferred, never
+  dropped. Every copied file is fsynced, then every directory written once its entries are final, `DEST`'s own
+  directory last, before success is reported. Tests: `TestBackup_MediaConsistentWithSnapshot` (a conversion
+  commits and removes its original during the backup), `TestBackup_ChunksConsistentWithSnapshot` (a chunk
+  arrives and an assembly deletes its folder during the backup), `TestBackup_RemovalWaitsForLock`.
 
 ---
 
@@ -1801,7 +1806,7 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 | `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names). While a server holds `data/klog.lock` it prints PHP's skip warning ("Another demo:reset is already running; skipping.") and exits 0, as `DemoReset.php` lines 36 to 42 do on a held lock, so a deploy script that still calls it does not fail; the running server resets the demo itself (at start and on its schedule) |
 | `klog seed` | `db:seed` | Dev seeders (plan), behaving as `db:seed` does: it runs on any database, with no refusal when it has users |
 | `klog import-laravel --from=DIR --to=DIR` | none | Section 14 |
-| `klog backup DEST` | none | 4.6. Reads an older schema unchanged (4.3); `--media` adds the consistent media copy |
+| `klog backup DEST` | none | 4.6. Reads an older schema unchanged (4.3); `--media` adds consistent copies of `data/media/` and `data/chunks/` |
 | `klog secrets status` | none | 4.6. Counts sealed values by the secret that opens them (current first, then each previous one), never prints a secret or a value |
 | `klog maintenance on\|off` | `down`, `up` | 8.4 |
 | `klog config check` | none | Effective config, redacted; nginx size |
