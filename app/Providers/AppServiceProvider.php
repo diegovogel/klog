@@ -2,13 +2,11 @@
 
 namespace App\Providers;
 
-use App\Http\SameOriginUrlGenerator;
 use App\Listeners\StampAuthCreatedAt;
 use App\Models\User;
 use App\Services\AssetManifest;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -27,8 +25,6 @@ class AppServiceProvider extends ServiceProvider
     {
         Request::setAllowedHttpMethodOverride([]);
 
-        $this->registerUrlGenerator();
-
         $this->app->singleton(AssetManifest::class, fn () => new AssetManifest([
             'css' => resource_path('css'),
             'js' => resource_path('js'),
@@ -45,28 +41,6 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, StampAuthCreatedAt::class);
 
         $this->configureDemoRateLimiters();
-    }
-
-    /**
-     * Bind `url` to SameOriginUrlGenerator, built as RoutingServiceProvider builds
-     * Laravel's (its `extend` callbacks, which set the session and key resolvers,
-     * still run on it).
-     */
-    private function registerUrlGenerator(): void
-    {
-        $this->app->singleton('url', function (Application $app): SameOriginUrlGenerator {
-            $routes = $app['router']->getRoutes();
-
-            $app->instance('routes', $routes);
-
-            return new SameOriginUrlGenerator(
-                $routes,
-                $app->rebinding('request', function (Application $app, Request $request): void {
-                    $app['url']->setRequest($request);
-                }),
-                $app['config']['app.asset_url'],
-            );
-        });
     }
 
     /**

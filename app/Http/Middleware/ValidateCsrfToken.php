@@ -65,22 +65,13 @@ class ValidateCsrfToken extends BaseValidateCsrfToken
     protected function isCrossOrigin(Request $request): bool
     {
         $origin = (string) $request->headers->get('Origin', '');
+        $site = (string) $request->headers->get('Sec-Fetch-Site', '');
 
-        switch ((string) $request->headers->get('Sec-Fetch-Site', '')) {
-            case '':
-                break;
-            case 'same-origin':
-            case 'none':
-                return false;
-            default:
-                return ! $this->isTrustedOrigin($origin);
-        }
-
-        if ($origin === '') {
+        if ($site === 'same-origin' || $site === 'none') {
             return false;
         }
 
-        if (GoUrl::host($origin) === (string) $request->headers->get('Host', '')) {
+        if ($site === '' && ($origin === '' || GoUrl::host($origin) === (string) $request->headers->get('Host', ''))) {
             return false;
         }
 
@@ -92,10 +83,6 @@ class ValidateCsrfToken extends BaseValidateCsrfToken
      */
     protected function isTrustedOrigin(string $origin): bool
     {
-        if ($origin === '') {
-            return false;
-        }
-
         $parts = parse_url((string) config('app.url'));
 
         if (! is_array($parts) || ! isset($parts['scheme'], $parts['host'])) {

@@ -17,6 +17,8 @@ class GoUrl
 
     /**
      * The host (with any port) Go's `url.Parse` returns for the URL, or null when it returns an error.
+     *
+     * Go's special case for `*` needs no branch here: it takes the general path to an empty host.
      */
     public static function host(string $rawUrl): ?string
     {
@@ -26,21 +28,13 @@ class GoUrl
             return null;
         }
 
-        if ($url === '*') {
-            return self::validFragment($fragment) ? '' : null;
-        }
-
         $scheme = self::scheme($url, $rest);
 
         if ($scheme === null) {
             return null;
         }
 
-        if (str_ends_with($rest, '?') && substr_count($rest, '?') === 1) {
-            $rest = substr($rest, 0, -1);
-        } else {
-            $rest = explode('?', $rest, 2)[0];
-        }
+        $rest = explode('?', $rest, 2)[0];
 
         $host = '';
 

@@ -83,7 +83,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   present and not `same-origin` or `none`, or, without it, when the `Origin` host is not the `Host` header. Either
   is forgiven when `Origin` is exactly APP_URL's origin. `_method` is resolved by `OverrideHttpMethod` alone
   (Symfony's override is off): only on a POST, only from a urlencoded or JSON body, only `PATCH`, `PUT` or `DELETE`.
-  `back()` trusts only a same-origin `Referer` (`SameOriginUrlGenerator`). `HandleCors` is removed (no API).
+  `back()` trusts only a same-origin `Referer` (global `DropForeignReferer` removes any other).
+  `HandleCors` is removed (no API).
 - **Two-tier roles, invite-based onboarding, deactivation over deletion** — every user has a `UserRole` (`admin`
   or `member`). Admins manage application settings + users from `/settings` (admin sections gated by the `admin`
   middleware alias, registered in `bootstrap/app.php`). New users are invited via `settings.users.invite`, which

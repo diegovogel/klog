@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AssetController;
 use App\Http\Middleware\BlockInDemo;
+use App\Http\Middleware\DropForeignReferer;
 use App\Http\Middleware\EnsureTwoFactorChallenge;
 use App\Http\Middleware\EnsureUserActive;
 use App\Http\Middleware\OverrideHttpMethod;
@@ -40,6 +41,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Symfony's own override is off (AppServiceProvider). This applies the
         // app's `_method` rule, after maintenance and the size check, before routing.
         $middleware->append(OverrideHttpMethod::class);
+
+        // back() and the failed-validation redirect trust only a same-origin Referer.
+        $middleware->append(DropForeignReferer::class);
 
         // Laravel's token check plus Go's cross-origin header check, no XSRF-TOKEN.
         $middleware->web(replace: [BaseValidateCsrfToken::class => ValidateCsrfToken::class]);

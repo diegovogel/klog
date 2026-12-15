@@ -77,7 +77,8 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   present and not `same-origin` or `none`, or, without it, when the `Origin` host is not the `Host` header. Either
   is forgiven when `Origin` is exactly APP_URL's origin. `_method` is resolved by `OverrideHttpMethod` alone
   (Symfony's override is off): only on a POST, only from a urlencoded or JSON body, only `PATCH`, `PUT` or `DELETE`.
-  `back()` trusts only a same-origin `Referer` (`SameOriginUrlGenerator`). `HandleCors` is removed (no API).
+  `back()` trusts only a same-origin `Referer` (global `DropForeignReferer` removes any other).
+  `HandleCors` is removed (no API).
 - **Web clipping content extraction** — `clippings:fetch-content` fetches page HTML via Laravel's HTTP client,
   strips non-content elements, and stores minimal structural HTML (headings, paragraphs, lists). Runs daily at 01:00.
   No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped.

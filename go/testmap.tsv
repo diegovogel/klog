@@ -385,11 +385,8 @@ tests/Feature/MemoryTaggingTest.php	memory tagging	it restores a soft deleted ta
 tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into the DELETE it names in a urlencoded body	pending		3
 tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into PATCH or PUT	pending		3
 tests/Feature/MethodOverrideTest.php	_method override	it keeps a POST a POST for any other value	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method in the query string	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it ignores the X HTTP Method Override header	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method in a multipart body	pending		3
 tests/Feature/MethodOverrideTest.php	_method override	it reads_ method from a JSON body	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it ignores a JSON_ method that is not a string	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywhere but a string field of a urlencoded or JSON body	pending		3
 tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	pending		3
 tests/Feature/MethodOverrideTest.php	_method override	it answers 405 to an overridden method the route does not have	pending		3
 tests/Feature/MethodOverrideTest.php	_method override	it cannot skip the CSRF token with_ method GET	pending		3

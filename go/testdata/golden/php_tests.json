@@ -53,7 +53,7 @@
       "tests/Feature/MemoryDeletionTest.php": "92efd0d6373eafa4bb169bcf843bf64ec51fb395740092d0153db73d8592d651",
       "tests/Feature/MemoryModelTest.php": "8b65314519bf519c2042ac772f60f2b5b549a0feddc467caab0d673cd7dc1870",
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
-      "tests/Feature/MethodOverrideTest.php": "f453d84f8c34b2ac249793d11dbc384db3ef760bf75f0c845133b510826210b8",
+      "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
       "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
       "tests/Feature/PublicHttpClientTest.php": "9f4b8a0de2e0c629f7b08afa6bbd48d3fa4d05dbd694de84136ea9088e3786de",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
@@ -2159,27 +2159,18 @@
     {
       "file": "tests/Feature/MethodOverrideTest.php",
       "describe": "_method override",
-      "it": "it ignores_ method in the query string"
-    },
-    {
-      "file": "tests/Feature/MethodOverrideTest.php",
-      "describe": "_method override",
-      "it": "it ignores the X HTTP Method Override header"
-    },
-    {
-      "file": "tests/Feature/MethodOverrideTest.php",
-      "describe": "_method override",
-      "it": "it ignores_ method in a multipart body"
-    },
-    {
-      "file": "tests/Feature/MethodOverrideTest.php",
-      "describe": "_method override",
       "it": "it reads_ method from a JSON body"
     },
     {
       "file": "tests/Feature/MethodOverrideTest.php",
       "describe": "_method override",
-      "it": "it ignores a JSON_ method that is not a string"
+      "it": "it ignores_ method anywhere but a string field of a urlencoded or JSON body",
+      "datasets": [
+        "in the query string",
+        "the X-HTTP-Method-Override header",
+        "in a multipart body",
+        "a JSON value that is not a string"
+      ]
     },
     {
       "file": "tests/Feature/MethodOverrideTest.php",

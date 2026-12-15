@@ -2,6 +2,8 @@
 
 use App\Models\Memory;
 use App\Models\User;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
 
 describe('_method override', function () {
     beforeEach(function () {
@@ -14,7 +16,7 @@ describe('_method override', function () {
         $this->post($this->uri, ['_method' => $method])
             ->assertRedirect('/');
 
-        expect(Memory::find($this->memory->id))->toBeNull();
+        $this->assertSoftDeleted($this->memory);
     })->with([
         'DELETE' => 'DELETE',
         'lower case' => 'delete',
@@ -36,7 +38,7 @@ describe('_method override', function () {
             ->assertStatus(405)
             ->assertJsonPath('message', "The POST method is not supported for route memories/{$this->memory->id}. Supported methods: DELETE.");
 
-        expect(Memory::find($this->memory->id))->not->toBeNull();
+        $this->assertNotSoftDeleted($this->memory);
     })->with([
         'GET' => 'GET',
         'HEAD' => 'HEAD',
@@ -51,42 +53,26 @@ describe('_method override', function () {
         'an array' => [['x']],
     ]);
 
-    it('ignores _method in the query string', function () {
-        $this->post($this->uri.'?_method=DELETE', [], ['Accept' => 'application/json'])
-            ->assertStatus(405);
-
-        expect(Memory::find($this->memory->id))->not->toBeNull();
-    });
-
-    it('ignores the X-HTTP-Method-Override header', function () {
-        $this->post($this->uri, [], ['Accept' => 'application/json', 'X-HTTP-Method-Override' => 'DELETE'])
-            ->assertStatus(405);
-
-        expect(Memory::find($this->memory->id))->not->toBeNull();
-    });
-
-    it('ignores _method in a multipart body', function () {
-        $this->call('POST', $this->uri, ['_method' => 'DELETE'], [], [], [
-            'CONTENT_TYPE' => 'multipart/form-data; boundary=----klog',
-            'HTTP_ACCEPT' => 'application/json',
-        ])->assertStatus(405);
-
-        expect(Memory::find($this->memory->id))->not->toBeNull();
-    });
-
     it('reads _method from a JSON body', function () {
         $this->postJson($this->uri, ['_method' => ' delete '])
             ->assertRedirect('/');
 
-        expect(Memory::find($this->memory->id))->toBeNull();
+        $this->assertSoftDeleted($this->memory);
     });
 
-    it('ignores a JSON _method that is not a string', function () {
-        $this->postJson($this->uri, ['_method' => ['DELETE']])
-            ->assertStatus(405);
+    it('ignores _method anywhere but a string field of a urlencoded or JSON body', function (Closure $send) {
+        $send($this)->assertStatus(405);
 
-        expect(Memory::find($this->memory->id))->not->toBeNull();
-    });
+        $this->assertNotSoftDeleted($this->memory);
+    })->with([
+        'in the query string' => fn (TestCase $test): TestResponse => $test->post($test->uri.'?_method=DELETE', [], ['Accept' => 'application/json']),
+        'the X-HTTP-Method-Override header' => fn (TestCase $test): TestResponse => $test->post($test->uri, [], ['Accept' => 'application/json', 'X-HTTP-Method-Override' => 'DELETE']),
+        'in a multipart body' => fn (TestCase $test): TestResponse => $test->call('POST', $test->uri, ['_method' => 'DELETE'], [], [], [
+            'CONTENT_TYPE' => 'multipart/form-data; boundary=----klog',
+            'HTTP_ACCEPT' => 'application/json',
+        ]),
+        'a JSON value that is not a string' => fn (TestCase $test): TestResponse => $test->postJson($test->uri, ['_method' => ['DELETE']]),
+    ]);
 
     it('overrides only a POST', function () {
         $this->patch($this->uri, ['_method' => 'DELETE'], ['Accept' => 'application/json'])

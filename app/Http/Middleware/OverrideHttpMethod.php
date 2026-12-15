@@ -24,7 +24,7 @@ class OverrideHttpMethod
     /**
      * @var list<string>
      */
-    public const OVERRIDABLE_METHODS = ['PATCH', 'PUT', 'DELETE'];
+    private const OVERRIDABLE_METHODS = ['PATCH', 'PUT', 'DELETE'];
 
     /**
      * Handle an incoming request.
