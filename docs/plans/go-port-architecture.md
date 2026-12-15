@@ -49,7 +49,7 @@ added then.
 | D19 | Recovery code verified, then removed: two parallel requests can both spend one code | `TwoFactorService.php` | Go finds the matching hash first, then removes exactly that hash inside one write transaction and fails if it is already gone (4.4) | n/a | n/a |
 | D20 | `lockForUpdate` is a no-op on SQLite; concurrent last-admin changes give the loser a 500 | `UserManagementController.php` | Go serializes on the single writer. Parity asserts "one admin remains", never the loser's status | n/a | n/a |
 | D21 | Restoring a trashed `Tag` (from `new_tags` on `POST /memories`, through `Tag::findOrCreateByName`) does not reindex the other memories pivoted to it | `Tag.php` lines 35 to 51, no observer on `Tag` | Fix in PHP: restoring a trashed tag in `Tag::findOrCreateByName` reindexes the tag's other live memories, with a PHP test. Go ports it: restore exactly as PHP (lookup by slug including trashed rows, restore) and reindex those memories in the same transaction, so the index invariant of 4.5 holds. Visible only when those memories were reindexed while the tag was trashed, and no route trashes a tag (only hand edits do). No Go code path soft-deletes a tag; one added later reindexes the affected memories | 5 | Copy |
-| D22 | `back()` trusts any `Referer` host; Symfony also accepts `X-HTTP-Method-Override`, `_method` in the query string, and any `_method` value: `_method=GET` routes a POST as a GET, which skips CSRF, and a value that is not all letters throws `SuspiciousOperationException` (a 400) | `UrlGenerator::previous`, Symfony `Request::getMethod` | Fix in PHP: `back()` uses the `Referer` only when it is same origin (else the session's previous URL, else `/`); `X-HTTP-Method-Override` is ignored; `_method` overrides only a POST, is read only from a urlencoded or JSON body (never the query string or a multipart part: no app form sends one there), and applies only when it is `PATCH`, `PUT` or `DELETE` (Symfony's `setAllowedHttpMethodOverride`), any other value being ignored, so `_method=GET` can no longer skip CSRF and no `_method` gives a 400; a POST with `_method=DELETE` to a route without DELETE answers 405 as now. Each with a PHP test. Go ports the fixed rule on every POST row (2.4) | 3 | Copy |
+| D22 | `back()` trusts any `Referer` host; Symfony also accepts `X-HTTP-Method-Override`, `_method` in the query string, and any `_method` value: `_method=GET` routes a POST as a GET, which skips CSRF, and a value that is not all letters throws `SuspiciousOperationException` (a 400) | `UrlGenerator::previous`, Symfony `Request::getMethod` | Fix in PHP: `back()` uses the `Referer` only when it is same origin (else the session's previous URL, else `/`); `X-HTTP-Method-Override` is ignored; `_method` overrides only a POST, is read only from a urlencoded or JSON body (never the query string or a multipart part: no app form sends one there), and applies only when, trimmed as `TrimStrings` trims input, it is `PATCH`, `PUT` or `DELETE` (Symfony's `setAllowedHttpMethodOverride`; the PHP test pins `_method=%20DELETE%20`), any other value being ignored, so `_method=GET` can no longer skip CSRF and no `_method` gives a 400; a POST with `_method=DELETE` to a route without DELETE answers 405 as now. Each with a PHP test. Go ports the fixed rule on every POST row (2.4) | 3 | Copy |
 | D23 | Laravel's `Hash::check` throws on `$2a$` hashes (500) | parity spike F2 | Go writes `$2y$` only | n/a | n/a |
 | D24 | Demo reset failure leaves the site in maintenance mode | `DemoReset.php` | Copy (the next successful reset clears it) | n/a | n/a |
 | D25 | `HostValidator` accepted CGNAT (`100.64.0.0/10`, also Tailscale's range), multicast (`224.0.0.0/4`, `ff00::/8`), benchmarking (`198.18.0.0/15`), the documentation ranges and NAT64 (`64:ff9b::/96`, which can embed `127.0.0.1`) as public | `HostValidator.php` before PR 53 | Fixed in PHP (PR 53): one list, `HostValidator::NON_PUBLIC_SUBNETS`. `netguard` uses the same list; `hostvalidator_ips.json` is generated from PHP and checked in both directions | done | n/a |
@@ -399,13 +399,14 @@ asset version. No context lookups, no container.
   keys. `encoding/json` replaces invalid UTF-8 instead of failing, so the parser checks `utf8.Valid` first.
 - `_method` follows D22's fixed rule, on every POST row, not only on patterns that have a PATCH or DELETE row. Only
   a POST is overridden, and only by a `_method` from a urlencoded or JSON body (never the query string, a multipart
-  part or `X-HTTP-Method-Override`) whose value, uppercased as Symfony does, is `PATCH`, `PUT` or `DELETE`. Any other
-  value (`GET`, `POST`, an unknown verb, anything that is not all letters) is ignored and the request stays a POST,
-  so `_method=GET` cannot skip CSRF and no `_method` gives a 400. The override is resolved before routing (2.2 step
-  8): the request goes to the row with that method and pattern, else gets the 405 of an unmatched method (2.8) with
-  the overridden method in the message (`_method=PUT` gives "The PUT method is not supported..."), so
-  `_method=DELETE` on `POST /memories` is 405, as in PHP. Real PATCH and DELETE requests match their own rows (the
-  JavaScript sends a real DELETE to cancel an upload).
+  part or `X-HTTP-Method-Override`) whose value, trimmed as `TrimStrings` trims it (`Str::trim`, which runs before
+  routing in PHP) and uppercased as Symfony does, is `PATCH`, `PUT` or `DELETE`. Any other value (`GET`, `POST`, an
+  unknown verb, anything that is not all letters) is ignored and the request stays a POST, so `_method=GET` cannot
+  skip CSRF and no `_method` gives a 400. The override is resolved before routing (2.2 step 8): the request goes to
+  the row with that method and pattern, else gets the 405 of an unmatched method (2.8) with the overridden method in
+  the message (`_method=PUT` gives "The PUT method is not supported..."), so `_method=DELETE` on `POST /memories` is
+  405, as in PHP. Real PATCH and DELETE requests match their own rows (the JavaScript sends a real DELETE to cancel
+  an upload).
 - Each form has one struct and one parse function in `web/forms_*.go`, for example
   `func parseInitUpload(in *Input, lim media.Limits) (initUploadForm, *validate.Errors)`. The function checks the
   rules in the order PHP declares them, using `validate` helpers for the messages. There is no rule engine and no
@@ -420,6 +421,7 @@ asset version. No context lookups, no container.
 | Query string | The first 1,000 fields are kept and later ones ignored, counted apart from the body, as PHP counts it. No length limit of its own beyond `MaxHeaderBytes` |
 | JSON (any unsafe row) | Read up to the body limit, as PHP reads it. A body that does not decode to an object is empty input (2.4) |
 | `uploads.chunk` | The body limit. The chunk part is spooled to disk, never held in memory, so a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation and gets the 422 `max` message, as in PHP |
+| One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default the server's value read in phase 3, 100 MiB until then). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
 | File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
 | Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored |
 
@@ -487,6 +489,10 @@ applies in every mode. Client IP: if the direct peer is not trusted, it is the p
 skipping trusted addresses; the first untrusted address wins, and when every entry is trusted the leftmost
 trusted one is used. `*`, `0.0.0.0/0` and `::/0` refuse to start. The demo behind Cloudflare adds Cloudflare's
 ranges to the setting; nginx appends (2.7), so nothing is lost.
+
+A request is HTTPS (Symfony's `isSecure`) when the direct peer is trusted and its `X-Forwarded-Proto` is `https`
+(nginx sets it, 2.7), as PHP-FPM sees `HTTPS=on` from nginx; otherwise it is not. Only cookie `Secure` uses this
+(5.1, `KLOG_SESSION_SECURE_COOKIE`).
 
 ### 2.7 nginx (reviewed artifact `go/deploy/nginx-klog.conf`)
 
@@ -912,7 +918,7 @@ PHP's database uses the rollback journal, so the file alone was always complete.
 
 | Item | Client | Server |
 |---|---|---|
-| Session | Cookie `klog_session`: 32 random bytes, base64url. `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only when `KLOG_SESSION_SECURE_COOKIE` is true (PHP's `SESSION_SECURE_COOKIE`, `config/session.php` line 172, unset by default, so not `Secure`), `Max-Age` = `KLOG_SESSION_LIFETIME` minutes, re-sent on every response that has a session | `sessions(id_hash BLOB PRIMARY KEY, user_id INTEGER, auth_at INTEGER, two_factor_ok INTEGER, csrf_token TEXT, data TEXT, created_at INTEGER, last_seen_at INTEGER)`; `id_hash` = SHA-256 of the cookie value |
+| Session | Cookie `klog_session`: 32 random bytes, base64url. `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` as 5.1's cookie rule says, `Max-Age` = `KLOG_SESSION_LIFETIME` minutes, re-sent on every response that has a session | `sessions(id_hash BLOB PRIMARY KEY, user_id INTEGER, auth_at INTEGER, two_factor_ok INTEGER, csrf_token TEXT, data TEXT, created_at INTEGER, last_seen_at INTEGER)`; `id_hash` = SHA-256 of the cookie value |
 | Signed-in user, epoch stamp | | `user_id`, `auth_at` (PHP `auth.created_at`) |
 | 2FA passed in this session | | `two_factor_ok` (PHP `two_factor_confirmed`) |
 | CSRF token | `_token` fields, `<meta name="csrf-token">` | `csrf_token`: 40 alphanumeric characters (Laravel's length) |
@@ -1192,7 +1198,7 @@ values with secrets redacted and the nginx size from 2.7. No `.env` library.
 | `KLOG_PREVIOUS_SECRETS` (secret) | `APP_PREVIOUS_KEYS` | empty | Comma list, same format; opened but never used to seal |
 | `KLOG_TRUSTED_PROXIES` | `DEMO_TRUSTED_PROXIES` (and FPM's `REMOTE_ADDR`) | `127.0.0.1/32,::1/128` | CIDR list; `*`, `0.0.0.0/0`, `::/0` refuse to start |
 | `KLOG_SESSION_LIFETIME` | `SESSION_LIFETIME` | `120` (minutes) | 5 to 525600 |
-| `KLOG_SESSION_SECURE_COOKIE` | `SESSION_SECURE_COOKIE` | unset (cookies not `Secure`, as PHP's default) | bool. Sets `Secure` on the session, remember and `two_factor_remember` cookies, as PHP's `session.secure` does for every cookie the app sets. The importer reports PHP's value to carry over (section 14) |
+| `KLOG_SESSION_SECURE_COOKIE` | `SESSION_SECURE_COOKIE` | unset | Three states, as PHP's `session.secure`: true, every cookie the app sets is `Secure`; false, none is; unset (PHP's default), a cookie is `Secure` exactly when the request is HTTPS, as Symfony's `Response::prepare` marks cookies whose `secure` is null (`setSecureDefault`). Applies to the session, remember and `two_factor_remember` cookies. The importer reports PHP's value to carry over (section 14) |
 | `KLOG_BCRYPT_COST` | `BCRYPT_ROUNDS` | `12` | 10 to 15 |
 | `KLOG_LOG_LEVEL` | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `KLOG_MAIL_TRANSPORT` | `MAIL_MAILER` | `smtp` | `smtp` or `log` (log writes recipient and subject only) |
@@ -1210,6 +1216,7 @@ values with secrets redacted and the nginx size from 2.7. No `.env` library.
 | `KLOG_UPLOAD_MAX_FILE_SIZE` | `UPLOAD_MAX_FILE_SIZE` (in MB there) | unset: `app` uses `demo.Policy.MaxUploadSize(524288000)`, so `524288000`, or `26214400` when `KLOG_DEMO`; `config` keeps a value only when the variable is set, and a set value wins in demo too, as PHP | Bytes, 1048576 to 5368709120. PHP's value is in MB: multiply it by 1048576. The validation error says so |
 | `KLOG_UPLOAD_SESSION_TTL` | `UPLOAD_SESSION_TTL` | `24` (hours) | 1 to 720 |
 | `KLOG_MAX_REQUEST_SIZE` | PHP `post_max_size` / the 100 MB proxy limit | `104857600` (bytes) | 1048576 to 2147483648 |
+| `KLOG_UPLOAD_PART_MAX_SIZE` | PHP `upload_max_filesize` | the server's value (phase 3), `104857600` until read | bytes, at most `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_SPOOL_DISK_BUDGET` | none (PHP's FPM pool bounds spooling instead, 2.5) | `1073741824` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_BODY_MEMORY_BUDGET` | none (PHP's FPM pool bounds memory instead, 2.5) | `268435456` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_IMAGE_MAX_DIMENSION` | `IMAGE_MAX_DIMENSION` | `2048` | 256 to 8192 |
@@ -1979,8 +1986,8 @@ still needs the token, `_method=DELETE` on `POST /memories` is 405 with no sessi
 letters is ignored, the query string and a multipart part never override), `TestMultipart_FilePartsPastTheLimit`
 (21 and 150 file parts both give the 20-file message and no 413; parsing stops after 1,100 parts),
 `TestUploads_OverlappingChunks` (D37: one assembled file, every index recorded), `TestFeed_TieOrderMatchesPHP`
-(`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (not `Secure` when unset, even with an https
-`KLOG_URL`), `TestErrorMail_FullQueueWaits` (a full queue blocks the logger and drops nothing),
+(`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (true, false, and unset on an HTTPS and a plain
+request, for all three cookies), `TestErrorMail_FullQueueWaits` (a full queue blocks the logger and drops nothing),
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
 `TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDs`, `TestServe_ShutdownWithLongRequest`,
 `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
@@ -2025,10 +2032,15 @@ cutover; the last version with it is tagged).
    37). Never touch other values. The config step carries `SESSION_SECURE_COOKIE` over: the report prints the
    `KLOG_SESSION_SECURE_COOKIE` line for the Go env file, or says to leave it unset when PHP's is unset.
 2. Refuse when `--to` has a database, or when the source app may still be running: `<from>/storage/framework/down`
-   must exist (the cutover runs `php artisan down` and stops the queue worker first), and neither `<db>-journal`
-   nor `<db>-wal` may exist. Laravel's SQLite uses the rollback journal (`journal_mode` is null in
-   `config/database.php`), so a hot journal is the sign of a write in progress, and `immutable=1` would read such
-   a file inconsistently.
+   must exist (the cutover runs `php artisan down` and stops the queue worker first; `down` also stops Laravel's
+   scheduler from starting tasks, since none of the app's tasks runs in maintenance mode), and neither
+   `<db>-journal` nor `<db>-wal` may exist. A task that started before `down` (a screenshot or fetch run) can still
+   be writing, so the cutover steps wait until no `artisan` process of the site runs, and the importer checks it
+   too: it records the source database's size, modification time and SHA-256 before opening it and again after the
+   last file is copied, and fails the import if they differ or a journal file appeared (on Linux it also refuses to
+   start while a process whose working folder is `<from>` runs `artisan`, read from `/proc`). Laravel's SQLite uses
+   the rollback journal (`journal_mode` is null in `config/database.php`), so a hot journal is the sign of a write
+   in progress, and `immutable=1` would read such a file inconsistently.
 3. Open the Laravel database with `mode=ro&immutable=1` (no lock or journal files appear in the source folder).
    Every text, date and datetime column is selected as `CAST(col AS TEXT)` (integer columns are read as
    integers): the driver decodes
@@ -2073,7 +2085,8 @@ codes work; every media file has the same SHA-256 at its new path; an incomplete
 completed one attaches, with its chunks and file verified, and a session missing its chunks is copied and listed;
 search lists match; the source database and folder are byte-for-byte unchanged afterwards (the test lists and hashes
 every file under `<from>` before and after, which also proves that `mode=ro&immutable=1` left no lock or journal
-file); running twice, onto a non-empty target, without the `down` marker or beside a `-journal` file refuses.
+file); running twice, onto a non-empty target, without the `down` marker or beside a `-journal` file refuses; a
+write to the source database during the import fails it (`TestImport_SourceChangedDuringImport`).
 
 ---
 
@@ -2251,7 +2264,7 @@ Riskiest three, in order:
 |---|---|---|
 | Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D36, D38, D39 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Checked with `deploy/nginx-klog.conf` in phase 3. If nginx answers it, parity skips the case as transport-level; if it passes it through, PHP first answers `net/http`'s plain-text 400 | Phase 3 |
-| PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Phase 3 reads the server's values (with Diego's OK for the read); `KLOG_MAX_REQUEST_SIZE`'s default becomes the server's `post_max_size`, and `max_input_vars` the field count of 2.5 if it is not 1,000. For `upload_max_filesize`, phase 3 reads the server's value and gives the parity target's `php -S` the same with `-d`. The 422 `max` for an oversized chunk (2.5) holds while that value is above the chunk; below it PHP answers Laravel's `uploaded` message ("The chunk failed to upload.") instead, and this row is reopened | Phase 3 |
+| PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Phase 3 reads the server's values (with Diego's OK for the read); `KLOG_MAX_REQUEST_SIZE`'s default becomes the server's `post_max_size`, and `max_input_vars` the field count of 2.5 if it is not 1,000. `upload_max_filesize` becomes `KLOG_UPLOAD_PART_MAX_SIZE`'s default and goes to the parity target's `php -S` with `-d`, so a file part over it gets Laravel's `uploaded` message on both sides (2.5), chunks included | Phase 3 |
 | Fix the empty-slug tag collapse (D27) in PHP before the port, or after cutover | Copy now, candidate after cutover | Phase 5 |
 | PHP's feed order for memories that share a `memory_date` (`latest('memory_date')` has no tie-break) | `id DESC`, confirmed against PHP with `feed_order.json`; if PHP's order differs, Go's `ORDER BY` copies it, and parity compares the order exactly (4.2) | Phase 5 |
 | Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |
