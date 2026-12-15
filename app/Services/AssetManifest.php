@@ -2,10 +2,7 @@
 
 namespace App\Services;
 
-use FilesystemIterator;
-use RecursiveDirectoryIterator;
-use RecursiveIteratorIterator;
-use SplFileInfo;
+use Illuminate\Support\Facades\File;
 
 /**
  * Lists the front-end files that are served as they are, with no build step,
@@ -82,8 +79,8 @@ class AssetManifest
 
     /**
      * Every asset file, keyed by relative path (for example "js/lib/http.js")
-     * and sorted by it in byte order. Links are skipped: a link could point
-     * at a file outside the folders.
+     * and sorted by it in byte order. Links are skipped, because a link could
+     * point at a file outside the folders, and so are dotfiles and dot folders.
      *
      * @return array<string, string>
      */
@@ -96,24 +93,16 @@ class AssetManifest
         $files = [];
 
         foreach ($this->directories as $prefix => $directory) {
-            $directory = rtrim($directory, '/\\');
-
             if (! is_dir($directory)) {
                 continue;
             }
 
-            $iterator = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)
-            );
-
-            /** @var SplFileInfo $file */
-            foreach ($iterator as $file) {
-                if ($file->isLink() || ! $file->isFile() || ! isset(self::CONTENT_TYPES[$file->getExtension()])) {
+            foreach (File::allFiles($directory) as $file) {
+                if ($file->isLink() || ! isset(self::CONTENT_TYPES[$file->getExtension()])) {
                     continue;
                 }
 
-                $relativeToDirectory = substr($file->getPathname(), strlen($directory) + 1);
-                $relativePath = $prefix.'/'.str_replace(DIRECTORY_SEPARATOR, '/', $relativeToDirectory);
+                $relativePath = $prefix.'/'.str_replace('\\', '/', $file->getRelativePathname());
 
                 $files[$relativePath] = $file->getPathname();
             }
