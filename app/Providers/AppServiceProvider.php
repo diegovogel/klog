@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Listeners\StampAuthCreatedAt;
 use App\Models\User;
+use App\Services\AssetManifest;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -19,7 +20,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(AssetManifest::class, fn () => new AssetManifest([
+            'css' => resource_path('css'),
+            'js' => resource_path('js'),
+        ]));
     }
 
     /**

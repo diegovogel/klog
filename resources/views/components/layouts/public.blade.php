@@ -16,7 +16,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96">
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <x-layouts.assets />
 </head>
 <body>
     <x-demo-banner />

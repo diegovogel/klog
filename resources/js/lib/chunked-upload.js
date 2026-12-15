@@ -1,3 +1,5 @@
+import { post, del } from './http.js'
+
 /**
  * Upload a file in chunks via AJAX.
  *
@@ -13,7 +15,7 @@
 export async function uploadFileChunked (file, { initUrl, chunkUrl, chunkSize = 2 * 1024 * 1024, onProgress, signal }) {
     const totalChunks = Math.ceil(file.size / chunkSize)
 
-    const initResponse = await window.axios.post(initUrl, {
+    const initResponse = await post(initUrl, {
         original_filename: file.name,
         mime_type: file.type,
         total_size: file.size,
@@ -32,7 +34,7 @@ export async function uploadFileChunked (file, { initUrl, chunkUrl, chunkSize = 
         formData.append('chunk_index', i)
 
         await uploadWithRetry(
-            () => window.axios.post(chunkUrl(uploadId), formData, { signal }),
+            () => post(chunkUrl(uploadId), formData, { signal }),
         )
 
         if (onProgress) {
@@ -50,7 +52,7 @@ export async function uploadFileChunked (file, { initUrl, chunkUrl, chunkSize = 
  */
 export async function cancelUpload (cancelUrl) {
     try {
-        await window.axios.delete(cancelUrl)
+        await del(cancelUrl)
     } catch {
         // Best effort — server cleanup will catch orphans
     }

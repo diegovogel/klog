@@ -150,6 +150,7 @@
     align-items: center;
     justify-content: center;
     background: rgba(250, 249, 247, 0.92);
+    -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
 }
 

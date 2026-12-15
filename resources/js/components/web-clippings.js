@@ -1,3 +1,5 @@
+import { get } from '../lib/http.js'
+
 /**
  * Web clippings repeater. Container element opts in via:
  *   - [data-web-clippings] wrapper
@@ -155,6 +157,6 @@ function looksLikePartialUrl (raw) {
 }
 
 function probeUrl (endpoint, url, signal) {
-    return window.axios.get(endpoint, { params: { url }, signal })
+    return get(endpoint, { params: { url }, signal })
         .then(res => res.data)
 }

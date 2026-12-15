@@ -1,18 +1,38 @@
 <?php
 
+use App\Http\Controllers\AssetController;
+use App\Http\Middleware\BlockInDemo;
+use App\Http\Middleware\EnsureTwoFactorChallenge;
+use App\Http\Middleware\EnsureUserActive;
+use App\Http\Middleware\RequireAdmin;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: env('HEALTH_CHECK_ENABLED', false) ? '/up' : null,
+        then: function (): void {
+            // Registered outside the "web" middleware group on purpose: asset
+            // requests start no session, set no cookie and need no CSRF token.
+            // Global middleware (SecurityHeaders) still applies.
+            Route::get('assets/{version}/{path}', [AssetController::class, 'show'])
+                ->where('path', '.*')
+                ->name('assets.show');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/login');
-        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->append(SecurityHeaders::class);
+
+        // CSS and JS were static files before and stayed reachable in maintenance
+        // mode. Keep that, so a page rendered just before "down" (every demo
+        // reset, every deploy) still gets its styles and scripts.
+        $middleware->preventRequestsDuringMaintenance(except: ['assets/*']);
 
         // In demo mode the per-IP write throttles must see the real client IP.
         // Trust ONLY the specific fronting proxy CIDRs given in DEMO_TRUSTED_PROXIES
@@ -30,10 +50,10 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         }
         $middleware->alias([
-            'two-factor' => \App\Http\Middleware\EnsureTwoFactorChallenge::class,
-            'admin' => \App\Http\Middleware\RequireAdmin::class,
-            'user-active' => \App\Http\Middleware\EnsureUserActive::class,
-            'block-in-demo' => \App\Http\Middleware\BlockInDemo::class,
+            'two-factor' => EnsureTwoFactorChallenge::class,
+            'admin' => RequireAdmin::class,
+            'user-active' => EnsureUserActive::class,
+            'block-in-demo' => BlockInDemo::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

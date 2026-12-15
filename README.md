@@ -40,10 +40,11 @@ only and uploads are limited to 25MB.
   that does.
 - **Mobile experience via PWA.** No additional work needed. I can always make a mobile app later if needed. If an API is
   needed, adding that would be trivial too.
-- **Vanilla CSS with Vite.** I was initially going to avoid any kind of build step or preprocessor for the sake of
-  longevity, but Laravel comes with Vite out of the box. It's nice for development because of HMR, plus it handles
-  minification, prefixing, and cache busting. However, I'm going to use vanilla CSS for styling so it can be easily
-  migrated to something else or used without a build step at all.
+- **Vanilla CSS and JS with no build step.** The stylesheets and scripts are served exactly as they are written:
+  plain CSS files joined with `@import`, and native JavaScript modules. There is no bundler or preprocessor
+  to become obsolete. Cache busting comes from a hash of the files in the asset path. The app used to be
+  built with Vite, which compiled the CSS nesting away. Now the CSS uses native nesting as is, so browsers from 2023
+  or later are required.
 - **SQLite database.** Lightweight, portable, and plenty powerful for this project.
 - **HTML saved in DB.** Memory text content will be HTML so we get rich text, and stored in the DB for better
   searchability. I considered Markdown for the content but decided against it to avoid depending on a parser.
