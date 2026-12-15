@@ -381,3 +381,39 @@ func TestTemplate_RemoveIsPrompt(t *testing.T) {
 		t.Error("the reaper's group survived")
 	}
 }
+
+func TestGoAppLog_KeepsEverythingButReadinessAndRequests(t *testing.T) {
+	log := "listening on http://127.0.0.1:5000\n" +
+		`{"time":"x","level":"INFO","msg":"request","status":200}` + "\n" +
+		`{"time":"x","level":"INFO","msg":"settings saved"}` + "\n" +
+		`{"time":"x","level":"ERROR","msg":"request","err":"boom"}` + "\n" +
+		"http: panic serving 127.0.0.1:1234: oops\n\n"
+	want := `{"time":"x","level":"INFO","msg":"settings saved"}` + "\n" +
+		`{"time":"x","level":"ERROR","msg":"request","err":"boom"}` + "\n" +
+		"http: panic serving 127.0.0.1:1234: oops\n"
+	if got := goAppLog(log); got != want {
+		t.Errorf("goAppLog =\n%s\nwant\n%s", got, want)
+	}
+	if got := goAppLog("listening on http://127.0.0.1:5000\n"); got != "" {
+		t.Errorf("readiness alone gave %q", got)
+	}
+}
+
+// A ~/.sqliterc must not reach the fixture writer. macOS's sqlite3 ignores
+// HOME, so this test can only fail on Linux (CI) without the -init override.
+func TestPHPWriter_IgnoresSqliterc(t *testing.T) {
+	bin, err := exec.LookPath("sqlite3")
+	if err != nil {
+		t.Skip("no sqlite3")
+	}
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".sqliterc"), []byte(".mode json\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	w := &phpWriter{dbPath: filepath.Join(t.TempDir(), "x.sqlite"), sqlite3: bin}
+	out, err := w.run("SELECT 1 AS a;")
+	if err != nil || out != "1" {
+		t.Errorf("run = %q, %v; want \"1\"", out, err)
+	}
+}

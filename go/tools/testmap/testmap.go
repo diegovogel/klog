@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/diegovogel/klog/parity/harness"
 	"github.com/diegovogel/klog/tools/internal/phptests"
@@ -256,7 +257,7 @@ func testFuncs(dir string) (map[string]bool, error) {
 		}
 		testingPkg := testingName(f)
 		for _, decl := range f.Decls {
-			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && testingPkg != "" && takesOnlyT(fn, testingPkg) {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && testingPkg != "" && isTestName(fn.Name.Name) && takesOnlyT(fn, testingPkg) {
 				funcs[fn.Name.Name] = true
 			}
 		}
@@ -275,6 +276,17 @@ func testingName(f *ast.File) string {
 		}
 	}
 	return ""
+}
+
+// isTestName applies go test's rule: "Test" alone, or followed by a rune that
+// is not a lower-case letter. go test never runs Testfoo, whatever its type.
+func isTestName(name string) bool {
+	rest, ok := strings.CutPrefix(name, "Test")
+	if !ok {
+		return false
+	}
+	r, _ := utf8.DecodeRuneInString(rest)
+	return rest == "" || !unicode.IsLower(r)
 }
 
 // takesOnlyT reports whether fn is func(name *testing.T) with no results.

@@ -35,7 +35,9 @@ func newPHPWriter(dbPath, appKey, repo string) (*phpWriter, error) {
 }
 
 func (w *phpWriter) run(sql string, args ...string) (string, error) {
-	argv := append([]string{"-batch", "-bail", "-noheader", "-cmd", ".timeout 5000"}, args...)
+	// -init os.DevNull keeps a user's ~/.sqliterc from changing the output
+	// format or running commands (-noinit is missing from older sqlite3 builds).
+	argv := append([]string{"-init", os.DevNull, "-batch", "-bail", "-noheader", "-cmd", ".timeout 5000"}, args...)
 	argv = append(argv, w.dbPath)
 	cmd := exec.Command(w.sqlite3, argv...)
 	cmd.Stdin = strings.NewReader("PRAGMA foreign_keys=ON;\n" + sql)

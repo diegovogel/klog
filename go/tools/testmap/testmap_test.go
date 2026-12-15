@@ -56,7 +56,8 @@ func writeModule(t *testing.T) string {
 	files := map[string]string{
 		"internal/web/web_test.go": "package web\n\nimport \"testing\"\n\nfunc TestA_One(t *testing.T) {}\n\n" +
 			"func TestWeb_Exists(t *testing.T) {}\n\ntype s struct{}\n\nfunc (s) TestMethod() {}\n\n" +
-			"func TestMain(m *testing.M) {}\n\nfunc TestHelper(t *testing.T, n int) {}\n\nfunc TestB(t testing.TB) {}\n",
+			"func TestMain(m *testing.M) {}\n\nfunc TestHelper(t *testing.T, n int) {}\n\nfunc TestB(t testing.TB) {}\n\n" +
+			"func Testlower(t *testing.T) {}\n",
 		"internal/web/ignored_test.go": "//go:build ignore\n\npackage web\n\nimport \"testing\"\n\nfunc TestGhost(t *testing.T) {}\n",
 		"internal/web/alias_test.go":   "package web\n\nimport tt \"testing\"\n\nfunc TestAliased(t *tt.T) {}\n",
 		"testdata/golden/x.json":       "{}\n",
@@ -115,6 +116,7 @@ func TestCheck(t *testing.T) {
 		{"target is TestMain", func(r []Row) []Row { r[3].Target = "internal/web.TestMain"; return r }, 4, "no func TestMain"},
 		{"target takes more than t", func(r []Row) []Row { r[3].Target = "internal/web.TestHelper"; return r }, 4, "no func TestHelper"},
 		{"target takes testing.TB", func(r []Row) []Row { r[3].Target = "internal/web.TestB"; return r }, 4, "no func TestB"},
+		{"target go test would not run", func(r []Row) []Row { r[3].Target = "internal/web.Testlower"; return r }, 4, "no func Testlower"},
 		{"target in an ignored file", func(r []Row) []Row { r[3].Target = "internal/web.TestGhost"; return r }, 4, "no func TestGhost"},
 		{"golden file missing", func(r []Row) []Row { r[4].Target = "nope.json#x"; return r }, 4, "no file testdata/golden/nope.json"},
 		{"golden without a case", func(r []Row) []Row { r[4].Target = "x.json"; return r }, 4, "want <file under testdata/golden/>#<case>"},

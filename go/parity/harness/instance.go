@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -217,7 +218,7 @@ func (i *Instance) Close() {
 // exception into a failure.
 func (i *Instance) requireQuiet() {
 	if log := i.AppLog(); log != "" {
-		i.t.Errorf("laravel.log is not empty:\n%.800s", log)
+		i.t.Errorf("the %s app logged something:\n%.800s", i.Target, log)
 	}
 	if _, ok := i.Mail.WaitFor(MaintainerEmail, 0); ok {
 		i.t.Error("an error mail was sent to the maintainer")
@@ -238,13 +239,40 @@ func (i *Instance) checkAlive(t testing.TB) {
 // warnings, or the Go binary's stdout and stderr.
 func (i *Instance) ServerLog() string { return readFile(i.serverLogPath()) }
 
-// AppLog is Laravel's storage/logs/laravel.log. Empty on the Go target.
+// AppLog is what the app logged besides normal traffic: Laravel's
+// storage/logs/laravel.log on PHP, and on Go every line of its stderr except
+// the readiness line and the one request record per request (architecture 10),
+// so a JSON error record and a plain-text panic both count.
 func (i *Instance) AppLog() string {
 	if i.Target != TargetPHP {
-		return ""
+		return goAppLog(i.ServerLog())
 	}
 	return readFile(filepath.Join(i.Root, "storage", "logs", "laravel.log"))
 }
+
+func goAppLog(serverLog string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(serverLog, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" || goReadyRE.MatchString(line) {
+			continue
+		}
+		var rec struct {
+			Level string `json:"level"`
+			Msg   string `json:"msg"`
+		}
+		if json.Unmarshal([]byte(line), &rec) == nil && rec.Level == "INFO" && rec.Msg == GoRequestLogMsg {
+			continue
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// GoRequestLogMsg is the message of the Go app's per-request info record.
+// Phase 3 writes that record with this message.
+const GoRequestLogMsg = "request"
 
 // CreateUser writes a user fixture and returns its id.
 func (i *Instance) CreateUser(u User) int64 {

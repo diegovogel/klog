@@ -1718,7 +1718,8 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
 ## 10. Errors and logging
 
 - `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
-  per request at info: method, route pattern, status, duration, user id. Paths are logged without query strings.
+  per request at info, message `request` (the parity harness skips only those records): method, route pattern,
+  status, duration, user id. Paths are logged without query strings.
 - A redacting handler wraps the JSON handler: attributes named `password`, `password_confirmation`,
   `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization` and every
   `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,

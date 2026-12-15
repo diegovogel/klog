@@ -117,6 +117,24 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   rate limiting (1 email per unique error per 15 min), infinite-loop prevention, and resilience to pre-migration
   state. Configured in `config/logging.php` and `config/klog.php`.
 
+## Go port (in progress)
+
+- Klog is being ported to plain Go in `go/`. Plan: `docs/plans/go-port.md`; design: `docs/plans/go-port-architecture.md`.
+  The PHP app stays the production app until cutover, and Go must match its observable behavior.
+- Run in `go/` (append `/usr/local/go/bin` to `PATH` if `go` is not found):
+
+  ```bash
+  go test -race ./...                  # unit and tool tests, plus the parity suite against the PHP app
+  go test ./parity/... -target=go      # parity suite against the Go app; tests above parity/GO_PHASE are skipped
+  go run ./tools/testmap check         # every PHP test has a row in go/testmap.tsv
+  go run ./tools/golden                # regenerate testdata/golden/php_tests.json
+  ```
+
+- Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
+  the Go CI job fails.
+- The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
+  environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
+
 ## Data Model
 
 - **Memory** — core entity; has title (nullable), content (nullable), captured_at
@@ -184,6 +202,7 @@ resources/css/        — CSS entry point
 resources/js/         — Minimal vanilla JS (components/, lib/)
 tests/Feature/        — Feature/integration tests
 tests/Unit/           — Unit tests
+go/                   - Go port: app, parity harness, testmap and golden tools (see "Go port")
 ```
 
 ===
