@@ -161,7 +161,7 @@ func (t *template) buildGo() error {
 		return fmt.Errorf("the go target builds cmd/klog: %w", err)
 	}
 	t.binary = filepath.Join(t.dir, "klog")
-	cmd := exec.Command(goBin, "build", "-o", t.binary, "./cmd/klog")
+	cmd := exec.Command(goBin, goBuildArgs(t.binary)...)
 	cmd.Dir = mod
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("go build ./cmd/klog: %v\n%s", err, out)
@@ -300,4 +300,14 @@ func (t *template) verifyIsolation(env map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// goBuildArgs builds the server with the race detector when the test binary
+// has it, so `go test -race -target=go` also checks the app under test.
+func goBuildArgs(out string) []string {
+	args := []string{"build"}
+	if raceEnabled {
+		args = append(args, "-race")
+	}
+	return append(args, "-o", out, "./cmd/klog")
 }

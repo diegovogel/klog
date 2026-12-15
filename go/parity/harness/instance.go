@@ -188,15 +188,17 @@ func (i *Instance) Close() {
 	}
 	i.closed = true
 	if i.proc != nil {
-		if !i.opts.ErrorsExpected && !i.t.Failed() && !i.t.Skipped() {
-			i.requireQuiet()
-		}
 		// A server that died after the test's last response is still a
 		// failure. hasExited alone races the goroutine that reaps the
 		// watchdog, so the port is tried too, and after the stop, how the
 		// watchdog ended.
 		exited := i.proc.hasExited() || i.proc.refusing()
+		// Stopping first drains the server's output into server.log, so a
+		// record written at the end of the last request is seen.
 		i.proc.stop()
+		if !i.opts.ErrorsExpected && !i.t.Failed() && !i.t.Skipped() {
+			i.requireQuiet()
+		}
 		if !i.exitSeen && (exited || i.proc.diedOnItsOwn()) {
 			i.t.Errorf("the %s server exited during the test", i.Target)
 		}

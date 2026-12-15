@@ -417,3 +417,14 @@ func TestPHPWriter_IgnoresSqliterc(t *testing.T) {
 		t.Errorf("run = %q, %v; want \"1\"", out, err)
 	}
 }
+
+func TestGoBuildArgs_FollowRaceMode(t *testing.T) {
+	got := strings.Join(goBuildArgs("bin"), " ")
+	want := "build -o bin ./cmd/klog"
+	if raceEnabled {
+		want = "build -race -o bin ./cmd/klog"
+	}
+	if got != want {
+		t.Errorf("goBuildArgs = %q, want %q", got, want)
+	}
+}
