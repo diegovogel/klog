@@ -142,7 +142,8 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
-- Goldens are written only by `go run ./tools/golden`, never by hand. `TestGolden_SourcesCurrent` fails when a PHP
+- Goldens are written only by `go run ./tools/golden`, never by hand, and only with PHP 8.5 (production's; set
+  `KLOG_PHP_BIN` if `php` is another version). `TestGolden_SourcesCurrent` fails when a PHP
   file a golden depends on changed; regenerate then. A new golden is a script in `go/tools/golden/php/` plus a row in
   `go/tools/golden/generators.go` listing every file the script reads.
 - `go/vendor` is committed and CI builds offline (`GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`): after any

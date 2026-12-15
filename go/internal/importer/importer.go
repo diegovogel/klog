@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/sqlite"
@@ -114,9 +115,19 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if err := os.MkdirAll(to, 0o700); err != nil {
 		return nil, err
 	}
+	// The target becomes KLOG_DATA_DIR, so it meets that rule now: an
+	// existing folder others can write would let them replace imported
+	// files, and serve would refuse it after a "successful" import.
+	if err := config.CheckDataDir(to); err != nil {
+		return nil, fmt.Errorf("--to: %w", err)
+	}
 	dbPath := filepath.Join(to, "klog.sqlite")
-	dst, err := store.Open(ctx, dbPath, o.Driver, store.Options{Migrate: true, Now: o.Now})
+	dst, err := openStore(ctx, dbPath, o.Driver, store.Options{Migrate: true, Now: o.Now})
 	if err != nil {
+		// checkTarget found no database here, so whatever Open left (an
+		// interrupted migration) is this run's: remove it, or every retry
+		// is refused as a folder that already has one.
+		removeDatabase(dbPath)
 		return nil, err
 	}
 	c := &copier{src: src, box: o.Box, keys: keys, now: o.Now(), rep: rep}
@@ -227,6 +238,9 @@ func resolveExisting(p string) (string, error) {
 		p = parent
 	}
 }
+
+// openStore is store.Open; a test makes it fail after creating the file.
+var openStore = store.Open
 
 func removeDatabase(path string) {
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {

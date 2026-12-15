@@ -226,6 +226,9 @@ func phpMeta() (phptests.Meta, error) {
 	if err := json.Unmarshal(out, &v); err != nil {
 		return phptests.Meta{}, fmt.Errorf("php meta %q: %v", out, err)
 	}
+	if err := phptests.CheckPinnedPHP(v[0]); err != nil {
+		return phptests.Meta{}, err
+	}
 	return phptests.Meta{PHPVersion: v[0], PCREVersion: v[1], LCCtype: v[2]}, nil
 }
 

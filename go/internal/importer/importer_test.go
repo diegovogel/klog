@@ -720,3 +720,52 @@ func TestImport_RefusesATargetInsideTheLaravelFolder(t *testing.T) {
 		t.Errorf("a sibling folder was refused: %v", err)
 	}
 }
+
+// Codex review: an existing target others could write was accepted, and
+// serve refused it only after a "successful" import.
+func TestImport_RefusesATargetOthersCanWrite(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	to := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(to, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(to, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(context.Background(), options(t, a, to)); err == nil || !strings.Contains(err.Error(), "writable by group or others") {
+		t.Fatalf("err %v, want a refusal", err)
+	}
+	if entries, _ := os.ReadDir(to); len(entries) != 0 {
+		t.Errorf("the refused target got %d entries", len(entries))
+	}
+}
+
+// Codex review: a failure inside store.Open after it created klog.sqlite
+// (an interrupted migration) left the file, so every retry was refused as
+// a folder that already has a database.
+// Not parallel: it swaps the package's openStore.
+func TestImport_RemovesTheDatabaseWhenOpeningFails(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	to := filepath.Join(t.TempDir(), "data")
+	openStore = func(ctx context.Context, path string, drv sqlite.Driver, o store.Options) (*store.DB, error) {
+		if db, err := store.Open(ctx, path, drv, o); err == nil {
+			db.Close()
+		}
+		return nil, errors.New("migration interrupted")
+	}
+	t.Cleanup(func() { openStore = store.Open })
+	if _, err := Run(context.Background(), options(t, a, to)); err == nil {
+		t.Fatal("the failing open was not reported")
+	}
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		if _, err := os.Stat(filepath.Join(to, "klog.sqlite"+suffix)); err == nil {
+			t.Errorf("klog.sqlite%s left after the failed open", suffix)
+		}
+	}
+	openStore = store.Open
+	if rep, err := Run(context.Background(), options(t, a, to)); err != nil || !rep.OK() {
+		t.Fatalf("the retry: %v", err)
+	}
+}

@@ -68,3 +68,30 @@ func phpTestsCurrent(t *testing.T, mod, repo string) {
 			strings.Join(diff, "\n  "))
 	}
 }
+
+// TestGolden_PinnedPHP fails when a golden was written by another PHP minor
+// version than production's (Codex review: the staleness check compared
+// only sources and packages, so a regeneration after a PHP upgrade passed).
+// It reads only the committed metadata, so it runs without PHP.
+func TestGolden_PinnedPHP(t *testing.T) {
+	mod, err := harness.ModuleDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests, err := phptests.Load(filepath.Join(mod, phptests.GoldenPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := phptests.CheckPinnedPHP(tests.Meta.PHPVersion); err != nil {
+		t.Errorf("%s: %v", phpTestsFile, err)
+	}
+	for _, g := range generators {
+		golden, err := loadGolden(filepath.Join(goldenDir(mod), g.file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := phptests.CheckPinnedPHP(golden.Meta.PHPVersion); err != nil {
+			t.Errorf("%s: %v", g.file, err)
+		}
+	}
+}

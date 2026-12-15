@@ -458,7 +458,8 @@ FFmpeg assembles them correctly only from 8.1. Ubuntu 22.04 ships 4.4, 24.04 shi
 
 Output is byte-identical to PHP over 890,000 generated cases, with the standard library only.
 
-- The goldens come from one pinned PHP version, because PHP 8.6 changes `trim()`. They are kept in the repository as
+- The goldens come from one pinned PHP version, 8.5 (production's), because PHP 8.6 changes `trim()`. The generator
+  refuses any other, and a test checks the version each golden records. They are kept in the repository as
   fixed test data after cutover.
 - No meaningful mutation of the port may survive the goldens.
 - The check that parses the output the way a browser does needs `golang.org/x/net/html`. It lives in its own nested

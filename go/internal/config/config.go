@@ -289,7 +289,7 @@ func (r *reader) parse() *Config {
 
 	if v, ok := r.get("KLOG_DATA_DIR"); !ok {
 		r.fail("KLOG_DATA_DIR", "required")
-	} else if err := checkDataDir(v); err != nil {
+	} else if err := CheckDataDir(v); err != nil {
 		r.fail("KLOG_DATA_DIR", "%v", err)
 	} else {
 		c.DataDir = v
@@ -467,9 +467,10 @@ func parseBaseURL(v string) (*url.URL, error) {
 	return u, nil
 }
 
-// checkDataDir requires an existing directory owned by the process user
-// that group and others cannot write.
-func checkDataDir(dir string) error {
+// CheckDataDir requires an existing directory owned by the process user
+// that group and others cannot write (KLOG_DATA_DIR, and the importer's
+// target, which becomes it).
+func CheckDataDir(dir string) error {
 	if !filepath.IsAbs(dir) {
 		return fmt.Errorf("want an absolute path, got %q", dir)
 	}

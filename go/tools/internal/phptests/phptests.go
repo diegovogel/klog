@@ -27,6 +27,21 @@ type PHPTests struct {
 
 // Meta records what the golden was generated from, so TestGolden_SourcesCurrent
 // can tell when it is stale.
+// PinnedPHP is the PHP minor version every golden comes from: production's
+// (read from the server on 2026-12-15). Another minor version can change
+// what the goldens record (PHP 8.6 changes trim(), and each minor version
+// ships its own Unicode tables for mb_strtolower), so the generator refuses
+// it and TestGolden_PinnedPHP checks every committed golden.
+const PinnedPHP = "8.5"
+
+// CheckPinnedPHP refuses a PHP_VERSION outside PinnedPHP.
+func CheckPinnedPHP(version string) error {
+	if !strings.HasPrefix(version, PinnedPHP+".") {
+		return fmt.Errorf("PHP %s: the goldens come from PHP %s, production's version; set KLOG_PHP_BIN to a PHP %s binary", version, PinnedPHP, PinnedPHP)
+	}
+	return nil
+}
+
 type Meta struct {
 	Generator   string            `json:"generator"`
 	PHPVersion  string            `json:"php_version"`
