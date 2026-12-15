@@ -1930,10 +1930,11 @@ letters is ignored, the query string and a multipart part never override), `Test
 `KLOG_URL`), `TestErrorMail_FullQueueWaits` (a full queue blocks the logger and drops nothing),
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
 `TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDs`, `TestServe_ShutdownWithLongRequest`,
-`TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`, `TestGolden_SourcesCurrent`, `TestTestmap_Complete`, and fuzz targets `FuzzSanitize`,
-`FuzzExtract`, `FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff`
-(MIME sniffing), `FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape`
-(PHP's bracket parsing, against `input_shape.json`), `FuzzRememberCookie`.
+`TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
+`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, and fuzz targets `FuzzSanitize`, `FuzzExtract`,
+`FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
+`FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
+parsing, against `input_shape.json`), `FuzzRememberCookie`.
 
 ### 13.7 Parity suite
 
