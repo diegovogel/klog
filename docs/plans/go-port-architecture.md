@@ -146,7 +146,9 @@ Interfaces exist only where a test substitutes the implementation: `mail.Sender`
 
 ### 2.1 Route table
 
-One literal slice in `web/routes.go`. A row is data; the pipeline is built from it once at startup.
+One literal slice in `web/routes.go`. A row is data; the pipeline is built from it once at startup. The table
+below also lists PHP routes Go does not register (row 36): those are not in the slice, so they answer 404 as any
+unknown path does, and the matrix test (2.9) asserts that 404.
 
 ```go
 type Access uint8 // zero value is invalid on purpose
@@ -220,7 +222,7 @@ route, that is a urlencoded form body, a JSON body and, on POST only, a multipar
 | 33 | PATCH /settings/two-factor-expiration | settings.two-factor-expiration.update | Admin | | Block | B | | `updateTwoFactorExpiration` | `@updateTwoFactorExpiration`, `UpdateTwoFactorExpirationRequest.php` |
 | 34 | PATCH /settings/screenshots | settings.screenshots.update | Admin | | Block | B | | `updateScreenshotFlag` | `ScreenshotSettingsController@updateFlag` |
 | 35 | POST /settings/screenshots/install | settings.screenshots.install | Admin | | Block | B | | `startChromiumCheck` | `@install` (planned difference 2: starts the Chromium check) |
-| 36 | POST /settings/screenshots/uninstall | settings.screenshots.uninstall | Admin | | Block | B | | not registered: 404 (planned difference 2) | `@uninstall` |
+| 36 | POST /settings/screenshots/uninstall | settings.screenshots.uninstall | Admin | | Block | B | | none: not in the slice, so 404 (planned difference 2) | `@uninstall` |
 | 37 | POST /settings/users/invite | settings.users.invite | Admin | | Block | B | | `inviteUser` | `UserManagementController@invite`, `InviteUserRequest.php` |
 | 38 | POST /settings/users/{user}/resend-invite | settings.users.resend-invite | Admin | | Block | B | BindUser | `resendInvite` | `@resendInvite` |
 | 39 | PATCH /settings/users/{user}/role | settings.users.role.update | Admin | | Block | B | BindUser | `updateRole` | `@updateRole`, `UpdateUserRoleRequest.php` |
@@ -447,9 +449,14 @@ body read first takes its `Content-Length` (or, without one, the bound) from a p
 `KLOG_BODY_MEMORY_BUDGET` (default 256 MiB, at least `KLOG_MAX_REQUEST_SIZE`), and waits while the budget is
 short, as a request waits for a free FPM worker. The wait is bounded by the request's read deadline; on expiry the
 connection is closed, as PHP-FPM's queue timeout would. File parts and chunks are spooled to disk and take only
-their buffers from the budget. Nothing observable changes except waiting under load. Tests:
+their buffers from the budget. Spooled bytes have a budget of their own, since PHP's pool also bounds how many
+bodies are spooled at once: before a multipart body is read, the request reserves its `Content-Length` (or, without
+one, the bound) from `KLOG_SPOOL_DISK_BUDGET` (default 1 GiB, at least `KLOG_MAX_REQUEST_SIZE`) and waits while the
+budget is short, with the same deadline and the same close on expiry; the reservation is released when the request's
+spool folder is removed. A file part is written through one descriptor at a time, so descriptors stay at one per
+request. Nothing observable changes except waiting under load. Tests:
 `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath` (success, parse error, 413, client
-disconnect, panic).
+disconnect, panic), `TestSpoolBudget_WaitsWhenShort` (anonymous multipart bodies with a file before `_token`).
 
 Multipart keeps Laravel's order (the token decides before any gate) and accepts what PHP accepts, while the memory
 form, sent as a browser sends it, is never spooled before the gates:
@@ -515,6 +522,13 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error)            
 
 - Redirect targets are paths (`Location: /settings`); PHP sends absolute URLs from the request host. The parity
   client normalizes both to a path (parity spike F5). `redirect` rejects anything not starting with a single `/`.
+- Previous URL: after the handler returns, whatever the response (a page, a redirect from a gate, an error from a
+  matched row), the session stores the request's path and query string as the previous URL when the method is
+  `GET` (not `HEAD`), a row with a session matched (an unknown path stores nothing), `X-Requested-With` is not
+  `XMLHttpRequest`, and none of `X-Moz`, `Purpose` and `Sec-Purpose` is `prefetch` (case-insensitive), as
+  `StartSession::storeCurrentUrl` and `Request::prefetch` do. The app has no Precognition routes. `back` uses it
+  when there is no same-origin `Referer` (D22). Tests: `TestSession_PreviousURLStoredOnEligibleGET` (each
+  exclusion), and a parity case submitting a form with no `Referer` after a GET.
 - Flash: `rq.Sess.Next()` is written for the next request; `rq.Sess.Flash()` is what the previous request left.
   Lifetime is exactly one request of any kind, as Laravel's `_flash.new` and `_flash.old`.
 - Errors and old input: `fail` on `*validate.Errors` flashes the error bag and the input minus `password`,
@@ -1196,6 +1210,7 @@ values with secrets redacted and the nginx size from 2.7. No `.env` library.
 | `KLOG_UPLOAD_MAX_FILE_SIZE` | `UPLOAD_MAX_FILE_SIZE` (in MB there) | unset: `app` uses `demo.Policy.MaxUploadSize(524288000)`, so `524288000`, or `26214400` when `KLOG_DEMO`; `config` keeps a value only when the variable is set, and a set value wins in demo too, as PHP | Bytes, 1048576 to 5368709120. PHP's value is in MB: multiply it by 1048576. The validation error says so |
 | `KLOG_UPLOAD_SESSION_TTL` | `UPLOAD_SESSION_TTL` | `24` (hours) | 1 to 720 |
 | `KLOG_MAX_REQUEST_SIZE` | PHP `post_max_size` / the 100 MB proxy limit | `104857600` (bytes) | 1048576 to 2147483648 |
+| `KLOG_SPOOL_DISK_BUDGET` | none (PHP's FPM pool bounds spooling instead, 2.5) | `1073741824` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_BODY_MEMORY_BUDGET` | none (PHP's FPM pool bounds memory instead, 2.5) | `268435456` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_IMAGE_MAX_DIMENSION` | `IMAGE_MAX_DIMENSION` | `2048` | 256 to 8192 |
 | `KLOG_IMAGE_QUALITY` | `IMAGE_QUALITY` | `85` | 1 to 100 |
@@ -1979,7 +1994,9 @@ parsing, against `input_shape.json`), `FuzzRememberCookie`.
 Starts from the parity-harness spike: one instance per test (own folder, own database copy, own SMTP sink, own port
 reported by the process), `Target` interface with `php` and `go`, fixtures written into the running server's
 database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail sink. The PHP target runs under
-`php -S` (artisan serve drops custom environment variables), with `-d max_file_uploads=100` once D32's PHP fix lands.
+`php -S` (artisan serve drops custom environment variables), always with `-d post_max_size=` the Go target's
+`KLOG_MAX_REQUEST_SIZE`, `-d upload_max_filesize=` and `-d max_input_vars=` the production values (section 19), and
+`-d max_file_uploads=100` once D32's PHP fix lands, so neither side's PHP CLI defaults (20M here) decide a case.
 Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
 holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`
 if phase 3 finds nginx answers it, D36) and the rows of races between parallel requests (D18 to D20, D35, D37;
@@ -2234,7 +2251,7 @@ Riskiest three, in order:
 |---|---|---|
 | Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D36, D38, D39 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Checked with `deploy/nginx-klog.conf` in phase 3. If nginx answers it, parity skips the case as transport-level; if it passes it through, PHP first answers `net/http`'s plain-text 400 | Phase 3 |
-| PHP's `upload_max_filesize` on the server and in the parity target | Phase 3 reads the server's value and gives the parity target's `php -S` the same with `-d`. The 422 `max` for an oversized chunk (2.5) holds while that value is above the chunk; below it PHP answers Laravel's `uploaded` message ("The chunk failed to upload.") instead, and this row is reopened | Phase 3 |
+| PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Phase 3 reads the server's values (with Diego's OK for the read); `KLOG_MAX_REQUEST_SIZE`'s default becomes the server's `post_max_size`, and `max_input_vars` the field count of 2.5 if it is not 1,000. For `upload_max_filesize`, phase 3 reads the server's value and gives the parity target's `php -S` the same with `-d`. The 422 `max` for an oversized chunk (2.5) holds while that value is above the chunk; below it PHP answers Laravel's `uploaded` message ("The chunk failed to upload.") instead, and this row is reopened | Phase 3 |
 | Fix the empty-slug tag collapse (D27) in PHP before the port, or after cutover | Copy now, candidate after cutover | Phase 5 |
 | PHP's feed order for memories that share a `memory_date` (`latest('memory_date')` has no tie-break) | `id DESC`, confirmed against PHP with `feed_order.json`; if PHP's order differs, Go's `ORDER BY` copies it, and parity compares the order exactly (4.2) | Phase 5 |
 | Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |
