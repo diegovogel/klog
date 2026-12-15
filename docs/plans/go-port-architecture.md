@@ -466,6 +466,10 @@ form, sent as a browser sends it, is never spooled before the gates:
 3. After the gates, the `multipart` step streams the rest: file parts into `data/tmp/http/<request id>/` through
    `os.Root`, text parts into `Input`, within the file-part and part limits of the table above. Never
    `ParseMultipartForm`, never the system temp folder.
+4. When a gate or any later step answers before the body was read to its end, and the request had no
+   `Content-Length`, the rest of the body is read and discarded at the same bound first; an overflow answers the
+   413 instead of that response, as 2.5's table promises. With a `Content-Length` the global step already
+   decided. Test: `TestBody_ChunkedOversizeBeforeEarlyGate` (a signed-in POST to `/login`, and a throttled one).
 
 ### 2.6 Client IP
 
@@ -867,8 +871,19 @@ PHP's database uses the rollback journal, so the file alone was always complete.
   database file; after a forced stop the `-wal` file remains and SQLite recovers it at the next open.
 - Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
   the older schema unchanged (4.3). The deploy notes say so.
-- A complete backup is: the `klog backup` file, `data/media/`, and `KLOG_SECRET` (without it, 2FA secrets and
-  recovery codes cannot be read; plan). `deploy/klog.env.example` says so next to the secret.
+- A complete backup is: the database snapshot, a copy of `data/media/` consistent with it, `KLOG_SECRET` and every
+  value in `KLOG_PREVIOUS_SECRETS` (sealed columns are never re-sealed after a rotation, so rows sealed under an
+  older secret need it; without them, 2FA secrets and recovery codes cannot be read; plan).
+  `deploy/klog.env.example` says so next to the secrets, and adds: drop a previous secret only after `klog
+  secrets status` reports no column sealed with it.
+- `klog backup --media DEST` makes the database snapshot and the media copy consistent. Every removal of a file
+  under `data/media/` (a conversion's old original after commit, an upload cancel, the 03:00 cleanup, the
+  invite purge, the demo reset) holds a shared `flock` on `data/locks/media-removals`, in the server and in every
+  CLI process. The backup takes that lock exclusively, runs `VACUUM INTO`, then copies `data/media/` (hard links
+  when `DEST` is on the same file system, copies otherwise) and releases the lock. Files added meanwhile are
+  extras no row names; no file a snapshot row names can be removed before it is copied. The wait is bounded:
+  a removal waiting on the lock is deferred, never dropped. Tests: `TestBackup_MediaConsistentWithSnapshot` (a
+  conversion commits and removes its original during the backup), `TestBackup_RemovalWaitsForLock`.
 
 ---
 
@@ -1055,16 +1070,18 @@ PHP sends the invite mail inside the transaction that writes the rows (`UserInvi
 writer (4.1) and gets the same outcomes: invite writes first and undoes on a failed send, resend sends first and
 writes after.
 
-- `auth.Invite`: after validation (`InviteUserRequest.php`), generate the token (64 random alphanumeric
-  characters, checked unused), the expiry (now + 2 days) and the stub user's random 40-character password (hashed
-  before the `Write`). In one `Write`, create the stub user and the invite, after reading the `sqlite_sequence`
-  values of `users` and `user_invites`. A concurrent invite for the same email therefore fails on the unique
-  `users.email` before it sends anything, as in PHP, where the loser waits for the write lock and then hits the
-  constraint; it gets the `invite` error below. Then render and send the mail (the invitee's name comes from the
-  form). On a send failure a second `Write` deletes the invite and the stub user and puts back the two
-  `sqlite_sequence` values read before, so the next ids are those PHP's rollback leaves (if another row took a
-  higher id meanwhile, the values stay: D35). The admin gets PHP's `invite` error ("Could not send the invitation.
-  Check the mail configuration and try again.") and the failure is logged at error
+- `auth.Invite`: after validation (`InviteUserRequest.php`), generate the token (64 random alphanumeric characters,
+  checked unused), the expiry (now + 2 days) and the stub user's random 40-character password (hashed before the
+  `Write`). In one `Write`, create the stub user and the invite, after reading the `sqlite_sequence` values of
+  `users` and `user_invites`. A concurrent invite for the same email therefore fails on the unique `users.email`
+  before it sends anything, as in PHP, where the loser waits for the write lock and then hits the constraint; it
+  gets the `invite` error below. Then render and send the mail (the invitee's name comes from the form). On a send
+  failure a second `Write` deletes the invite and the stub user only if that invite row still has this token with
+  `accepted_at` null and the user is still the unaccepted stub (same password hash); a resend or an accept that ran
+  during the send wins, nothing is deleted, and the failure is still logged and shown. When it does delete, it puts
+  back the two `sqlite_sequence` values read before, so the next ids are those PHP's rollback leaves (if another row
+  took a higher id meanwhile, the values stay: D35). The admin gets PHP's `invite` error ("Could not send the
+  invitation. Check the mail configuration and try again.") and the failure is logged at error
   (`InviteHandlesMailFailureTest.php`). While the mail is sending, other requests can see the stub user; PHP holds
   the write lock instead. Both are races between parallel requests (D35): parity asserts the invariants only, one
   user per email and the loser's invite never usable, and `TestInvite_ParallelSameEmail` checks them natively. A
@@ -1611,7 +1628,9 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
 
 ### 9.8 Mail
 
-- Transports: SMTP and log (recipient and subject only).
+- Transports: SMTP and log. The log transport writes the whole message at debug level, as Laravel's
+  `LogTransport` does (`.env.example` uses `MAIL_MAILER=log`): headers and every part, with quoted-printable
+  bodies decoded, so 2FA codes and invite links can be read from the log. Test: `TestMailLog_HasWholeMessage`.
 - `net/smtp` is frozen and has no timeouts or contexts (`smtp.Dial` calls `net.Dial` without a deadline), and a
   stalled server would otherwise hang a request handler (invite, resend, `GET /two-factor/challenge`, resend
   code) or the error-mail goroutine forever. So `mail` dials itself: `net.Dialer{Timeout: 10 * time.Second}`
@@ -1782,7 +1801,8 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 | `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names). While a server holds `data/klog.lock` it prints PHP's skip warning ("Another demo:reset is already running; skipping.") and exits 0, as `DemoReset.php` lines 36 to 42 do on a held lock, so a deploy script that still calls it does not fail; the running server resets the demo itself (at start and on its schedule) |
 | `klog seed` | `db:seed` | Dev seeders (plan), behaving as `db:seed` does: it runs on any database, with no refusal when it has users |
 | `klog import-laravel --from=DIR --to=DIR` | none | Section 14 |
-| `klog backup DEST` | none | 4.6. Reads an older schema unchanged (4.3) |
+| `klog backup DEST` | none | 4.6. Reads an older schema unchanged (4.3); `--media` adds the consistent media copy |
+| `klog secrets status` | none | 4.6. Counts sealed values by the secret that opens them (current first, then each previous one), never prints a secret or a value |
 | `klog maintenance on\|off` | `down`, `up` | 8.4 |
 | `klog config check` | none | Effective config, redacted; nginx size |
 | `klog version` | none | Version, Go version, module versions, schema version. Reads an older schema unchanged (4.3) |
@@ -2003,11 +2023,13 @@ cutover; the last version with it is tagged).
      difference 8. Laravel's remember-me cookies stop working for the same reason.
    - `app_settings`: copied as they are (the screenshot status never lived there; it was in Laravel's cache, 8.1).
    - `upload_sessions`: copied as they are, minus `disk` (the plan keeps their meaning), so an upload in flight at
-     cutover resumes and a completed one can still be attached. Each session's chunk folder
-     (`storage/app/private/uploads/chunks/<id>/`) is copied to `data/chunks/<id>/`, and a completed session's
-     assembled file (its `path`) is copied like a media file in step 5, both verified by size and SHA-256. A
-     missing chunk folder or file is reported by session id and fails the import. The 03:00 cleanup then
-     treats them as PHP's would.
+     cutover resumes and a completed one can still be attached. An incomplete session's chunk folder
+     (`storage/app/private/uploads/chunks/<id>/`) is copied to `data/chunks/<id>/`, file by file; a completed
+     session has none (PHP deletes it before setting `completed_at`), and its assembled file (its `path`) is copied
+     like a media file in step 5. Every copied file is verified by size and SHA-256, and a mismatch fails the
+     import. A missing folder or file does not: PHP can leave one behind (a crash between its chunk delete and its
+     update leaves an incomplete session with no chunks), so the row is copied as it is, unusable in Go as in PHP,
+     and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
    - Media with `processing_status` pending or processing get a new `optimize_media` job.
 5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
    `<to>/media/`, then verify the size and SHA-256 of the copy against the source; a mismatch is reported by media
@@ -2022,10 +2044,10 @@ Tests (plan "Importer tests"): PHP seeds, the importer converts, PHP serves the 
 row-level equality per domain column, comparing the stored bytes of both sides (read as text with `CAST`) and
 pinning literal Laravel strings such as `2026-01-15 00:00:00`; Laravel passwords verify; Laravel 2FA secrets and
 codes work; every media file has the same SHA-256 at its new path; an incomplete upload session resumes in Go and a
-completed one attaches, with its chunks and file verified; search lists match; the source database and folder are
-byte-for-byte unchanged afterwards (the test lists and hashes every file under `<from>` before and after, which also
-proves that `mode=ro&immutable=1` left no lock or journal file); running twice, onto a non-empty target, without the
-`down` marker or beside a `-journal` file refuses.
+completed one attaches, with its chunks and file verified, and a session missing its chunks is copied and listed;
+search lists match; the source database and folder are byte-for-byte unchanged afterwards (the test lists and hashes
+every file under `<from>` before and after, which also proves that `mode=ro&immutable=1` left no lock or journal
+file); running twice, onto a non-empty target, without the `down` marker or beside a `-journal` file refuses.
 
 ---
 
@@ -2209,7 +2231,7 @@ Riskiest three, in order:
 | Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |
 | Production and demo time zone | UTC, as `config/app.php` | Phase 5 (dates on cards) |
 | Cloudflare ranges in `KLOG_TRUSTED_PROXIES` on the demo | Added on the demo only, listed in its env file | Phase 10 |
-| Who runs backups and how often | `klog backup` from a Forge scheduled job nightly (to a dated name, since it never overwrites), plus `data/media/` and the secret in the existing backup | Cutover |
+| Who runs backups and how often | `klog backup` from a Forge scheduled job nightly (to a dated name, since it never overwrites), with `--media`, plus `KLOG_SECRET` and `KLOG_PREVIOUS_SECRETS` in the existing backup | Cutover |
 | Forge daemon stop timeout | `stopwaitsecs=60` (8.3), set when the daemon is created | Cutover rehearsal (demo) |
 | Screenshots settings design | Status badge, enable switch, "Check Chromium" button and its report; enabling before a passed check starts a check, with the flash "Screenshots enabled. Checking Chromium now." (2.1, row 34); Diego reviews | Phase 9 |
 | ffmpeg arguments, forced demuxer, limits | ffmpeg-media spike, with PHP's output (plan, "Spike results") | Phase 6 |
