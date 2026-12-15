@@ -9,17 +9,21 @@
 // inside. Chromium's own checks don't cover top-level navigation, and a PAC
 // script is ignored by the headless shell, which is why this is a proxy.
 //
-// Environment:
-//   KLOG_NON_PUBLIC_SUBNETS  JSON array of CIDRs to refuse (HostValidator::nonPublicSubnets())
-//   KLOG_PROXY_LIFETIME      seconds before it exits regardless (default 600)
+// Environment: KLOG_NON_PUBLIC_SUBNETS, a JSON array of the CIDRs to refuse
+// (HostValidator::NON_PUBLIC_SUBNETS).
 //
-// Prints one JSON line, {"port": N}, once it listens on 127.0.0.1.
+// Prints JSON lines: {"port": N} once it listens on 127.0.0.1, then
+// {"refused": host} for each request it refuses.
 
 'use strict'
 
 const dns = require('node:dns')
 const http = require('node:http')
 const net = require('node:net')
+
+const TIMEOUT_MS = 30_000
+const LIFETIME_MS = 600_000
+const TYPE = { 4: 'ipv4', 6: 'ipv6' }
 
 const subnets = JSON.parse(process.env.KLOG_NON_PUBLIC_SUBNETS || '[]')
 if (!Array.isArray(subnets) || subnets.length === 0) {
@@ -33,26 +37,34 @@ const refused = { 4: new net.BlockList(), 6: new net.BlockList() }
 for (const subnet of subnets) {
     const [address, prefix] = subnet.split('/')
     const family = net.isIP(address)
-    refused[family].addSubnet(address, Number(prefix), family === 4 ? 'ipv4' : 'ipv6')
+    refused[family].addSubnet(address, Number(prefix), TYPE[family])
 }
 
 function isPublic (address) {
     const family = net.isIP(address)
 
-    return family !== 0 && !refused[family].check(address, family === 4 ? 'ipv4' : 'ipv6')
+    return family !== 0 && !refused[family].check(address, TYPE[family])
 }
 
-// The address to connect to for this host, or null to refuse it.
+// The address to connect to for this host, or null to refuse it, as when it
+// doesn't resolve.
 async function publicAddress (host) {
     const bare = host.replace(/^\[|\]$/g, '')
-    const addresses = net.isIP(bare) !== 0
-        ? [bare]
-        : (await dns.promises.lookup(bare, { all: true, verbatim: true })).map((entry) => entry.address)
 
-    return addresses.length > 0 && addresses.every(isPublic) ? addresses[0] : null
+    try {
+        const addresses = net.isIP(bare) !== 0
+            ? [bare]
+            : (await dns.promises.lookup(bare, { all: true, verbatim: true })).map((entry) => entry.address)
+
+        return addresses.length > 0 && addresses.every(isPublic) ? addresses[0] : null
+    } catch {
+        return null
+    }
 }
 
-const TIMEOUT_MS = 30_000
+function report (line) {
+    process.stdout.write(JSON.stringify(line) + '\n')
+}
 
 const server = http.createServer(async (request, response) => {
     let url
@@ -63,8 +75,9 @@ const server = http.createServer(async (request, response) => {
         return
     }
 
-    const address = url.protocol === 'http:' ? await publicAddress(url.hostname).catch(() => null) : null
+    const address = url.protocol === 'http:' ? await publicAddress(url.hostname) : null
     if (address === null) {
+        report({ refused: url.host })
         response.writeHead(403, { 'Content-Type': 'text/plain' }).end('Refused: not a public address')
         return
     }
@@ -97,10 +110,11 @@ server.on('connect', async (request, socket, head) => {
     const host = request.url.slice(0, separator)
     const port = Number(request.url.slice(separator + 1))
     const address = separator > 0 && Number.isInteger(port) && port > 0 && port < 65536
-        ? await publicAddress(host).catch(() => null)
+        ? await publicAddress(host)
         : null
 
     if (address === null) {
+        report({ refused: request.url })
         socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
         return
     }
@@ -118,7 +132,7 @@ server.on('connect', async (request, socket, head) => {
 })
 
 server.listen({ host: '127.0.0.1', port: 0 }, () => {
-    process.stdout.write(JSON.stringify({ port: server.address().port }) + '\n')
+    report({ port: server.address().port })
 })
 
 // Never outlive the capture that started it: exit when the parent is gone,
@@ -131,4 +145,4 @@ setInterval(() => {
         process.exit(0)
     }
 }, 2000).unref()
-setTimeout(() => process.exit(0), Number(process.env.KLOG_PROXY_LIFETIME || 600) * 1000).unref()
+setTimeout(() => process.exit(0), LIFETIME_MS).unref()

@@ -98,10 +98,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped.
 - **URL probe with SSRF protection** — `/url-check` validates web-clipping URLs at form-blur time
   (suggests fixes for partial entries like `google.com`, warns on auth-walled / unreachable URLs).
-  Requests go through `PublicHttpClient`, which rejects any host that resolves to a non-public
-  address (`HostValidator`, whose list is fuller than PHP's own flags), pins the validated IP via
-  `CURLOPT_RESOLVE` to defeat DNS rebinding, and follows redirects by hand, checking each hop. The
-  clipping content fetch uses it too: send any outbound HTTP to a user-supplied URL through it.
+  Requests start from `PublicHttpClient::request()`, a Guzzle middleware that runs on every hop, redirects
+  included: it rejects any host that resolves to an address in `HostValidator::NON_PUBLIC_SUBNETS` and pins
+  the validated IP via `CURLOPT_RESOLVE` to defeat DNS rebinding. The clipping content fetch uses it too:
+  send any outbound HTTP to a user-supplied URL through it.
 - **Optional screenshot add-on** — web clipping screenshots use `spatie/browsershot` + `puppeteer`, installed via
   `php artisan clippings:install-screenshots`. The schedule in `routes/console.php` activates automatically via
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`. The app
@@ -112,7 +112,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   capture), a forward proxy that refuses the same non-public list. A pre-check of the URL is not enough: a public
   page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local
   Network Access checks don't cover top-level navigation. `<-loopback>` in the bypass list is required, or
-  Chromium sends loopback and link-local requests around the proxy.
+  Chromium sends loopback and link-local requests around the proxy. The proxy reports each refusal, and a
+  capture with any is skipped, since the page saved may be the proxy's refusal.
 - **Optional authenticator app add-on** — TOTP-based 2FA uses `pragmarx/google2fa` + `chillerlan/php-qrcode`,
   installed via `php artisan 2fa:install-authenticator`. Follows the same pattern as the screenshot feature:
   `AuthenticatorService::isAvailable()` uses `class_exists()` guard. The settings UI conditionally shows the

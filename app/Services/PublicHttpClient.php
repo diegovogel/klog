@@ -2,56 +2,50 @@
 
 namespace App\Services;
 
-use Closure;
-use GuzzleHttp\Psr7\Uri;
-use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
-use RuntimeException;
+use Psr\Http\Message\RequestInterface;
 
 /**
- * Outbound HTTP to a URL a user supplied. Only public hosts are reached: each
- * hop's host is resolved and checked, and the connection is pinned to the
- * checked IPs, so a redirect or a DNS answer that changes between the check
- * and the connection can't lead to a private, loopback or link-local address.
+ * Outbound HTTP to a URL a user supplied. Only public hosts are reached.
  */
 class PublicHttpClient
 {
-    private const MAX_REDIRECTS = 5;
-
     public function __construct(private HostValidator $hostValidator) {}
 
     /**
-     * Send one request per hop with $send, following redirects by hand.
-     * Guzzle's own allow_redirects can only check a hop's host in a callback,
-     * which leaves a DNS rebinding window before cURL connects.
-     *
-     * @param  Closure(PendingRequest, string): Response  $send  sends the request for one hop's URL
-     *
-     * @throws NonPublicUrlException when a hop's URL is not http(s) on a public host
-     * @throws RuntimeException after too many redirects
+     * A request whose every hop, the first and each redirect it follows, is
+     * checked just before cURL connects: the host must resolve only to public
+     * addresses, and the connection is pinned to the addresses checked, so a
+     * DNS answer that changes in between can't lead inside. Laravel puts this
+     * middleware inside Guzzle's redirect handling, so it sees every hop, and
+     * after the caller's options, so a caller can't switch it off. Any proxy,
+     * including one from the environment, is turned off: a proxy would
+     * resolve the host itself.
      */
-    public function follow(string $url, Closure $send): Response
+    public function request(): PendingRequest
     {
-        $current = $url;
+        return Http::withMiddleware(fn (callable $handler): callable => function (RequestInterface $request, array $options) use ($handler) {
+            [$host, $port, $ips] = $this->assertPublic((string) $request->getUri());
 
-        for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
-            $response = $send($this->clientFor($current), $current);
-            $status = $response->status();
-            $location = $response->header('Location');
-
-            if ($status < 300 || $status >= 400 || $location === '') {
-                return $response;
+            $options['proxy'] = '';
+            $options['curl'][CURLOPT_PROXY] = '';
+            if (HostValidator::shouldPinDns($host)) {
+                $options['curl'][CURLOPT_RESOLVE] = HostValidator::curlResolveEntries($host, $port, $ips);
             }
 
-            $current = (string) UriResolver::resolve(new Uri($current), new Uri($location));
-        }
-
-        throw new RuntimeException('Too many redirects');
+            return $handler($request, $options);
+        });
     }
 
-    private function clientFor(string $url): PendingRequest
+    /**
+     * Check that a URL is http(s) on a host that resolves only to public addresses.
+     *
+     * @return array{0: string, 1: int, 2: array<int, string>} the host, the port and the addresses it resolves to
+     *
+     * @throws NonPublicUrlException
+     */
+    public function assertPublic(string $url): array
     {
         $parts = parse_url($url);
         $host = $parts['host'] ?? null;
@@ -66,15 +60,6 @@ class PublicHttpClient
             throw new NonPublicUrlException("{$host} is not a public host");
         }
 
-        $options = ['allow_redirects' => false];
-
-        if (HostValidator::shouldPinDns($host)) {
-            $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
-            $options['curl'] = [
-                CURLOPT_RESOLVE => HostValidator::curlResolveEntries($host, $port, $ips),
-            ];
-        }
-
-        return Http::withOptions($options);
+        return [$host, $parts['port'] ?? ($scheme === 'https' ? 443 : 80), $ips];
     }
 }

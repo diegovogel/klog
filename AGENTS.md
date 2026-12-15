@@ -84,7 +84,8 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   capture), a forward proxy that refuses the same non-public list. A pre-check of the URL is not enough: a public
   page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local
   Network Access checks don't cover top-level navigation. `<-loopback>` in the bypass list is required, or
-  Chromium sends loopback and link-local requests around the proxy.
+  Chromium sends loopback and link-local requests around the proxy. The proxy reports each refusal, and a
+  capture with any is skipped, since the page saved may be the proxy's refusal.
 - **Optional authenticator app add-on** — TOTP-based 2FA uses `pragmarx/google2fa` + `chillerlan/php-qrcode`,
   installed via `php artisan 2fa:install-authenticator`. Follows the same pattern as the screenshot feature:
   `AuthenticatorService::isAvailable()` uses `class_exists()` guard. The settings UI conditionally shows the

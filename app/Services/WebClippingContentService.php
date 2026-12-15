@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use Illuminate\Http\Client\PendingRequest;
-
 class WebClippingContentService
 {
     /** @var array<int, string> Elements to strip along with their contents */
@@ -26,11 +24,11 @@ class WebClippingContentService
     public function extractText(string $url): array
     {
         try {
-            $response = $this->client->follow($url, fn (PendingRequest $client, string $hopUrl) => $client
+            $response = $this->client->request()
                 ->timeout(15)
                 ->connectTimeout(10)
                 ->withUserAgent('Klog/1.0 (personal archiver)')
-                ->get($hopUrl));
+                ->get($url);
         } catch (NonPublicUrlException) {
             return ['title' => null, 'content' => null];
         }

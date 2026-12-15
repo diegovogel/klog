@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -17,45 +18,83 @@ class ScreenshotProxy
     private ?Process $process = null;
 
     /**
+     * The node binary, looked for where Browsershot looks for it too (its
+     * default include path), or null when there is none.
+     */
+    public static function nodeBinary(): ?string
+    {
+        return (new ExecutableFinder)->find('node', null, ['/usr/local/bin', '/opt/homebrew/bin']);
+    }
+
+    /**
      * Start the proxy and return its address, host:port on 127.0.0.1.
      *
-     * @param  array<int, string>|null  $refusedSubnets  defaults to HostValidator::nonPublicSubnets()
+     * @param  array<int, string>  $refusedSubnets
      */
-    public function start(?array $refusedSubnets = null): string
+    public function start(array $refusedSubnets = HostValidator::NON_PUBLIC_SUBNETS): string
     {
-        // Where Browsershot looks for node too (its default include path).
-        $node = (new ExecutableFinder)->find('node', null, ['/usr/local/bin', '/opt/homebrew/bin']);
+        $node = self::nodeBinary();
         if ($node === null) {
             throw new RuntimeException('node is not installed, so the screenshot proxy cannot run');
         }
 
         $this->process = new Process(
             [$node, resource_path('node/screenshot-proxy.cjs')],
-            env: ['KLOG_NON_PUBLIC_SUBNETS' => json_encode($refusedSubnets ?? HostValidator::nonPublicSubnets())],
+            env: ['KLOG_NON_PUBLIC_SUBNETS' => json_encode($refusedSubnets)],
+            timeout: self::STARTUP_TIMEOUT_SECONDS,
         );
         $this->process->start();
 
-        $deadline = microtime(true) + self::STARTUP_TIMEOUT_SECONDS;
-        while (microtime(true) < $deadline && $this->process->isRunning()) {
-            $line = strtok($this->process->getOutput(), "\n");
-            $port = $line === false ? null : (json_decode($line, true)['port'] ?? null);
+        $port = null;
+        try {
+            $this->process->waitUntil(function () use (&$port): bool {
+                $port = $this->lines()[0]['port'] ?? null;
 
-            if (is_int($port)) {
-                return '127.0.0.1:'.$port;
-            }
-
-            usleep(20_000);
+                return is_int($port);
+            });
+        } catch (ProcessTimedOutException) {
+            // Reported below, like an exit before listening.
         }
 
-        $error = trim($this->process->getErrorOutput());
-        $this->stop();
+        if (! is_int($port)) {
+            $error = trim($this->process->getErrorOutput());
+            $this->stop();
 
-        throw new RuntimeException('The screenshot proxy did not start'.($error !== '' ? ": {$error}" : ''));
+            throw new RuntimeException('The screenshot proxy did not start'.($error !== '' ? ": {$error}" : ''));
+        }
+
+        // The startup timeout is only for waitUntil; a capture can take longer.
+        $this->process->setTimeout(null);
+
+        return '127.0.0.1:'.$port;
+    }
+
+    /**
+     * The hosts the proxy has refused so far.
+     *
+     * @return array<int, string>
+     */
+    public function refusals(): array
+    {
+        return array_values(array_filter(array_column($this->lines(), 'refused')));
     }
 
     public function stop(): void
     {
         $this->process?->stop(1);
         $this->process = null;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function lines(): array
+    {
+        $lines = array_map(
+            fn (string $line): mixed => json_decode($line, true),
+            explode("\n", trim((string) $this->process?->getOutput())),
+        );
+
+        return array_values(array_filter($lines, 'is_array'));
     }
 }

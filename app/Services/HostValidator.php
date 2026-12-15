@@ -6,8 +6,24 @@ use Symfony\Component\HttpFoundation\IpUtils;
 
 class HostValidator
 {
-    /** @var array<int, string> Non-public ranges missing from Symfony's list. */
-    private const NON_PUBLIC_EXTRA = ['224.0.0.0/4', 'ff00::/8', '100::/64'];
+    /**
+     * Every subnet that is not on the public internet. PHP's own private and
+     * reserved flags miss shared address space (100.64.0.0/10, which Tailscale
+     * uses), benchmarking and documentation ranges, and IPv4 embedded in
+     * NAT64, 6to4 or mapped addresses, and what they refuse depends on how an
+     * address is written. Symfony's list covers those; multicast, the IPv6
+     * discard prefix and IPv4-translated addresses are added. This list alone
+     * decides, so the screenshot proxy, which is given it, applies the same rule.
+     *
+     * @var array<int, string>
+     */
+    public const NON_PUBLIC_SUBNETS = [
+        ...IpUtils::PRIVATE_SUBNETS,
+        '224.0.0.0/4',
+        'ff00::/8',
+        '100::/64',
+        '::ffff:0:0:0/96',
+    ];
 
     /**
      * Resolve the host and return its public IP(s), or null if any resolved IP is
@@ -69,25 +85,10 @@ class HostValidator
         );
     }
 
-    /**
-     * Every subnet that is not on the public internet. PHP's own private and
-     * reserved flags miss shared address space (100.64.0.0/10, which Tailscale
-     * uses), benchmarking and documentation ranges, and IPv4 embedded in
-     * NAT64, 6to4 or mapped addresses; Symfony's list covers those, and
-     * multicast and the IPv6 discard prefix are added. The screenshot proxy
-     * refuses the same list.
-     *
-     * @return array<int, string>
-     */
-    public static function nonPublicSubnets(): array
-    {
-        return [...IpUtils::PRIVATE_SUBNETS, ...self::NON_PUBLIC_EXTRA];
-    }
-
     private function isPublicIp(string $ip): bool
     {
-        return filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false
-            && ! IpUtils::checkIp($ip, self::nonPublicSubnets());
+        return filter_var($ip, FILTER_VALIDATE_IP) !== false
+            && ! IpUtils::checkIp($ip, self::NON_PUBLIC_SUBNETS);
     }
 
     /**

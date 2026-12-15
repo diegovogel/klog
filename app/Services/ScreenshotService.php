@@ -7,7 +7,7 @@ use Spatie\Browsershot\Browsershot;
 class ScreenshotService
 {
     public function __construct(
-        private HostValidator $hostValidator,
+        private PublicHttpClient $publicHttp,
         private ScreenshotProxy $proxy,
     ) {}
 
@@ -24,23 +24,28 @@ class ScreenshotService
      *
      * @return string Path to the temporary PNG file.
      *
-     * @throws NonPublicUrlException If the URL is not http(s) on a public host.
+     * @throws NonPublicUrlException If the URL is not http(s) on a public host, or the page reached one that isn't.
      * @throws \Throwable If screenshot capture fails.
      */
     public function capture(string $url): string
     {
-        $host = parse_url($url, PHP_URL_HOST);
-        if (! in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)
-            || ! is_string($host) || $this->hostValidator->resolvePublic($host) === null) {
-            throw new NonPublicUrlException('Not an http(s) URL on a public host');
-        }
+        $this->publicHttp->assertPublic($url);
 
         $tempPath = sys_get_temp_dir().'/'.uniqid('klog_screenshot_').'.png';
 
         try {
             $this->browsershot($url, $this->proxy->start())->save($tempPath);
+            $refusals = $this->proxy->refusals();
         } finally {
             $this->proxy->stop();
+        }
+
+        // The page led somewhere the proxy refused, so what was captured may be
+        // the proxy's refusal instead of the page.
+        if ($refusals !== []) {
+            @unlink($tempPath);
+
+            throw new NonPublicUrlException('The page reached a non-public address: '.implode(', ', $refusals));
         }
 
         return $tempPath;
