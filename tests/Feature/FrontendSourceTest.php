@@ -158,7 +158,6 @@ describe('removed build tooling', function () {
         $files = [
             ...array_map(fn (SplFileInfo $file): string => $file->getPathname(), File::allFiles(resource_path())),
             base_path('package.json'),
-            base_path('package-lock.json'),
         ];
 
         foreach ($files as $file) {

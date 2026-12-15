@@ -15,6 +15,7 @@
         "spatie/browsershot": "^5.2"
     },
     "require-dev": {
+        "andreapollastri/checkpoint": "^1.3",
         "fakerphp/faker": "^1.23",
         "laravel/boost": "^2.1",
         "laravel/pail": "^1.2.2",

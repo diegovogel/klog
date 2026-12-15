@@ -186,7 +186,7 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
             entry.progress = 100
             updateEntryState(entry)
         }).catch(err => {
-            if (err.name === 'CanceledError' || err.name === 'AbortError') return
+            if (err.name === 'AbortError') return
             entry.status = 'error'
             entry.errorMsg = extractErrorMessage(err)
             updateEntryState(entry)
