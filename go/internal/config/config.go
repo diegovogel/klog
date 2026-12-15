@@ -558,6 +558,15 @@ func checkCron(v string) error {
 	return nil
 }
 
+// redacted is a secret's config check value: empty when unset, so an
+// operator can tell a missing password from a set one.
+func redacted(v secret.Value) string {
+	if v.IsZero() {
+		return ""
+	}
+	return v.String()
+}
+
 // Describe is the effective configuration as name and value lines, secrets
 // redacted (`klog config check`).
 func (c *Config) Describe() [][2]string {
@@ -596,7 +605,7 @@ func (c *Config) Describe() [][2]string {
 		{"KLOG_SMTP_PORT", strconv.Itoa(c.Mail.SMTPPort)},
 		{"KLOG_SMTP_TLS", c.Mail.SMTPTLS},
 		{"KLOG_SMTP_USERNAME", c.Mail.SMTPUsername},
-		{"KLOG_SMTP_PASSWORD", c.Mail.SMTPPassword.String()},
+		{"KLOG_SMTP_PASSWORD", redacted(c.Mail.SMTPPassword)},
 		{"KLOG_MAIL_FROM", c.Mail.From},
 		{"KLOG_MAIL_FROM_NAME", c.Mail.FromName},
 		{"KLOG_MAINTAINER_EMAIL", c.Mail.MaintainerEmail},

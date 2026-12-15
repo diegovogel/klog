@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -131,14 +132,19 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		// half-made database for the next attempt to refuse.
 		removeDatabase(dbPath)
 		if errors.Is(err, errDecrypt) {
-			return rep, nil
+			// Only what explains the failure: nothing was imported, so no
+			// job was queued and no content copied.
+			return &Report{ConfigLine: rep.ConfigLine, DecryptFailures: rep.DecryptFailures}, nil
 		}
 		return nil, err
 	}
 
+	// The rows are committed: from here on every failure goes into the
+	// report, so it never reads as complete.
 	privateDir := filepath.Join(from, "storage", "app", "private")
 	if err := copyFiles(ctx, privateDir, to, c.files, c.chunkSessions, rep); err != nil {
-		return rep, err
+		rep.Failures = append(rep.Failures, "copying files: "+err.Error())
+		return rep, nil
 	}
 	if o.afterCopy != nil {
 		o.afterCopy()
@@ -157,12 +163,21 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	return rep, nil
 }
 
-// checkTarget refuses a --to folder that already holds a database.
+// checkTarget refuses a --to folder that already holds a database or
+// anything else: a file left by an earlier attempt would only make the copy
+// fail after the rows are committed. A missing or empty folder is fine.
 func checkTarget(to string) error {
 	for _, name := range []string{"klog.sqlite", "klog.sqlite-wal", "klog.sqlite-journal"} {
 		if _, err := os.Lstat(filepath.Join(to, name)); err == nil {
 			return fmt.Errorf("%s already has a database: import into a new, empty folder", to)
 		}
+	}
+	entries, err := os.ReadDir(to)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if len(entries) > 0 {
+		return fmt.Errorf("%s is not empty: import into a new, empty folder", to)
 	}
 	return nil
 }

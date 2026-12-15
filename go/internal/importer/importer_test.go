@@ -478,6 +478,48 @@ func TestImport_RefusesANonEmptyTarget(t *testing.T) {
 	if _, err := Run(context.Background(), options(t, a, to)); err == nil {
 		t.Fatal("imported onto an existing database")
 	}
+
+	// A file an earlier attempt left, with no database: refused before any
+	// row is written, not after the copy trips over it.
+	a.seed(t)
+	leftover := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(leftover, "media", "uploads", "2026", "01"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(leftover, "media", "uploads", "2026", "01", "a.heic"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(context.Background(), options(t, a, leftover)); err == nil || !strings.Contains(err.Error(), "not empty") {
+		t.Fatalf("a target holding a leftover file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(leftover, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a database was created in a non-empty target: %v", err)
+	}
+}
+
+// TestImport_FileCopyErrorFailsTheReport: an error while copying files comes
+// after the rows are committed, so it is a failure in the report, never a
+// report that reads "Import complete."
+func TestImport_FileCopyErrorFailsTheReport(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	// A folder where media 2's file should be: not a regular file.
+	shot := filepath.Join(a.root, "storage", "app", "private", "screenshots", "s.png")
+	if err := os.Remove(shot); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(shot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	rep.Print(&out)
+	if rep.OK() || !strings.Contains(out.String(), "Import FAILED") || strings.Contains(out.String(), "Import complete") {
+		t.Fatalf("a file copy error: OK %v, failures %v\n%s", rep.OK(), rep.Failures, out.String())
+	}
 }
 
 func TestImport_DecryptFailureImportsNothing(t *testing.T) {
@@ -492,6 +534,12 @@ func TestImport_DecryptFailureImportsNothing(t *testing.T) {
 	}
 	if rep.OK() || len(rep.DecryptFailures) != 2 {
 		t.Fatalf("OK %v, failures %v", rep.OK(), rep.DecryptFailures)
+	}
+	// Nothing was imported, so the report claims no queued job, 2FA user or
+	// copied content.
+	if rep.JobsQueued != 0 || len(rep.TwoFactorUsers) != 0 || len(rep.UnsafeContent) != 0 {
+		t.Errorf("report of an import that wrote nothing: jobs %d, 2FA users %v, unsafe content %v",
+			rep.JobsQueued, rep.TwoFactorUsers, rep.UnsafeContent)
 	}
 	if rep.ConfigLine != "SESSION_SECURE_COOKIE is unset: leave KLOG_SESSION_SECURE_COOKIE unset" {
 		t.Errorf("config line %q", rep.ConfigLine)

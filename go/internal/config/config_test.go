@@ -71,6 +71,32 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 }
 
+// TestDescribe_RedactsSecretsAndShowsUnsetOnes: a set secret prints
+// redacted, an unset one prints empty, so `config check` never claims a
+// password that is not there.
+func TestDescribe_RedactsSecretsAndShowsUnsetOnes(t *testing.T) {
+	value := func(c *Config, name string) string {
+		for _, d := range c.Describe() {
+			if d[0] == name {
+				return d[1]
+			}
+		}
+		t.Fatalf("Describe has no %s", name)
+		return ""
+	}
+	unset := mustLoad(t, minimal(t))
+	if got := value(unset, "KLOG_SMTP_PASSWORD"); got != "" {
+		t.Errorf("unset KLOG_SMTP_PASSWORD describes as %q, want empty", got)
+	}
+	set := mustLoad(t, with(minimal(t), "KLOG_SMTP_PASSWORD=hunter2"))
+	if got := value(set, "KLOG_SMTP_PASSWORD"); got != "[redacted]" {
+		t.Errorf("set KLOG_SMTP_PASSWORD describes as %q, want [redacted]", got)
+	}
+	if got := value(set, "KLOG_SECRET"); got != "[redacted]" {
+		t.Errorf("KLOG_SECRET describes as %q, want [redacted]", got)
+	}
+}
+
 func TestLoad_ReportsEveryErrorTogether(t *testing.T) {
 	_, err := Load([]string{
 		"KLOG_SESSION_LIFETIME=4", "KLOG_BCRYPT_COST=abc", "KLOG_BOGUS=1", "KLOG_HEALTH_CHECK=yes",
