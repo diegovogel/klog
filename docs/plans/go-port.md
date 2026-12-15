@@ -187,6 +187,32 @@ What changes between old and new:
 Exact column decisions are made in phase 2 and recorded here. Anything beyond removing a Laravel artifact is out of
 scope (ground rule 6).
 
+Schema decisions (phase 3):
+
+- `go/internal/store/schema/0001_init.sql` copies Laravel's final DDL for the domain tables, with the same names,
+  columns, defaults, indexes and foreign keys. `TestSchema_MatchesLaravel` compares it with
+  `testdata/golden/schema.json`, which PHP writes from a freshly migrated database.
+- Columns Laravel declares `datetime` or `date` are declared `TEXT`. SQLite stored them as text already. The values
+  stay Laravel's strings, such as `2026-01-15 00:00:00`.
+- `media.disk` and `upload_sessions.disk` are dropped. Both were always `local`.
+- `media.mediable_type` holds `memory` or `web_clipping`. Any other value stops the import.
+- The framework tables are not created. Go adds `sessions`, `kv`, `jobs` and `schema_versions`. Go's `sessions` and
+  `jobs` have Go's own layout, not Laravel's.
+- The database carries `PRAGMA application_id = 0x4B4C4F47`. A file without it is not opened as Klog.
+- `schema_versions` has one row per applied schema file. `0001_init.sql` may still change until the first Go
+  deployment. After that, every change is a new numbered file.
+- Ids are copied unchanged, and each `sqlite_sequence` value is carried over, so an id Laravel used is never reused.
+- The 2FA columns are re-sealed as `k1:` values bound to their row (`users.<column>:<id>`). A value that does not
+  decrypt stops the import before anything is written.
+- `two_factor_remembered_devices` and Laravel's `sessions` are not copied. Every device signs in and passes 2FA
+  once after cutover.
+- The importer refuses a database whose `migrations` table differs from the Laravel migrations Go knows
+  (`store.LaravelMigrations`, checked against `schema.json`). Go starts from the final schema, so a Laravel data
+  migration that never ran would never run. This is why the strip-attributes migration's PHP tests are dropped.
+- Until store's reindex and `CheckSearchIndex` land (phase 5 builds the index writes, phase 7 the reindex), the
+  importer copies the search rows as PHP wrote them instead of rebuilding them. It already runs the stored-content
+  check and lists the rows that fail it.
+
 The importer is temporary. It is removed in a PR after cutover, which takes the Laravel decryption code out of the
 long-term binary. The last version that contains it gets a tag, in case anyone else runs the PHP app.
 
@@ -257,12 +283,13 @@ Same server as today. Forge keeps what it already does well: the nginx site, TLS
 binary running. nginx proxies to the binary on a local port.
 
 The server needs `ffmpeg`, `libheif-examples` and `libheif-plugin-libde265` from apt, installed by name so apt
-never removes them as unused (see "Spike results"), and a Chromium for screenshots. Which OS release and packages it
-has today is checked before phase 6.
+never removes them as unused (see "Spike results"), and a Chromium for screenshots. On 2026-12-15 it ran Ubuntu
+24.04 (x86_64, 1 vCPU, 2 GB RAM, UTC) with `ffmpeg` 6.1.1, `libheif1` and `libheif-plugin-libde265` 1.17.6. Phase 6
+installs `libheif-examples` and marks the plugin as manually installed (today only `ffmpeg` and `libheif-dev` are).
+There is no Chromium yet.
 
-How the binary gets there is decided in phase 11, simplest option first: build on the server in the deploy script,
-the way `composer install` runs today. If the server is too small to compile comfortably, CI builds the binary and
-the deploy script downloads it.
+GitHub Actions builds the binary (`GOOS=linux GOARCH=amd64`, from `go/vendor`, no network), and the deploy script
+downloads it, so the server needs no Go toolchain. Phase 11 sets this up.
 
 ## Phases
 
@@ -312,6 +339,11 @@ Settled on 2026-12-14:
   `npm run build --if-present`, which works before and after the Vite removal.
 - FFmpeg is installed locally (Homebrew) for the real-file conversion tests.
 
+Settled on 2026-12-15:
+
+- The binary is built on GitHub Actions and downloaded by the deploy script, never compiled on the server (1 vCPU,
+  2 GB RAM).
+
 Decided on 2026-12-15 from the spike results, without input (Diego may overrule):
 
 - Media conversion uses libheif and FFmpeg as described under "Spike results", with output matching PHP. The media
@@ -321,8 +353,6 @@ Decided on 2026-12-15 from the spike results, without input (Diego may overrule)
   could start.
 - The spike prototypes are archived outside this public repository, because they hold copies of a local database.
   Each phase copies what it needs into `go/` and tests it there.
-
-Open: the production server's OS release and installed media packages, checked before phase 6.
 
 ## Spike results
 

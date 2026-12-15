@@ -76,9 +76,10 @@ jobs:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.mod
 
+      # Vendored files are upstream's, as `go mod vendor` copies them.
       - name: Check formatting
         working-directory: go
-        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+        run: test -z "$(find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} + | tee /dev/stderr)"
 
       - name: Vet
         working-directory: go
@@ -93,3 +94,12 @@ jobs:
       - name: Run the parity suite against Go
         working-directory: go
         run: go test -race -shuffle=on ./parity/... -target=go
+
+      # A nested module with its own vendor folder, so x/net stays out of the
+      # app's module graph: it parses the sanitizer and extractor goldens as
+      # HTML5 and fails on anything a browser would act on.
+      - name: Check sanitizer output with an HTML5 parser
+        working-directory: go/tools/htmloracle
+        run: |
+          go vet .
+          go run . ../../testdata/golden

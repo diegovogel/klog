@@ -18,12 +18,12 @@ import (
 
 // phpINI is passed with -d to every PHP process the harness starts, so the
 // machine's php.ini cannot decide a case (the CLI default post_max_size is
-// 8M, Herd's is 20M). These are placeholders: architecture section 19 has
-// phase 3 read the production server's values and put them here, and
-// max_file_uploads=100 joins them once D32's PHP fix lands.
+// 8M, Herd's is 20M). These are production's values, read 2026-12-15
+// (architecture section 19); max_file_uploads=100 joins them once D32's PHP
+// fix lands.
 var phpINI = []string{
-	"post_max_size=100M",
-	"upload_max_filesize=100M",
+	"post_max_size=64M",
+	"upload_max_filesize=64M",
 	"max_input_vars=1000",
 }
 

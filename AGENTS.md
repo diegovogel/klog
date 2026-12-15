@@ -135,11 +135,20 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   go test -race ./...                  # unit and tool tests, plus the parity suite against the PHP app
   go test ./parity/... -target=go      # parity suite against the Go app; tests above parity/GO_PHASE are skipped
   go run ./tools/testmap check         # every PHP test has a row in go/testmap.tsv
-  go run ./tools/golden                # regenerate testdata/golden/php_tests.json
+  go run ./tools/golden                # regenerate every golden in testdata/golden from the PHP app (-only=NAME.json for one)
+  find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +   # must print nothing; vendor is upstream's
+  (cd tools/htmloracle && go run . ../../testdata/golden)          # after a sanitize change: HTML5 check of its goldens
   ```
 
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
+- Goldens are written only by `go run ./tools/golden`, never by hand. `TestGolden_SourcesCurrent` fails when a PHP
+  file a golden depends on changed; regenerate then. A new golden is a script in `go/tools/golden/php/` plus a row in
+  `go/tools/golden/generators.go` listing every file the script reads.
+- `go/vendor` is committed and CI builds offline (`GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`): after any
+  `go.mod` change run `go mod tidy && go mod vendor`. The nested module `tools/htmloracle` has its own vendor folder.
+- The Go binary reads only `KLOG_*` settings (every one, with its default, in `go/deploy/klog.env.example`) and
+  refuses unknown `KLOG_*` names. `klog config check` prints the values it would use, secrets redacted.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
 

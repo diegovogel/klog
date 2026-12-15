@@ -19,7 +19,7 @@ when it is one of the plan's planned differences, when a PHP fix lands first (a 
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
 requests (D18 to D20, D35, D37), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
-no to a PHP fix, and it is always "Copy", except D36, which `net/http` makes impossible to copy. Rows marked "plan"
+no to a PHP fix, and it is always "Copy", except D41, which RE2 makes impossible to copy (D36, the other such row, is settled). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
 
 This document cannot list every framework detail. The parity suite is the final judge: a difference it finds that
@@ -63,14 +63,15 @@ added then.
 | D33 | CSRF is the token alone: a cross-origin request carrying a valid token is accepted; Laravel also sets an `XSRF-TOKEN` cookie and accepts an `X-XSRF-TOKEN` header, which nothing in the app uses after PR 50 | Laravel `ValidateCsrfToken` (`handle`, `getTokenFromRequest`, `addCookieToResponse`) | Fix in PHP: the app's subclass of `ValidateCsrfToken`, put in its place in the `web` group, answers 419 (`TokenMismatchException`) to an unsafe request that fails the header check of Go's `http.CrossOriginProtection` (`Sec-Fetch-Site` not `same-origin` or `none`; without it, an `Origin` whose host, as Go's `url.Parse` reads it, is not the raw `Host`; either forgiven when `Origin` is exactly `APP_URL`'s origin, Go's one trusted origin), sets no `XSRF-TOKEN` cookie, and reads the token only from `_token` and `X-CSRF-TOKEN`, each with a PHP test. Go ports it (section 6) | 3 | Copy (token alone, after the body is parsed; `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header kept) |
 | D34 | Resending an invite shows a mail failure's own message (Symfony Mailer's text) under `invite` and logs nothing; a first invite shows a fixed text and logs the failure | `UserManagementController::resendInvite` (catches `RuntimeException`, which Symfony's `TransportException` extends) | Fix in PHP: `resendInvite` reports a mail failure and shows the invite failure text ("Could not send the invitation. Check the mail configuration and try again."), keeping the three refusal messages, with a PHP test. Go ports it (5.5) | 4 | Copy (the send error's own text under `invite`, not logged) |
 | D35 | The invite mail is sent inside the transaction that writes the stub user and the invite, so no other request sees the stub user while it sends, and a failed send rolls the `users` and `user_invites` id sequences back | `UserInviteService.php` lines 27 to 38 and 132 | Go writes first and undoes on a failed send (5.5), keeping SMTP out of the single writer. Under parallel requests two outcomes differ: while the mail sends, other requests can see the stub user, and when another row took a higher id meanwhile the `sqlite_sequence` values are not put back. A race between parallel requests (ground rule above): parity asserts the invariants only, one user per email and the loser's invite never usable | n/a | n/a |
-| D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | In phase 3, check what the reviewed nginx config (2.7) does with such a path in front of both apps. If nginx answers it, production is identical and the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). If nginx passes it through, fix in PHP: answer 400 with the same plain-text body and headers as `net/http` (`400 Bad Request`, `Content-Type: text/plain; charset=utf-8`, `Connection: close`), with a PHP test | 3 | Cannot be copied (`net/http` answers before any handler runs): a no reopens this row |
+| D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | Decided in phase 3 (2026-12-15): Cloudflare, in front of both sites, answers `/%zz` with its own 400 page before the request reaches nginx (checked with a public request to production and the demo; a normal missing page still reaches the app's 404). Production is the same under either app, so the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). No PHP change. If the sites ever stop going through Cloudflare, this row reopens: fix in PHP to answer `net/http`'s plain-text 400 | done | n/a |
 | D37 | Overlapping chunk requests for one upload session (a retry overlapping a slow request) can lose an index or assemble twice: the controller reads `received_chunk_indices`, appends and writes it back without a lock, then assembles whenever the refreshed row looks complete | `UploadController.php` lines 49 to 63 | Go records the index atomically and marks the assembly in `kv` (9.3, 4.4), so no index is lost and one request assembles. A race between parallel requests (ground rule above): parity asserts the invariants only, one assembled file and every index recorded. Once D6's PHP fix lands, its per-session lock closes this race in PHP too, and the parity cases assert exact outcomes | n/a | n/a |
 | D38 | Laravel's global `HandleCors` answers CORS preflights and adds CORS headers on the paths of the framework's default `config/cors.php` (`api/*`, `sanctum/csrf-cookie`), though the app has no API and no such routes: `OPTIONS /api/x` with `Access-Control-Request-Method` gets a 204 with CORS headers, even during maintenance (it runs before that check), where any other unknown path gets the 404 page | `Foundation/Configuration/Middleware.php` `getGlobalMiddleware`, `Http/Middleware/HandleCors.php` | Fix in PHP: remove `HandleCors` from the global middleware in `bootstrap/app.php`, with a PHP test that `OPTIONS /api/x` with `Access-Control-Request-Method` gets what any unknown path gets. Go has no CORS step | 3 | Copy (a CORS step on those paths, as `HandleCors`) |
 | D39 | A captured screenshot has no size limit: a full-page PNG of any size is stored as media | `ScreenshotService.php`, `MediaStorageService::storeScreenshotForClipping` | Fix in PHP: delete a captured PNG over 50 MiB and count the attempt as failed, with a PHP test. Go ports it (9.7) | 8 | Copy (no cap) |
 | D40 | A device that signs in during the second of a revocation by another session survives it: `StampAuthCreatedAt` stamps `auth.created_at` = now + 1, `EnsureUserActive` treats a session as stale when `auth.created_at <= session_invalidated_at`, and a revocation (password change, log out other devices, deactivate) during second S stores S, so S + 1 <= S is false. The + 1 is there to keep the acting session, but it keeps every session created in that second | `StampAuthCreatedAt.php`, `EnsureUserActive::sessionPredatesInvalidation`, `AccountSettingsController.php` (`addSecond()`), `User::deactivate`; `LoginController`, `DemoLoginController` and `InviteController` re-stamp `now + 1` after `regenerate()` | Fix in PHP: an integer epoch. A migration adds `users.session_epoch` (unsigned integer, not null, default 0). The `Login` listener (every path, the recaller included) stores as `auth.epoch` the `session_epoch` of `$event->user`, the row whose password hash or remember token was just checked (loaded by `retrieveByCredentials` or `retrieveByToken`), never a later read: a revocation that commits between the check and a later read would hand a session authenticated by the old password or remember cookie the new epoch; with the checked row's value that session dies at its next request. Each revocation (and `user:reset-password` once D7 lands) increments `session_epoch` in the same update that writes `session_invalidated_at` (still written, now informational), in a transaction, and stores the new value, read back in that transaction, as the acting session's `auth.epoch`. `EnsureUserActive` treats a session as stale when its `auth.epoch` is below `session_epoch`; a session without `auth.epoch` (created before the deploy) is judged by the old timestamp rule, so the deploy revives no revoked session. PHP tests: a session created in the same second as another session's revocation dies, the acting session survives, a login racing a revocation keeps the checked row's epoch and dies at its next request, a pre-fix session is judged by the old rule. The fallback is removed in a later PHP release once `SESSION_LIFETIME` has passed since the deploy. Go ports it (5.3) with no fallback, since Laravel's sessions are not imported (section 14) | 4 | Copy (`auth_at` = now + 1, stale when `auth_at <= session_invalidated_at`) |
+| D41 | Under production's default `pcre.backtrack_limit` (1,000,000), the clipping extractor's regular expressions give up on some pathological pages: `preg_replace` returns null, PHP raises a deprecation, and the clipping keeps no text, where Go's RE2 port extracts it. The goldens are written with the limit raised, so they show the intended output | `WebClippingContentService.php` (`extractContent`), phase 3 sanitizer check (three corpus pages, 12 cases) | Fix in PHP: `extractContent` runs its expressions with `pcre.backtrack_limit` raised to 1,000,000,000 (set and restored around the call), with a PHP test on one of the pathological pages. Go ports the extractor as it is (no limit to copy) | 8 | Cannot be copied (RE2 has no backtracking): a no reopens this row |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
-transport-level cases nginx answers in front of both apps, D36) and the rows of races between parallel requests (D18
+transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
 to D20, D35, D37), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
 planned difference, or it waits for its PHP fix.
 
@@ -97,7 +98,8 @@ go/
                       ../database/seeders/demo-assets into internal/seed/demo-assets (until cutover;
                       //go:embed cannot reach outside its package directory)
     htmloracle/       nested module: HTML5-oracle check on sanitizer and extractor output (golang.org/x/net/html)
-    moderncdb/        nested module: runs storetest against modernc.org/sqlite (fallback driver check)
+    moderncdb/        nested module: runs storetest against modernc.org/sqlite (fallback driver check;
+                      phase 11, section 17)
   deploy/
     nginx-klog.conf   reviewed artifact (section 2.7)
     klog.env.example
@@ -300,8 +302,7 @@ sees the value. The route matrix (2.9) includes `//settings`, `/media/../setting
 `/media/%FF`, `/%FF`, an oversized `Content-Length`, `OPTIONS` requests (`OPTIONS /api/x` with
 `Access-Control-Request-Method` among them, D38), a POST with `_method=GET`, `_method=DELETE` on `POST /memories`,
 and unknown paths and `/%FF` during maintenance, on both targets. It also asserts whether the security headers are
-present. `/%zz` is in the matrix too: skipped as transport-level when nginx answers it, else compared once D36's PHP
-fix has landed.
+present. `/%zz` is in the matrix too, skipped as transport-level: Cloudflare answers it in front of both apps (D36).
 
 For a matched row, the pipeline is a slice of named steps built at startup from the row (only the steps the row
 needs), run in order. The order is Laravel's effective order for that route (`csrf`, `auth`, `throttle`,
@@ -417,12 +418,12 @@ asset version. No context lookups, no container.
 
 | Body | Limit |
 |---|---|
-| Any body, any route (forms, JSON, multipart, `uploads.chunk`) | `KLOG_MAX_REQUEST_SIZE` (default 100 MiB, PHP's `post_max_size`), the only size limit. A larger `Content-Length` is 413 before anything reads the body (2.2); a body without `Content-Length` (chunked transfer) is held to the same bound while it is read and gets the same 413 |
+| Any body, any route (forms, JSON, multipart, `uploads.chunk`) | `KLOG_MAX_REQUEST_SIZE` (default 64 MiB, production's `post_max_size`), the only size limit. A larger `Content-Length` is 413 before anything reads the body (2.2); a body without `Content-Length` (chunked transfer) is held to the same bound while it is read and gets the same 413 |
 | Fields of a urlencoded body or multipart text parts | The first 1,000 are kept and later ones ignored, copying PHP's `max_input_vars=1000`; every `name[]` value counts as one |
 | Query string | The first 1,000 fields are kept and later ones ignored, counted apart from the body, as PHP counts it. No length limit of its own beyond `MaxHeaderBytes` |
 | JSON (any unsafe row) | Read up to the body limit, as PHP reads it. A body that does not decode to an object is empty input (2.4) |
 | `uploads.chunk` | The body limit. The chunk part is spooled to disk, never held in memory, so a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation and gets the 422 `max` message, as in PHP |
-| One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default the server's value read in phase 3, 100 MiB until then). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
+| One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default 64 MiB, production's value). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
 | File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
 | Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored |
 
@@ -514,8 +515,8 @@ location ^~ /media/ {        proxy_buffering off;       proxy_read_timeout 300s;
 The one size is `KLOG_MAX_REQUEST_SIZE` + 1 MiB on every location, so the app's own check answers every oversized
 body as PHP's `ValidatePostSize` does (2.2), and a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation (2.5); a
 smaller nginx limit would be a 413 PHP never sends. A change to the setting updates this file in the same PR.
-`klog config check` prints the value nginx must use. Phase 3 also checks what this file does with a malformed
-percent escape (`/%zz`, D36).
+`klog config check` prints the value nginx must use. A malformed percent escape (`/%zz`) never reaches this file in
+production: Cloudflare answers it first (D36).
 
 ### 2.8 Responses
 
@@ -785,7 +786,12 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
 - A panic inside the store is recovered by whoever runs the work (request, worker, scheduler) and does not kill
   them.
 - Driver fallback: `storetest.Run(t, drv)` holds the store conformance tests; `tools/moderncdb` runs them against
-  `modernc.org/sqlite` v1.64.0 in CI without adding it to the app's `go.mod`.
+  `modernc.org/sqlite` v1.64.0 in CI without adding it to the app's `go.mod`. Phase 3 builds `storetest` and runs it
+  on the app's driver only; the nested module and its CI job arrive in phase 11 (section 17), because they vendor a
+  second, much larger SQLite translation.
+- The one exception to "SQL lives in `store`" is the importer: its statements read Laravel's schema, not Go's, so
+  they are `const` strings named `...SQL` in `importer/read.go`, and `importer.TestLaravelReads_Prepare` prepares
+  each of them against a database built from `schema.json`. The exception leaves with the importer after cutover.
 
 ### 4.2 Conventions that keep Laravel's data
 
@@ -1244,8 +1250,8 @@ values with secrets redacted and the nginx size from 2.7. No `.env` library.
 | `KLOG_UPLOAD_CHUNK_SIZE` | `UPLOAD_CHUNK_SIZE` | `2097152` (bytes) | 65536 to 16777216 |
 | `KLOG_UPLOAD_MAX_FILE_SIZE` | `UPLOAD_MAX_FILE_SIZE` (in MB there) | unset: `app` uses `demo.Policy.MaxUploadSize(524288000)`, so `524288000`, or `26214400` when `KLOG_DEMO`; `config` keeps a value only when the variable is set, and a set value wins in demo too, as PHP | Bytes, 1048576 to 5368709120. PHP's value is in MB: multiply it by 1048576. The validation error says so |
 | `KLOG_UPLOAD_SESSION_TTL` | `UPLOAD_SESSION_TTL` | `24` (hours) | 1 to 720 |
-| `KLOG_MAX_REQUEST_SIZE` | PHP `post_max_size` / the 100 MB proxy limit | `104857600` (bytes) | 1048576 to 2147483648 |
-| `KLOG_UPLOAD_PART_MAX_SIZE` | PHP `upload_max_filesize` | the server's value (phase 3), `104857600` until read | bytes, at most `KLOG_MAX_REQUEST_SIZE` |
+| `KLOG_MAX_REQUEST_SIZE` | PHP `post_max_size` (64M on production, read 2026-12-15) | `67108864` (bytes) | 1048576 to 2147483648 |
+| `KLOG_UPLOAD_PART_MAX_SIZE` | PHP `upload_max_filesize` (64M on production) | `67108864` | bytes, at most `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_SPOOL_DISK_BUDGET` | none (PHP's FPM pool bounds spooling instead, 2.5) | `1073741824` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_BODY_MEMORY_BUDGET` | none (PHP's FPM pool bounds memory instead, 2.5) | `268435456` (bytes) | at least `KLOG_MAX_REQUEST_SIZE` |
 | `KLOG_IMAGE_MAX_DIMENSION` | `IMAGE_MAX_DIMENSION` | `2048` | 256 to 8192 |
@@ -1347,7 +1353,7 @@ an in-process semaphore, so those CLI runs share it. Database writes are seriali
 
 `http.Server.Shutdown` returns when its context expires even though handlers are still running, and it cancels no
 request context; `Server.Close` does not wait for handlers either. Long handlers are normal here (media streams,
-100 MiB uploads, no write timeout). So `serve` builds the server with a `BaseContext` derived from a cancellable
+64 MiB uploads, no write timeout). So `serve` builds the server with a `BaseContext` derived from a cancellable
 root context, and `web.Server` counts in-flight requests in a `sync.WaitGroup` (2.2). On SIGTERM or SIGINT
 (`signal.NotifyContext`), in this order:
 
@@ -1890,7 +1896,9 @@ each Eloquent insert commits on its own), and the clipping commands take the hea
 | Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
 | Browser | Playwright script (plan) | both targets | JS flows |
 
-Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` (empty), CI with
+Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` over every Go file
+outside `vendor/` (empty; `find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +`, since the vendored
+upstream code is not ours to format), CI with
 `-mod=vendor`, `GOPROXY=off`, `GOTOOLCHAIN=local`. The parity job runs on Linux with both targets for every port PR
 (plan phase 2 CI job). Fuzz targets run for a fixed time in a nightly job; their corpora are committed.
 
@@ -1969,8 +1977,8 @@ generator inside `seed`, never random per run.
   same.
 - `archtest.TestTestmap_Complete` requires exactly one row per `php_tests.json` entry and no other rows, and
   parses Go test files with `go/parser` to prove every `go` target exists (a `func(*testing.T)` in a file the build
-  includes) and carries the name above. Until `archtest` exists (phase 3) it lives in `tools/testmap`, beside `go
-  run ./tools/testmap check`, which runs the same gate.
+  includes) and carries the name above. The check itself is `tools/testmapcheck`, which both
+  `archtest.TestTestmap_Complete` and `go run ./tools/testmap check` run.
 - A fifth kind, `pending`, exists until the port is done: a PHP test no phase has ported yet, with its phase number
   in `note`. Phase 2 generated every row once, with each test given to the phase that builds the code it tests; a
   PHP test added later gets its row by hand, which the gate asks for. Each phase's PR replaces its own `pending`
@@ -2050,8 +2058,8 @@ database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail si
 `KLOG_MAX_REQUEST_SIZE`, `-d upload_max_filesize=` and `-d max_input_vars=` the production values (section 19), and
 `-d max_file_uploads=100` once D32's PHP fix lands, so neither side's PHP CLI defaults (20M here) decide a case.
 Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
-holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`
-if phase 3 finds nginx answers it, D36) and the rows of races between parallel requests (D18 to D20, D35, D37;
+holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`,
+which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D37;
 section 0), each with its reason or D-number; any other difference fails. A behavior difference never gets a row: a
 planned difference is covered by cases that name its number and state each target's own expected result, and a "Fix
 in PHP" row's cases compare equal once the PHP fix has landed. Concurrency tests stay native (plan: `php -S` answers
@@ -2199,7 +2207,7 @@ generated route matrix with demo on.
 | Module | Version | Why |
 |---|---|---|
 | `github.com/ncruces/go-sqlite3` | v0.39.0 (embeds SQLite 3.55.0; re-checked before cutover, plan) | SQLite with FTS5, no cgo |
-| `golang.org/x/crypto` | current at phase 3 | bcrypt only (HKDF, AES-GCM, HMAC are in the standard library) |
+| `golang.org/x/crypto` | v0.61.0, added in phase 4 with its first importer (`auth` passwords) | bcrypt only (HKDF, AES-GCM, HMAC are in the standard library) |
 
 Indirect, pulled by the driver: `github.com/ncruces/go-sqlite3-wasm/v6`, `github.com/ncruces/julianday`,
 `golang.org/x/sys`.
@@ -2253,6 +2261,9 @@ file copies it into `go/` and gives it tests there:
 | 9 Settings and admin | Account, password, other devices, 2FA settings and authenticator setup, app settings, screenshots section, user management | D5, D30 decided before. The QR encoder extended to version 40, held to `qr.json` up to the longest case (3.3). Diego reviews the screenshots section |
 | 10 Operations | Error mail (a full queue waits, never drops; the drain in `cli.Main` empties it) and maintainer resolution, scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | |
 
+Phase 11 (hardening) also adds `tools/moderncdb`, the nested module that runs `storetest` against
+`modernc.org/sqlite` v1.64.0 (4.1), with its CI job.
+
 Riskiest three, in order:
 
 1. **Authentication state** (sessions, remember cookie, epoch, client IP behind nginx). A mistake locks people out
@@ -2282,7 +2293,8 @@ Riskiest three, in order:
   binding live in the route row in `web/routes.go`, never in the handler. Return errors; never write an error
   response yourself.
 - **Forms:** one struct and one parse function per form, rules in PHP's declared order, messages from `validate`.
-- **SQL:** constant strings in `store` only, `?` parameters, writes only inside `store.DB.Write` (`*store.Tx`).
+- **SQL:** constant strings in `store` only (the importer's reads of Laravel's schema are the one exception, 4.1),
+  `?` parameters, writes only inside `store.DB.Write` (`*store.Tx`).
   Soft-deleted tables filter `deleted_at IS NULL` unless the name ends in `WithTrashed`. Timestamps are TEXT
   strings via `store.FormatTime`. Every order has a final `id` tie-break.
 - **Write callbacks are short:** no bcrypt, SMTP, child process, outbound HTTP, client-sized file copy, response
@@ -2298,7 +2310,7 @@ Riskiest three, in order:
 - **Demo** behavior goes through `demo.Policy` only.
 - **Tests:** one top-level test per PHP test, named `Test<PhpFile>_<Describe>_<It>`, a row in `go/testmap.tsv` for
   each. Use `testkit` and `seed` builders; plain `t.Errorf`/`t.Fatalf`. Run `go test -race -shuffle=on ./...`,
-  `go vet ./...`, `gofmt -l .` before every commit.
+  `go vet ./...` and `gofmt -l` over the Go files outside `vendor/` before every commit.
 - **Goldens** come only from PHP via `go/tools/golden`; never edit one by hand. Regenerate when
   `TestGolden_SourcesCurrent` says a PHP source changed.
 - **Assets:** edit CSS and JS in the PHP tree and run `go run ./tools/syncassets` until cutover.
@@ -2312,9 +2324,9 @@ Riskiest three, in order:
 
 | Question | Working decision until answered | Needed by |
 |---|---|---|
-| Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D36, D38, D39, D40 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
-| Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Checked with `deploy/nginx-klog.conf` in phase 3. If nginx answers it, parity skips the case as transport-level; if it passes it through, PHP first answers `net/http`'s plain-text 400 | Phase 3 |
-| PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Phase 3 reads the server's values (with Diego's OK for the read); `KLOG_MAX_REQUEST_SIZE`'s default becomes the server's `post_max_size`, and `max_input_vars` the field count of 2.5 if it is not 1,000. `upload_max_filesize` becomes `KLOG_UPLOAD_PART_MAX_SIZE`'s default and goes to the parity target's `php -S` with `-d`, so a file part over it gets Laravel's `uploaded` message on both sides (2.5), chunks included | Phase 3 |
+| Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D38, D39, D40, D41 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
+| Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |
+| PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Read 2026-12-15 (PHP 8.5 FPM): `post_max_size` 64M and `upload_max_filesize` 64M, now the defaults of `KLOG_MAX_REQUEST_SIZE` and `KLOG_UPLOAD_PART_MAX_SIZE`; `max_input_vars` unset, so 1,000 (2.5 unchanged); `max_file_uploads` 20 (D32 raises it in phase 5); nginx `client_max_body_size` 64M. The parity target's `php -S` gets the same values with `-d` | Done |
 | Fix the empty-slug tag collapse (D27) in PHP before the port, or after cutover | Copy now, candidate after cutover | Phase 5 |
 | PHP's feed order for memories that share a `memory_date` (`latest('memory_date')` has no tie-break) | `id DESC`, confirmed against PHP with `feed_order.json`; if PHP's order differs, Go's `ORDER BY` copies it, and parity compares the order exactly (4.2) | Phase 5 |
 | Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |

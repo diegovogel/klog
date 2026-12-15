@@ -1,4 +1,7 @@
-package main
+// Package testmapcheck reads go/testmap.tsv and checks it against
+// php_tests.json (architecture 13.4). tools/testmap runs it from the command
+// line and internal/archtest runs it as TestTestmap_Complete.
+package testmapcheck
 
 import (
 	"bufio"
@@ -19,6 +22,36 @@ import (
 	"github.com/diegovogel/klog/parity/harness"
 	"github.com/diegovogel/klog/tools/internal/phptests"
 )
+
+// TSVPath is testmap.tsv, relative to the Go module.
+const TSVPath = "testmap.tsv"
+
+// LoadTests reads the PHP tests from php_tests.json.
+func LoadTests(mod string) ([]phptests.PHPTest, error) {
+	g, err := phptests.Load(filepath.Join(mod, phptests.GoldenPath))
+	if err != nil {
+		return nil, err
+	}
+	return g.Tests, nil
+}
+
+// CheckModule checks the module's testmap.tsv against its php_tests.json
+// and parity/GO_PHASE, and returns the problems found.
+func CheckModule(mod string) ([]string, error) {
+	tests, err := LoadTests(mod)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := ReadTSV(filepath.Join(mod, TSVPath))
+	if err != nil {
+		return nil, err
+	}
+	phase, err := harness.GoPhase()
+	if err != nil {
+		return nil, err
+	}
+	return Check(rows, tests, phase, mod), nil
+}
 
 // Row is one line of testmap.tsv (architecture 13.4).
 type Row struct {

@@ -1,0 +1,576 @@
+package importer
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/diegovogel/klog/internal/secret"
+	"github.com/diegovogel/klog/internal/sqlite"
+	"github.com/diegovogel/klog/internal/store"
+)
+
+var importNow = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+
+type schemaGolden struct {
+	Data struct {
+		Master []struct {
+			Type string `json:"type"`
+			Name string `json:"name"`
+			SQL  string `json:"sql"`
+		} `json:"master"`
+	} `json:"data"`
+}
+
+func readGolden(t *testing.T, name string, v any) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "golden", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// laravelApp is a stopped Laravel Klog in a temporary folder: its schema is
+// the one PHP's migrations built (schema.json), its 2FA values are what PHP's
+// casts stored (laravel_crypt.json).
+type laravelApp struct {
+	root, db string
+	crypt    cryptGolden
+	payload  map[string]string // golden case name to stored value
+	plain    map[string][]byte
+}
+
+func newLaravelApp(t *testing.T, migrations []string) *laravelApp {
+	t.Helper()
+	a := &laravelApp{root: t.TempDir(), payload: map[string]string{}, plain: map[string][]byte{}}
+	readGolden(t, "laravel_crypt.json", &a.crypt)
+	for _, c := range a.crypt.Data.Encrypted {
+		a.payload[c.Name] = c.Payload
+		a.plain[c.Name], _ = base64.StdEncoding.DecodeString(c.PlaintextB64)
+	}
+	key := base64.StdEncoding.EncodeToString([]byte(a.crypt.Data.Keys.Current))
+	a.write(t, ".env", "APP_NAME=Klog\nAPP_KEY=\"base64:"+key+"\"\nSESSION_SECURE_COOKIE=true\nDB_CONNECTION=sqlite\n")
+	a.write(t, "storage/framework/down", "{}")
+	a.db = filepath.Join(a.root, "storage", "database.sqlite")
+
+	var schema schemaGolden
+	readGolden(t, "schema.json", &schema)
+	db := openRaw(t, a.db)
+	defer db.Close()
+	exec(t, db, `PRAGMA journal_mode = DELETE`)
+	for _, kind := range []string{"table", "index", "trigger", "view"} {
+		for _, m := range schema.Data.Master {
+			if m.Type != kind || m.SQL == "" || strings.HasPrefix(m.Name, "sqlite_") || strings.HasPrefix(m.Name, "memories_fts_") {
+				continue
+			}
+			exec(t, db, m.SQL)
+		}
+	}
+	for i, m := range migrations {
+		exec(t, db, `INSERT INTO migrations (id, migration, batch) VALUES (?, ?, 1)`, i+1, m)
+	}
+	return a
+}
+
+func (a *laravelApp) write(t *testing.T, rel, content string) {
+	t.Helper()
+	p := filepath.Join(a.root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func openRaw(t *testing.T, path string) *sql.DB {
+	t.Helper()
+	dsn, err := sqlite.Default.DSN(path, sqlite.Write)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sqlite.Default.Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	return db
+}
+
+func exec(t *testing.T, db *sql.DB, query string, args ...any) {
+	t.Helper()
+	if _, err := db.Exec(query, args...); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+}
+
+// seed fills the Laravel database with one row of every kind, in the shapes
+// PHP writes.
+func (a *laravelApp) seed(t *testing.T) {
+	db := openRaw(t, a.db)
+	defer db.Close()
+	exec(t, db, `PRAGMA journal_mode = DELETE`)
+	ts := "2026-01-10 09:30:00"
+	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role) VALUES (1, 'Admin', 'admin@example.com', '$2y$12$abc', ?, ?, 'admin')`, ts, ts)
+	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role, two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, remember_token)
+		VALUES (2, 'Member', 'member@example.com', '$2y$12$def', ?, ?, 'member', 'authenticator', ?, ?, ?, 'rt')`, ts, ts, a.payload["base32 secret"], a.payload["recovery hashes"], ts)
+	// An email 2FA setup never confirmed: not a 2FA user (User::hasTwoFactorEnabled).
+	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role, two_factor_method)
+		VALUES (3, 'Unconfirmed', 'unconfirmed@example.com', '$2y$12$ghi', ?, ?, 'member', 'email')`, ts, ts)
+	exec(t, db, `INSERT INTO users (id, name, email, password, role) VALUES (5, 'Gone', 'gone@example.com', 'x', 'member')`)
+	exec(t, db, `DELETE FROM users WHERE id = 5`)
+	exec(t, db, `INSERT INTO user_invites (id, user_id, token, expires_at, created_at, updated_at) VALUES (1, 2, ?, '2026-01-12 09:30:00', ?, ?)`, strings.Repeat("t", 64), ts, ts)
+	exec(t, db, `INSERT INTO memories (id, title, content, created_at, updated_at, memory_date, user_id) VALUES (1, 'Café', '<p>Hi</p>', ?, ?, '2026-01-15 00:00:00', 1)`, ts, ts)
+	exec(t, db, `INSERT INTO memories (id, title, content, created_at, updated_at, deleted_at, memory_date, user_id) VALUES (2, NULL, '<img src=x onerror=alert(1)>', ?, ?, ?, '2025-12-31 00:00:00', 2)`, ts, ts, ts)
+	exec(t, db, `INSERT INTO media (id, mediable_type, mediable_id, filename, original_filename, mime_type, size, disk, path, type, metadata, "order", created_at, updated_at, processing_status)
+		VALUES (1, 'App\Models\Memory', 1, 'a', 'IMG.HEIC', 'image/heic', 5, 'local', 'uploads/2026/01/a.heic', 'image', '{"width":1}', 0, ?, ?, 'pending')`, ts, ts)
+	exec(t, db, `INSERT INTO web_clippings (id, memory_id, url, created_at, updated_at, title, content, fetch_attempts, screenshot_attempts)
+		VALUES (1, 1, 'https://example.com/', ?, ?, 'Example', '<p>x</p>', 2, 14)`, ts, ts)
+	exec(t, db, `INSERT INTO media (id, mediable_type, mediable_id, filename, original_filename, mime_type, size, disk, path, type, "order", created_at, updated_at, processing_status)
+		VALUES (2, 'App\Models\WebClipping', 1, 's', 's.png', 'image/png', 3, 'local', 'screenshots/s.png', 'image', 0, ?, ?, 'complete')`, ts, ts)
+	exec(t, db, `INSERT INTO tags (id, name, slug, created_at, updated_at) VALUES (1, 'Birthday', 'birthday', ?, ?)`, ts, ts)
+	exec(t, db, `INSERT INTO memory_tag (id, memory_id, tag_id) VALUES (1, 1, 1)`)
+	exec(t, db, `INSERT INTO children (id, name, created_at, updated_at) VALUES (1, 'Ada', ?, ?)`, ts, ts)
+	exec(t, db, `INSERT INTO child_memory (id, child_id, memory_id) VALUES (1, 1, 1)`)
+	exec(t, db, `INSERT INTO upload_sessions (id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks, received_chunk_indices, disk, created_at, updated_at)
+		VALUES ('0190a1b2-0000-7000-8000-000000000001', 1, 'v.mov', 'video/quicktime', 10, 2, 1, '[0]', 'local', ?, ?)`, ts, ts)
+	exec(t, db, `INSERT INTO upload_sessions (id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks, received_chunk_indices, disk, created_at, updated_at)
+		VALUES ('0190a1b2-0000-7000-8000-000000000002', 1, 'lost.jpg', 'image/jpeg', 10, 2, 2, '[0,1]', 'local', ?, ?)`, ts, ts)
+	exec(t, db, `INSERT INTO upload_sessions (id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks, received_chunk_indices, disk, path, completed_at, created_at, updated_at)
+		VALUES ('0190a1b2-0000-7000-8000-000000000003', 1, 'done.jpg', 'image/jpeg', 4, 1, 1, '[0]', 'local', 'uploads/2026/01/done.jpg', ?, ?, ?)`, ts, ts, ts)
+	exec(t, db, `INSERT INTO app_settings (id, key, value, created_at, updated_at) VALUES (1, 'maintainer_email', NULL, ?, ?)`, ts, ts)
+	exec(t, db, `INSERT INTO two_factor_remembered_devices (id, user_id, token_hash, expires_at) VALUES (1, 2, 'h', ?)`, ts)
+	exec(t, db, `INSERT INTO memories_fts (rowid, title, content, tag_names, clipping_urls) VALUES (1, 'Café', 'Hi', 'Birthday', 'https://example.com/')`)
+
+	a.write(t, "storage/app/private/uploads/2026/01/a.heic", "heic!")
+	a.write(t, "storage/app/private/screenshots/s.png", "png")
+	a.write(t, "storage/app/private/uploads/2026/01/done.jpg", "jpeg")
+	a.write(t, "storage/app/private/uploads/chunks/0190a1b2-0000-7000-8000-000000000001/0.part", "chunk0")
+	a.write(t, "storage/app/private/stray.txt", "nobody")
+}
+
+func testBox(t *testing.T) (*secret.Box, secret.Key) {
+	t.Helper()
+	k, err := secret.ParseKey(secret.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := secret.NewBox(rand.NewChaCha8([32]byte{1}), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return box, k
+}
+
+func options(t *testing.T, a *laravelApp, to string) Options {
+	box, _ := testBox(t)
+	return Options{From: a.root, To: to, Box: box, Now: func() time.Time { return importNow }, Driver: sqlite.Default}
+}
+
+// treeHashes lists every file under root with its SHA-256.
+func treeHashes(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(b)
+		out[p] = hex.EncodeToString(sum[:])
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestImport_CopiesEverything(t *testing.T) {
+	a := newLaravelApp(t, store.LaravelMigrations)
+	a.seed(t)
+	before := treeHashes(t, a.root)
+	// An existing folder that others may read: the files made in it are
+	// still the owner's alone.
+	to := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(to, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	rep, err := Run(ctx, options(t, a, to))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	rep.Print(&out)
+	if !rep.OK() {
+		t.Fatalf("import not OK:\n%s", out.String())
+	}
+	if rep.ConfigLine != "KLOG_SESSION_SECURE_COOKIE=true" {
+		t.Errorf("config line %q", rep.ConfigLine)
+	}
+	if !slices.Equal(rep.TwoFactorUsers, []int64{2}) || rep.JobsQueued != 1 || rep.CopiedFiles != 4 {
+		t.Errorf("report: 2FA users %v, jobs %d, files %d\n%s", rep.TwoFactorUsers, rep.JobsQueued, rep.CopiedFiles, out.String())
+	}
+	if !slices.Equal(rep.ExtraFiles, []string{"stray.txt"}) || !slices.Equal(rep.MissingChunks, []string{"0190a1b2-0000-7000-8000-000000000002"}) {
+		t.Errorf("extra %v, missing chunks %v", rep.ExtraFiles, rep.MissingChunks)
+	}
+	if !slices.Equal(rep.UnsafeContent, []string{"memory 2"}) || !strings.Contains(out.String(), "memory 2") {
+		t.Errorf("content failing the stored-content check: %v\n%s", rep.UnsafeContent, out.String())
+	}
+	// A stopped data folder is one database file (architecture 4.6, 8.3).
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		if _, err := os.Stat(filepath.Join(to, "klog.sqlite"+suffix)); err == nil {
+			t.Errorf("klog.sqlite%s left beside the imported database", suffix)
+		}
+	}
+	if st, err := os.Stat(filepath.Join(to, "klog.sqlite")); err != nil || st.Mode().Perm() != 0o600 {
+		t.Errorf("imported database: %v, %v; want mode 0600", st, err)
+	}
+	if after := treeHashes(t, a.root); !maps(before, after) {
+		t.Fatalf("the Laravel folder changed:\nbefore %v\nafter  %v", before, after)
+	}
+
+	db, err := store.Open(ctx, filepath.Join(to, "klog.sqlite"), sqlite.Default, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	q := db.Read()
+	text := func(query string, args ...any) string {
+		t.Helper()
+		var s sql.Null[string]
+		if err := q.QueryRowContext(ctx, query, args...).Scan(&s); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+		return s.V
+	}
+	for query, want := range map[string]string{
+		`SELECT memory_date FROM memories WHERE id = 1`:                   "2026-01-15 00:00:00",
+		`SELECT created_at FROM memories WHERE id = 1`:                    "2026-01-10 09:30:00",
+		`SELECT deleted_at FROM memories WHERE id = 2`:                    "2026-01-10 09:30:00",
+		`SELECT title FROM memories WHERE id = 1`:                         "Café",
+		`SELECT mediable_type FROM media WHERE id = 1`:                    "memory",
+		`SELECT mediable_type FROM media WHERE id = 2`:                    "web_clipping",
+		`SELECT metadata FROM media WHERE id = 1`:                         `{"width":1}`,
+		`SELECT password FROM users WHERE id = 2`:                         "$2y$12$def",
+		`SELECT remember_token FROM users WHERE id = 2`:                   "rt",
+		`SELECT token FROM user_invites WHERE id = 1`:                     strings.Repeat("t", 64),
+		`SELECT received_chunk_indices FROM upload_sessions WHERE id = ?`: "[0]",
+		`SELECT payload FROM jobs WHERE kind = 'optimize_media'`:          `{"media_id":1}`,
+		`SELECT clipping_urls FROM memories_fts WHERE rowid = 1`:          "https://example.com/",
+	} {
+		var args []any
+		if strings.Contains(query, "?") {
+			args = []any{"0190a1b2-0000-7000-8000-000000000001"}
+		}
+		if got := text(query, args...); got != want {
+			t.Errorf("%s = %q, want %q", query, got, want)
+		}
+	}
+	var seq int64
+	if err := q.QueryRowContext(ctx, `SELECT seq FROM sqlite_sequence WHERE name = 'users'`).Scan(&seq); err != nil || seq != 5 {
+		t.Errorf("users sequence %d, %v; want 5 (a deleted id is never reused)", seq, err)
+	}
+
+	box, _ := testBox(t)
+	for column, golden := range map[string]string{"two_factor_secret": "base32 secret", "two_factor_recovery_codes": "recovery hashes"} {
+		sealed := text(`SELECT ` + column + ` FROM users WHERE id = 2`)
+		got, err := box.Open(sealed, "users."+column+":2")
+		if err != nil || !bytes.Equal(got, a.plain[golden]) {
+			t.Errorf("%s opens to %q, %v; want %q", column, got, err, a.plain[golden])
+		}
+		if _, err := box.Open(sealed, "users."+column+":1"); err == nil {
+			t.Errorf("%s opens for another row", column)
+		}
+	}
+
+	for rel, want := range map[string]string{
+		"media/uploads/2026/01/a.heic":                       "heic!",
+		"media/screenshots/s.png":                            "png",
+		"media/uploads/2026/01/done.jpg":                     "jpeg",
+		"chunks/0190a1b2-0000-7000-8000-000000000001/0.part": "chunk0",
+	} {
+		p := filepath.Join(to, rel)
+		b, err := os.ReadFile(p)
+		if err != nil || string(b) != want {
+			t.Errorf("%s: %q, %v", rel, b, err)
+			continue
+		}
+		if st, _ := os.Stat(p); st.Mode().Perm() != 0o600 {
+			t.Errorf("%s mode %v", rel, st.Mode().Perm())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(to, "media", "stray.txt")); err == nil {
+		t.Error("a file no row names was copied")
+	}
+
+	// Running twice refuses: the target has a database.
+	if _, err := Run(ctx, options(t, a, to)); err == nil || !strings.Contains(err.Error(), "already has a database") {
+		t.Errorf("second run: %v", err)
+	}
+}
+
+// TestImport_SourceChangedDuringImport: a write to the Laravel database
+// while the import runs (a task that started before `artisan down`) fails
+// the import (architecture 14, step 2).
+func TestImport_SourceChangedDuringImport(t *testing.T) {
+	a := newLaravelApp(t, store.LaravelMigrations)
+	a.seed(t)
+	o := options(t, a, filepath.Join(t.TempDir(), "data"))
+	o.afterCopy = func() {
+		db := openRaw(t, a.db)
+		defer db.Close()
+		exec(t, db, `PRAGMA journal_mode = DELETE`)
+		exec(t, db, `UPDATE web_clippings SET fetch_attempts = fetch_attempts + 1`)
+	}
+	rep, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	rep.Print(&out)
+	if rep.OK() || !slices.ContainsFunc(rep.Failures, func(f string) bool { return strings.Contains(f, "changed during the import") }) {
+		t.Fatalf("a source written during the import: OK %v, failures %v\n%s", rep.OK(), rep.Failures, out.String())
+	}
+}
+
+// TestLaravelReads_Prepare prepares every statement the importer runs on
+// the Laravel database (each const named ...SQL in the package, and every
+// count) against a database built from Laravel's own schema (schema.json).
+// They read Laravel's schema, so store's TestQueries_Prepare cannot.
+func TestLaravelReads_Prepare(t *testing.T) {
+	a := newLaravelApp(t, store.LaravelMigrations)
+	db := openRaw(t, a.db)
+	defer db.Close()
+	queries := map[string]string{}
+	for table, q := range srcCountSQL {
+		queries["srcCountSQL["+table+"]"] = q
+	}
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range paths {
+		if strings.HasSuffix(p, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range g.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for i, name := range vs.Names {
+					if !strings.HasSuffix(name.Name, "SQL") {
+						continue
+					}
+					lit, ok := vs.Values[i].(*ast.BasicLit)
+					if !ok {
+						t.Fatalf("%s: %s is not a string literal", p, name.Name)
+					}
+					queries[name.Name], _ = strconv.Unquote(lit.Value)
+				}
+			}
+		}
+	}
+	if len(queries) < 20 {
+		t.Fatalf("found only %d statements: the scan is broken", len(queries))
+	}
+	for name, q := range queries {
+		stmt, err := db.Prepare(q)
+		if err != nil {
+			t.Errorf("%s does not prepare on Laravel's schema: %v", name, err)
+			continue
+		}
+		stmt.Close()
+	}
+	for _, table := range append(slices.Clone(store.Tables), "memories_fts") {
+		if _, ok := srcCountSQL[table]; !ok {
+			t.Errorf("no Laravel count for %s", table)
+		}
+	}
+}
+
+func maps(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if b[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func TestImport_RefusesUnmigratedSource(t *testing.T) {
+	strip := "2026_12_14_234722_strip_attributes_from_web_clipping_content"
+	if !slices.Contains(store.LaravelMigrations, strip) {
+		t.Fatalf("%s is not a Laravel migration any more", strip)
+	}
+	without := slices.DeleteFunc(slices.Clone(store.LaravelMigrations), func(m string) bool { return m == strip })
+	a := newLaravelApp(t, without)
+	to := filepath.Join(t.TempDir(), "data")
+	_, err := Run(context.Background(), options(t, a, to))
+	if err == nil || !strings.Contains(err.Error(), strip) {
+		t.Fatalf("unmigrated source: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(to, "klog.sqlite")); err == nil {
+		t.Fatal("a database was created")
+	}
+
+	b := newLaravelApp(t, append(slices.Clone(store.LaravelMigrations), "2099_01_01_000000_from_the_future"))
+	if _, err := Run(context.Background(), options(t, b, filepath.Join(t.TempDir(), "d"))); err == nil || !strings.Contains(err.Error(), "does not know") {
+		t.Fatalf("source with an unknown migration: %v", err)
+	}
+}
+
+func TestImport_RefusesARunningSource(t *testing.T) {
+	ctx := context.Background()
+	a := newLaravelApp(t, store.LaravelMigrations)
+	if err := os.Remove(filepath.Join(a.root, "storage", "framework", "down")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(ctx, options(t, a, filepath.Join(t.TempDir(), "d"))); err == nil || !strings.Contains(err.Error(), "artisan down") {
+		t.Errorf("without the down marker: %v", err)
+	}
+	a.write(t, "storage/framework/down", "{}")
+	a.write(t, "storage/database.sqlite-journal", "")
+	if _, err := Run(ctx, options(t, a, filepath.Join(t.TempDir(), "d"))); err == nil || !strings.Contains(err.Error(), "-journal") {
+		t.Errorf("beside a journal: %v", err)
+	}
+}
+
+func TestImport_RefusesANonEmptyTarget(t *testing.T) {
+	a := newLaravelApp(t, store.LaravelMigrations)
+	to := t.TempDir()
+	if err := os.WriteFile(filepath.Join(to, "klog.sqlite"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(context.Background(), options(t, a, to)); err == nil {
+		t.Fatal("imported onto an existing database")
+	}
+}
+
+func TestImport_DecryptFailureImportsNothing(t *testing.T) {
+	a := newLaravelApp(t, store.LaravelMigrations)
+	a.seed(t)
+	other := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	a.write(t, ".env", "APP_KEY=base64:"+other+"\n")
+	to := filepath.Join(t.TempDir(), "data")
+	rep, err := Run(context.Background(), options(t, a, to))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.OK() || len(rep.DecryptFailures) != 2 {
+		t.Fatalf("OK %v, failures %v", rep.OK(), rep.DecryptFailures)
+	}
+	if rep.ConfigLine != "SESSION_SECURE_COOKIE is unset: leave KLOG_SESSION_SECURE_COOKIE unset" {
+		t.Errorf("config line %q", rep.ConfigLine)
+	}
+	if _, err := os.Stat(filepath.Join(to, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("a database was left after a failed import: %v", err)
+	}
+}
+
+func TestImport_UnknownMediableTypeStops(t *testing.T) {
+	a := newLaravelApp(t, store.LaravelMigrations)
+	db := openRaw(t, a.db)
+	exec(t, db, `PRAGMA journal_mode = DELETE`)
+	exec(t, db, `INSERT INTO media (id, mediable_type, mediable_id, filename, original_filename, mime_type, size, disk, path, type, "order", processing_status)
+		VALUES (1, 'App\Models\Other', 1, 'a', 'a', 'image/png', 1, 'local', 'a.png', 'image', 0, 'complete')`)
+	db.Close()
+	_, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "d")))
+	if err == nil || !strings.Contains(err.Error(), "mediable_type") {
+		t.Fatalf("unknown mediable_type: %v", err)
+	}
+}
+
+func TestSecureCookieLine(t *testing.T) {
+	for v, want := range map[string]string{"true": "KLOG_SESSION_SECURE_COOKIE=true", "(false)": "KLOG_SESSION_SECURE_COOKIE=false", "null": "SESSION_SECURE_COOKIE is empty: leave KLOG_SESSION_SECURE_COOKIE unset"} {
+		got, err := secureCookieLine(laravelEnv{SecureCookie: v, HasSecure: true})
+		if err != nil || got != want {
+			t.Errorf("%q: %q, %v", v, got, err)
+		}
+	}
+	if _, err := secureCookieLine(laravelEnv{SecureCookie: "yes", HasSecure: true}); err == nil {
+		t.Error("an unclear value was accepted")
+	}
+}
+
+func TestReadLaravelEnv(t *testing.T) {
+	p := filepath.Join(t.TempDir(), ".env")
+	content := "# c\nexport APP_KEY='base64:abc'\nAPP_PREVIOUS_KEYS=k1,k2 # old\nDB_DATABASE=\"/srv/db.sqlite\"\nMAIL_PASSWORD=ignored\n"
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, err := readLaravelEnv(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.AppKey != "base64:abc" || e.PreviousKeys != "k1,k2" || e.DBDatabase != "/srv/db.sqlite" || e.HasSecure {
+		t.Fatalf("%+v", e)
+	}
+	if databasePath("/app", e) != "/srv/db.sqlite" || databasePath("/app", laravelEnv{}) != "/app/storage/database.sqlite" ||
+		databasePath("/app", laravelEnv{DBDatabase: "db/x.sqlite"}) != "/app/db/x.sqlite" {
+		t.Fatal("databasePath")
+	}
+}
+
+func TestArtisanProcesses(t *testing.T) {
+	proc := t.TempDir()
+	from := t.TempDir()
+	mk := func(pid, cwd, cmdline string) {
+		dir := filepath.Join(proc, pid)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(cwd, filepath.Join(dir, "cwd")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "cmdline"), []byte(cmdline), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real, _ := filepath.EvalSymlinks(from)
+	mk("12", real, "php\x00artisan\x00clippings:screenshot\x00")
+	mk("13", real, "php-fpm\x00")
+	mk("14", "/elsewhere", "php\x00artisan\x00")
+	if err := os.MkdirAll(filepath.Join(proc, "self"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	pids, err := artisanProcesses(proc, from)
+	if err != nil || !slices.Equal(pids, []string{"12"}) {
+		t.Fatalf("pids %v, %v", pids, err)
+	}
+}

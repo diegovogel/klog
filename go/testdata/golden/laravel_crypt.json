@@ -1,0 +1,180 @@
+{
+  "meta": {
+    "generator": "go run ./tools/golden",
+    "script": "go/tools/golden/php/laravel_crypt.php",
+    "php_version": "8.5.13",
+    "pcre_version": "10.44 2024-06-07",
+    "lc_ctype": "C",
+    "packages": {
+      "laravel/framework": "v12.77.0"
+    },
+    "sources": {
+      "app/Models/User.php": "34cb2d746684d3bb5de3a39c35ab8adedec0d095888d445aae52c2fd62b12d65",
+      "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
+      "go/tools/golden/php/laravel_crypt.php": "3c2550fc9f275efaea8f12b7329f8a27448caa5e044d41a59d52fb0a400dcef4",
+      "go/tools/golden/php/seeded_iv.php": "bcfb41af27a7f3cd0d744004fde21b72322141a307b62d9f96c614b692689ecb"
+    }
+  },
+  "data": {
+    "keys": {
+      "current": "golden-test-key-not-a-secret-32b",
+      "previous": "golden-previous-key-not-secret!!",
+      "unrelated": "golden-unrelated-key-not-secret!"
+    },
+    "encrypted": [
+      {
+        "name": "empty",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6ImExbFBVSTBJSGVHb0w1UzVCNzN5Snc9PSIsInZhbHVlIjoiVFRsSlNELzR5aEVwYnhzQ0pUOG5GUT09IiwibWFjIjoiOWRhNGU0MjA3YzFiMTBjNGM4MGVmMDRjYjM2Y2JlZTA5Zjk4YTc0ODM4ZDljMjQ0Zjk1NmM2MjQ0YmFmZDIxMyIsInRhZyI6IiJ9",
+        "plaintext_b64": ""
+      },
+      {
+        "name": "base32 secret",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6ImlXcXQ3V0MzdUpQRzZRQk50SkRUSXc9PSIsInZhbHVlIjoiZ3hTbjZ0T1NnTWtqYUZmeFg3WlhuMWJNL2htMFpuNXlDVDAwQ29wUlF5QT0iLCJtYWMiOiI4MTUzMDM4Y2FjNzgxNzk5NzQ4OTU5MDQzMjE1ZDk1NDYzM2ExMzlhZDA1Nzg0YTg2OTc5MThlYWRlOWM3OGZjIiwidGFnIjoiIn0=",
+        "plaintext_b64": "SkJTV1kzRFBFSFBLM1BYUA=="
+      },
+      {
+        "name": "fifteen bytes",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6IkZScm5tTmpJNmVLZnhFSmxSMGZEbEE9PSIsInZhbHVlIjoiQk0xNHRmaDBzSXZUL1lnUkVQRWtWQT09IiwibWFjIjoiN2MyNjgyM2IwNjVlMzc0MWJjNTg5ZWEyZWNhMDE2NzNhN2Q1ZDAzNTZhOGJlMzlhNjhlZTViYjg5MzkxZjM3MSIsInRhZyI6IiJ9",
+        "plaintext_b64": "YWFhYWFhYWFhYWFhYWFh"
+      },
+      {
+        "name": "sixteen bytes",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6IllOZExDWVdFWEYzc0I4a3BSdXBQTUE9PSIsInZhbHVlIjoiVjMzTFB1Ym1RMklzWklsakpkYnIySDJGUElOZHgxWmtwRXdWWWtHMGo5Zz0iLCJtYWMiOiIyNjY3YmE4ZWIzM2Y4NGM3NTgwOTEyMmE5MTMyYzEwYWEyM2RhMmQ3NWU1Mjk5NWZkMzE5ZGMxOWExMDRhMGM2IiwidGFnIjoiIn0=",
+        "plaintext_b64": "YmJiYmJiYmJiYmJiYmJiYg=="
+      },
+      {
+        "name": "seventeen bytes",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6IlIrSVVSVkxuNDdvL2pTR0szRXJKWnc9PSIsInZhbHVlIjoiWlFNbGN4NXJ2eFd2MzRvVmZNbE9jQm0vM0NzMER3ZGFVdnRmeE1BUXZzaz0iLCJtYWMiOiJlZWJiZDI3NjZlMzY2YzI2ODNkYjY0YmRlNDkzYzU1N2IzNjc0ZmU2N2M3ZTkxMDdkZjAxNWVhYWI3ZDAwYjlkIiwidGFnIjoiIn0=",
+        "plaintext_b64": "Y2NjY2NjY2NjY2NjY2NjY2M="
+      },
+      {
+        "name": "unicode",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6Imt5T0pZbmZzWGZsUGNQNTkzcWo4ZHc9PSIsInZhbHVlIjoiaTZ3R1RLVWZ2SXNkK3JVRStMT2RSZz09IiwibWFjIjoiYWNkN2UyZjAyN2NjYTc5NGYwNGUwNjMwYTJjOWU0NzEyOGIxY2Y5Y2UwYzY4ODMzZmRkZTNmM2VhYTg2MzM4MCIsInRhZyI6IiJ9",
+        "plaintext_b64": "w7xuw69jw7Zkw6kg4pyT"
+      },
+      {
+        "name": "long",
+        "cast": "encrypted",
+        "key": "current",
+        "payload": "eyJpdiI6Ik5LSEVLeUFreThmbDlrQ1U5ZGZjZnc9PSIsInZhbHVlIjoiQ21oT1FXcHBDRld5K21xZ1NpMGIzazZjb3IxRHNSZzZIRzViUEZEbE1TYzFrWEFVeFFJR2lWMUdCT2JpOWd3U1d1SThlMkxHL201Y2tvY3VrUEV5eWJtb1RuMHRubXFndmZSY1haMjcyQnFrZ2JFREdHb1BBcXo3S2xPdk5qTEFyU2FQSThJR00zQmhHZG9mWTNQNm9BMnhZWTNobVV2aDJMUjFka3laYVlvRUdYblJ2NEthWVdrdmJtYWFLODloaW9QOEZCWUxUcThMb2Y5N3dKeEZMQmxLV3dWU1BweThMRk5vRlNWUUJlenZDSjZEdkw4ZGpndEJIU1pZOVUwTW12clpRcFo5cjJsbzhicXRVSmxPZWZIVTZkeUREcjB3bEF0NkVmVG9XMTg4UmQvb1NKU0FEN2FrUmRsYm1DL3lMZjJxVnFicFI5eEFPeWl6WTdmQ1hVMjRQQWRmNWNuYlcvWmVOUnRTR2FpQXVnc3FvYUxmMUVja3lBcE9SNDB2d2huYnRBS1E5eE15WEE5c0JDZXJ2bzhpVmxGSW4wZ1Y3WTQwQSthcXZ4V1NLcWJxdkwveElSaW5zdEVudi8rWkErT29uVCtDQzhmZllJMzdhTTB5dnpGV0VtTnBQeWlJeGdEVWtFZ25Wb2EvWTJTRG1KVUs2YUNGNjBPL0k0WWk2SzVycy9JS0RWUnZGaWQwdnVLNGxndmczRkNITkU5c2dyTTRzSWdmNXFyRE81Q0NGMkpnZ3g4c3Vza0cvVXlIc3FjTUh2a2JoZ1M0WTdrTkR0MzhrcDhXWE8zRTFmRWdTL0dQSmFBeWpVdkxsZFVCaG94UlNudVVOSUVGSjFZNE5aZ2hjd3pmbFoxTDNpMXlNSzJtNFJwS1lkQWtnS0FSWVo1M3hrOGM0ak01S28wZmdnU3UvSlIzN3AxaDFnNXBoc2p5TE02bWszanc1VHloNDdZcnNiZmxLVGk5UW5XZ2FEMFdPM2FSdWYyd1o2TUM4V2ZJeTNCSnRsMlA1bkwrUk5TZmQyYmM3KytsbnpZbkswUUNQWm5NL0l5ZmRnNGR2QjZPa3hPRkN0ZnhraWtXZXMxT3kyV2ZmOWJtUTVyUzIwR2I3R0F0WFJKY0k1NnQxM3lDQWF1aUlkWGJmSXUzSitoM3ZMVTQ2djY0c010VDdCa0g1RVVPU0lHN09xcDRIOVFidzJNSGl6eUhDTy80Q3NQT0s4djlEbHhzdXRjYUg0ZisyZGxmWEMrSFoxakFjbVNNMkJWREVGMnRkZklyeldRaitWN0RHUmpaZyswSFVrbkxMWUE2QktEc3JyTVdMTTZ0TlAvR3lKbnlFdHcvU05nSjlINlF2YzBOb3B1Q3pzNU1VUTJVL2pSWTlzVVpPSWZ5SkxSaEs4V3EramRBM3JadytxaVNieGFaR0UrQkJuaDAzNFJLWnJPbVRNMnpTTGxxcDBRVEpXaEdyWUdTZXBJQnY5dUs1NmE3VDhxZ2N4eWZkcEJ5QmRWeDRZZThHdnV1SytPa3FXVnAvWjI0MTBmODJMZkEzMUc0dStUZ1lFRmNra2RtekhKZkxOblZma21LUThOeVU4R0UrRVlabFBaNnd4MjY2dmxRUEJhT08zUExxL2xja2s2dWVYdFpEOHErZnRSeFAzVE4rT1BpaWtZSzJpeG0xSitxcGRqb1pBTHdQby96dG9nWXo0M004c3Y5dTNhaG9yVk1JRUNtTURmR0MzVFRmSlowRUdOb3RxWWRMWXgwTG1VSm5vME9iWG1pci9FL2RicjRxY3JTIiwibWFjIjoiYzA2ZWNiZTI2NjIwYzZkMTc0ZTdlMzNiOGIzNDkwNTQ4NjNiYjJhNDA0NWYzYmMzNGE0ZDViZDQ3MDUzM2EyOSIsInRhZyI6IiJ9",
+        "plaintext_b64": "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDEyMzQ1Njc4OQ=="
+      },
+      {
+        "name": "empty list",
+        "cast": "encrypted:array",
+        "key": "current",
+        "payload": "eyJpdiI6IkNkVW9ML3lncHdsUllQVXk0L1FHZXc9PSIsInZhbHVlIjoidjJJZGJxeE9MUXZkalE0eXZESm1mdz09IiwibWFjIjoiZTU5ZmJjMTBmMTY2N2Y3OGE4ZGUxZDIxNmQ2MmYyNzA4ZDQwMmJiZmZhYjgyY2VlZDQ5MmVlYjg0ZDM2ZDk5NCIsInRhZyI6IiJ9",
+        "plaintext_b64": "W10=",
+        "list": []
+      },
+      {
+        "name": "recovery hashes",
+        "cast": "encrypted:array",
+        "key": "current",
+        "payload": "eyJpdiI6Iks3Z3M0ZVRPUlRoQXRrWW5lNk03UHc9PSIsInZhbHVlIjoiQlBXRGZRN01Ud1l1UWxHSnMxYjBxaDAzZUtOMEVGbUwvZVJtaHpHM0xibXRka3ZWODZ3N1BnbWtSdlYwdmJ1a0paY2RJa25iYzZJVDRPNExsZW5nTTI3N2xFSWhBTEV1K1FIQVV6OFNxNyt3R0x3UDl0SjY1UGNBVWtNNHhtRWlOenZyVVNaazRubFJmMUxERDZOUTVjNC9JSWV2Nm91elN6WmI0Y0NyVmVpNmphNStEdG14a29leUZsWGtqK0RIIiwibWFjIjoiNGZjZDgxMjM1OGRjYWU3NzBiNTkzMTU1ZDBkMTRlZjZlZDNiMzVlYzYyMzFmZDkwMWM1OTlhYmFiZjI5MTdlZSIsInRhZyI6IiJ9",
+        "plaintext_b64": "WyIkMnkkMTIkYWJjZGVmZ2hpamtsbW5vcHFyc3R1dUo3cFliNUwwblE0dzhsRjdyNm0ycTNjMXY5eDB6S2EiLCIkMnkkMTIkenl4d3Z1dHNycXBvbm1sa2ppaGdmZU8zbVwvYUEwYjFDMmQzRTRmNUc2aDdJOGo5SzBsMU1tIl0=",
+        "list": [
+          "$2y$12$abcdefghijklmnopqrstuuJ7pYb5L0nQ4w8lF7r6m2q3c1v9x0zKa",
+          "$2y$12$zyxwvutsrqponmlkjihgfeO3m/aA0b1C2d3E4f5G6h7I8j9K0l1Mm"
+        ]
+      },
+      {
+        "name": "slashes and unicode",
+        "cast": "encrypted:array",
+        "key": "current",
+        "payload": "eyJpdiI6IjJiTHJHbTJybEI1UFRJRmxjUmxWS0E9PSIsInZhbHVlIjoiMVhiVHVNTHAreFN0NnVuNk11enIxU1dFTU1LWURBckZ5dFovZ3plQW1uTT0iLCJtYWMiOiJhNDJlOTZhZDg4NGEyMzI3OWMwOGFkOTU0MWIyYTA5ZDhhN2Q4NTI2NGZiNTU4NDMwNGZiYzE2N2Y2NDJiZjU5IiwidGFnIjoiIn0=",
+        "plaintext_b64": "WyJhXC9iIiwiXHUwMGU5Il0=",
+        "list": [
+          "a/b",
+          "é"
+        ]
+      },
+      {
+        "name": "previous key",
+        "cast": "encrypted",
+        "key": "previous",
+        "payload": "eyJpdiI6Im9KS0diMzVEbHpnMWJ5SmlpQ1hKRUE9PSIsInZhbHVlIjoiM3l6THNCU1FwbE9Za1pqTGIvRFM3QT09IiwibWFjIjoiMDdiYmEzNGE3Y2MwYjlmMjY0NGEwOTgzZjg0MzUyZWM0NGVkNDE4N2IzN2ZlYjQyZDEzZDcwNGZkMTEzNmE3MCIsInRhZyI6IiJ9",
+        "plaintext_b64": "T0xEU0VDUkVU"
+      }
+    ],
+    "rejected": [
+      {
+        "name": "not base64",
+        "payload": "!!!",
+        "php_result": "The payload is invalid."
+      },
+      {
+        "name": "not json",
+        "payload": "bm90IGpzb24=",
+        "php_result": "The payload is invalid."
+      },
+      {
+        "name": "missing mac",
+        "payload": "eyJpdiI6Im5uNmM3VkhxY1wvV1NwZlhHN2ZxcTVnPT0iLCJ2YWx1ZSI6Im02RGhqc3AwWHYxOFNnR0Nza1FOV3c9PSJ9",
+        "php_result": "The payload is invalid."
+      },
+      {
+        "name": "wrong mac",
+        "payload": "eyJpdiI6Im5uNmM3VkhxY1wvV1NwZlhHN2ZxcTVnPT0iLCJ2YWx1ZSI6Im02RGhqc3AwWHYxOFNnR0Nza1FOV3c9PSIsIm1hYyI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAiLCJ0YWciOiIifQ==",
+        "php_result": "The MAC is invalid."
+      },
+      {
+        "name": "upper-case mac",
+        "payload": "eyJpdiI6Im5uNmM3VkhxY1wvV1NwZlhHN2ZxcTVnPT0iLCJ2YWx1ZSI6Im02RGhqc3AwWHYxOFNnR0Nza1FOV3c9PSIsIm1hYyI6IjJCMUY4QTI5QkEzMzgxMDA1MThBMjRERTM4MzVFQTI5QUUxMkREQjY5QTVDNUE5NEVDOENBNTY5NDY0RDhBM0MiLCJ0YWciOiIifQ==",
+        "php_result": "The MAC is invalid."
+      },
+      {
+        "name": "short iv",
+        "payload": "eyJpdiI6ImMyaHZjblE9IiwidmFsdWUiOiJtNkRoanNwMFh2MThTZ0dDc2tRTld3PT0iLCJtYWMiOiIyYjFmOGEyOWJhMzM4MTAwNTE4YTI0ZGUzODM1ZWEyOWFlMTJkZGI2OWE1YzVhOTRlYzhjYTU2OTQ2NGQ4YTNjIiwidGFnIjoiIn0=",
+        "php_result": "The payload is invalid."
+      },
+      {
+        "name": "aead tag",
+        "payload": "eyJpdiI6Im5uNmM3VkhxY1wvV1NwZlhHN2ZxcTVnPT0iLCJ2YWx1ZSI6Im02RGhqc3AwWHYxOFNnR0Nza1FOV3c9PSIsIm1hYyI6IjJiMWY4YTI5YmEzMzgxMDA1MThhMjRkZTM4MzVlYTI5YWUxMmRkYjY5YTVjNWE5NGVjOGNhNTY5NDY0ZDhhM2MiLCJ0YWciOiJkR0ZuIn0=",
+        "php_result": "Unable to use tag because the cipher algorithm does not support AEAD."
+      },
+      {
+        "name": "unrelated key",
+        "payload": "eyJpdiI6IjJZVGhSL3lKbHBPUSs2L3E3eFMwSFE9PSIsInZhbHVlIjoiQm5QTWV3bDltY2pPSFZESTdINW9rZz09IiwibWFjIjoiOTRjZmZkODVlMzViZjI2Mzc4Mzc2ZWU3MzEyNzJiNmNlMWIwMzY2MzNiMGM2ZWE4NWEzMDlmMzFmMmFiY2RmOCIsInRhZyI6IiJ9",
+        "php_result": "The MAC is invalid."
+      },
+      {
+        "name": "valid mac, pad byte 0",
+        "payload": "eyJpdiI6IkJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQnc9PSIsInZhbHVlIjoiY0NqcHJmSlBYYjI0d0dNbUlPeEFEQT09IiwibWFjIjoiMmM1N2RmOTM2M2RkNTUzMTA4NmM3YjAxNmJiYjk3NTAxMDhhYTU0M2RiNzBjMzBiOGExYzM4OWU2NGE0NzBlOCIsInRhZyI6IiJ9",
+        "php_result": "Could not decrypt the data."
+      },
+      {
+        "name": "valid mac, pad byte 17",
+        "payload": "eyJpdiI6IkJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQnc9PSIsInZhbHVlIjoibVlLeGdNY2tQZU9peUNIVEtlL0kzUT09IiwibWFjIjoiZTc4YjViMWRmYjI5MTY2NjM2YWY1YzlmMTQ4YTNiZDhlZmNkNmYyNDFhNzc3OTczNzBmMjQ3OTU0N2Y5ODhlYiIsInRhZyI6IiJ9",
+        "php_result": "Could not decrypt the data."
+      },
+      {
+        "name": "valid mac, inconsistent padding",
+        "payload": "eyJpdiI6IkJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQnc9PSIsInZhbHVlIjoiRGFJakZmSjRxWlY4NWdLT29NdXdXUT09IiwibWFjIjoiNGRiMTgzMzBhYzkzMjhlN2NhMzM5NDc5NDI2ZTU4YjcyMzkwM2E1YzFiMzE2NzU5ODM1NjgzY2Q0ZDIyZGZmMSIsInRhZyI6IiJ9",
+        "php_result": "Could not decrypt the data."
+      },
+      {
+        "name": "valid mac, 15-byte ciphertext",
+        "payload": "eyJpdiI6IkJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQnc9PSIsInZhbHVlIjoiZUhoNGVIaDRlSGg0ZUhoNGVIaDQiLCJtYWMiOiIzMWYzNGMxMTM5ZDkzZjVkOTJkZTZhNWRkMzBjYjQzMzZlOGI5OWRiNWE3M2ViNzBiYTM1YTIyNjk1NWQ2MDQzIiwidGFnIjoiIn0=",
+        "php_result": "Could not decrypt the data."
+      },
+      {
+        "name": "valid mac, empty value",
+        "payload": "eyJpdiI6IkJ3Y0hCd2NIQndjSEJ3Y0hCd2NIQnc9PSIsInZhbHVlIjoiIiwibWFjIjoiMGE5NTkyODlhNTc5OGU2ZTYwNjEzMjBhODRhOGQwNGI5NTQ2OTY3Yjc1NTE0ZmMxODljYzRkNjRlOWUwMjk4NyIsInRhZyI6IiJ9",
+        "php_result": "Could not decrypt the data."
+      }
+    ]
+  }
+}

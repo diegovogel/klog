@@ -13,11 +13,8 @@ import (
 	"strings"
 
 	"github.com/diegovogel/klog/parity/harness"
-	"github.com/diegovogel/klog/tools/internal/phptests"
+	"github.com/diegovogel/klog/tools/testmapcheck"
 )
-
-// TSVPath is testmap.tsv, relative to the Go module.
-const TSVPath = "testmap.tsv"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -42,7 +39,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = skeleton(mod, args[1], stdout)
 	case "check":
 		var problems []string
-		problems, err = check(mod)
+		problems, err = testmapcheck.CheckModule(mod)
 		if err == nil && len(problems) > 0 {
 			for _, p := range problems {
 				fmt.Fprintln(stderr, p)
@@ -64,14 +61,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func loadTests(mod string) ([]phptests.PHPTest, error) {
-	g, err := phptests.Load(filepath.Join(mod, phptests.GoldenPath))
-	if err != nil {
-		return nil, err
-	}
-	return g.Tests, nil
-}
-
 // skeleton prints the Go test names for one PHP file, with dataset cases
 // as the table the Go test runs.
 func skeleton(mod, file string, w io.Writer) error {
@@ -79,7 +68,7 @@ func skeleton(mod, file string, w io.Writer) error {
 	if i := strings.LastIndex(rel, "tests/"); i >= 0 {
 		rel = rel[i:]
 	}
-	tests, err := loadTests(mod)
+	tests, err := testmapcheck.LoadTests(mod)
 	if err != nil {
 		return err
 	}
@@ -89,7 +78,7 @@ func skeleton(mod, file string, w io.Writer) error {
 			continue
 		}
 		n++
-		fmt.Fprintln(w, GoName(t.File, t.Describe, t.It))
+		fmt.Fprintln(w, testmapcheck.GoName(t.File, t.Describe, t.It))
 		for _, d := range t.Datasets {
 			fmt.Fprintf(w, "\tcase %q\n", d)
 		}
@@ -98,20 +87,4 @@ func skeleton(mod, file string, w io.Writer) error {
 		return fmt.Errorf("no tests for %s in php_tests.json", rel)
 	}
 	return nil
-}
-
-func check(mod string) ([]string, error) {
-	tests, err := loadTests(mod)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := ReadTSV(filepath.Join(mod, TSVPath))
-	if err != nil {
-		return nil, err
-	}
-	phase, err := harness.GoPhase()
-	if err != nil {
-		return nil, err
-	}
-	return Check(rows, tests, phase, mod), nil
 }
