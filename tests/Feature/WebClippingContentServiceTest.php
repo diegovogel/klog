@@ -257,4 +257,36 @@ describe('WebClippingContentService', function () {
             'slash before the attribute' => ['&lt;p/onclick=alert(1)&gt;Text&lt;/p&gt;', 'Text</p>'],
         ]);
     });
+
+    describe('output contract', function () {
+        it('only ever outputs allowed tags with no attributes', function (string $body) {
+            Http::fake(['*' => Http::response("<body>{$body}</body>")]);
+
+            $content = (string) $this->service->extractText('https://example.com')['content'];
+
+            // Any "<" that starts a tag must be a bare allowed tag. A "<" before a
+            // space or digit is text, which strip_tags leaves alone on purpose.
+            expect(preg_match('~^(?:[^<]|<(?![a-z/!?])|</?(?:h[1-6]|p|ul|ol|li|br|blockquote)\s*/?>)*$~i', $content))
+                ->toBe(1, "unsafe output: {$content}");
+        })->with([
+            'event handler on an allowed tag' => ['<p onclick="alert(1)">Text</p>'],
+            'encoded event handler' => ['&lt;p onclick=alert(1)&gt;Text&lt;/p&gt;'],
+            'double-encoded tag' => ['&amp;lt;p onclick=alert(1)&amp;gt;Text'],
+            'numeric entities' => ['&#60;h2 onmouseover=alert(1)&#62;Text&#60;/h2&#62;'],
+            'hex entities' => ['&#x3c;li style=x&#x3e;Text'],
+            'encoded script' => ['&lt;script&gt;alert(1)&lt;/script&gt;'],
+            'encoded image' => ['&lt;img src=x onerror=alert(1)&gt;'],
+            'encoded svg' => ['&lt;svg onload=alert(1)&gt;'],
+            'encoded iframe' => ['&lt;iframe src=javascript:alert(1)&gt;&lt;/iframe&gt;'],
+            'encoded link' => ['&lt;a href="javascript:alert(1)"&gt;x&lt;/a&gt;'],
+            'quoted closing bracket' => ['<p title=">" onclick=alert(1)>Text</p>'],
+            'slash separator' => ['<p/onclick=alert(1)>Text</p>'],
+            'tab separator' => ["<p\tonclick=alert(1)>Text</p>"],
+            'unclosed tag' => ['<p onclick=alert(1) Text'],
+            'nested brackets' => ['<<p>p onclick=alert(1)>Text'],
+            'mixed case' => ['<BlockQuote OnClick=alert(1)>Text</BlockQuote>'],
+            'comment' => ['<!-- <p onclick=alert(1)> -->Text'],
+            'text with comparisons' => ['<p>5 < 6 and 7 > 2</p>'],
+        ]);
+    });
 });
