@@ -492,7 +492,7 @@ ranges to the setting; nginx appends (2.7), so nothing is lost.
 
 A request is HTTPS (Symfony's `isSecure`) when the direct peer is trusted and its `X-Forwarded-Proto` is `https`
 (nginx sets it, 2.7), as PHP-FPM sees `HTTPS=on` from nginx; otherwise it is not. Only cookie `Secure` uses this
-(5.1, `KLOG_SESSION_SECURE_COOKIE`).
+(`KLOG_SESSION_SECURE_COOKIE`, section 7).
 
 ### 2.7 nginx (reviewed artifact `go/deploy/nginx-klog.conf`)
 
@@ -918,7 +918,7 @@ PHP's database uses the rollback journal, so the file alone was always complete.
 
 | Item | Client | Server |
 |---|---|---|
-| Session | Cookie `klog_session`: 32 random bytes, base64url. `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` as 5.1's cookie rule says, `Max-Age` = `KLOG_SESSION_LIFETIME` minutes, re-sent on every response that has a session | `sessions(id_hash BLOB PRIMARY KEY, user_id INTEGER, auth_at INTEGER, two_factor_ok INTEGER, csrf_token TEXT, data TEXT, created_at INTEGER, last_seen_at INTEGER)`; `id_hash` = SHA-256 of the cookie value |
+| Session | Cookie `klog_session`: 32 random bytes, base64url. `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` as `KLOG_SESSION_SECURE_COOKIE` decides (section 7), `Max-Age` = `KLOG_SESSION_LIFETIME` minutes, re-sent on every response that has a session | `sessions(id_hash BLOB PRIMARY KEY, user_id INTEGER, auth_at INTEGER, two_factor_ok INTEGER, csrf_token TEXT, data TEXT, created_at INTEGER, last_seen_at INTEGER)`; `id_hash` = SHA-256 of the cookie value |
 | Signed-in user, epoch stamp | | `user_id`, `auth_at` (PHP `auth.created_at`) |
 | 2FA passed in this session | | `two_factor_ok` (PHP `two_factor_confirmed`) |
 | CSRF token | `_token` fields, `<meta name="csrf-token">` | `csrf_token`: 40 alphanumeric characters (Laravel's length) |
