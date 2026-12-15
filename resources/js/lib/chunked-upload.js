@@ -63,7 +63,7 @@ async function uploadWithRetry (fn, maxRetries = 3) {
         try {
             return await fn()
         } catch (err) {
-            if (err.name === 'CanceledError' || err.name === 'AbortError') {
+            if (err.name === 'AbortError') {
                 throw err
             }
             if (attempt === maxRetries) {
