@@ -146,9 +146,18 @@ func InWrite(ctx context.Context) bool { return ctx.Value(writeMarker{}) != nil 
 
 // Checkpoint folds the WAL into the database file and truncates it, so a
 // stopped data folder is one file (architecture 8.3, step 5).
+//
+// A reader that holds the WAL past the busy timeout (a backup, a sqlite3
+// shell) does not make the pragma fail: it answers a row whose first
+// column is 1, and the WAL stays. That row is read, so the caller learns
+// the folder is not one file yet.
 func (db *DB) Checkpoint(ctx context.Context) error {
-	if _, err := db.w.ExecContext(ctx, checkpointSQL); err != nil {
+	var busy, logFrames, done int
+	if err := db.w.QueryRowContext(ctx, checkpointSQL).Scan(&busy, &logFrames, &done); err != nil {
 		return fmt.Errorf("store: checkpoint: %w", err)
+	}
+	if busy != 0 {
+		return fmt.Errorf("store: checkpoint: another connection is reading the database, so the WAL was not truncated (%d of %d frames copied)", done, logFrames)
 	}
 	return nil
 }
