@@ -1718,7 +1718,8 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
 ## 10. Errors and logging
 
 - `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
-  per request at info: method, route pattern, status, duration, user id. Paths are logged without query strings.
+  per request at info, message `request` (the parity harness skips only those records): method, route pattern,
+  status, duration, user id. Paths are logged without query strings.
 - A redacting handler wraps the JSON handler: attributes named `password`, `password_confirmation`,
   `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization` and every
   `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
@@ -1956,11 +1957,21 @@ generator inside `seed`, never random per run.
   (`Pest\Support\Str::evaluable`). The parser maps the class to the file (`tests/Feature/ChunkedUploadTest.php`),
   drops the `__pest_evaluable_` prefix and a trailing dataset suffix (`"dataset "NAME""`), splits the rest on
   `_→_`, strips the one `_` each backtick left at both ends of a `describe` level, and decodes `__` as `_` and a
-  single `_` as a space. Punctuation therefore reads as a space: lossy but stable, and the gate fails if two tests
-  decode the same. Nested levels are joined with ` → ` in the `describe` column. Dataset cases collapse into their
-  `it`, with the case names listed; the Go test runs a table of the same cases, named the same.
+  single `_` as a space. A lone space or punctuation character therefore reads as a space, but two in a row (the
+  `/ ` in `DELETE /memories`, the `--` of `--force`) read as `_`, as a real underscore does: lossy but stable, and
+  the gate fails if two tests decode the same. Pest ends the list with a `.` on its last line, which the parser
+  drops (an evaluable name never holds one). Nested levels are joined with ` → ` in the `describe` column. Dataset
+  cases collapse into their `it`, with the case names listed; the Go test runs a table of the same cases, named the
+  same.
 - `archtest.TestTestmap_Complete` requires exactly one row per `php_tests.json` entry and no other rows, and
-  parses Go test files with `go/parser` to prove every `go` target exists.
+  parses Go test files with `go/parser` to prove every `go` target exists (a `func(*testing.T)` in a file the build
+  includes) and carries the name above. Until `archtest` exists (phase 3) it lives in `tools/testmap`, beside `go
+  run ./tools/testmap check`, which runs the same gate.
+- A fifth kind, `pending`, exists until the port is done: a PHP test no phase has ported yet, with its phase number
+  in `note`. Phase 2 generated every row once, with each test given to the phase that builds the code it
+  tests; a PHP test added later gets its row by hand, which the gate asks for. Each phase's PR replaces its own `pending` rows with `go`, `parity`, `golden` or `dropped`
+  rows and raises `parity/GO_PHASE`; the gate fails while any row is `pending` for a phase at or below
+  `GO_PHASE`, so no phase can close with tests unported.
 - PHP tests that become `dropped`: the authenticator and screenshot install and uninstall tests (planned
   differences 1 and 2), `media:migrate-to-private`, `tests/Unit/ExampleTest.php` ("no behavior": it asserts
   `true`), and the Vite-era leftovers if any remain. `tests/Feature/ExampleTest.php`'s two tests (a guest on `/`
@@ -1970,9 +1981,11 @@ generator inside `seed`, never random per run.
 
 Written by PHP scripts in `go/tools/golden/` run from the PHP checkout with `php -d
 pcre.backtrack_limit=1000000000`. Each file has `meta`: PHP and PCRE versions, `LC_CTYPE`, and SHA-256 of every PHP
-source file it depends on. `TestGolden_SourcesCurrent` recomputes those hashes from `../` and fails when a PHP
-source changed without regenerating (skipped when the PHP tree is gone after cutover; the goldens stay as fixed
-data).
+source file it depends on. `php_tests.json` is the exception: the Go program `go run ./tools/golden` writes it from
+`pest --list-tests` (13.4), and its sources are the test files, `phpunit.xml` and the app classes that dataset case
+names print (`MimeType::cases()`), with Pest's version from `composer.lock` beside them.
+`TestGolden_SourcesCurrent` recomputes those hashes from `../` and fails when a PHP source changed without
+regenerating (skipped when the PHP tree is gone after cutover; the goldens stay as fixed data).
 
 | Golden | Content |
 |---|---|
@@ -2225,6 +2238,7 @@ file copies it into `go/` and gives it tests there:
 
 | Phase | Builds | Notes |
 |---|---|---|
+| 2 Harness | `go/` module, `cmd/klog` (an empty server: binds, reports its port, 404 to everything), `parity/harness`, sample parity tests, `tools/golden` (`php_tests.json`), `tools/testmap`, `testmap.tsv` with every row, CI job | Every parity test starts with `harness.GoFrom(t, phase)`; on `-target=go` a test whose phase is above `parity/GO_PHASE` is skipped unless `-force` is given. Each phase's PR raises `GO_PHASE` to its own number. The harness refuses an instance whose effective environment has a setting it neither pins nor allows (from `.env`, `.env.production` or any `env()` in `config/`), refuses `artisan` commands outside a short allowlist and the screenshot install routes, and cleans its folders even when the test binary is killed |
 | 3 Foundation | `config`, `secret`, `sqlite`, `store` schema and migrations, `sanitize` ports, `validate`, `session`, `web` router, pipeline, CSRF, errors, layouts, assets, public files, security headers, `/up`, PWA routes, maintenance, client IP; `app`; `cli serve, version, config check, maintenance, backup`; importer skeleton; `testkit`, `archtest`, `storetest`; goldens for routes, errors, validation of every form, trim, assets, schema; `deploy/` files | Validation goldens for all forms now, so phases 5 and 9 start from data (risk 3). Request limits copy PHP's (2.5): the one body limit, 1,000 fields per source, 1,100 multipart parts, query merged under the body, JSON that is not an object as empty input. Body kinds and PHP's bracket parsing (2.4, `input_shape.json`, `FuzzInputShape`); the fixed `_method` rule on every POST, before routing (2.2 step 8). No CORS step (D38). `last_seen_at` on every request and cookie `Secure` from `KLOG_SESSION_SECURE_COOKIE` (5.1). Check what `deploy/nginx-klog.conf` does with `/%zz` in front of both apps (D36). D22, D33, D36, D38 decided before |
 | 4 Auth | Login, logout, remember cookie, throttles, epoch and `Revoke`, `user-active`, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invite accept, invite and resend services, user subcommands | First: the users-row effects parity cases and the matrix (risk 1). List the `Public` rows whose PHP template calls `auth()` and give them the remember-cookie check (5.3). `TestInvite_ParallelSameEmail` (D35). The session epoch as D40 (5.3), with `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept` and `TestLogin_RacingRevokeDiesNextRequest`. D7, D31, D34, D40 decided before |
 | 5 Memories | Feed, create form (no-JS path included), store in one transaction, delete, tags, children, cards, paginator, `memories delete` | Feed tie order confirmed against PHP with `feed_order.json` and compared exactly (4.2). File parts as D32 (no 413). D10, D21, D26, D32 decided before |

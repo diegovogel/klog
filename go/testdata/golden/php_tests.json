@@ -1,0 +1,4116 @@
+{
+  "meta": {
+    "generator": "go run ./tools/golden",
+    "php_version": "8.5.13",
+    "pcre_version": "10.44 2024-06-07",
+    "lc_ctype": "C",
+    "pest_version": "v3.8.5",
+    "sources": {
+      "app/Enums/MimeType.php": "f634249ec1cbd4e90707fbf80fdaa299dfd416ce32503f199ddfca5b585ebd49",
+      "phpunit.xml": "cdb0cb728fc010b1590629c9664796b496540cb22d3b54c78b69ce5980cab61f",
+      "tests/Datasets/NonPublicHosts.php": "89d717f68ae74644ff4255b62c535d084843874153895c8cd167252931c673e9",
+      "tests/Feature/AppSettingModelTest.php": "92eae8fa55d6d503ff29d95c38d3bb2277c5c44d800c4612262085385d49de85",
+      "tests/Feature/AssetManifestTest.php": "e74c10bd526a530e9da7924911de07476b7fab0a42dc38a82d169c86d63531bb",
+      "tests/Feature/AssetRouteTest.php": "bed5464610fcd799016902f951339ed30eb9df2b3f229c922b2895e6f99ac2ae",
+      "tests/Feature/Auth/InviteControllerTest.php": "9d86963006628fec75dfff75ae4119ca70392f586c193c2b065f0a1afd0ea537",
+      "tests/Feature/Auth/LoginDeactivatedUserTest.php": "04dfedd6b1725a19c12ebc617e05a8defa2c01f61caf1b4b34e98476e252a18c",
+      "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "689c7972be5b906c161821b1c58ef6d94c35afd4c16fc4c3c521bf07cc9d5c7a",
+      "tests/Feature/AuthTest.php": "bba6e96761fd64403f64f586b69fb0637301c32c847891841222db9a0c3da251",
+      "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
+      "tests/Feature/ChunkedUploadTest.php": "ca5835e1016f8b3cf03264af310f8fcc08443f51b22997077c7ba905e04defc7",
+      "tests/Feature/Commands/DeleteMemoriesTest.php": "1fa5e104cc4f4904c145b379091d41a8c7e4270e9520f0a738e0fc3bd67bcb9e",
+      "tests/Feature/Commands/FetchClippingContentTest.php": "dfa184266ca2a63aed305b10b67d79d31f9ecb646c75a2aec6719a743d2cbc7a",
+      "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
+      "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
+      "tests/Feature/Commands/ReindexSearchCommandTest.php": "a9a859550a0788169e7d64569df8bc1d5da8e4f85e2983e3dc307351e05c8e2e",
+      "tests/Feature/Commands/ScreenshotClippingsTest.php": "afdac2a063aecb51bdc61ae5b1eb0ff5e0efef5dd2f02fcf58b78b0ec7c4dff8",
+      "tests/Feature/Commands/UninstallAuthenticatorTest.php": "ad15d53317effddbfa1f5fac99e229f3a7619cad6420ddab7018d26e47de717e",
+      "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
+      "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
+      "tests/Feature/Commands/VerifyScreenshotPipelineTest.php": "d7b1b7862f2d598d71b7fac4671cc72d0f9bfd9b5351b5e34ba34ae9adf421a3",
+      "tests/Feature/CreateMemoryTest.php": "37e0752e8b4e350e4e883a05ceb01074099306610fa0fde78f149797f1634018",
+      "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
+      "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
+      "tests/Feature/EmailLogHandlerTest.php": "022337e12a256f79195b0248b8fede355815dad1fbb284bd843841d0ccad64aa",
+      "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
+      "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
+      "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
+      "tests/Feature/HealthCheckTest.php": "fca43c77ed5fbef17776c9644a2f557b53abe30cedad0eaf1743f8581eec16d0",
+      "tests/Feature/HttpHelperTest.php": "46482b263bdd86df6eb45f97d80c88b9d56834269ed06dff0719d182e0a9e2f4",
+      "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
+      "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
+      "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
+      "tests/Feature/MaintainerResolverServiceTest.php": "4da39966fd41fc538c54960a0c4a67ae3b592640116283f054a35e75cd6594f0",
+      "tests/Feature/MediaControllerTest.php": "3c255fb45c342f94cf89902e42f1c23a4586256834194855404c003782398178",
+      "tests/Feature/MediaOptimizationServiceTest.php": "300bdb32e7938834627efb40a0c93af9b463611e645fd1d17c3869602e7cde23",
+      "tests/Feature/MediaStorageServiceTest.php": "cae411139becd8aa3d1dee9edee4cbe0d1b368c30c5b52e67256ce212c8c84d5",
+      "tests/Feature/MemoryCardAuthorEagerLoadingTest.php": "20481bb2894f0f852356db25f7ae28d99c00875071569e5509bb67e54a3da59b",
+      "tests/Feature/MemoryCardProcessingTest.php": "94f2282e0d577989205cabbd341b36405767c2735956986d9a5756daf802d095",
+      "tests/Feature/MemoryCardScreenshotTest.php": "bd4d5e60a0c33611608485e80c92063caff558fe530001a5e215bda6145b6235",
+      "tests/Feature/MemoryChildTaggingTest.php": "522b10921af6210d8818036caab81e01a21cb5bf918663f8fb46d820265bfec3",
+      "tests/Feature/MemoryDeletionTest.php": "92efd0d6373eafa4bb169bcf843bf64ec51fb395740092d0153db73d8592d651",
+      "tests/Feature/MemoryModelTest.php": "8b65314519bf519c2042ac772f60f2b5b549a0feddc467caab0d673cd7dc1870",
+      "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
+      "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
+      "tests/Feature/PublicHttpClientTest.php": "9f4b8a0de2e0c629f7b08afa6bbd48d3fa4d05dbd694de84136ea9088e3786de",
+      "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
+      "tests/Feature/ScreenshotProxyTest.php": "6a5cd8c596aaf7fbdb1753f8ff656cbdd697bedc562181a127ac6112ef82d704",
+      "tests/Feature/ScreenshotServiceTest.php": "250096937409efb00554b34d1c6ecbb6c1d5abaa95812ae1780b74bbffebb083",
+      "tests/Feature/SearchControllerTest.php": "b1251d75ce6e1a05f9633e3974d7aae3af45b1afadd8f5e09459b33e96d4fd0b",
+      "tests/Feature/SearchIndexerTest.php": "9d9a6a0842d103ec096174a38d6ce44869a6450b78584ec282d1926ec927e48a",
+      "tests/Feature/SearchServiceTest.php": "1331eef7d6c7b937023b99a90aa26e7227b2ebd3183c330ff2e6a14f1d922eda",
+      "tests/Feature/SecurityHeadersTest.php": "4aeae12c185da65b916a74af50207e785fb6a21dbafc5caa7481f07e0d475c2f",
+      "tests/Feature/Seeders/DatabaseSeederTest.php": "f0c7a8488c5090b95ffe6163e59b4085b4381a954b9efc4dd822ea6e7a14e8eb",
+      "tests/Feature/Seeders/MediaSeederTest.php": "ecb45ab51247aa779dfd790f07f0997186d0b38fd38d39257746a8efc9cf21cb",
+      "tests/Feature/Seeders/MemorySeederTest.php": "4266d5b8a8f17e48eb38cca64f52b93416ab4af112696654865763f4144dcdf4",
+      "tests/Feature/Seeders/TagSeederTest.php": "610f58bc5ed618fb62ede340b518f8ac2328285a431210456533fa3882f9d4a2",
+      "tests/Feature/Seeders/WebClippingSeederTest.php": "cab1a97f25d1a6f5d89ad2fbbe43a27da6a9731600999ddb3f1546b9e110b656",
+      "tests/Feature/Settings/AccountSettingsTest.php": "2912f7ffbb73ae5dd7fe30f5c990f306eba160036077f23e3d2e3af8fc6fae38",
+      "tests/Feature/Settings/AppSettingsTest.php": "4f69c7e5c20d8a2daa75dd8fc334c8b4315363a9e547f82d07ed08feb84934d7",
+      "tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php": "eb5c0efb0d7303448fad6bf515f8e16567cca5c8956f1937a14af118645f643f",
+      "tests/Feature/Settings/DeactivationEnforcementTest.php": "0013f3b002c5673762bcc4b11cfc89fe4bfdd7a099be9dab2ee073a67035b0dd",
+      "tests/Feature/Settings/FormErrorIsolationTest.php": "6330bcf200b6a032e41392a6e374585ec719e061ad8c53887f78a90786d9699b",
+      "tests/Feature/Settings/InstallPreservesAdminFlagTest.php": "5e3694e5af5f7be6d2b9af311ee65d6b1bad2f28b38598db7c7e59d5b47d4f01",
+      "tests/Feature/Settings/InstallRollbackTest.php": "fb3e01e7a04feb0f6060982aff5df5a0e6bd8430cf629bb9155b340984ff0e90",
+      "tests/Feature/Settings/InviteAcceptIsAtomicTest.php": "e19e47c20c347b6cace977c9b0add20729be68dbb4f9b6e9cfa7a3f11e2f65a5",
+      "tests/Feature/Settings/InviteFormDefaultRoleTest.php": "6efc2397a064d748ad455d9b04d895fcdc68dad6c459beec14df6f38f83c56fa",
+      "tests/Feature/Settings/InviteHandlesMailFailureTest.php": "4dd37745726dd256396285a10598bba0f51f3fcb6b7c363a35119126d96f1a46",
+      "tests/Feature/Settings/InviteResendBlockingTest.php": "bfbf256aa2ff2cf5770a9e62900b7099a55164e60ed90ba7ce27d8b9891b97b7",
+      "tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php": "97f4447e6ff9eaa1f7fbab2043d87f02cf166d009924c67b51ea3532d4f17e9e",
+      "tests/Feature/Settings/InviteResendRequiresInviteTest.php": "4f1b395b68162f88d0a92cfc50eb3e4575a12294095f2ec555153bd05c061b77",
+      "tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php": "cf104ac3c4030cafb7cd7712e4e05332fac07d3d7e2196261fc1ca6065afdb17",
+      "tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php": "f0dad6adeeba5b37a4554619a3ed7fb51f3851a4fef6fd9ee28e22f545effc9e",
+      "tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php": "de03c35bf1e0f64cc8ed0f7c547a4c7c096c3bd7c61e3bbdf12da12ee7fabbb8",
+      "tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php": "bc43d3bf343ca57586d4cb4690e5217f2cd9e08d2a35e655a5a5145692ed963c",
+      "tests/Feature/Settings/SameSecondInvalidationTest.php": "ff1d61a0bc6cd2ff34adc62d3d4857a116a119e280bb9ac67a5441fd793f44fc",
+      "tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php": "86837c2b76ecc2bb922e2f885566dcdac1d9267346599606d31a73de8676f227",
+      "tests/Feature/Settings/ScreenshotConcurrencyTest.php": "d21294fce3cc8ab15dc400708590cc6b179daefe8b39580f7903139509d63e64",
+      "tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php": "2ac783011f63b7b76158e1873e656206a663580204aa387e2d10153304fa7073",
+      "tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php": "66060765ed4d45f4992ed3e5195303e54c17ad14c66302283bc1e9f7f8d0f2ee",
+      "tests/Feature/Settings/ScreenshotReserveAtomicityTest.php": "520fa64b2f102de7bf9aeb3c72bdccab7f80a0a15517f07ed1e10569c5958ec1",
+      "tests/Feature/Settings/ScreenshotScheduleGuardTest.php": "5841007992dda4c50bd6e2a01f5449f29d1060eb2ba24080aab106db5a7e776c",
+      "tests/Feature/Settings/ScreenshotSettingsTest.php": "e137c166bf96db69ccf25b496da10bbc981cb20b056c41066778524084b713e4",
+      "tests/Feature/Settings/ScreenshotStuckQueuedTest.php": "45263dbd6c5d5b2b843bc1be197ea3385c621e27358dc2311c3aed4bdb1616d7",
+      "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
+      "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
+      "tests/Feature/Settings/SettingsErrorRenderingTest.php": "4269fe7062725d70a58cb27724ad5cae46e32f025cafbafb12aff960f22eed63",
+      "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
+      "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
+      "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
+      "tests/Feature/StoreMemoryRequestTest.php": "4118306406487b8430ac817c08f678e3e0162d36522855f9d16a9ac9ac5b954c",
+      "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
+      "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
+      "tests/Feature/TwoFactorChallengeTest.php": "6f16ad2942f7c03a3f12cf7bf0fb61e9cb8ac404cbe7ab9024b0b35b35592fed",
+      "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
+      "tests/Feature/TwoFactorSettingsTest.php": "cf9bedb4206c12bab074ecef5e29a9a80d1986ef739f25805bffd10b89bb53d9",
+      "tests/Feature/UploadCleanupTest.php": "ba3711927aa9a1044b502701b37ccca3264bc2aab5e3103035954b165ea102eb",
+      "tests/Feature/UrlCheckControllerTest.php": "48f79090ee9c1efd93bf4def8b8310cf6a6025fa9211f2520ccf67c1d6aeb10b",
+      "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
+      "tests/Feature/WebClippingContentServiceTest.php": "f3b386da9831ebea91d3675b233377812da3afda7f1bd00a86c43e04b2db34a2",
+      "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
+      "tests/Pest.php": "24008d87665da072542eed27c4cb4b84223b207c2a4cb7b02be090147610edec",
+      "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
+      "tests/Unit/ExampleTest.php": "d86e67e8dbb5e66fa3f63b8eaaf98529bf11786e3345e76dc2e1e1635e20ea56",
+      "tests/Unit/HostValidatorTest.php": "db2faf8ba809a8db8d86677fabb8201ce96071f8a857743cbd193f232fb74676",
+      "tests/Unit/HtmlSanitizerTest.php": "2186be0bf176ff4926dccf2c2907a63f63089693a67a5951b5f20ea3ca5e5fe4",
+      "tests/Unit/MimeTypeTest.php": "df4fa0689e627b458bda588e8dca9ccfa033253d0fa2cb75bba92806af829719"
+    }
+  },
+  "tests": [
+    {
+      "file": "tests/Feature/AppSettingModelTest.php",
+      "describe": "AppSetting",
+      "it": "it stores and retrieves a setting value"
+    },
+    {
+      "file": "tests/Feature/AppSettingModelTest.php",
+      "describe": "AppSetting",
+      "it": "it returns default when setting does not exist"
+    },
+    {
+      "file": "tests/Feature/AppSettingModelTest.php",
+      "describe": "AppSetting",
+      "it": "it returns null when setting does not exist and no default given"
+    },
+    {
+      "file": "tests/Feature/AppSettingModelTest.php",
+      "describe": "AppSetting",
+      "it": "it overwrites an existing setting value"
+    },
+    {
+      "file": "tests/Feature/AppSettingModelTest.php",
+      "describe": "AppSetting",
+      "it": "it stores null as a value"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset version",
+      "it": "it is 16 lowercase hex characters"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset version",
+      "it": "it is stable between calls and between instances"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset version",
+      "it": "it hashes each path and its contents in byte order of the paths"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset version",
+      "it": "it changes when the content of a file changes",
+      "datasets": [
+        "entry stylesheet",
+        "nested stylesheet",
+        "entry script",
+        "nested script"
+      ]
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset version",
+      "it": "it changes when a file is added or renamed"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset version",
+      "it": "it ignores files that are not stylesheets or scripts"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset lookup",
+      "it": "it resolves a scanned file to its place on disk"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset lookup",
+      "it": "it resolves nothing that is not in the scanned list",
+      "datasets": [
+        "missing file",
+        "file outside the folders",
+        "parent folder",
+        "parent folder from an asset folder",
+        "existing asset through a parent folder",
+        "leading slash",
+        "backslashes",
+        "backslash as the separator",
+        "folder",
+        "empty path"
+      ]
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset lookup",
+      "it": "it lists the same files when a folder is given with a trailing slash"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset lookup",
+      "it": "it skips links_so a file outside the folders is never listed"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset lookup",
+      "it": "it lists the real entry points of the app"
+    },
+    {
+      "file": "tests/Feature/AssetManifestTest.php",
+      "describe": "asset lookup",
+      "it": "it is shared as a singleton"
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it serves each file from its versioned address",
+      "datasets": [
+        "entry stylesheet",
+        "entry script",
+        "nested stylesheet",
+        "nested script"
+      ]
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it uses a root relative address with the version in the path"
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it starts no session and sets no cookie"
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it is registered outside the web middleware group"
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it keeps serving assets while the app is in maintenance mode"
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it does not let an error be cached",
+      "datasets": [
+        "POST",
+        "DELETE"
+      ]
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it returns 404 for a version that is not the current one",
+      "datasets": [
+        "another hash",
+        "a word",
+        "the current version in upper case",
+        "the current version with a suffix"
+      ]
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "asset route",
+      "it": "it returns 404 for a path that is not an asset file",
+      "datasets": [
+        "unknown stylesheet",
+        "unknown script",
+        "folder",
+        "folder with a slash",
+        "asset in upper case",
+        "php file",
+        "php file outside the folders",
+        "blade view",
+        "blade view through a parent folder",
+        "blade view, encoded parent folder",
+        "asset through a parent folder",
+        "asset through a current folder",
+        "asset with a doubled slash",
+        "parent folders",
+        "parent folders from an asset folder",
+        "encoded slashes",
+        "encoded dots",
+        "encoded dots and slashes",
+        "double-encoded slashes",
+        "double-encoded dots",
+        "encoded backslashes",
+        "overlong dots",
+        "absolute path",
+        "encoded absolute path",
+        "null byte",
+        "env file"
+      ]
+    },
+    {
+      "file": "tests/Feature/AssetRouteTest.php",
+      "describe": "layout asset tags",
+      "it": "it links the versioned stylesheet and module script",
+      "datasets": [
+        "public layout, login page",
+        "app layout, feed"
+      ]
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "show",
+      "it": "it renders the form for a usable invite"
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "show",
+      "it": "it 404s for an expired invite"
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "show",
+      "it": "it 404s for an already accepted invite"
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "show",
+      "it": "it 404s for an unknown token"
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "accept",
+      "it": "it sets password_marks invite accepted_and logs the user in"
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "accept",
+      "it": "it rejects accept for an expired invite"
+    },
+    {
+      "file": "tests/Feature/Auth/LoginDeactivatedUserTest.php",
+      "describe": "",
+      "it": "it rejects login for deactivated users with generic invalid credentials"
+    },
+    {
+      "file": "tests/Feature/Auth/LoginDeactivatedUserTest.php",
+      "describe": "",
+      "it": "it accepts login again after reactivation"
+    },
+    {
+      "file": "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php",
+      "describe": "",
+      "it": "it stamps auth created_at on fresh credential login"
+    },
+    {
+      "file": "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php",
+      "describe": "",
+      "it": "it lets a fresh recaller restored session through after a prior invalidation epoch"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should show the login form to guests"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should redirect authenticated users away from login"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should authenticate with valid credentials"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should show a stay logged in checkbox"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should set a remember cookie when stay logged in is checked",
+      "datasets": [
+        "(true)",
+        "('1')"
+      ]
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should not set a remember cookie when stay logged in is unchecked"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should reject invalid credentials"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should require email and password"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should throttle after 5 failed attempts"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "logout",
+      "it": "it should log out an authenticated user"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it creates a child with a name"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it enforces unique names"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it finds or creates a child by name"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it trims whitespace when finding or creating"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it belongs to many memories"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it supports soft deletes"
+    },
+    {
+      "file": "tests/Feature/ChildModelTest.php",
+      "describe": "",
+      "it": "it restores a soft deleted child when finding or creating by name"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it creates an upload session"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it rejects unsupported MIME types"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it strips codec parameters from MIME types"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it normalizes the audio x m4a type macOS reports for m4a files"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it infers the MIME type from the extension when the browser reports none"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it returns validation errors instead of crashing on non string fields",
+      "datasets": [
+        "array filename with empty type",
+        "array filename with missing type",
+        "array mime type"
+      ]
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it rejects an empty MIME type with an unsupported extension"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it rejects files exceeding the configured max size"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → init",
+      "it": "it requires authentication"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it accepts a chunk and stores it"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it increments received chunks counter"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it handles duplicate chunk indices idempotently"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it assembles the file when all chunks are received"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it rejects a file whose contents are not a supported format_whatever type it claims",
+      "datasets": [
+        "an FFmpeg concat list sent as a QuickTime video",
+        "an HLS playlist sent as a WebM video",
+        "an SVG sent as a HEIC photo",
+        "an MVG drawing sent as an AVIF photo"
+      ]
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it stores the type the contents show_not the one the client claimed"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it keeps an audio claim for an audio only WebM_which finfo calls video"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it rejects chunks for another user session"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it rejects chunk index out of range"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it rejects chunks for already completed sessions"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → cancel",
+      "it": "it deletes chunks and session on cancel"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → cancel",
+      "it": "it rejects cancellation of another user session"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → memory store integration",
+      "it": "it creates a memory with pre uploaded files via upload IDs"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → memory store integration",
+      "it": "it rejects upload IDs belonging to another user"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → memory store integration",
+      "it": "it rejects incomplete upload IDs"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it soft deletes all memories and their relations"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it filters memories by_ before date"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it permanently deletes with_ force and removes files from disk"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it shows message when no memories match"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it asks for confirmation in interactive mode"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it proceeds when confirmation is accepted"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it reports when all clippings already have content"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it fetches nothing for a clipping on a private address_and logs no error"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it fetches content for clippings without it"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it skips clippings that already have content"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it handles fetch failures gracefully and continues"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it respects the_ limit option"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it increments fetch_attempts on each try"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it skips clippings that have reached max attempts"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content",
+      "it": "it warns when content extraction returns empty"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallAuthenticatorTest.php",
+      "describe": "2fa install authenticator",
+      "it": "it reports failure when composer require fails"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallAuthenticatorTest.php",
+      "describe": "2fa install authenticator",
+      "it": "it reports failure when pipeline verification fails"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallAuthenticatorTest.php",
+      "describe": "2fa install authenticator",
+      "it": "it succeeds when all steps complete"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallAuthenticatorTest.php",
+      "describe": "2fa install authenticator",
+      "it": "it skips already installed packages"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallClippingScreenshotsTest.php",
+      "describe": "clippings install screenshots",
+      "it": "it reports failure when composer require fails"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallClippingScreenshotsTest.php",
+      "describe": "clippings install screenshots",
+      "it": "it reports failure when npm install fails"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallClippingScreenshotsTest.php",
+      "describe": "clippings install screenshots",
+      "it": "it reports failure when pipeline test fails"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallClippingScreenshotsTest.php",
+      "describe": "clippings install screenshots",
+      "it": "it succeeds when all steps complete"
+    },
+    {
+      "file": "tests/Feature/Commands/InstallClippingScreenshotsTest.php",
+      "describe": "clippings install screenshots",
+      "it": "it skips already installed packages"
+    },
+    {
+      "file": "tests/Feature/Commands/ReindexSearchCommandTest.php",
+      "describe": "",
+      "it": "it rebuilds the index for every memory"
+    },
+    {
+      "file": "tests/Feature/Commands/ReindexSearchCommandTest.php",
+      "describe": "",
+      "it": "it reports zero when there are no memories to index"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it fails when Browsershot is not installed"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it reports when all clippings already have screenshots"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it skips a clipping on a private address without starting a browser or logging an error",
+      "datasets": [
+        "cloud metadata",
+        "loopback",
+        "not http"
+      ]
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it captures screenshots for clippings without one"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it skips clippings that already have a screenshot"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it handles capture failures gracefully and continues"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it respects the_ limit option"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it increments screenshot_attempts on each try"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it skips clippings that have reached max screenshot attempts"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it recaptures all clippings when_ force is used"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it includes clippings at max attempts when_ force is used"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallAuthenticatorTest.php",
+      "describe": "2fa uninstall authenticator",
+      "it": "it migrates confirmed authenticator users to email method"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallAuthenticatorTest.php",
+      "describe": "2fa uninstall authenticator",
+      "it": "it clears unconfirmed authenticator setups"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallAuthenticatorTest.php",
+      "describe": "2fa uninstall authenticator",
+      "it": "it reports failure when package removal fails"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallAuthenticatorTest.php",
+      "describe": "2fa uninstall authenticator",
+      "it": "it succeeds with no authenticator users"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallClippingScreenshotsTest.php",
+      "describe": "clippings uninstall screenshots",
+      "it": "it removes packages successfully"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallClippingScreenshotsTest.php",
+      "describe": "clippings uninstall screenshots",
+      "it": "it reports failure when composer remove fails"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallClippingScreenshotsTest.php",
+      "describe": "clippings uninstall screenshots",
+      "it": "it reports failure when npm uninstall fails"
+    },
+    {
+      "file": "tests/Feature/Commands/UninstallClippingScreenshotsTest.php",
+      "describe": "clippings uninstall screenshots",
+      "it": "it preserves existing screenshot media records"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user create",
+      "it": "it should create a member by default"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user create",
+      "it": "it should create an admin when selected"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user create",
+      "it": "it should fail when passwords do not match"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user create",
+      "it": "it should fail when email is already taken"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user reset password",
+      "it": "it should reset the password for an existing user"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user reset password",
+      "it": "it should fail when passwords do not match"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user reset password",
+      "it": "it should fail when user does not exist"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user change role",
+      "it": "it should promote a member to admin"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user change role",
+      "it": "it should demote an admin to member"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user change role",
+      "it": "it should fail when user does not exist"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user change role",
+      "it": "it should fail when role is invalid"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user change role",
+      "it": "it should refuse to demote the last active admin"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user change role",
+      "it": "it should be a no op when the user already has the requested role"
+    },
+    {
+      "file": "tests/Feature/Commands/VerifyScreenshotPipelineTest.php",
+      "describe": "clippings verify pipeline",
+      "it": "it succeeds when the pipeline returns true"
+    },
+    {
+      "file": "tests/Feature/Commands/VerifyScreenshotPipelineTest.php",
+      "describe": "clippings verify pipeline",
+      "it": "it reports a clear error when the pipeline returns false"
+    },
+    {
+      "file": "tests/Feature/Commands/VerifyScreenshotPipelineTest.php",
+      "describe": "clippings verify pipeline",
+      "it": "it surfaces the underlying exception message when testPipeline throws"
+    },
+    {
+      "file": "tests/Feature/Commands/VerifyScreenshotPipelineTest.php",
+      "describe": "clippings verify pipeline",
+      "it": "it also surfaces a previous exception message when present"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it shows the create form to authenticated users"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it redirects guests to login"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with a title"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it attributes new memories to the authenticated user"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory without a title"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects a title longer than 255 characters"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores the submitted memory_date"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it defaults memory_date to today on the create form"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it requires memory_date"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects a future memory_date"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with content"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with content but no title"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects content longer than 65535 characters"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it sanitizes HTML content before storing"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it renders content as HTML on the feed"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it shows the content editor on the create form"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it renders accessible rich editor attributes"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it shows the media upload on the create form"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it lists the m4a extension in the media input accept attribute"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with an m4a file detected as audio x m4a"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with an uploaded image"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores multiple media files with correct ordering"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores files in the uploads path"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects files with unsupported MIME types"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects files exceeding the maximum size"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects more than 20 files"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory without media files"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it derives correct media type from video MIME"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a captured WebM video"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a captured WebM audio recording"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it shows the web clippings repeater on the create form"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with web clippings"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory without clippings"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects invalid clipping URLs"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it rejects clipping URLs exceeding 2048 characters"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it strips empty clipping rows before validation"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it succeeds when all clipping rows are empty"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it shows a global error banner when validation fails"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it does not show the error banner on a fresh create form"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it stores a memory with clippings and media together"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "one click demo login",
+      "it": "it 404s when the app is not in demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "one click demo login",
+      "it": "it logs in as the demo account and redirects when in demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "one click demo login",
+      "it": "it 503s in demo mode when the demo account is missing"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "one click demo login",
+      "it": "it will not log in a deactivated demo account"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "one click demo login",
+      "it": "it hides the one click panel until the demo account exists"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "one click demo login",
+      "it": "it shows the one click panel once the demo account exists"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "multipart upload cap",
+      "it": "it rejects a multipart file larger than the configured max_file_size"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "multipart upload cap",
+      "it": "it accepts a multipart file within the configured max_file_size"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "demo seeding",
+      "it": "it seeds without collision when DEMO_EMAIL matches the co parent fixture"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "block in demo guardrail",
+      "it": "it blocks destructive admin actions in demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "block in demo guardrail",
+      "it": "it is a no op outside demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "block in demo guardrail",
+      "it": "it blocks every settings mutation in demo mode",
+      "datasets": [
+        "account",
+        "password",
+        "log-out-other-devices",
+        "2fa enable",
+        "2fa disable",
+        "2fa recovery codes",
+        "2fa authenticator confirm",
+        "maintainer email",
+        "two-factor expiration",
+        "screenshots toggle"
+      ]
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "block in demo guardrail",
+      "it": "it does not change the shared password in demo mode_lock out vector "
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "block in demo guardrail",
+      "it": "it does not auto install screenshot packages via the toggle in demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "demo reset safety guard",
+      "it": "it refuses to run outside demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "demo reset safety guard",
+      "it": "it skips when another reset already holds the lock"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "demo abuse throttling",
+      "it": "it throttles every upload_ memory write route with the demo limiters"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "demo abuse throttling",
+      "it": "it makes the demo limiters unlimited outside demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoModeTest.php",
+      "describe": "demo abuse throttling",
+      "it": "it caps the demo limiters in demo mode"
+    },
+    {
+      "file": "tests/Feature/DemoSeederTest.php",
+      "describe": "",
+      "it": "it creates the demo family"
+    },
+    {
+      "file": "tests/Feature/DemoSeederTest.php",
+      "describe": "",
+      "it": "it creates a believable_varied feed"
+    },
+    {
+      "file": "tests/Feature/DemoSeederTest.php",
+      "describe": "",
+      "it": "it attaches real image files that resolve on disk"
+    },
+    {
+      "file": "tests/Feature/DemoSeederTest.php",
+      "describe": "",
+      "it": "it pins screenshots off so a wiped flag does not default them back on"
+    },
+    {
+      "file": "tests/Feature/DemoSeederTest.php",
+      "describe": "",
+      "it": "it only seeds clipping URLs on real_resolvable domains"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it sends an email when an error is logged"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it does not send for warning level logs"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it does not send for info level logs"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it sends for critical level logs"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it sends for emergency level logs"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it includes stack trace when exception is in context"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → sending error emails",
+      "it": "it sends email to MAINTAINER_EMAIL when configured"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → recipient fallback",
+      "it": "it falls back to the first user when no maintainer configured"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → recipient fallback",
+      "it": "it saves the successful recipient to app_settings under the auto discovery key"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → recipient fallback",
+      "it": "it uses stored setting on subsequent errors"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → recipient fallback",
+      "it": "it does not crash when no recipients are available"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → recipient fallback",
+      "it": "it does not save maintainer when using env var"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → rate limiting",
+      "it": "it sends only one email per error within the throttle window"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → rate limiting",
+      "it": "it sends separate emails for different error messages"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → infinite loop prevention",
+      "it": "it does not recurse when sending email triggers logging"
+    },
+    {
+      "file": "tests/Feature/ErrorOccurredMailTest.php",
+      "describe": "ErrorOccurred mailable",
+      "it": "it renders with all fields"
+    },
+    {
+      "file": "tests/Feature/ErrorOccurredMailTest.php",
+      "describe": "ErrorOccurred mailable",
+      "it": "it renders without stack trace"
+    },
+    {
+      "file": "tests/Feature/ErrorOccurredMailTest.php",
+      "describe": "ErrorOccurred mailable",
+      "it": "it includes app name in subject"
+    },
+    {
+      "file": "tests/Feature/ErrorOccurredMailTest.php",
+      "describe": "ErrorOccurred mailable",
+      "it": "it truncates long error messages in subject"
+    },
+    {
+      "file": "tests/Feature/ErrorOccurredMailTest.php",
+      "describe": "ErrorOccurred mailable",
+      "it": "it includes forwarding notice for unknown recipients"
+    },
+    {
+      "file": "tests/Feature/ExampleTest.php",
+      "describe": "",
+      "it": "the application redirects guests to login"
+    },
+    {
+      "file": "tests/Feature/ExampleTest.php",
+      "describe": "",
+      "it": "the application returns a successful response for authenticated users"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "script imports",
+      "it": "it finds every form of import",
+      "datasets": [
+        "side-effect import",
+        "named import",
+        "default and namespace imports",
+        "import over several lines",
+        "import without spaces",
+        "import after another statement",
+        "re-exports",
+        "import() call",
+        "import() call with a template literal",
+        "bare specifier",
+        "no imports"
+      ]
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "script imports",
+      "it": "it uses relative specifiers that end in_js and point at a file"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "script imports",
+      "it": "it imports every component from the entry script"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "stylesheet imports",
+      "it": "it points every_import at a file"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "stylesheet imports",
+      "it": "it imports every stylesheet from the entry stylesheet"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "vendor prefixes",
+      "it": "it writes the_webkit_twin above every property Safari still needs it for"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "removed build tooling",
+      "it": "it leaves no mention of axios or vite in the front end"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "removed build tooling",
+      "it": "it has no vite config"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "service worker",
+      "it": "it caches the versioned asset path and not the old build path"
+    },
+    {
+      "file": "tests/Feature/FrontendSourceTest.php",
+      "describe": "service worker",
+      "it": "it no longer uses the cache name from the build era_so that cache is dropped"
+    },
+    {
+      "file": "tests/Feature/HealthCheckTest.php",
+      "describe": "health check",
+      "it": "it is disabled by default"
+    },
+    {
+      "file": "tests/Feature/HttpHelperTest.php",
+      "describe": "",
+      "it": "it passes the fetch helper tests under Node"
+    },
+    {
+      "file": "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php",
+      "describe": "",
+      "it": "it excludes deactivated users from the maintainer fallback list"
+    },
+    {
+      "file": "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php",
+      "describe": "",
+      "it": "it excludes pending invitees from the maintainer fallback list"
+    },
+    {
+      "file": "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php",
+      "describe": "",
+      "it": "it includes a user once their invite has been accepted"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverPriorityTest.php",
+      "describe": "",
+      "it": "it does not let auto discovered fallback override a configured env value"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverPriorityTest.php",
+      "describe": "",
+      "it": "it uses auto discovered fallback when neither admin configured nor env value exists"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverPriorityTest.php",
+      "describe": "",
+      "it": "it still prefers admin configured value over both env and auto discovered"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverPriorityTest.php",
+      "describe": "",
+      "it": "it writes the auto discovered email to a different key than the admin configured one"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → resolve",
+      "it": "it returns MAINTAINER_EMAIL when configured"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → resolve",
+      "it": "it returns stored app_setting when no env var"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → resolve",
+      "it": "it returns null when neither env nor setting exists"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → resolve",
+      "it": "it prefers stored setting over env var_UI wins "
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → resolve",
+      "it": "it treats empty string env var as unset"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → getUserEmailsInOrder",
+      "it": "it returns user emails ordered by id"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → getUserEmailsInOrder",
+      "it": "it returns empty array when no users exist"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → saveDiscoveredEmail",
+      "it": "it stores the email in app_settings under the auto discovery key"
+    },
+    {
+      "file": "tests/Feature/MaintainerResolverServiceTest.php",
+      "describe": "MaintainerResolverService → saveDiscoveredEmail",
+      "it": "it overwrites a previously stored auto discovered email"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it serves a media file to authenticated users"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it redirects unauthenticated users to login"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it returns 404 for nonexistent filename"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it returns 404 for soft deleted media"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it returns 404 when file is missing from disk"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it serves video files with correct content type"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it serves audio files with correct content type"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it includes Content Disposition header with original filename"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it falls back to application octet stream for unrecognized mime types"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it includes Accept Ranges header in normal responses"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "range requests",
+      "it": "it returns partial content for a valid range"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "range requests",
+      "it": "it returns the correct byte range from the middle of a file"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "range requests",
+      "it": "it handles open ended range requests"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "range requests",
+      "it": "it handles suffix range requests"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "range requests",
+      "it": "it returns 416 for an out of range request"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns true for HEIC images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns true for HEIF images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns true for AVIF images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns true for MOV videos"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns true for WebM videos"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns false for JPEG images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns false for PNG images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns false for MP4 videos"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns false for audio files"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns false for GIF images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsOptimization",
+      "it": "it returns false for WebP images"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsImageConversion",
+      "it": "it returns true only for HEIC_HEIF_and AVIF"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsVideoOptimization",
+      "it": "it returns true only for MOV and WebM video"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → needsVideoOptimization",
+      "it": "it returns false for MP4"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → decoders a file cannot choose → with FFmpeg",
+      "it": "it refuses a QuickTime upload that is an FFmpeg concat list pointing at another video"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → decoders a file cannot choose → with FFmpeg",
+      "it": "it still converts a real QuickTime video"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → decoders a file cannot choose",
+      "it": "it refuses a HEIC upload that is really an SVG"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it stores a file to the local disk"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it generates a UUID based filename"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it preserves the original filename"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it stores files in the uploads_year_ month_ path"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it assigns order based on array position"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it attaches media to the correct memory via morph relationship"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it derives image type from MIME"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it resolves audio webm when client reports audio but finfo detects video webm"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it resolves audio mp4 when client reports audio but finfo detects video mp4"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "MediaStorageService",
+      "it": "it stores m4a files detected as audio x m4a as audio mp4"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "storeScreenshotForClipping",
+      "it": "it stores a screenshot file and creates a Media record"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "storeScreenshotForClipping",
+      "it": "it generates a UUID based filename for screenshots"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "storeScreenshotForClipping",
+      "it": "it stores screenshots in the uploads_year_ month_ path"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "storeScreenshotForClipping",
+      "it": "it attaches the screenshot to the correct clipping via morph relationship"
+    },
+    {
+      "file": "tests/Feature/MemoryCardAuthorEagerLoadingTest.php",
+      "describe": "",
+      "it": "it does not fire a per card user count query on the feed"
+    },
+    {
+      "file": "tests/Feature/MemoryCardAuthorEagerLoadingTest.php",
+      "describe": "",
+      "it": "it does not N 1 the author relation on search results"
+    },
+    {
+      "file": "tests/Feature/MemoryCardProcessingTest.php",
+      "describe": "memory card with processing media",
+      "it": "it shows processing indicator for pending images"
+    },
+    {
+      "file": "tests/Feature/MemoryCardProcessingTest.php",
+      "describe": "memory card with processing media",
+      "it": "it shows processing indicator for processing videos"
+    },
+    {
+      "file": "tests/Feature/MemoryCardProcessingTest.php",
+      "describe": "memory card with processing media",
+      "it": "it shows failure indicator for failed images"
+    },
+    {
+      "file": "tests/Feature/MemoryCardProcessingTest.php",
+      "describe": "memory card with processing media",
+      "it": "it shows failure indicator for failed videos"
+    },
+    {
+      "file": "tests/Feature/MemoryCardProcessingTest.php",
+      "describe": "memory card with processing media",
+      "it": "it renders normal img tag for complete images"
+    },
+    {
+      "file": "tests/Feature/MemoryCardScreenshotTest.php",
+      "describe": "",
+      "it": "it renders a screenshot as a clickable thumbnail that opens a dialog"
+    },
+    {
+      "file": "tests/Feature/MemoryCardScreenshotTest.php",
+      "describe": "",
+      "it": "it does not render screenshot markup when clipping has no screenshot"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it shows the child selector on the create form"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it shows existing children as options on the create form"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it stores a memory with existing children"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it stores a memory with new children"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it stores a memory with both existing and new children"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it stores a memory without any children"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it rejects invalid child IDs"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it rejects new child names exceeding 100 characters"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it does not duplicate existing children when creating via new_children"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it displays children on the memory card"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it does not show child labels when no children are tagged"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it restores a soft deleted child when submitted as new_children"
+    },
+    {
+      "file": "tests/Feature/MemoryChildTaggingTest.php",
+      "describe": "child tagging",
+      "it": "it preserves new_children after validation failure"
+    },
+    {
+      "file": "tests/Feature/MemoryDeletionTest.php",
+      "describe": "DELETE_memories_memory ",
+      "it": "it soft deletes a memory and its relations"
+    },
+    {
+      "file": "tests/Feature/MemoryDeletionTest.php",
+      "describe": "DELETE_memories_memory ",
+      "it": "it redirects with success message"
+    },
+    {
+      "file": "tests/Feature/MemoryDeletionTest.php",
+      "describe": "DELETE_memories_memory ",
+      "it": "it returns 404 for non existent memory"
+    },
+    {
+      "file": "tests/Feature/MemoryDeletionTest.php",
+      "describe": "DELETE_memories_memory ",
+      "it": "it requires authentication"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "",
+      "it": "it should have many media items"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "",
+      "it": "it belongs to a user"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should return empty array when no content_media_or web clippings exist"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should include text when memory has content"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should include photo when memory has image media"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should include video when memory has video media"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should include audio when memory has audio media"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should include webclip when memory has web clippings"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should include multiple types when memory has content_media_and web clippings"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "derived types",
+      "it": "it should not duplicate types when multiple media of same type exist"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "",
+      "it": "it should have many web clippings"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "",
+      "it": "it should have many tags"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "syncTagNames method",
+      "it": "it should create new tags if they do not exist"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "syncTagNames method",
+      "it": "it should associate existing tags without creating new ones"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "syncTagNames method",
+      "it": "it should remove tags not included in sync list"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "attachTagNames method",
+      "it": "it should create new tags if they do not exist"
+    },
+    {
+      "file": "tests/Feature/MemoryModelTest.php",
+      "describe": "attachTagNames method",
+      "it": "it should associate existing tags without creating new ones"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it shows the tag input on the create form"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it shows existing tags in the datalist"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it stores a memory with existing tags"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it stores a memory with new tags"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it stores a memory with both existing and new tags"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it stores a memory without any tags"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it rejects invalid tag IDs"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it rejects soft deleted tag IDs"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it rejects new tag names exceeding 100 characters"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it does not duplicate existing tags when creating via new_tags"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it treats tags with different casing as the same tag"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it displays tags on the memory card"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it does not show tags label when no tags exist"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it preserves new_tags after validation failure"
+    },
+    {
+      "file": "tests/Feature/MemoryTaggingTest.php",
+      "describe": "memory tagging",
+      "it": "it restores a soft deleted tag when submitted as new_tags"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "OptimizeMedia job",
+      "it": "it skips processing when media does not exist"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "OptimizeMedia job",
+      "it": "it skips processing when media is already complete"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "OptimizeMedia job",
+      "it": "it rethrows exceptions to allow queue retries"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "OptimizeMedia job",
+      "it": "it sets status to failed via failed_ after all retries exhausted"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "OptimizeMedia job",
+      "it": "it transitions from pending to processing before conversion"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it dispatches OptimizeMedia for HEIC uploads"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it dispatches OptimizeMedia for MOV uploads"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it does not dispatch OptimizeMedia for JPEG uploads"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it does not dispatch OptimizeMedia for MP4 uploads"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it does not dispatch OptimizeMedia for audio uploads"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it sets processing_status to pending when dispatching"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it leaves processing_status as complete for non optimizable files"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "optimization dispatch",
+      "it": "it dispatches for chunked uploads via attachUploadSessions"
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it connects to the address it checked"
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it follows a redirect to a public host"
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it stops at a redirect to a non public host_even when the caller turns redirects on"
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it tries every address the host resolves to_not only the last",
+      "datasets": [
+        "the reachable one first",
+        "the reachable one last"
+      ]
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it ignores a proxy set by the caller"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA manifest",
+      "it": "it returns valid JSON with correct content type"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA manifest",
+      "it": "it uses app name from config"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA manifest",
+      "it": "it includes required manifest fields"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA manifest",
+      "it": "it includes all four icon entries"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA offline page",
+      "it": "it is accessible without authentication"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA offline page",
+      "it": "it includes a reload button"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA meta tags",
+      "it": "it includes PWA meta tags in the authenticated layout"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA meta tags",
+      "it": "it includes PWA meta tags in the public layout"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA static assets",
+      "it": "it serves the service worker file"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA static assets",
+      "it": "it serves favicon svg"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA static assets",
+      "it": "it serves apple touch icon png"
+    },
+    {
+      "file": "tests/Feature/PwaTest.php",
+      "describe": "PWA static assets",
+      "it": "it serves all manifest icons"
+    },
+    {
+      "file": "tests/Feature/ScreenshotProxyTest.php",
+      "describe": "screenshot proxy",
+      "it": "it refuses every non public host_by tunnel or plain request_and reports it",
+      "datasets": [
+        "loopback",
+        "localhost",
+        "private",
+        "link-local cloud metadata",
+        "shared address space, used by Tailscale",
+        "benchmarking",
+        "documentation",
+        "multicast",
+        "unspecified",
+        "IPv6 loopback",
+        "IPv6 unique local",
+        "IPv4-mapped loopback",
+        "IPv4-mapped loopback in hex",
+        "IPv4-translated loopback",
+        "NAT64 loopback",
+        "6to4 loopback",
+        "IPv6 documentation",
+        "IPv6 discard",
+        "IPv6 multicast"
+      ]
+    },
+    {
+      "file": "tests/Feature/ScreenshotProxyTest.php",
+      "describe": "screenshot proxy",
+      "it": "it passes requests to an address the list allows_by tunnel or plain request"
+    },
+    {
+      "file": "tests/Feature/ScreenshotProxyTest.php",
+      "describe": "screenshot proxy",
+      "it": "it tries every address a host resolves to_not only the first"
+    },
+    {
+      "file": "tests/Feature/ScreenshotProxyTest.php",
+      "describe": "screenshot proxy",
+      "it": "it reports a refused page or frame as a document_and anything else not"
+    },
+    {
+      "file": "tests/Feature/ScreenshotProxyTest.php",
+      "describe": "screenshot proxy",
+      "it": "it stops when asked"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "",
+      "it": "it sends every browser request through the proxy_loopback included"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture → when the browser saves a screenshot",
+      "it": "it returns it when the proxy refused no page"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture → when the browser saves a screenshot",
+      "it": "it discards it when the page navigated to a non public address"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture",
+      "it": "it counts a capture that failed after a refusal as non public_not as an error"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture",
+      "it": "it passes on a failure the proxy had no part in"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "auth",
+      "it": "it redirects guests to login"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "auth",
+      "it": "it loads the search page for authenticated users"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "initial state",
+      "it": "it shows all memories when no query or filters are present"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "initial state",
+      "it": "it does not render the no results message on the initial state"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it passes the query through to the service"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it passes filters through to the service"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it rejects invalid filter values"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it rejects date ranges where to is before from"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "author filter visibility",
+      "it": "it hides the author filter when only one user exists"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "author filter visibility",
+      "it": "it shows the author filter when multiple users exist"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "no results state",
+      "it": "it shows the no matches message when a query has zero hits"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "feed search field",
+      "it": "it renders a search form on the feed that posts to the search route"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "filter UI",
+      "it": "it lists each child as a checkbox"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "index",
+      "it": "it inserts an fts row mirroring the memory"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "index",
+      "it": "it stores tag names and clipping urls in the fts row"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "index",
+      "it": "it overwrites an existing row rather than duplicating it"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "index",
+      "it": "it preserves word boundaries when stripping html from content"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "index",
+      "it": "it indexes html stripped content in a way that lets FTS match individual words"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "extractText",
+      "it": "it replaces tags with spaces to preserve word boundaries"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "extractText",
+      "it": "it decodes html entities"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "extractText",
+      "it": "it collapses runs of whitespace"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "extractText",
+      "it": "it returns empty string for empty input"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "remove",
+      "it": "it deletes the row for a memory"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "remove",
+      "it": "it is a no op when the memory has no row"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "rebuild",
+      "it": "it reindexes every memory from scratch"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "rebuild",
+      "it": "it drops stale rows when memories have been deleted"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "observer integration",
+      "it": "it auto indexes on memory create"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "observer integration",
+      "it": "it auto updates on memory update"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "observer integration",
+      "it": "it removes the fts row on soft delete"
+    },
+    {
+      "file": "tests/Feature/SearchIndexerTest.php",
+      "describe": "observer integration",
+      "it": "it restores the fts row when a soft deleted memory is restored"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "buildMatchQuery",
+      "it": "it strips fts5 operator characters"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "buildMatchQuery",
+      "it": "it appends prefix marker to each token"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "buildMatchQuery",
+      "it": "it returns empty string for whitespace only input"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "buildMatchQuery",
+      "it": "it handles unicode letters and numbers"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "buildMatchQuery",
+      "it": "it lowercases tokens so fts5 reserved words never become operators"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "reserved keyword hardening",
+      "it": "it returns results without exploding on all caps boolean words"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it matches memory title with stemming"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it matches memory content"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it matches via tag names"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it matches via web clipping urls"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it supports prefix matching"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it returns empty results when nothing matches"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "search by query",
+      "it": "it sanitizes fts5 operator injection"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it returns all memories when no query and no filters"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it filters by author"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it filters by date range"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it filters by children_whereHas "
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it filters by type photo"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it filters by type text_non empty content "
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it filters by type webclip"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "filters without query",
+      "it": "it combines type filters with OR logic"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "query combined with filters",
+      "it": "it intersects fts match with eloquent filters"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "pagination",
+      "it": "it paginates results"
+    },
+    {
+      "file": "tests/Feature/SecurityHeadersTest.php",
+      "describe": "SecurityHeaders middleware",
+      "it": "it sets X Content Type Options nosniff on all responses"
+    },
+    {
+      "file": "tests/Feature/SecurityHeadersTest.php",
+      "describe": "SecurityHeaders middleware",
+      "it": "it sets X Content Type Options nosniff on guest responses"
+    },
+    {
+      "file": "tests/Feature/SecurityHeadersTest.php",
+      "describe": "SecurityHeaders middleware",
+      "it": "it sets X Frame Options DENY"
+    },
+    {
+      "file": "tests/Feature/SecurityHeadersTest.php",
+      "describe": "SecurityHeaders middleware",
+      "it": "it sets Referrer Policy"
+    },
+    {
+      "file": "tests/Feature/SecurityHeadersTest.php",
+      "describe": "SecurityHeaders middleware",
+      "it": "it sets Permissions Policy"
+    },
+    {
+      "file": "tests/Feature/Seeders/DatabaseSeederTest.php",
+      "describe": "",
+      "it": "it seeds all related data"
+    },
+    {
+      "file": "tests/Feature/Seeders/DatabaseSeederTest.php",
+      "describe": "",
+      "it": "it creates memories with associated web clippings"
+    },
+    {
+      "file": "tests/Feature/Seeders/DatabaseSeederTest.php",
+      "describe": "",
+      "it": "it creates memories with associated tags"
+    },
+    {
+      "file": "tests/Feature/Seeders/DatabaseSeederTest.php",
+      "describe": "",
+      "it": "it creates memories with associated media"
+    },
+    {
+      "file": "tests/Feature/Seeders/MediaSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it creates media attached to memories"
+    },
+    {
+      "file": "tests/Feature/Seeders/MediaSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it ensures memories without content always have media"
+    },
+    {
+      "file": "tests/Feature/Seeders/MediaSeederTest.php",
+      "describe": "when web clippings exist",
+      "it": "it creates a screenshot for each web clipping"
+    },
+    {
+      "file": "tests/Feature/Seeders/MediaSeederTest.php",
+      "describe": "when no memories or web clippings exist",
+      "it": "it creates 100 standalone media items as fallback"
+    },
+    {
+      "file": "tests/Feature/Seeders/MemorySeederTest.php",
+      "describe": "",
+      "it": "it creates 400 memories"
+    },
+    {
+      "file": "tests/Feature/Seeders/MemorySeederTest.php",
+      "describe": "",
+      "it": "it creates memories with memory_date spanning 400 days"
+    },
+    {
+      "file": "tests/Feature/Seeders/MemorySeederTest.php",
+      "describe": "",
+      "it": "it creates memories with title and content from factory"
+    },
+    {
+      "file": "tests/Feature/Seeders/TagSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it creates tags proportional to memory count"
+    },
+    {
+      "file": "tests/Feature/Seeders/TagSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it attaches 0 5 tags to each memory"
+    },
+    {
+      "file": "tests/Feature/Seeders/TagSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it creates tags with unique names"
+    },
+    {
+      "file": "tests/Feature/Seeders/TagSeederTest.php",
+      "describe": "when no memories exist",
+      "it": "it creates 100 standalone tags as fallback"
+    },
+    {
+      "file": "tests/Feature/Seeders/WebClippingSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it creates web clippings attached to memories"
+    },
+    {
+      "file": "tests/Feature/Seeders/WebClippingSeederTest.php",
+      "describe": "when memories exist",
+      "it": "it attaches 1 3 clippings per memory that has clippings"
+    },
+    {
+      "file": "tests/Feature/Seeders/WebClippingSeederTest.php",
+      "describe": "when no memories exist",
+      "it": "it creates 100 standalone web clippings as fallback"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it updates name without password when email is unchanged"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it requires current password to change email"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it updates email with correct current password"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it rejects email already in use"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "password update",
+      "it": "it changes password with correct current password"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "password update",
+      "it": "it rejects wrong current password"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "password update",
+      "it": "it rejects mismatched confirmation"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "log out other devices",
+      "it": "it requires current password"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "log out other devices",
+      "it": "it clears remembered devices on success"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "admin gating",
+      "it": "it forbids non admin members"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "maintainer email",
+      "it": "it saves the maintainer email and prefers it over the env value"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "maintainer email",
+      "it": "it falls back to env when stored value is blank"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "maintainer email",
+      "it": "it rejects invalid email"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "two factor expiration",
+      "it": "it saves a new value and uses it for new remembered devices"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "two factor expiration",
+      "it": "it does not retroactively change existing remembered devices"
+    },
+    {
+      "file": "tests/Feature/Settings/AppSettingsTest.php",
+      "describe": "two factor expiration",
+      "it": "it rejects out of range values"
+    },
+    {
+      "file": "tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php",
+      "describe": "",
+      "it": "it cycles the remember_token on deactivate_killing legacy remember me cookies"
+    },
+    {
+      "file": "tests/Feature/Settings/DeactivationEnforcementTest.php",
+      "describe": "",
+      "it": "it logs out an already authenticated user once they are deactivated"
+    },
+    {
+      "file": "tests/Feature/Settings/DeactivationEnforcementTest.php",
+      "describe": "",
+      "it": "it rejects accepting an invite when the underlying user has been deactivated"
+    },
+    {
+      "file": "tests/Feature/Settings/DeactivationEnforcementTest.php",
+      "describe": "",
+      "it": "it clears database sessions for the deactivated user when using the database session driver"
+    },
+    {
+      "file": "tests/Feature/Settings/FormErrorIsolationTest.php",
+      "describe": "",
+      "it": "it does not leak the invite form errors into the account form"
+    },
+    {
+      "file": "tests/Feature/Settings/FormErrorIsolationTest.php",
+      "describe": "",
+      "it": "it does not leak the account form errors into the invite form"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallPreservesAdminFlagTest.php",
+      "describe": "",
+      "it": "it does not overwrite a mid flight admin disable when install completes"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallPreservesAdminFlagTest.php",
+      "describe": "",
+      "it": "it a fresh install still ends up effectively enabled via isEnabled_ default"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it does NOT remove anything when both packages were already installed before the run"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it does NOT remove anything when only the composer package was already installed and the install added nothing new"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it removes only the puppeteer package when the install added it on top of an existing composer install"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it removes both packages when neither was present before and both were added"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it removes nothing when neither package was present before and the install failed before adding anything"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it skips installing when auto enable was undone before the worker picked up the job"
+    },
+    {
+      "file": "tests/Feature/Settings/InstallRollbackTest.php",
+      "describe": "",
+      "it": "it still installs when auto enable is set and the feature is still enabled"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteAcceptIsAtomicTest.php",
+      "describe": "",
+      "it": "it rejects a second concurrent accept of the same invite token"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteAcceptIsAtomicTest.php",
+      "describe": "",
+      "it": "it returns 404 from the controller when an invite has been consumed"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteFormDefaultRoleTest.php",
+      "describe": "",
+      "it": "it preselects the member role on a fresh invite form"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteFormDefaultRoleTest.php",
+      "describe": "",
+      "it": "it preserves the submitted role on validation failure"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteHandlesMailFailureTest.php",
+      "describe": "",
+      "it": "it redirects with an error when the invite service throws_e g_mail outage "
+    },
+    {
+      "file": "tests/Feature/Settings/InviteResendBlockingTest.php",
+      "describe": "",
+      "it": "it blocks resending an invite when the user has been deactivated"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php",
+      "describe": "",
+      "it": "it keeps the old invite alive when mail send fails during resend"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php",
+      "describe": "",
+      "it": "it replaces the invite when mail send succeeds"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteResendRequiresInviteTest.php",
+      "describe": "",
+      "it": "it refuses to resend an invite for a user who never had one"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteResendRequiresInviteTest.php",
+      "describe": "",
+      "it": "it the route also rejects resend for an uninvited user"
+    },
+    {
+      "file": "tests/Feature/Settings/InviteResendRequiresInviteTest.php",
+      "describe": "",
+      "it": "it still resends successfully when the user does have a pending invite"
+    },
+    {
+      "file": "tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php",
+      "describe": "",
+      "it": "it invalidates other browser sessions while keeping the current one alive"
+    },
+    {
+      "file": "tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php",
+      "describe": "",
+      "it": "it preserves the current trusted device when logging out other devices"
+    },
+    {
+      "file": "tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php",
+      "describe": "",
+      "it": "it still clears all devices when no current trusted device cookie is present"
+    },
+    {
+      "file": "tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php",
+      "describe": "",
+      "it": "it bumps session_invalidated_at_cycles remember_token_and clears remembered devices on password change"
+    },
+    {
+      "file": "tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php",
+      "describe": "",
+      "it": "it keeps the actor session alive after password change"
+    },
+    {
+      "file": "tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php",
+      "describe": "",
+      "it": "it kicks other sessions out after password change"
+    },
+    {
+      "file": "tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php",
+      "describe": "",
+      "it": "it allows demoting a deactivated admin even when only one active admin remains"
+    },
+    {
+      "file": "tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php",
+      "describe": "",
+      "it": "it still blocks demoting the last active admin"
+    },
+    {
+      "file": "tests/Feature/Settings/SameSecondInvalidationTest.php",
+      "describe": "",
+      "it": "it treats a session created in the same second as invalidation as stale"
+    },
+    {
+      "file": "tests/Feature/Settings/SameSecondInvalidationTest.php",
+      "describe": "",
+      "it": "it still allows sessions whose auth created_at is strictly newer than invalidation"
+    },
+    {
+      "file": "tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php",
+      "describe": "",
+      "it": "it does not kick a fresh login that lands in the same second as a prior invalidation"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotConcurrencyTest.php",
+      "describe": "",
+      "it": "it refuses to enqueue a second install while one is already in progress"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotConcurrencyTest.php",
+      "describe": "",
+      "it": "it refuses to enqueue an uninstall while an install is already in progress"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotConcurrencyTest.php",
+      "describe": "",
+      "it": "it allows a new install once the prior operation finishes"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php",
+      "describe": "",
+      "it": "it reports the toolchain as not installed when puppeteer node module is missing"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php",
+      "describe": "",
+      "it": "it reports the toolchain as installed only when both Browsershot and puppeteer are present"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php",
+      "describe": "",
+      "it": "it lets a new operation start after the previous one finished successfully"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php",
+      "describe": "",
+      "it": "it lets a new operation start after the previous one failed"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php",
+      "describe": "",
+      "it": "it still rejects a reservation while a job is queued or running"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotReserveAtomicityTest.php",
+      "describe": "",
+      "it": "it exclusively reserves only one of two simultaneous reservation attempts"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotScheduleGuardTest.php",
+      "describe": "",
+      "it": "it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotScheduleGuardTest.php",
+      "describe": "",
+      "it": "it runs the daily clippings screenshot when both enabled and installed"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotScheduleGuardTest.php",
+      "describe": "",
+      "it": "it skips the daily clippings screenshot when disabled_regardless of install state"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it toggles the screenshots_enabled flag"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it forbids non admins"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it auto installs the toolchain when enabling on a system without it"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it does not auto install when the toolchain is already installed"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it does not auto install when disabling"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it skips auto install on the sync queue driver to avoid blocking the request"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "flag toggle",
+      "it": "it skips auto install when another operation is already in progress"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "install uninstall dispatch",
+      "it": "it queues an install job and marks status"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "install uninstall dispatch",
+      "it": "it queues an uninstall job"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "install uninstall dispatch",
+      "it": "it exposes status as JSON"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it allows re reservation when the prior reservation is stuck in queued state"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it does NOT allow re reservation while a worker is actively running within the threshold"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it allows re reservation when running has been stuck longer than the worker timeout"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it reports stuck via status_ when queued past the threshold"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it reports stuck via status_ when running past the worker timeout"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it exposes stuck state through the status JSON endpoint"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it logs a warning once per stuck event_ignoring repeat status_ polls"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
+      "describe": "",
+      "it": "it renders the stuck alert on the settings page when an operation is stuck"
+    },
+    {
+      "file": "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php",
+      "describe": "",
+      "it": "it renders a screenshots error on the settings page when reservation is rejected"
+    },
+    {
+      "file": "tests/Feature/Settings/SessionEpochInvalidationTest.php",
+      "describe": "",
+      "it": "it logs out a session whose timestamp predates session_invalidated_at_even after reactivation"
+    },
+    {
+      "file": "tests/Feature/Settings/SessionEpochInvalidationTest.php",
+      "describe": "",
+      "it": "it keeps a session whose timestamp is fresher than session_invalidated_at"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsErrorRenderingTest.php",
+      "describe": "",
+      "it": "it shows admin user management errors on the settings page"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsErrorRenderingTest.php",
+      "describe": "",
+      "it": "it shows the last admin demotion error"
+    },
+    {
+      "file": "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php",
+      "describe": "",
+      "it": "it uses the admin configured remember duration for the cookie and DB token"
+    },
+    {
+      "file": "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php",
+      "describe": "",
+      "it": "it renders the configured remember duration on the challenge page"
+    },
+    {
+      "file": "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php",
+      "describe": "",
+      "it": "it disables the screenshots feature flag after a successful uninstall"
+    },
+    {
+      "file": "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php",
+      "describe": "",
+      "it": "it does not disable the flag if the uninstall fails"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it creates a user_an invite_and sends the mail"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it rejects duplicate email"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it forbids non admins"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "resend invite",
+      "it": "it replaces the existing token and re sends"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "resend invite",
+      "it": "it blocks resending after acceptance"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "role updates",
+      "it": "it blocks self demotion"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "role updates",
+      "it": "it blocks demoting the last admin"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "role updates",
+      "it": "it promotes a member to admin"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "deactivate_ reactivate",
+      "it": "it blocks self deactivation"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "deactivate_ reactivate",
+      "it": "it blocks deactivating the last admin"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "deactivate_ reactivate",
+      "it": "it clears remembered devices when deactivating"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "deactivate_ reactivate",
+      "it": "it reactivates a user"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it accepts https clipping URLs"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it accepts http clipping URLs"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it rejects javascript_clipping URLs"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it rejects data_clipping URLs"
+    },
+    {
+      "file": "tests/Feature/StripWebClippingAttributesMigrationTest.php",
+      "describe": "",
+      "it": "it strips attributes from stored clipping content_soft deleted rows included"
+    },
+    {
+      "file": "tests/Feature/StripWebClippingAttributesMigrationTest.php",
+      "describe": "",
+      "it": "it leaves clean and empty clipping content alone"
+    },
+    {
+      "file": "tests/Feature/TagModelTest.php",
+      "describe": "",
+      "it": "it should be tied to many memories"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → middleware redirect",
+      "it": "it redirects users with 2fa enabled to the challenge page"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → middleware redirect",
+      "it": "it allows users without 2fa to access protected routes"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → middleware redirect",
+      "it": "it allows access when session has two_factor_confirmed"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → middleware redirect",
+      "it": "it allows access with a valid remember cookie"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → middleware redirect",
+      "it": "it redirects with an invalid remember cookie"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → middleware redirect",
+      "it": "it keeps device A verified after device B logs in with remember"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → show challenge",
+      "it": "it shows the challenge page for email 2fa users"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → show challenge",
+      "it": "it shows the challenge page for authenticator users without sending email"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → show challenge",
+      "it": "it redirects to home if 2fa is not enabled"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → show challenge",
+      "it": "it redirects to home if already confirmed"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it verifies a valid email code and redirects to home"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it rejects an invalid code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it verifies a valid recovery code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it sets a remember cookie when requested"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it does not set a remember cookie when not requested"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it rate limits after too many failed attempts"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → resend code",
+      "it": "it resends an email code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → resend code",
+      "it": "it does not send for authenticator method"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → resend code",
+      "it": "it rate limits resend to 5 per minute"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → logout access",
+      "it": "it allows logout without completing 2fa challenge"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "generateCode",
+      "it": "it generates a 6 digit numeric string"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "generateCode",
+      "it": "it pads codes shorter than 6 digits"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "email code",
+      "it": "it issues and verifies an email code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "email code",
+      "it": "it invalidates the code after successful verification"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "email code",
+      "it": "it rejects an incorrect code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "email code",
+      "it": "it rejects when no code has been issued"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "email code",
+      "it": "it rejects an expired code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "verify",
+      "it": "it delegates to email verification for email method"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "verify",
+      "it": "it returns false for unknown method"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "recovery codes",
+      "it": "it generates the configured number of codes"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "recovery codes",
+      "it": "it generates codes in XXXXX XXXXX format"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "recovery codes",
+      "it": "it hashes each code individually"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "recovery codes",
+      "it": "it verifies a valid recovery code and consumes it"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "recovery codes",
+      "it": "it verifies recovery codes case insensitively"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "recovery codes",
+      "it": "it rejects an invalid recovery code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it generates and verifies a remember token"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it keeps previously issued tokens valid when a new one is generated"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it updates last_used_at on a successful verification"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it rejects an expired token"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it rejects an invalid token"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it rejects null token"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it rejects when user has no stored token"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "remember token",
+      "it": "it prunes expired remembered devices"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "enable and disable",
+      "it": "it enables two factor and returns recovery codes"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "enable and disable",
+      "it": "it disables two factor and clears all columns and remembered devices"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "rate limiting",
+      "it": "it is not rate limited initially"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "rate limiting",
+      "it": "it becomes rate limited after max attempts"
+    },
+    {
+      "file": "tests/Feature/TwoFactorServiceTest.php",
+      "describe": "rate limiting",
+      "it": "it clears the rate limit"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "settings page",
+      "it": "it shows the settings page with two factor section"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "settings page",
+      "it": "it shows status as disabled when 2fa is off"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "settings page",
+      "it": "it shows status as enabled when 2fa is on"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "enable",
+      "it": "it enables email two factor with valid password"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "enable",
+      "it": "it rejects enable with wrong password"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "enable",
+      "it": "it rejects enable with invalid method"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "enable",
+      "it": "it redirects to authenticator setup when choosing authenticator"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "enable",
+      "it": "it rejects authenticator when not available"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "disable",
+      "it": "it disables two factor with valid password"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "disable",
+      "it": "it rejects disable with wrong password"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "regenerate recovery codes",
+      "it": "it regenerates recovery codes with valid password"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "regenerate recovery codes",
+      "it": "it rejects regeneration with wrong password"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "authenticator setup",
+      "it": "it returns 404 when authenticator is not available"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "authenticator confirmation",
+      "it": "it rejects confirmation without a session secret"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "authenticator confirmation",
+      "it": "it rejects confirmation with wrong code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "authenticator confirmation",
+      "it": "it confirms authenticator with valid code"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it deletes incomplete sessions older than the configured TTL"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it preserves incomplete sessions newer than the configured TTL"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it deletes completed sessions older than 7 days"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "",
+      "it": "it redirects guests to login"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it reports ok for a 2xx response"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it follows redirects and reports the final status"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it reports auth reason for 401"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it reports auth reason for 403"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it reports unreachable for 404"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it reports unreachable for 500"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it reports unreachable when the connection fails"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it falls back to a streamed GET with a tiny Range when HEAD returns 405"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it rejects missing url"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it rejects non http schemes"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_authenticated ",
+      "it": "it rejects malformed urls"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects loopback IPs without making any request"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects link local IPs_cloud metadata service "
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects RFC1918 IPs_10 0 0 0 8 "
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects RFC1918 IPs_192 168 0 0 16 "
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects RFC1918 IPs_172 16 0 0 12 "
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects IPv6 loopback"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it rejects when any resolved IP is private_mixed result hostname "
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it allows public IP literals"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it accepts public IPv6 literal URLs"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it reports unreachable when redirects exceed the hop cap"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_SSRF protection ",
+      "it": "it blocks redirects to non public hosts"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "HostValidator_shouldPinDns",
+      "it": "it returns true for hostnames that need DNS pinning"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "HostValidator_shouldPinDns",
+      "it": "it returns false for IPv4 literal hosts"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "HostValidator_shouldPinDns",
+      "it": "it returns false for bracketed IPv6 literal hosts_no DNS lookup happens_cURL rejects bracketed_ resolve entries "
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "HostValidator_shouldPinDns",
+      "it": "it returns false for bare IPv6 literal hosts"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "HostValidator_curlResolveEntry",
+      "it": "it lists every address in one entry_so cURL tries each instead of only the last"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "HostValidator_curlResolveEntry",
+      "it": "it brackets IPv6 addresses"
+    },
+    {
+      "file": "tests/Feature/UserRoleTest.php",
+      "describe": "User role",
+      "it": "it defaults new users to member"
+    },
+    {
+      "file": "tests/Feature/UserRoleTest.php",
+      "describe": "User role",
+      "it": "it creates admins via the factory state"
+    },
+    {
+      "file": "tests/Feature/UserRoleTest.php",
+      "describe": "manage app settings gate",
+      "it": "it allows admins"
+    },
+    {
+      "file": "tests/Feature/UserRoleTest.php",
+      "describe": "manage app settings gate",
+      "it": "it denies members"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it extracts title and content from a simple page"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it fetches nothing from a private address",
+      "datasets": [
+        "loopback",
+        "cloud metadata",
+        "a name that resolves to a private address"
+      ]
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it stops at a redirect to a private address"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it follows a redirect to another public page"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it returns null for failed HTTP requests"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it returns null content for empty pages"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it returns null title when no title tag exists"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → extractText",
+      "it": "it decodes HTML entities in title"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips script and style elements with their contents"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips nav_header_footer_and aside elements"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips form_button_and menu elements"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it preserves heading tags"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it preserves list tags"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it preserves blockquote tags"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips attributes from preserved tags"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips non structural tags but keeps their text"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it decodes HTML entities in content"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it collapses excessive whitespace"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it removes empty tags"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it processes documents without a body tag"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips iframe and svg elements"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips noscript elements"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips encoded script tags after entity decoding"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips encoded img tags with event handlers after entity decoding"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it strips attributes from encoded allowed tags after entity decoding",
+      "datasets": [
+        "named entities",
+        "numeric entities",
+        "uppercase tag",
+        "newline before the attribute",
+        "quoted closing bracket",
+        "slash before the attribute"
+      ]
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → output contract",
+      "it": "it only ever outputs allowed tags with no attributes",
+      "datasets": [
+        "event handler on an allowed tag",
+        "encoded event handler",
+        "double-encoded tag",
+        "numeric entities",
+        "hex entities",
+        "encoded script",
+        "encoded image",
+        "encoded svg",
+        "encoded iframe",
+        "encoded link",
+        "quoted closing bracket",
+        "slash separator",
+        "tab separator",
+        "unclosed tag",
+        "nested brackets",
+        "mixed case",
+        "comment",
+        "text with comparisons"
+      ]
+    },
+    {
+      "file": "tests/Feature/WebClippingModelTest.php",
+      "describe": "",
+      "it": "it should belong to a memory"
+    },
+    {
+      "file": "tests/Feature/WebClippingModelTest.php",
+      "describe": "",
+      "it": "it should have a screenshot"
+    },
+    {
+      "file": "tests/Unit/ExampleTest.php",
+      "describe": "",
+      "it": "that true is true"
+    },
+    {
+      "file": "tests/Unit/HostValidatorTest.php",
+      "describe": "resolvePublic",
+      "it": "it refuses an address that is not on the public internet",
+      "datasets": [
+        "loopback",
+        "localhost",
+        "private",
+        "link-local cloud metadata",
+        "shared address space, used by Tailscale",
+        "benchmarking",
+        "documentation",
+        "multicast",
+        "unspecified",
+        "IPv6 loopback",
+        "IPv6 unique local",
+        "IPv4-mapped loopback",
+        "IPv4-mapped loopback in hex",
+        "IPv4-translated loopback",
+        "NAT64 loopback",
+        "6to4 loopback",
+        "IPv6 documentation",
+        "IPv6 discard",
+        "IPv6 multicast"
+      ]
+    },
+    {
+      "file": "tests/Unit/HostValidatorTest.php",
+      "describe": "resolvePublic",
+      "it": "it allows a public address",
+      "datasets": [
+        "IPv4",
+        "IPv6 in brackets"
+      ]
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it returns null for null input"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it returns null for empty string"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it returns null for whitespace only input"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it preserves allowed tags"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it preserves links with allowed attributes"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it preserves br tags"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it strips disallowed tags"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it strips disallowed attributes from allowed tags"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it strips disallowed attributes from links"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it blocks javascript_URLs in href"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it blocks javascript_URLs with whitespace"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it preserves plain text"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it strips img tags"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it strips div and span tags but keeps content"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it blocks data_URLs in href"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it blocks vbscript_URLs in href"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it preserves http__URLs in href"
+    },
+    {
+      "file": "tests/Unit/HtmlSanitizerTest.php",
+      "describe": "HtmlSanitizer",
+      "it": "it preserves https__URLs in href"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it maps image MIME types to image media type",
+      "datasets": [
+        "jpeg",
+        "png",
+        "gif",
+        "webp",
+        "heic",
+        "heif",
+        "avif"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it maps video MIME types to video media type",
+      "datasets": [
+        "quicktime",
+        "mp4",
+        "webm"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it maps audio MIME types to audio media type",
+      "datasets": [
+        "mpeg",
+        "wav",
+        "mp4",
+        "webm"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it throws on unknown MIME type"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it includes all enum cases in values_"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it exposes a media type for every case",
+      "datasets": [
+        "(App\\Enums\\MimeType Enum (JPEG, 'image/jpeg'))",
+        "(App\\Enums\\MimeType Enum (PNG, 'image/png'))",
+        "(App\\Enums\\MimeType Enum (GIF, 'image/gif'))",
+        "(App\\Enums\\MimeType Enum (WEBP, 'image/webp'))",
+        "(App\\Enums\\MimeType Enum (HEIC, 'image/heic'))",
+        "(App\\Enums\\MimeType Enum (HEIF, 'image/heif'))",
+        "(App\\Enums\\MimeType Enum (AVIF, 'image/avif'))",
+        "(App\\Enums\\MimeType Enum (MOV, 'video/quicktime'))",
+        "(App\\Enums\\MimeType Enum (MP4, 'video/mp4'))",
+        "(App\\Enums\\MimeType Enum (WEBM_VIDEO, 'video/webm'))",
+        "(App\\Enums\\MimeType Enum (MPEG, 'audio/mpeg'))",
+        "(App\\Enums\\MimeType Enum (WAV, 'audio/wav'))",
+        "(App\\Enums\\MimeType Enum (MP4_AUDIO, 'audio/mp4'))",
+        "(App\\Enums\\MimeType Enum (WEBM_AUDIO, 'audio/webm'))"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it returns human friendly labels for each case"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it groups labels by media type"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it normalizes aliases and codec parameters to canonical MIME types",
+      "datasets": [
+        "macOS m4a",
+        "bare m4a",
+        "finfo wav",
+        "wave",
+        "mp3",
+        "jpg",
+        "codec suffix",
+        "uppercase",
+        "canonical passthrough",
+        "unknown passthrough"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it accepts aliases when validating detected MIME types"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it resolves a case from a file extension",
+      "datasets": [
+        "m4a",
+        "uppercase with dot",
+        "jpeg",
+        "mp4",
+        "unknown"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "MimeType enum",
+      "it": "it lists explicit extensions in the accept attribute so iOS can pick audio files"
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "resolve",
+      "it": "it takes the type from the contents_except an audio claim for an audio only container",
+      "datasets": [
+        "contents match the claim",
+        "contents win over the claim",
+        "a playlist claimed as video is unsupported",
+        "an SVG claimed as HEIC is unsupported",
+        "an alias is normalized",
+        "audio-only WebM keeps the audio claim",
+        "audio-only MP4 keeps the audio claim",
+        "an audio claim does not cross containers",
+        "a video claim gets no audio override"
+      ]
+    },
+    {
+      "file": "tests/Unit/MimeTypeTest.php",
+      "describe": "resolve",
+      "it": "it gives every type the extension its stored files get"
+    }
+  ]
+}

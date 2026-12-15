@@ -1,0 +1,759 @@
+# testmap.tsv: one row per PHP test (one per Pest it or test; dataset cases share their row).
+# Architecture 13.4. Columns: php_file, describe (levels joined with " → "), it, kind, target, note.
+# Kinds: go (target: <package folder under go/>.<TestName>, the name skeleton prints), parity (target:
+# parity.<TestName>), golden (target: <file under testdata/golden/>#<case>), dropped (note: the reason),
+# pending (note: the plan phase).
+# pending rows are the tests no phase has ported yet. Each is assigned to the phase that builds the
+# code it tests (go-port.md, "Phases"): 3 foundation, 4 auth, 5 memories, 6 media, 7 search,
+# 8 web clippings, 9 settings and admin, 10 operations. A phase's PR replaces its pending rows;
+# the gate fails while a row is pending for a phase at or below parity/GO_PHASE.
+# The screenshot settings tests left pending under 8 wait for planned difference 2's design.
+# Checked by: go run ./tools/testmap check (and TestTestmap_Complete in go test ./...).
+php_file	describe	it	kind	target	note
+tests/Feature/AppSettingModelTest.php	AppSetting	it stores and retrieves a setting value	pending		3
+tests/Feature/AppSettingModelTest.php	AppSetting	it returns default when setting does not exist	pending		3
+tests/Feature/AppSettingModelTest.php	AppSetting	it returns null when setting does not exist and no default given	pending		3
+tests/Feature/AppSettingModelTest.php	AppSetting	it overwrites an existing setting value	pending		3
+tests/Feature/AppSettingModelTest.php	AppSetting	it stores null as a value	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it is 16 lowercase hex characters	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it is stable between calls and between instances	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it hashes each path and its contents in byte order of the paths	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it changes when the content of a file changes	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it changes when a file is added or renamed	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it ignores files that are not stylesheets or scripts	pending		3
+tests/Feature/AssetManifestTest.php	asset lookup	it resolves a scanned file to its place on disk	pending		3
+tests/Feature/AssetManifestTest.php	asset lookup	it resolves nothing that is not in the scanned list	pending		3
+tests/Feature/AssetManifestTest.php	asset lookup	it lists the same files when a folder is given with a trailing slash	pending		3
+tests/Feature/AssetManifestTest.php	asset lookup	it skips links_so a file outside the folders is never listed	pending		3
+tests/Feature/AssetManifestTest.php	asset lookup	it lists the real entry points of the app	pending		3
+tests/Feature/AssetManifestTest.php	asset lookup	it is shared as a singleton	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it serves each file from its versioned address	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it uses a root relative address with the version in the path	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it starts no session and sets no cookie	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it is registered outside the web middleware group	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it keeps serving assets while the app is in maintenance mode	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it does not let an error be cached	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a version that is not the current one	pending		3
+tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a path that is not an asset file	pending		3
+tests/Feature/AssetRouteTest.php	layout asset tags	it links the versioned stylesheet and module script	pending		3
+tests/Feature/Auth/InviteControllerTest.php	show	it renders the form for a usable invite	pending		4
+tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an expired invite	pending		4
+tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an already accepted invite	pending		4
+tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an unknown token	pending		4
+tests/Feature/Auth/InviteControllerTest.php	accept	it sets password_marks invite accepted_and logs the user in	pending		4
+tests/Feature/Auth/InviteControllerTest.php	accept	it rejects accept for an expired invite	pending		4
+tests/Feature/Auth/LoginDeactivatedUserTest.php		it rejects login for deactivated users with generic invalid credentials	pending		4
+tests/Feature/Auth/LoginDeactivatedUserTest.php		it accepts login again after reactivation	pending		4
+tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it stamps auth created_at on fresh credential login	pending		4
+tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it lets a fresh recaller restored session through after a prior invalidation epoch	pending		4
+tests/Feature/AuthTest.php	login	it should show the login form to guests	pending		4
+tests/Feature/AuthTest.php	login	it should redirect authenticated users away from login	pending		4
+tests/Feature/AuthTest.php	login	it should authenticate with valid credentials	pending		4
+tests/Feature/AuthTest.php	login	it should show a stay logged in checkbox	pending		4
+tests/Feature/AuthTest.php	login	it should set a remember cookie when stay logged in is checked	pending		4
+tests/Feature/AuthTest.php	login	it should not set a remember cookie when stay logged in is unchecked	pending		4
+tests/Feature/AuthTest.php	login	it should reject invalid credentials	pending		4
+tests/Feature/AuthTest.php	login	it should require email and password	pending		4
+tests/Feature/AuthTest.php	login	it should throttle after 5 failed attempts	pending		4
+tests/Feature/AuthTest.php	logout	it should log out an authenticated user	pending		4
+tests/Feature/ChildModelTest.php		it creates a child with a name	pending		5
+tests/Feature/ChildModelTest.php		it enforces unique names	pending		5
+tests/Feature/ChildModelTest.php		it finds or creates a child by name	pending		5
+tests/Feature/ChildModelTest.php		it trims whitespace when finding or creating	pending		5
+tests/Feature/ChildModelTest.php		it belongs to many memories	pending		5
+tests/Feature/ChildModelTest.php		it supports soft deletes	pending		5
+tests/Feature/ChildModelTest.php		it restores a soft deleted child when finding or creating by name	pending		5
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it creates an upload session	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects unsupported MIME types	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it strips codec parameters from MIME types	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it normalizes the audio x m4a type macOS reports for m4a files	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it infers the MIME type from the extension when the browser reports none	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it returns validation errors instead of crashing on non string fields	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects an empty MIME type with an unsupported extension	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects files exceeding the configured max size	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it requires authentication	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it accepts a chunk and stores it	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it increments received chunks counter	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it handles duplicate chunk indices idempotently	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it assembles the file when all chunks are received	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a file whose contents are not a supported format_whatever type it claims	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores the type the contents show_not the one the client claimed	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps an audio claim for an audio only WebM_which finfo calls video	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for another user session	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunk index out of range	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for already completed sessions	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	pending		6
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	pending		5
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it reports when all clippings already have content	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches nothing for a clipping on a private address_and logs no error	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches content for clippings without it	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it skips clippings that already have content	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it handles fetch failures gracefully and continues	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it respects the_ limit option	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it increments fetch_attempts on each try	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it skips clippings that have reached max attempts	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it warns when content extraction returns empty	pending		8
+tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it reports failure when composer require fails	dropped		planned difference 1
+tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it reports failure when pipeline verification fails	dropped		planned difference 1
+tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it succeeds when all steps complete	dropped		planned difference 1
+tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it skips already installed packages	dropped		planned difference 1
+tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it reports failure when composer require fails	dropped		planned difference 2
+tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it reports failure when npm install fails	dropped		planned difference 2
+tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it reports failure when pipeline test fails	dropped		planned difference 2
+tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it succeeds when all steps complete	dropped		planned difference 2
+tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it skips already installed packages	dropped		planned difference 2
+tests/Feature/Commands/ReindexSearchCommandTest.php		it rebuilds the index for every memory	pending		7
+tests/Feature/Commands/ReindexSearchCommandTest.php		it reports zero when there are no memories to index	pending		7
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it fails when Browsershot is not installed	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it reports when all clippings already have screenshots	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips a clipping on a private address without starting a browser or logging an error	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it captures screenshots for clippings without one	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that already have a screenshot	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it handles capture failures gracefully and continues	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it respects the_ limit option	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it increments screenshot_attempts on each try	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that have reached max screenshot attempts	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it recaptures all clippings when_ force is used	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	pending		8
+tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it migrates confirmed authenticator users to email method	dropped		planned difference 1
+tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it clears unconfirmed authenticator setups	dropped		planned difference 1
+tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it reports failure when package removal fails	dropped		planned difference 1
+tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it succeeds with no authenticator users	dropped		planned difference 1
+tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it removes packages successfully	dropped		planned difference 2
+tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it reports failure when composer remove fails	dropped		planned difference 2
+tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it reports failure when npm uninstall fails	dropped		planned difference 2
+tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it preserves existing screenshot media records	dropped		planned difference 2
+tests/Feature/Commands/UserCommandsTest.php	user create	it should create a member by default	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user create	it should create an admin when selected	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when passwords do not match	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when email is already taken	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user reset password	it should reset the password for an existing user	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when passwords do not match	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when user does not exist	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should promote a member to admin	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should demote an admin to member	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when user does not exist	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when role is invalid	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should refuse to demote the last active admin	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should be a no op when the user already has the requested role	pending		4
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it succeeds when the pipeline returns true	pending		8
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	pending		8
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	pending		8
+tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with a title	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it attributes new memories to the authenticated user	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without a title	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects a title longer than 255 characters	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores the submitted memory_date	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it defaults memory_date to today on the create form	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it requires memory_date	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects a future memory_date	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content but no title	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects content longer than 65535 characters	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it sanitizes HTML content before storing	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it renders content as HTML on the feed	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it shows the content editor on the create form	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it renders accessible rich editor attributes	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it shows the media upload on the create form	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it lists the m4a extension in the media input accept attribute	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with an m4a file detected as audio x m4a	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with an uploaded image	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores multiple media files with correct ordering	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores files in the uploads path	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects files with unsupported MIME types	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects files exceeding the maximum size	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects more than 20 files	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without media files	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it derives correct media type from video MIME	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a captured WebM video	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a captured WebM audio recording	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it shows the web clippings repeater on the create form	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with web clippings	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without clippings	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects invalid clipping URLs	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it rejects clipping URLs exceeding 2048 characters	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it strips empty clipping rows before validation	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it succeeds when all clipping rows are empty	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it shows a global error banner when validation fails	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it does not show the error banner on a fresh create form	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	pending		5
+tests/Feature/DemoModeTest.php	one click demo login	it 404s when the app is not in demo mode	pending		10
+tests/Feature/DemoModeTest.php	one click demo login	it logs in as the demo account and redirects when in demo mode	pending		10
+tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when the demo account is missing	pending		10
+tests/Feature/DemoModeTest.php	one click demo login	it will not log in a deactivated demo account	pending		10
+tests/Feature/DemoModeTest.php	one click demo login	it hides the one click panel until the demo account exists	pending		10
+tests/Feature/DemoModeTest.php	one click demo login	it shows the one click panel once the demo account exists	pending		10
+tests/Feature/DemoModeTest.php	multipart upload cap	it rejects a multipart file larger than the configured max_file_size	pending		10
+tests/Feature/DemoModeTest.php	multipart upload cap	it accepts a multipart file within the configured max_file_size	pending		10
+tests/Feature/DemoModeTest.php	demo seeding	it seeds without collision when DEMO_EMAIL matches the co parent fixture	pending		10
+tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks destructive admin actions in demo mode	pending		10
+tests/Feature/DemoModeTest.php	block in demo guardrail	it is a no op outside demo mode	pending		10
+tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks every settings mutation in demo mode	pending		10
+tests/Feature/DemoModeTest.php	block in demo guardrail	it does not change the shared password in demo mode_lock out vector 	pending		10
+tests/Feature/DemoModeTest.php	block in demo guardrail	it does not auto install screenshot packages via the toggle in demo mode	pending		10
+tests/Feature/DemoModeTest.php	demo reset safety guard	it refuses to run outside demo mode	pending		10
+tests/Feature/DemoModeTest.php	demo reset safety guard	it skips when another reset already holds the lock	pending		10
+tests/Feature/DemoModeTest.php	demo abuse throttling	it throttles every upload_ memory write route with the demo limiters	pending		10
+tests/Feature/DemoModeTest.php	demo abuse throttling	it makes the demo limiters unlimited outside demo mode	pending		10
+tests/Feature/DemoModeTest.php	demo abuse throttling	it caps the demo limiters in demo mode	pending		10
+tests/Feature/DemoSeederTest.php		it creates the demo family	pending		10
+tests/Feature/DemoSeederTest.php		it creates a believable_varied feed	pending		10
+tests/Feature/DemoSeederTest.php		it attaches real image files that resolve on disk	pending		10
+tests/Feature/DemoSeederTest.php		it pins screenshots off so a wiped flag does not default them back on	pending		10
+tests/Feature/DemoSeederTest.php		it only seeds clipping URLs on real_resolvable domains	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends an email when an error is logged	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for warning level logs	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for info level logs	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends for critical level logs	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends for emergency level logs	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it includes stack trace when exception is in context	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends email to MAINTAINER_EMAIL when configured	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it falls back to the first user when no maintainer configured	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it saves the successful recipient to app_settings under the auto discovery key	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it uses stored setting on subsequent errors	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not crash when no recipients are available	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends only one email per error within the throttle window	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends separate emails for different error messages	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → infinite loop prevention	it does not recurse when sending email triggers logging	pending		10
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders with all fields	pending		10
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders without stack trace	pending		10
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes app name in subject	pending		10
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it truncates long error messages in subject	pending		10
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes forwarding notice for unknown recipients	pending		10
+tests/Feature/ExampleTest.php		the application redirects guests to login	parity	parity.TestFoundation_GuestOnHomeRedirectsToLogin	
+tests/Feature/ExampleTest.php		the application returns a successful response for authenticated users	parity	parity.TestAuth_SignedInUserGetsHome	
+tests/Feature/FrontendSourceTest.php	script imports	it finds every form of import	pending		3
+tests/Feature/FrontendSourceTest.php	script imports	it uses relative specifiers that end in_js and point at a file	pending		3
+tests/Feature/FrontendSourceTest.php	script imports	it imports every component from the entry script	pending		3
+tests/Feature/FrontendSourceTest.php	stylesheet imports	it points every_import at a file	pending		3
+tests/Feature/FrontendSourceTest.php	stylesheet imports	it imports every stylesheet from the entry stylesheet	pending		3
+tests/Feature/FrontendSourceTest.php	vendor prefixes	it writes the_webkit_twin above every property Safari still needs it for	pending		3
+tests/Feature/FrontendSourceTest.php	removed build tooling	it leaves no mention of axios or vite in the front end	pending		3
+tests/Feature/FrontendSourceTest.php	removed build tooling	it has no vite config	pending		3
+tests/Feature/FrontendSourceTest.php	service worker	it caches the versioned asset path and not the old build path	pending		3
+tests/Feature/FrontendSourceTest.php	service worker	it no longer uses the cache name from the build era_so that cache is dropped	pending		3
+tests/Feature/HealthCheckTest.php	health check	it is disabled by default	pending		3
+tests/Feature/HttpHelperTest.php		it passes the fetch helper tests under Node	pending		3
+tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	pending		10
+tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	pending		10
+tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	pending		10
+tests/Feature/MaintainerResolverPriorityTest.php		it does not let auto discovered fallback override a configured env value	pending		10
+tests/Feature/MaintainerResolverPriorityTest.php		it uses auto discovered fallback when neither admin configured nor env value exists	pending		10
+tests/Feature/MaintainerResolverPriorityTest.php		it still prefers admin configured value over both env and auto discovered	pending		10
+tests/Feature/MaintainerResolverPriorityTest.php		it writes the auto discovered email to a different key than the admin configured one	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns MAINTAINER_EMAIL when configured	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns stored app_setting when no env var	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns null when neither env nor setting exists	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it prefers stored setting over env var_UI wins 	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it treats empty string env var as unset	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns user emails ordered by id	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns empty array when no users exist	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it stores the email in app_settings under the auto discovery key	pending		10
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it overwrites a previously stored auto discovered email	pending		10
+tests/Feature/MediaControllerTest.php	media serving	it serves a media file to authenticated users	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it redirects unauthenticated users to login	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 for nonexistent filename	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 for soft deleted media	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 when file is missing from disk	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it serves video files with correct content type	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	pending		6
+tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	pending		6
+tests/Feature/MediaControllerTest.php	range requests	it returns the correct byte range from the middle of a file	pending		6
+tests/Feature/MediaControllerTest.php	range requests	it handles open ended range requests	pending		6
+tests/Feature/MediaControllerTest.php	range requests	it handles suffix range requests	pending		6
+tests/Feature/MediaControllerTest.php	range requests	it returns 416 for an out of range request	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIC images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIF images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for AVIF images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for MOV videos	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for WebM videos	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for JPEG images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for PNG images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for MP4 videos	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for audio files	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for GIF images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for WebP images	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsImageConversion	it returns true only for HEIC_HEIF_and AVIF	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsVideoOptimization	it returns true only for MOV and WebM video	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsVideoOptimization	it returns false for MP4	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it refuses a QuickTime upload that is an FFmpeg concat list pointing at another video	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it still converts a real QuickTime video	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose	it refuses a HEIC upload that is really an SVG	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it preserves the original filename	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores files in the uploads_year_ month_ path	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it assigns order based on array position	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it attaches media to the correct memory via morph relationship	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image type from MIME	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	pending		6
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		6
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		6
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		6
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		6
+tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	pending		5
+tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	pending		5
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	pending		6
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for processing videos	pending		6
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	pending		6
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed videos	pending		6
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it renders normal img tag for complete images	pending		6
+tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	pending		8
+tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	pending		8
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows the child selector on the create form	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows existing children as options on the create form	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with existing children	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with new children	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with both existing and new children	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory without any children	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it rejects invalid child IDs	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it rejects new child names exceeding 100 characters	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it does not duplicate existing children when creating via new_children	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it displays children on the memory card	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it does not show child labels when no children are tagged	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it restores a soft deleted child when submitted as new_children	pending		5
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it preserves new_children after validation failure	pending		5
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it soft deletes a memory and its relations	pending		5
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it redirects with success message	pending		5
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it returns 404 for non existent memory	pending		5
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it requires authentication	pending		5
+tests/Feature/MemoryModelTest.php		it should have many media items	pending		5
+tests/Feature/MemoryModelTest.php		it belongs to a user	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should return empty array when no content_media_or web clippings exist	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should include text when memory has content	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should include photo when memory has image media	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should include video when memory has video media	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should include audio when memory has audio media	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should include webclip when memory has web clippings	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should include multiple types when memory has content_media_and web clippings	pending		5
+tests/Feature/MemoryModelTest.php	derived types	it should not duplicate types when multiple media of same type exist	pending		5
+tests/Feature/MemoryModelTest.php		it should have many web clippings	pending		5
+tests/Feature/MemoryModelTest.php		it should have many tags	pending		5
+tests/Feature/MemoryModelTest.php	syncTagNames method	it should create new tags if they do not exist	pending		5
+tests/Feature/MemoryModelTest.php	syncTagNames method	it should associate existing tags without creating new ones	pending		5
+tests/Feature/MemoryModelTest.php	syncTagNames method	it should remove tags not included in sync list	pending		5
+tests/Feature/MemoryModelTest.php	attachTagNames method	it should create new tags if they do not exist	pending		5
+tests/Feature/MemoryModelTest.php	attachTagNames method	it should associate existing tags without creating new ones	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it shows the tag input on the create form	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it shows existing tags in the datalist	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with existing tags	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with new tags	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with both existing and new tags	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory without any tags	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects invalid tag IDs	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects soft deleted tag IDs	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects new tag names exceeding 100 characters	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it does not duplicate existing tags when creating via new_tags	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it treats tags with different casing as the same tag	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it displays tags on the memory card	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it does not show tags label when no tags exist	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it preserves new_tags after validation failure	pending		5
+tests/Feature/MemoryTaggingTest.php	memory tagging	it restores a soft deleted tag when submitted as new_tags	pending		5
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media does not exist	pending		6
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media is already complete	pending		6
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it rethrows exceptions to allow queue retries	pending		6
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it sets status to failed via failed_ after all retries exhausted	pending		6
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it transitions from pending to processing before conversion	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for HEIC uploads	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for MOV uploads	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for JPEG uploads	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for MP4 uploads	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for audio uploads	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it sets processing_status to pending when dispatching	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it leaves processing_status as complete for non optimizable files	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches for chunked uploads via attachUploadSessions	pending		6
+tests/Feature/PublicHttpClientTest.php		it connects to the address it checked	pending		8
+tests/Feature/PublicHttpClientTest.php		it follows a redirect to a public host	pending		8
+tests/Feature/PublicHttpClientTest.php		it stops at a redirect to a non public host_even when the caller turns redirects on	pending		8
+tests/Feature/PublicHttpClientTest.php		it tries every address the host resolves to_not only the last	pending		8
+tests/Feature/PublicHttpClientTest.php		it ignores a proxy set by the caller	pending		8
+tests/Feature/PwaTest.php	PWA manifest	it returns valid JSON with correct content type	pending		3
+tests/Feature/PwaTest.php	PWA manifest	it uses app name from config	pending		3
+tests/Feature/PwaTest.php	PWA manifest	it includes required manifest fields	pending		3
+tests/Feature/PwaTest.php	PWA manifest	it includes all four icon entries	pending		3
+tests/Feature/PwaTest.php	PWA offline page	it is accessible without authentication	pending		3
+tests/Feature/PwaTest.php	PWA offline page	it includes a reload button	pending		3
+tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the authenticated layout	pending		3
+tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the public layout	pending		3
+tests/Feature/PwaTest.php	PWA static assets	it serves the service worker file	pending		3
+tests/Feature/PwaTest.php	PWA static assets	it serves favicon svg	pending		3
+tests/Feature/PwaTest.php	PWA static assets	it serves apple touch icon png	pending		3
+tests/Feature/PwaTest.php	PWA static assets	it serves all manifest icons	pending		3
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it reports a refused page or frame as a document_and anything else not	pending		8
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it stops when asked	pending		8
+tests/Feature/ScreenshotServiceTest.php		it sends every browser request through the proxy_loopback included	pending		8
+tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	pending		8
+tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	pending		8
+tests/Feature/ScreenshotServiceTest.php	capture	it counts a capture that failed after a refusal as non public_not as an error	pending		8
+tests/Feature/ScreenshotServiceTest.php	capture	it passes on a failure the proxy had no part in	pending		8
+tests/Feature/SearchControllerTest.php	auth	it redirects guests to login	pending		7
+tests/Feature/SearchControllerTest.php	auth	it loads the search page for authenticated users	pending		7
+tests/Feature/SearchControllerTest.php	initial state	it shows all memories when no query or filters are present	pending		7
+tests/Feature/SearchControllerTest.php	initial state	it does not render the no results message on the initial state	pending		7
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes the query through to the service	pending		7
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes filters through to the service	pending		7
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects invalid filter values	pending		7
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects date ranges where to is before from	pending		7
+tests/Feature/SearchControllerTest.php	author filter visibility	it hides the author filter when only one user exists	pending		7
+tests/Feature/SearchControllerTest.php	author filter visibility	it shows the author filter when multiple users exist	pending		7
+tests/Feature/SearchControllerTest.php	no results state	it shows the no matches message when a query has zero hits	pending		7
+tests/Feature/SearchControllerTest.php	feed search field	it renders a search form on the feed that posts to the search route	pending		7
+tests/Feature/SearchControllerTest.php	filter UI	it lists each child as a checkbox	pending		7
+tests/Feature/SearchIndexerTest.php	index	it inserts an fts row mirroring the memory	pending		7
+tests/Feature/SearchIndexerTest.php	index	it stores tag names and clipping urls in the fts row	pending		7
+tests/Feature/SearchIndexerTest.php	index	it overwrites an existing row rather than duplicating it	pending		7
+tests/Feature/SearchIndexerTest.php	index	it preserves word boundaries when stripping html from content	pending		7
+tests/Feature/SearchIndexerTest.php	index	it indexes html stripped content in a way that lets FTS match individual words	pending		7
+tests/Feature/SearchIndexerTest.php	extractText	it replaces tags with spaces to preserve word boundaries	pending		7
+tests/Feature/SearchIndexerTest.php	extractText	it decodes html entities	pending		7
+tests/Feature/SearchIndexerTest.php	extractText	it collapses runs of whitespace	pending		7
+tests/Feature/SearchIndexerTest.php	extractText	it returns empty string for empty input	pending		7
+tests/Feature/SearchIndexerTest.php	remove	it deletes the row for a memory	pending		7
+tests/Feature/SearchIndexerTest.php	remove	it is a no op when the memory has no row	pending		7
+tests/Feature/SearchIndexerTest.php	rebuild	it reindexes every memory from scratch	pending		7
+tests/Feature/SearchIndexerTest.php	rebuild	it drops stale rows when memories have been deleted	pending		7
+tests/Feature/SearchIndexerTest.php	observer integration	it auto indexes on memory create	pending		7
+tests/Feature/SearchIndexerTest.php	observer integration	it auto updates on memory update	pending		7
+tests/Feature/SearchIndexerTest.php	observer integration	it removes the fts row on soft delete	pending		7
+tests/Feature/SearchIndexerTest.php	observer integration	it restores the fts row when a soft deleted memory is restored	pending		7
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it strips fts5 operator characters	pending		7
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it appends prefix marker to each token	pending		7
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it returns empty string for whitespace only input	pending		7
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it handles unicode letters and numbers	pending		7
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it lowercases tokens so fts5 reserved words never become operators	pending		7
+tests/Feature/SearchServiceTest.php	reserved keyword hardening	it returns results without exploding on all caps boolean words	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it matches memory title with stemming	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it matches memory content	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it matches via tag names	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it matches via web clipping urls	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it supports prefix matching	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it returns empty results when nothing matches	pending		7
+tests/Feature/SearchServiceTest.php	search by query	it sanitizes fts5 operator injection	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it returns all memories when no query and no filters	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it filters by author	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it filters by date range	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it filters by children_whereHas 	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it filters by type photo	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it filters by type text_non empty content 	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it filters by type webclip	pending		7
+tests/Feature/SearchServiceTest.php	filters without query	it combines type filters with OR logic	pending		7
+tests/Feature/SearchServiceTest.php	query combined with filters	it intersects fts match with eloquent filters	pending		7
+tests/Feature/SearchServiceTest.php	pagination	it paginates results	pending		7
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on all responses	pending		3
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on guest responses	pending		3
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	pending		3
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Referrer Policy	pending		3
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Permissions Policy	pending		3
+tests/Feature/Seeders/DatabaseSeederTest.php		it seeds all related data	pending		10
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated web clippings	pending		10
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated tags	pending		10
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated media	pending		10
+tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it creates media attached to memories	pending		10
+tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it ensures memories without content always have media	pending		10
+tests/Feature/Seeders/MediaSeederTest.php	when web clippings exist	it creates a screenshot for each web clipping	pending		10
+tests/Feature/Seeders/MediaSeederTest.php	when no memories or web clippings exist	it creates 100 standalone media items as fallback	pending		10
+tests/Feature/Seeders/MemorySeederTest.php		it creates 400 memories	pending		10
+tests/Feature/Seeders/MemorySeederTest.php		it creates memories with memory_date spanning 400 days	pending		10
+tests/Feature/Seeders/MemorySeederTest.php		it creates memories with title and content from factory	pending		10
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags proportional to memory count	pending		10
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it attaches 0 5 tags to each memory	pending		10
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags with unique names	pending		10
+tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 standalone tags as fallback	pending		10
+tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	pending		10
+tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	pending		10
+tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	pending		10
+tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	account update	it rejects email already in use	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	password update	it changes password with correct current password	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects wrong current password	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects mismatched confirmation	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	log out other devices	it requires current password	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	log out other devices	it clears remembered devices on success	pending		9
+tests/Feature/Settings/AppSettingsTest.php	admin gating	it forbids non admin members	pending		9
+tests/Feature/Settings/AppSettingsTest.php	maintainer email	it saves the maintainer email and prefers it over the env value	pending		9
+tests/Feature/Settings/AppSettingsTest.php	maintainer email	it falls back to env when stored value is blank	pending		9
+tests/Feature/Settings/AppSettingsTest.php	maintainer email	it rejects invalid email	pending		9
+tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it saves a new value and uses it for new remembered devices	pending		9
+tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it does not retroactively change existing remembered devices	pending		9
+tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it rejects out of range values	pending		9
+tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php		it cycles the remember_token on deactivate_killing legacy remember me cookies	pending		4
+tests/Feature/Settings/DeactivationEnforcementTest.php		it logs out an already authenticated user once they are deactivated	pending		4
+tests/Feature/Settings/DeactivationEnforcementTest.php		it rejects accepting an invite when the underlying user has been deactivated	pending		4
+tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessions for the deactivated user when using the database session driver	pending		4
+tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	pending		9
+tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the account form errors into the invite form	pending		9
+tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it does not overwrite a mid flight admin disable when install completes	dropped		planned difference 2
+tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it a fresh install still ends up effectively enabled via isEnabled_ default	pending		8
+tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when both packages were already installed before the run	dropped		planned difference 2
+tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when only the composer package was already installed and the install added nothing new	dropped		planned difference 2
+tests/Feature/Settings/InstallRollbackTest.php		it removes only the puppeteer package when the install added it on top of an existing composer install	dropped		planned difference 2
+tests/Feature/Settings/InstallRollbackTest.php		it removes both packages when neither was present before and both were added	dropped		planned difference 2
+tests/Feature/Settings/InstallRollbackTest.php		it removes nothing when neither package was present before and the install failed before adding anything	dropped		planned difference 2
+tests/Feature/Settings/InstallRollbackTest.php		it skips installing when auto enable was undone before the worker picked up the job	dropped		planned difference 2
+tests/Feature/Settings/InstallRollbackTest.php		it still installs when auto enable is set and the feature is still enabled	dropped		planned difference 2
+tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it rejects a second concurrent accept of the same invite token	pending		4
+tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it returns 404 from the controller when an invite has been consumed	pending		4
+tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preselects the member role on a fresh invite form	pending		4
+tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preserves the submitted role on validation failure	pending		4
+tests/Feature/Settings/InviteHandlesMailFailureTest.php		it redirects with an error when the invite service throws_e g_mail outage 	pending		4
+tests/Feature/Settings/InviteResendBlockingTest.php		it blocks resending an invite when the user has been deactivated	pending		4
+tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it keeps the old invite alive when mail send fails during resend	pending		4
+tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it replaces the invite when mail send succeeds	pending		4
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it refuses to resend an invite for a user who never had one	pending		4
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it the route also rejects resend for an uninvited user	pending		4
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it still resends successfully when the user does have a pending invite	pending		4
+tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php		it invalidates other browser sessions while keeping the current one alive	pending		9
+tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it preserves the current trusted device when logging out other devices	pending		9
+tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it still clears all devices when no current trusted device cookie is present	pending		9
+tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it bumps session_invalidated_at_cycles remember_token_and clears remembered devices on password change	pending		9
+tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it keeps the actor session alive after password change	pending		9
+tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it kicks other sessions out after password change	pending		9
+tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it allows demoting a deactivated admin even when only one active admin remains	pending		9
+tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks demoting the last active admin	pending		9
+tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	pending		4
+tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	pending		4
+tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	pending		4
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		8
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	pending		8
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		8
+tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as not installed when puppeteer node module is missing	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as installed only when both Browsershot and puppeteer are present	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one finished successfully	pending		8
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one failed	pending		8
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it still rejects a reservation while a job is queued or running	pending		8
+tests/Feature/Settings/ScreenshotReserveAtomicityTest.php		it exclusively reserves only one of two simultaneous reservation attempts	pending		8
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled	pending		8
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it runs the daily clippings screenshot when both enabled and installed	pending		8
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot when disabled_regardless of install state	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install on the sync queue driver to avoid blocking the request	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	pending		8
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it does NOT allow re reservation while a worker is actively running within the threshold	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when running has been stuck longer than the worker timeout	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when queued past the threshold	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when running past the worker timeout	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state through the status JSON endpoint	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	pending		8
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		8
+tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		8
+tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session whose timestamp predates session_invalidated_at_even after reactivation	pending		4
+tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	pending		4
+tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	pending		9
+tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows the last admin demotion error	pending		9
+tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it uses the admin configured remember duration for the cookie and DB token	pending		4
+tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it renders the configured remember duration on the challenge page	pending		4
+tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it disables the screenshots feature flag after a successful uninstall	dropped		planned difference 2
+tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it does not disable the flag if the uninstall fails	dropped		planned difference 2
+tests/Feature/Settings/UserManagementTest.php	invite	it creates a user_an invite_and sends the mail	pending		9
+tests/Feature/Settings/UserManagementTest.php	invite	it rejects duplicate email	pending		9
+tests/Feature/Settings/UserManagementTest.php	invite	it forbids non admins	pending		9
+tests/Feature/Settings/UserManagementTest.php	resend invite	it replaces the existing token and re sends	pending		9
+tests/Feature/Settings/UserManagementTest.php	resend invite	it blocks resending after acceptance	pending		9
+tests/Feature/Settings/UserManagementTest.php	role updates	it blocks self demotion	pending		9
+tests/Feature/Settings/UserManagementTest.php	role updates	it blocks demoting the last admin	pending		9
+tests/Feature/Settings/UserManagementTest.php	role updates	it promotes a member to admin	pending		9
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks self deactivation	pending		9
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks deactivating the last admin	pending		9
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it clears remembered devices when deactivating	pending		9
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it reactivates a user	pending		9
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts https clipping URLs	pending		5
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects data_clipping URLs	pending		5
+tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	pending		3
+tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	pending		3
+tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access with a valid remember cookie	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects with an invalid remember cookie	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it keeps device A verified after device B logs in with remember	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for email 2fa users	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for authenticator users without sending email	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if 2fa is not enabled	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if already confirmed	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid email code and redirects to home	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rejects an invalid code	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid recovery code	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it sets a remember cookie when requested	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it does not set a remember cookie when not requested	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rate limits after too many failed attempts	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it resends an email code	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it does not send for authenticator method	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it rate limits resend to 5 per minute	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → logout access	it allows logout without completing 2fa challenge	pending		4
+tests/Feature/TwoFactorServiceTest.php	generateCode	it generates a 6 digit numeric string	pending		4
+tests/Feature/TwoFactorServiceTest.php	generateCode	it pads codes shorter than 6 digits	pending		4
+tests/Feature/TwoFactorServiceTest.php	email code	it issues and verifies an email code	pending		4
+tests/Feature/TwoFactorServiceTest.php	email code	it invalidates the code after successful verification	pending		4
+tests/Feature/TwoFactorServiceTest.php	email code	it rejects an incorrect code	pending		4
+tests/Feature/TwoFactorServiceTest.php	email code	it rejects when no code has been issued	pending		4
+tests/Feature/TwoFactorServiceTest.php	email code	it rejects an expired code	pending		4
+tests/Feature/TwoFactorServiceTest.php	verify	it delegates to email verification for email method	pending		4
+tests/Feature/TwoFactorServiceTest.php	verify	it returns false for unknown method	pending		4
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it generates the configured number of codes	pending		4
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it generates codes in XXXXX XXXXX format	pending		4
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it hashes each code individually	pending		4
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it verifies a valid recovery code and consumes it	pending		4
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it verifies recovery codes case insensitively	pending		4
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it rejects an invalid recovery code	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it generates and verifies a remember token	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it keeps previously issued tokens valid when a new one is generated	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it updates last_used_at on a successful verification	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects an expired token	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects an invalid token	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects null token	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects when user has no stored token	pending		4
+tests/Feature/TwoFactorServiceTest.php	remember token	it prunes expired remembered devices	pending		4
+tests/Feature/TwoFactorServiceTest.php	enable and disable	it enables two factor and returns recovery codes	pending		4
+tests/Feature/TwoFactorServiceTest.php	enable and disable	it disables two factor and clears all columns and remembered devices	pending		4
+tests/Feature/TwoFactorServiceTest.php	rate limiting	it is not rate limited initially	pending		4
+tests/Feature/TwoFactorServiceTest.php	rate limiting	it becomes rate limited after max attempts	pending		4
+tests/Feature/TwoFactorServiceTest.php	rate limiting	it clears the rate limit	pending		4
+tests/Feature/TwoFactorSettingsTest.php	settings page	it shows the settings page with two factor section	pending		9
+tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as disabled when 2fa is off	pending		9
+tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as enabled when 2fa is on	pending		9
+tests/Feature/TwoFactorSettingsTest.php	enable	it enables email two factor with valid password	pending		9
+tests/Feature/TwoFactorSettingsTest.php	enable	it rejects enable with wrong password	pending		9
+tests/Feature/TwoFactorSettingsTest.php	enable	it rejects enable with invalid method	pending		9
+tests/Feature/TwoFactorSettingsTest.php	enable	it redirects to authenticator setup when choosing authenticator	pending		9
+tests/Feature/TwoFactorSettingsTest.php	enable	it rejects authenticator when not available	pending		9
+tests/Feature/TwoFactorSettingsTest.php	disable	it disables two factor with valid password	pending		9
+tests/Feature/TwoFactorSettingsTest.php	disable	it rejects disable with wrong password	pending		9
+tests/Feature/TwoFactorSettingsTest.php	regenerate recovery codes	it regenerates recovery codes with valid password	pending		9
+tests/Feature/TwoFactorSettingsTest.php	regenerate recovery codes	it rejects regeneration with wrong password	pending		9
+tests/Feature/TwoFactorSettingsTest.php	authenticator setup	it returns 404 when authenticator is not available	pending		9
+tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation without a session secret	pending		9
+tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation with wrong code	pending		9
+tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms authenticator with valid code	pending		9
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	pending		6
+tests/Feature/UrlCheckControllerTest.php		it redirects guests to login	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports ok for a 2xx response	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it follows redirects and reports the final status	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports auth reason for 401	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports auth reason for 403	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable for 404	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable for 500	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable when the connection fails	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it falls back to a streamed GET with a tiny Range when HEAD returns 405	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects missing url	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects non http schemes	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects malformed urls	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects loopback IPs without making any request	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects link local IPs_cloud metadata service 	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_10 0 0 0 8 	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_192 168 0 0 16 	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_172 16 0 0 12 	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects IPv6 loopback	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects when any resolved IP is private_mixed result hostname 	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it allows public IP literals	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it accepts public IPv6 literal URLs	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it reports unreachable when redirects exceed the hop cap	pending		8
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it blocks redirects to non public hosts	pending		8
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns true for hostnames that need DNS pinning	pending		8
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for IPv4 literal hosts	pending		8
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bracketed IPv6 literal hosts_no DNS lookup happens_cURL rejects bracketed_ resolve entries 	pending		8
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bare IPv6 literal hosts	pending		8
+tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it lists every address in one entry_so cURL tries each instead of only the last	pending		8
+tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it brackets IPv6 addresses	pending		8
+tests/Feature/UserRoleTest.php	User role	it defaults new users to member	pending		4
+tests/Feature/UserRoleTest.php	User role	it creates admins via the factory state	pending		4
+tests/Feature/UserRoleTest.php	manage app settings gate	it allows admins	pending		4
+tests/Feature/UserRoleTest.php	manage app settings gate	it denies members	pending		4
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it extracts title and content from a simple page	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it fetches nothing from a private address	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it stops at a redirect to a private address	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it follows a redirect to another public page	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null for failed HTTP requests	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null content for empty pages	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null title when no title tag exists	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it decodes HTML entities in title	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips script and style elements with their contents	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips nav_header_footer_and aside elements	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips form_button_and menu elements	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves heading tags	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves list tags	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves blockquote tags	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips attributes from preserved tags	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips non structural tags but keeps their text	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it decodes HTML entities in content	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it collapses excessive whitespace	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it removes empty tags	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it processes documents without a body tag	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips iframe and svg elements	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips noscript elements	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips encoded script tags after entity decoding	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips encoded img tags with event handlers after entity decoding	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips attributes from encoded allowed tags after entity decoding	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → output contract	it only ever outputs allowed tags with no attributes	pending		8
+tests/Feature/WebClippingModelTest.php		it should belong to a memory	pending		8
+tests/Feature/WebClippingModelTest.php		it should have a screenshot	pending		8
+tests/Unit/ExampleTest.php		that true is true	dropped		no behavior: it asserts true
+tests/Unit/HostValidatorTest.php	resolvePublic	it refuses an address that is not on the public internet	pending		8
+tests/Unit/HostValidatorTest.php	resolvePublic	it allows a public address	pending		8
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for null input	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for empty string	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for whitespace only input	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves allowed tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves links with allowed attributes	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves br tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from allowed tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from links	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs with whitespace	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves plain text	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips img tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips div and span tags but keeps content	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	pending		3
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it throws on unknown MIME type	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it includes all enum cases in values_	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it exposes a media type for every case	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it returns human friendly labels for each case	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it groups labels by media type	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it normalizes aliases and codec parameters to canonical MIME types	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it accepts aliases when validating detected MIME types	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it resolves a case from a file extension	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it lists explicit extensions in the accept attribute so iOS can pick audio files	pending		6
+tests/Unit/MimeTypeTest.php	resolve	it takes the type from the contents_except an audio claim for an audio only container	pending		6
+tests/Unit/MimeTypeTest.php	resolve	it gives every type the extension its stored files get	pending		6
