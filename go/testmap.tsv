@@ -149,6 +149,7 @@ tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipelin
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	pending		8
+tests/Feature/CorsTest.php	CORS	it answers a preflight on api_ as any unknown path_without CORS headers	pending		3
 tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with a title	pending		5
@@ -189,6 +190,20 @@ tests/Feature/CreateMemoryTest.php	create memory	it succeeds when all clipping r
 tests/Feature/CreateMemoryTest.php	create memory	it shows a global error banner when validation fails	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it does not show the error banner on a fresh create form	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	pending		5
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes same origin and none	pending		3
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses any other value even with a valid token	pending		3
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes a cross site request whose Origin is exactly APP_URL	pending		3
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses a cross site request whose Origin only matches the Host	pending		3
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it answers JSON with the CSRF message	pending		3
+tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it passes an Origin whose host is the Host header	pending		3
+tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it passes an Origin that is exactly APP_URL on another Host	pending		3
+tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it refuses any other Origin even with a valid token	pending		3
+tests/Feature/CsrfTest.php	CSRF	it passes a request with neither header to the token check	pending		3
+tests/Feature/CsrfTest.php	CSRF	it still needs the token when the headers pass	pending		3
+tests/Feature/CsrfTest.php	CSRF	it accepts the token from the X CSRF TOKEN header	pending		3
+tests/Feature/CsrfTest.php	CSRF	it refuses a token sent only in X XSRF TOKEN	pending		3
+tests/Feature/CsrfTest.php	CSRF	it sets no XSRF TOKEN cookie	pending		3
+tests/Feature/CsrfTest.php	CSRF	it lets a GET with cross site headers through	pending		3
 tests/Feature/DemoModeTest.php	one click demo login	it 404s when the app is not in demo mode	pending		10
 tests/Feature/DemoModeTest.php	one click demo login	it logs in as the demo account and redirects when in demo mode	pending		10
 tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when the demo account is missing	pending		10
@@ -367,6 +382,14 @@ tests/Feature/MemoryTaggingTest.php	memory tagging	it displays tags on the memor
 tests/Feature/MemoryTaggingTest.php	memory tagging	it does not show tags label when no tags exist	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it preserves new_tags after validation failure	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it restores a soft deleted tag when submitted as new_tags	pending		5
+tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into the DELETE it names in a urlencoded body	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into PATCH or PUT	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it keeps a POST a POST for any other value	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it reads_ method from a JSON body	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywhere but a string field of a urlencoded or JSON body	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it answers 405 to an overridden method the route does not have	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it cannot skip the CSRF token with_ method GET	pending		3
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media does not exist	pending		6
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media is already complete	pending		6
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it rethrows exceptions to allow queue retries	pending		6
@@ -397,6 +420,11 @@ tests/Feature/PwaTest.php	PWA static assets	it serves the service worker file	pe
 tests/Feature/PwaTest.php	PWA static assets	it serves favicon svg	pending		3
 tests/Feature/PwaTest.php	PWA static assets	it serves apple touch icon png	pending		3
 tests/Feature/PwaTest.php	PWA static assets	it serves all manifest icons	pending		3
+tests/Feature/RedirectBackTest.php	redirect back	it goes to a same origin Referer	pending		3
+tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL when the Referer is not same origin	pending		3
+tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL without a Referer	pending		3
+tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a same origin Referer or a previous URL	pending		3
+tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	pending		3
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8

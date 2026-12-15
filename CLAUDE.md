@@ -77,6 +77,14 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   admin-configured `app_settings.two_factor_remember_days`, resolved through `TwoFactorConfigService`. Recovery
   codes (8 per user, bcrypt-hashed) work with both methods; the settings page shows unused-code count and lets
   the user regenerate (re-display is impossible by design).
+- **Request hardening (CSRF, method override, `back()`):** CSRF is `App\Http\Middleware\ValidateCsrfToken` in the
+  `web` group: Laravel's token check (`_token` or `X-CSRF-TOKEN` only, no `XSRF-TOKEN` cookie) after Go's
+  `CrossOriginProtection` header check: an unsafe request is 419 even with a valid token when `Sec-Fetch-Site` is
+  present and not `same-origin` or `none`, or, without it, when the `Origin` host is not the `Host` header. Either
+  is forgiven when `Origin` is exactly APP_URL's origin. `_method` is resolved by `OverrideHttpMethod` alone
+  (Symfony's override is off): only on a POST, only from a urlencoded or JSON body, only `PATCH`, `PUT` or `DELETE`.
+  `back()` trusts only a same-origin `Referer` (global `DropForeignReferer` removes any other).
+  `HandleCors` is removed (no API).
 - **Two-tier roles, invite-based onboarding, deactivation over deletion** — every user has a `UserRole` (`admin`
   or `member`). Admins manage application settings + users from `/settings` (admin sections gated by the `admin`
   middleware alias, registered in `bootstrap/app.php`). New users are invited via `settings.users.invite`, which
@@ -255,7 +263,8 @@ issue comment (not a review) starting with "Codex Review: Didn't find any major 
 
 ## Testing
 
-- Tests use in-memory SQLite (`phpunit.xml` overrides DB)
+- Tests use in-memory SQLite (`phpunit.xml` overrides DB). `phpunit.xml` also pins `APP_URL` to `http://localhost`:
+  the CSRF and `back()` tests compare against it, and a checkout's `.env` may say otherwise
 - `RefreshDatabase` trait for test isolation
 - Feature tests for models, seeders, auth, and commands in `tests/Feature/`
 - Factories available for all models in `database/factories/`

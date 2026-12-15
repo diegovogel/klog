@@ -60,7 +60,7 @@ added then.
 | D30 | The authenticator setup page may print text or fail instead of showing a QR code; no test covers it | `AuthenticatorService::generateQrCodeSvg`, laravel-compat spike (source reading only) | Check on a PHP install with the add-on. If broken, fix in PHP with a test | 9 | Copy |
 | D31 | A deactivated user's login is answered at once, with no bcrypt and no timebox; a missing user gets the 200 ms timebox but no bcrypt. Response time tells which emails have an account | `LoginRequest::authenticate` (deactivated check before `Auth::attempt`), `SessionGuard::attempt`, `EloquentUserProvider::validateCredentials` | Fix in PHP: every failure (missing user, deactivated user, wrong password) runs one bcrypt comparison inside the 200 ms timebox of `SessionGuard::attempt`, with a PHP test. Go ports it | 4 | Copy |
 | D32 | PHP's runtime limit `max_file_uploads=20` (the default under FPM and `php -S`) silently drops file parts after the 20th, so the app's own "You may upload a maximum of 20 files." rule never fires in production and the extra photos are lost without a message | `StoreMemoryRequest.php` (`media` max 20), PHP's `max_file_uploads` | Fix in PHP: raise `max_file_uploads` to 100 in the server's PHP settings and in the parity target's `php -S` command, so Laravel's rule answers. PHP then still drops file parts past the 100th silently and answers the 20-file message. Go does the same, with no ceiling of its own and no 413: it spools the first 100 file parts whatever their field, ignores any file part past the 100th, and stops parsing after PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`, so 1,100 parts); validation then sees the files, so 21 to 100 `media[]` files get the 20-file message. The bytes are bounded by `KLOG_MAX_REQUEST_SIZE` anyway (2.5) | 5 | Copy (drop parts after the 20th silently) |
-| D33 | CSRF is the token alone: a cross-origin request carrying a valid token is accepted; Laravel also sets an `XSRF-TOKEN` cookie and accepts an `X-XSRF-TOKEN` header, which nothing in the app uses after PR 50 | Laravel `ValidateCsrfToken` (`handle`, `getTokenFromRequest`, `addCookieToResponse`) | Fix in PHP: the app's subclass of `ValidateCsrfToken`, put in its place in the `web` group, answers 419 (`TokenMismatchException`) to an unsafe request that fails the header check of Go's `http.CrossOriginProtection` (`Sec-Fetch-Site` not `same-origin` or `none`; without it, an `Origin` that matches neither the `Host` nor `APP_URL`), sets no `XSRF-TOKEN` cookie, and reads the token only from `_token` and `X-CSRF-TOKEN`, each with a PHP test. Go ports it (section 6) | 3 | Copy (token alone, after the body is parsed; `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header kept) |
+| D33 | CSRF is the token alone: a cross-origin request carrying a valid token is accepted; Laravel also sets an `XSRF-TOKEN` cookie and accepts an `X-XSRF-TOKEN` header, which nothing in the app uses after PR 50 | Laravel `ValidateCsrfToken` (`handle`, `getTokenFromRequest`, `addCookieToResponse`) | Fix in PHP: the app's subclass of `ValidateCsrfToken`, put in its place in the `web` group, answers 419 (`TokenMismatchException`) to an unsafe request that fails the header check of Go's `http.CrossOriginProtection` (`Sec-Fetch-Site` not `same-origin` or `none`; without it, an `Origin` whose host, as Go's `url.Parse` reads it, is not the raw `Host`; either forgiven when `Origin` is exactly `APP_URL`'s origin, Go's one trusted origin), sets no `XSRF-TOKEN` cookie, and reads the token only from `_token` and `X-CSRF-TOKEN`, each with a PHP test. Go ports it (section 6) | 3 | Copy (token alone, after the body is parsed; `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header kept) |
 | D34 | Resending an invite shows a mail failure's own message (Symfony Mailer's text) under `invite` and logs nothing; a first invite shows a fixed text and logs the failure | `UserManagementController::resendInvite` (catches `RuntimeException`, which Symfony's `TransportException` extends) | Fix in PHP: `resendInvite` reports a mail failure and shows the invite failure text ("Could not send the invitation. Check the mail configuration and try again."), keeping the three refusal messages, with a PHP test. Go ports it (5.5) | 4 | Copy (the send error's own text under `invite`, not logged) |
 | D35 | The invite mail is sent inside the transaction that writes the stub user and the invite, so no other request sees the stub user while it sends, and a failed send rolls the `users` and `user_invites` id sequences back | `UserInviteService.php` lines 27 to 38 and 132 | Go writes first and undoes on a failed send (5.5), keeping SMTP out of the single writer. Under parallel requests two outcomes differ: while the mail sends, other requests can see the stub user, and when another row took a higher id meanwhile the `sqlite_sequence` values are not put back. A race between parallel requests (ground rule above): parity asserts the invariants only, one user per email and the loser's invite never usable | n/a | n/a |
 | D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | In phase 3, check what the reviewed nginx config (2.7) does with such a path in front of both apps. If nginx answers it, production is identical and the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). If nginx passes it through, fix in PHP: answer 400 with the same plain-text body and headers as `net/http` (`400 Bad Request`, `Content-Type: text/plain; charset=utf-8`, `Connection: close`), with a PHP test | 3 | Cannot be copied (`net/http` answers before any handler runs): a no reopens this row |
@@ -498,7 +498,7 @@ A request is HTTPS (Symfony's `isSecure`) when the direct peer is trusted and it
 ### 2.7 nginx (reviewed artifact `go/deploy/nginx-klog.conf`)
 
 ```nginx
-proxy_set_header Host              $host;                        # CrossOriginProtection compares Origin with Host
+proxy_set_header Host              $http_host;                   # the raw Host, as PHP compares it (D33)
 proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;   # append, never overwrite
 proxy_set_header X-Forwarded-Proto $scheme;
 proxy_http_version 1.1;
@@ -1178,9 +1178,13 @@ Decision: both mechanisms, with the header check landing in PHP first (D33). The
   exist and answer 419 like Laravel's `ValidateCsrfToken`, or the apps differ observably.
 - `CrossOriginProtection` (standard library) rejects unsafe requests whose `Sec-Fetch-Site` is not `same-origin` or
   `none`, or whose `Origin` does not match the `Host`, from the headers alone, before any multipart part is read (a
-  urlencoded or JSON POST body was already read for the method override, 2.2 step 8, as PHP reads every body
-  first). `KLOG_URL`'s origin is added as a
-  trusted origin, and nginx passes the original `Host` (2.7). Its deny handler renders the 419 response. Laravel's
+  urlencoded or JSON POST body was already read for the method override, 2.2 step 8, as PHP reads every body first).
+  `KLOG_URL`'s origin is added as a trusted origin, normalized as PHP's check builds it
+  (`lower(scheme)://lower(host)[:port]` from the parsed URL; an explicit default port such as `:443` makes it match
+  nothing, on both sides). A failed `Sec-Fetch-Site` check is forgiven when `Origin` is that trusted origin, as in
+  Go's `isRequestExempt`. nginx passes the client's raw `Host` (`$http_host`, not `$host`, which lowercases it and
+  drops the port; 2.7). Duplicate `Sec-Fetch-Site` or `Origin` headers (Go reads the first, PHP joins them) cannot
+  come from a browser, so the parity suite has no such case. Its deny handler renders the 419 response. Laravel's
   `ValidateCsrfToken` checks only the token, so this step waits for D33, which makes PHP's CSRF middleware run the
   same header check with the same 419. If D33 is declined, Go copies PHP: no `crossOrigin` step, and the token
   decides alone once the body is parsed.
@@ -1968,10 +1972,10 @@ generator inside `seed`, never random per run.
   includes) and carries the name above. Until `archtest` exists (phase 3) it lives in `tools/testmap`, beside `go
   run ./tools/testmap check`, which runs the same gate.
 - A fifth kind, `pending`, exists until the port is done: a PHP test no phase has ported yet, with its phase number
-  in `note`. Phase 2 generated every row once, with each test given to the phase that builds the code it
-  tests; a PHP test added later gets its row by hand, which the gate asks for. Each phase's PR replaces its own `pending` rows with `go`, `parity`, `golden` or `dropped`
-  rows and raises `parity/GO_PHASE`; the gate fails while any row is `pending` for a phase at or below
-  `GO_PHASE`, so no phase can close with tests unported.
+  in `note`. Phase 2 generated every row once, with each test given to the phase that builds the code it tests; a
+  PHP test added later gets its row by hand, which the gate asks for. Each phase's PR replaces its own `pending`
+  rows with `go`, `parity`, `golden` or `dropped` rows and raises `parity/GO_PHASE`; the gate fails while any row is
+  `pending` for a phase at or below `GO_PHASE`, so no phase can close with tests unported.
 - PHP tests that become `dropped`: the authenticator and screenshot install and uninstall tests (planned
   differences 1 and 2), `media:migrate-to-private`, `tests/Unit/ExampleTest.php` ("no behavior": it asserts
   `true`), and the Vite-era leftovers if any remain. `tests/Feature/ExampleTest.php`'s two tests (a guest on `/`
@@ -2041,8 +2045,8 @@ parsing, against `input_shape.json`), `FuzzRememberCookie`.
 
 Starts from the parity-harness spike: one instance per test (own folder, own database copy, own SMTP sink, own port
 reported by the process), `Target` interface with `php` and `go`, fixtures written into the running server's
-database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail sink. The PHP target runs under
-`php -S` (artisan serve drops custom environment variables), always with `-d post_max_size=` the Go target's
+database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail sink. The PHP target runs under `php
+-S` (artisan serve drops custom environment variables), always with `-d post_max_size=` the Go target's
 `KLOG_MAX_REQUEST_SIZE`, `-d upload_max_filesize=` and `-d max_input_vars=` the production values (section 19), and
 `-d max_file_uploads=100` once D32's PHP fix lands, so neither side's PHP CLI defaults (20M here) decide a case.
 Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
@@ -2058,8 +2062,9 @@ and bodies, and the request limits of 2.5: an oversized chunk (422 `max`), a for
 1,000 fields, a non-object and a trailing-data JSON body on `uploads.init`, a query-string `_token` on a POST, and
 21 and 101 file parts on `memories.store` (D32). Also: a JSON body with `_token` on a form row and a PATCH without
 `Content-Type` (2.4), nested, string-keyed and repeated bracket keys (`input_shape.json` cases), `_method=GET` and
-`_method=DELETE` on `POST /memories` (D22), `OPTIONS /api/x` with `Access-Control-Request-Method` (D38), and the
-feed over memories that share a `memory_date`, compared in exact order (4.2).
+`_method=DELETE` on `POST /memories`, and `.method=DELETE` (PHP's name mangling turns `.` into `_`) (D22), `OPTIONS
+/api/x` with `Access-Control-Request-Method` (D38), and the feed over memories that share a `memory_date`, compared
+in exact order (4.2).
 
 ---
 

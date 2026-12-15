@@ -2,13 +2,18 @@
 
 use App\Http\Controllers\AssetController;
 use App\Http\Middleware\BlockInDemo;
+use App\Http\Middleware\DropForeignReferer;
 use App\Http\Middleware\EnsureTwoFactorChallenge;
 use App\Http\Middleware\EnsureUserActive;
+use App\Http\Middleware\OverrideHttpMethod;
 use App\Http\Middleware\RequireAdmin;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken as BaseValidateCsrfToken;
+use Illuminate\Http\Middleware\HandleCors;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -28,6 +33,20 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/login');
         $middleware->append(SecurityHeaders::class);
+
+        // The app has no API and no CORS routes; HandleCors answered preflights
+        // on the framework's default paths (api/*), even during maintenance.
+        $middleware->remove(HandleCors::class);
+
+        // Symfony's own override is off (AppServiceProvider). This applies the
+        // app's `_method` rule, after maintenance and the size check, before routing.
+        $middleware->append(OverrideHttpMethod::class);
+
+        // back() and the failed-validation redirect trust only a same-origin Referer.
+        $middleware->append(DropForeignReferer::class);
+
+        // Laravel's token check plus Go's cross-origin header check, no XSRF-TOKEN.
+        $middleware->web(replace: [BaseValidateCsrfToken::class => ValidateCsrfToken::class]);
 
         // CSS and JS were static files before and stayed reachable in maintenance
         // mode. Keep that, so a page rendered just before "down" (every demo

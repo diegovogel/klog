@@ -17,9 +17,14 @@ class AppServiceProvider extends ServiceProvider
 {
     /**
      * Register any application services.
+     *
+     * Symfony's HTTP method override (`X-HTTP-Method-Override` and `_method`) is
+     * turned off entirely; OverrideHttpMethod applies the app's own `_method` rule.
      */
     public function register(): void
     {
+        Request::setAllowedHttpMethodOverride([]);
+
         $this->app->singleton(AssetManifest::class, fn () => new AssetManifest([
             'css' => resource_path('css'),
             'js' => resource_path('js'),
