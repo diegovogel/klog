@@ -36,6 +36,10 @@ type Message struct {
 	Raw     []byte
 }
 
+// Text is the body as Response.Text reads a page: tags removed, entities
+// decoded, whitespace collapsed.
+func (m Message) Text() string { return htmlText(m.Body) }
+
 // StartSink listens on a free port of 127.0.0.1.
 func StartSink() (*Sink, error) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -49,13 +53,6 @@ func StartSink() (*Sink, error) {
 
 // Close stops listening. Messages already received stay readable.
 func (s *Sink) Close() { s.ln.Close() }
-
-// Messages returns everything received so far.
-func (s *Sink) Messages() []Message {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]Message(nil), s.msgs...)
-}
 
 // WaitFor returns the newest message addressed to rcpt, waiting up to timeout.
 // PHP sends mail inside the request, so it is already there; an app that sends

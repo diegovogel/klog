@@ -18,18 +18,30 @@ import (
 )
 
 // shells are the /bin/sh flavours the watchdog must work under: macOS's
-// bash-based sh and Linux CI's dash.
+// bash-based sh and Linux CI's dash. Each binary is listed once: on Linux
+// /bin/sh, /bin/dash and /usr/bin/dash are usually all the same dash.
 func shells(t *testing.T) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, sh := range []string{"/bin/sh", "/bin/dash", "/usr/bin/dash"} {
-		if _, err := os.Stat(sh); err == nil {
-			out = append(out, sh)
+		real, err := filepath.EvalSymlinks(sh)
+		if err != nil || seen[real] {
+			continue
 		}
+		seen[real] = true
+		out = append(out, sh)
 	}
 	if len(out) == 0 {
 		t.Fatal("no POSIX shell found")
 	}
 	return out
+}
+
+// testSpec is a processSpec for a fake server under shell sh ("" for
+// /bin/sh), with its own folder and log.
+func testSpec(t *testing.T, sh string, argv []string) processSpec {
+	return processSpec{shell: sh, argv: argv, dir: t.TempDir(), env: []string{"PATH=" + os.Getenv("PATH")},
+		logPath: filepath.Join(t.TempDir(), "log"), readyRE: goReadyRE}
 }
 
 func groupGone(pgid int, within time.Duration) bool {
@@ -45,8 +57,7 @@ func fakeServer(port int) []string {
 func TestWatchdog_KillsTheGroupWhenThePipeCloses(t *testing.T) {
 	for _, sh := range shells(t) {
 		t.Run(sh, func(t *testing.T) {
-			p, err := startProcess(processSpec{shell: sh, argv: fakeServer(4242), dir: t.TempDir(),
-				env: []string{"PATH=" + os.Getenv("PATH")}, logPath: filepath.Join(t.TempDir(), "log"), readyRE: goReadyRE})
+			p, err := startProcess(testSpec(t, sh, fakeServer(4242)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,8 +77,7 @@ func TestWatchdog_KillsTheGroupWhenThePipeCloses(t *testing.T) {
 
 func TestStartProcess_EarlyExitIsAnError(t *testing.T) {
 	for _, sh := range shells(t) {
-		_, err := startProcess(processSpec{shell: sh, argv: []string{"/bin/sh", "-c", "echo starting; exit 3"},
-			dir: t.TempDir(), env: []string{"PATH=" + os.Getenv("PATH")}, logPath: filepath.Join(t.TempDir(), "log"), readyRE: goReadyRE})
+		_, err := startProcess(testSpec(t, sh, []string{"/bin/sh", "-c", "echo starting; exit 3"}))
 		if err == nil || !strings.Contains(err.Error(), "exited before reporting its port") {
 			t.Errorf("%s: got %v", sh, err)
 		}
@@ -77,9 +87,8 @@ func TestStartProcess_EarlyExitIsAnError(t *testing.T) {
 // A line that mentions another port, or arrives on another process's
 // output, is not readiness: only this process's own line counts.
 func TestStartProcess_ReadinessIsTheProcesssOwnLine(t *testing.T) {
-	log := filepath.Join(t.TempDir(), "log")
 	argv := []string{"/bin/sh", "-c", `sleep 600 & echo "proxy for listening on http://127.0.0.1:1111 elsewhere"; echo "listening on http://127.0.0.1:2222"; wait`}
-	p, err := startProcess(processSpec{argv: argv, dir: t.TempDir(), env: []string{"PATH=" + os.Getenv("PATH")}, logPath: log, readyRE: goReadyRE})
+	p, err := startProcess(testSpec(t, "", argv))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,17 +132,6 @@ func TestInstance_EachTestTalksToItsOwnServer(t *testing.T) {
 	}
 }
 
-// recorder is a testing.TB whose Fatalf records instead of ending the test.
-type recorder struct {
-	testing.TB
-	fatal string
-}
-
-func (r *recorder) Helper() {}
-func (r *recorder) Fatalf(format string, args ...any) {
-	r.fatal = fmt.Sprintf(format, args...)
-}
-
 // A server that exits fails the test at the next request, even though the
 // harness could still have read an answer.
 func TestInstance_ExitedServerFailsTheTest(t *testing.T) {
@@ -141,25 +139,50 @@ func TestInstance_ExitedServerFailsTheTest(t *testing.T) {
 	inst := New(t, Options{ErrorsExpected: true})
 	killGroup(inst.proc.cmd.Process.Pid)
 	<-inst.proc.exited
-	rec := &recorder{TB: t}
-	inst.checkAlive(rec)
+	rec := &fakeTB{TB: t}
+	rec.capture(func() { inst.checkAlive(rec) })
 	if !strings.Contains(rec.fatal, "server has exited") {
 		t.Errorf("checkAlive after exit recorded %q", rec.fatal)
 	}
 }
 
-// closeRecorder collects what Close reports instead of failing the test.
-type closeRecorder struct {
+// fakeTB records what the harness reports instead of failing the test.
+// Fatal stops the call, as testing.T does, with a panic that capture
+// recovers.
+type fakeTB struct {
 	testing.TB
 	errors []string
+	fatal  string
 }
 
-func (r *closeRecorder) Helper()             {}
-func (r *closeRecorder) Failed() bool        { return len(r.errors) > 0 }
-func (r *closeRecorder) Skipped() bool       { return false }
-func (r *closeRecorder) Logf(string, ...any) {}
-func (r *closeRecorder) Errorf(format string, a ...any) {
+type fakeFatal struct{}
+
+func (r *fakeTB) Helper()             {}
+func (r *fakeTB) Failed() bool        { return len(r.errors) > 0 || r.fatal != "" }
+func (r *fakeTB) Skipped() bool       { return false }
+func (r *fakeTB) Logf(string, ...any) {}
+func (r *fakeTB) Errorf(format string, a ...any) {
 	r.errors = append(r.errors, fmt.Sprintf(format, a...))
+}
+func (r *fakeTB) Fatal(args ...any) {
+	r.fatal = fmt.Sprint(args...)
+	panic(fakeFatal{})
+}
+func (r *fakeTB) Fatalf(format string, args ...any) {
+	r.fatal = fmt.Sprintf(format, args...)
+	panic(fakeFatal{})
+}
+
+// capture runs f and recovers a fakeTB Fatal; any other panic goes on.
+func (r *fakeTB) capture(f func()) {
+	defer func() {
+		if v := recover(); v != nil {
+			if _, ok := v.(fakeFatal); !ok {
+				panic(v)
+			}
+		}
+	}()
+	f()
 }
 
 // A server that ends after the test's last response, on its own or killed
@@ -171,7 +194,8 @@ func TestInstance_CloseReportsAServerThatDied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	// Cleanup, not defer: the parallel subtests run after this function returns.
+	t.Cleanup(func() { ln.Close() })
 	live := ln.Addr().(*net.TCPAddr).Port
 	closed, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -183,31 +207,27 @@ func TestInstance_CloseReportsAServerThatDied(t *testing.T) {
 	for _, sh := range shells(t) {
 		for name, c := range map[string]struct {
 			script string
+			port   int
 			wait   bool // for the server to end before Close
 			died   bool
 		}{
-			"exits 0":       {`echo "listening on http://127.0.0.1:%d"; sleep 0.2; exit 0`, true, true},
-			"killed by -9":  {`echo "listening on http://127.0.0.1:%d"; sleep 0.2; kill -9 $$`, true, true},
-			"still running": {`sleep 600 & echo "listening on http://127.0.0.1:%d"; wait`, false, false},
+			"exits 0":       {`echo "listening on http://127.0.0.1:%d"; sleep 0.2; exit 0`, live, true, true},
+			"killed by -9":  {`echo "listening on http://127.0.0.1:%d"; sleep 0.2; kill -9 $$`, live, true, true},
+			"still running": {`sleep 600 & echo "listening on http://127.0.0.1:%d"; wait`, live, false, false},
 			// What Close sees in the instant after a death, before the
 			// watchdog shell has noticed: the port no longer answers.
-			"port gone": {`sleep 600 & echo "listening on http://127.0.0.1:%d"; wait`, false, true},
+			"port gone": {`sleep 600 & echo "listening on http://127.0.0.1:%d"; wait`, gone, false, true},
 		} {
 			t.Run(sh+"/"+name, func(t *testing.T) {
-				port := live
-				if name == "port gone" {
-					port = gone
-				}
-				p, err := startProcess(processSpec{shell: sh, argv: []string{"/bin/sh", "-c", fmt.Sprintf(c.script, port)},
-					dir: t.TempDir(), env: []string{"PATH=" + os.Getenv("PATH")}, logPath: filepath.Join(t.TempDir(), "log"),
-					readyRE: goReadyRE})
+				t.Parallel()
+				p, err := startProcess(testSpec(t, sh, []string{"/bin/sh", "-c", fmt.Sprintf(c.script, c.port)}))
 				if err != nil {
 					t.Fatal(err)
 				}
 				if c.wait {
 					<-p.exited
 				}
-				rec := &closeRecorder{TB: t}
+				rec := &fakeTB{TB: t}
 				inst := &Instance{Target: TargetGo, Root: t.TempDir(), t: rec, proc: p, opts: Options{ErrorsExpected: true}}
 				inst.Close()
 				reported := strings.Contains(strings.Join(rec.errors, "\n"), "server exited during the test")
@@ -220,31 +240,11 @@ func TestInstance_CloseReportsAServerThatDied(t *testing.T) {
 }
 
 func TestInstance_RequiresGoFromAndMain(t *testing.T) {
-	rec := &fatalRecorder{TB: t}
-	func() {
-		defer func() { recover() }()
-		New(rec, Options{})
-	}()
+	rec := &fakeTB{TB: t}
+	rec.capture(func() { New(rec, Options{}) })
 	if !strings.Contains(rec.fatal, "GoFrom") {
 		t.Errorf("New without GoFrom: %q", rec.fatal)
 	}
-}
-
-// fatalRecorder stops the call at the first Fatal, as testing.T does, but
-// without ending the test.
-type fatalRecorder struct {
-	testing.TB
-	fatal string
-}
-
-func (r *fatalRecorder) Helper() {}
-func (r *fatalRecorder) Fatal(args ...any) {
-	r.fatal = fmt.Sprint(args...)
-	panic("fatal")
-}
-func (r *fatalRecorder) Fatalf(format string, args ...any) {
-	r.fatal = fmt.Sprintf(format, args...)
-	panic("fatal")
 }
 
 // TestHelperHang is not a test. TestWatchdog_KilledTestBinary runs it in a

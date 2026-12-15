@@ -1967,8 +1967,8 @@ generator inside `seed`, never random per run.
   includes) and carries the name above. Until `archtest` exists (phase 3) it lives in `tools/testmap`, beside `go
   run ./tools/testmap check`, which runs the same gate.
 - A fifth kind, `pending`, exists until the port is done: a PHP test no phase has ported yet, with its phase number
-  in `note`. Phase 2 wrote every row (`go run ./tools/testmap init`), with each test given to the phase that builds
-  the code it tests. Each phase's PR replaces its own `pending` rows with `go`, `parity`, `golden` or `dropped`
+  in `note`. Phase 2 generated every row once, with each test given to the phase that builds the code it
+  tests; a PHP test added later gets its row by hand, which the gate asks for. Each phase's PR replaces its own `pending` rows with `go`, `parity`, `golden` or `dropped`
   rows and raises `parity/GO_PHASE`; the gate fails while any row is `pending` for a phase at or below
   `GO_PHASE`, so no phase can close with tests unported.
 - PHP tests that become `dropped`: the authenticator and screenshot install and uninstall tests (planned

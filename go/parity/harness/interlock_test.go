@@ -10,6 +10,23 @@ import (
 
 func TestMain(m *testing.M) { Main(m) }
 
+// phpCheckout is the PHP checkout beside the Go module, or skips the test
+// when there is none: a checkout needs artisan and its installed vendor/
+// (the interlock reads the framework's config, PHP runs the autoloader).
+func phpCheckout(t *testing.T) string {
+	t.Helper()
+	repo, err := RepoDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"artisan", "vendor/autoload.php"} {
+		if _, err := os.Stat(filepath.Join(repo, p)); err != nil {
+			t.Skip("no PHP checkout with vendor/ beside the Go module")
+		}
+	}
+	return repo
+}
+
 // fakeRepo writes a minimal checkout with the given files.
 func fakeRepo(t *testing.T, files map[string]string) string {
 	t.Helper()
@@ -53,13 +70,7 @@ func interlock(t *testing.T, repo string, env map[string]string, root, shared st
 // The checkout itself, with its .env (the CI fallback copied from
 // .env.example, or a developer's own) and every config file, passes.
 func TestInterlock_CheckoutPasses(t *testing.T) {
-	repo, err := RepoDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(repo, "artisan")); err != nil {
-		t.Skip("no PHP checkout beside the Go module")
-	}
+	repo := phpCheckout(t)
 	env, root, shared := instanceEnv(t, nil)
 	if err := interlock(t, repo, env, root, shared); err != nil {
 		t.Fatal(err)
@@ -86,6 +97,7 @@ func TestInterlock_FailsOnSettingsNeitherPinnedNorAllowed(t *testing.T) {
 		{"unknown key in .env.production", map[string]string{".env.production": "# comment\nexport OTHER_SETTING=\"x\"\n"}, "OTHER_SETTING (in .env.production)"},
 		{"default-only key set in .env", map[string]string{".env": "MAIL_URL=smtp://real.example:25\n"}, "MAIL_URL is set in .env"},
 		{"default-only key set in .env.production", map[string]string{".env.production": "DB_URL=sqlite:///real.db\n"}, "DB_URL is set in .env.production"},
+		{"unpinned overridable key set in .env", map[string]string{".env": "UPLOAD_CHUNK_SIZE=1\n"}, "UPLOAD_CHUNK_SIZE is set in .env"},
 		{"unknown env() in app config", map[string]string{"config/klog.php": "<?php return ['x' => env(\n  'NEW_KNOB', 3)];"}, "NEW_KNOB (in config/klog.php)"},
 		{"unknown env() in framework config", map[string]string{"vendor/laravel/framework/config/cache.php": `<?php return ['y' => env("FRAMEWORK_KNOB")];`}, "FRAMEWORK_KNOB (in vendor/laravel/framework/config/cache.php)"},
 		{"unknown env() in bootstrap/app.php", map[string]string{"bootstrap/app.php": `<?php env('BOOT_KNOB');`}, "BOOT_KNOB (in bootstrap/app.php)"},

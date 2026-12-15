@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -104,7 +105,7 @@ func startProcess(spec processSpec) (*process, error) {
 			if line != "" {
 				logFile.WriteString(line)
 				if !found {
-					if m := spec.readyRE.FindStringSubmatch(trimEOL(line)); m != nil {
+					if m := spec.readyRE.FindStringSubmatch(strings.TrimRight(line, "\r\n")); m != nil {
 						if port, perr := strconv.Atoi(m[1]); perr == nil && port > 0 {
 							found = true
 							ready <- port
@@ -132,13 +133,6 @@ func startProcess(spec processSpec) (*process, error) {
 		return nil, errors.New("server exited right after reporting its port")
 	}
 	return p, nil
-}
-
-func trimEOL(s string) string {
-	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == '\r') {
-		s = s[:len(s)-1]
-	}
-	return s
 }
 
 func (p *process) hasExited() bool {

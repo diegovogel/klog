@@ -44,7 +44,10 @@ const (
 	LastPortPhase  = harness.LastPhase
 )
 
-func (r Row) Key() string { return r.File + "\t" + r.Describe + "\t" + r.It }
+// Key matches the row to its PHP test, by that test's own key.
+func (r Row) Key() string {
+	return phptests.PHPTest{File: r.File, Describe: r.Describe, It: r.It}.Key()
+}
 
 // GoName is the Go test name for a PHP test (13.4):
 // Test<file stem without "Test">_<each describe level>_<it without "it">,

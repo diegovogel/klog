@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/base64"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -77,34 +78,35 @@ func New(t testing.TB, opts Options) *Instance {
 		t.Fatalf("smtp sink: %v", err)
 	}
 	if target == TargetGo {
-		err = i.startGo()
+		i.proc, err = i.startGo()
 	} else {
-		err = i.startPHP()
+		i.proc, err = i.startPHP()
 	}
 	if err != nil {
 		t.Fatalf("start %s app: %v\nserver output:\n%s", target, err, tail(i.ServerLog(), 30))
 	}
+	i.BaseURL = "http://127.0.0.1:" + strconv.Itoa(i.proc.port)
 	return i
 }
 
-func (i *Instance) startPHP() error {
+func (i *Instance) startPHP() (*process, error) {
 	if err := makeStorageDirs(i.Root); err != nil {
-		return err
+		return nil, err
 	}
 	dbPath := filepath.Join(i.Root, "klog.sqlite")
 	if err := copyFile(i.tpl.dbPath, dbPath); err != nil {
-		return err
+		return nil, err
 	}
 	i.env = phpEnv(phpEnvSpec{root: i.Root, shared: i.tpl.dir, appKey: i.tpl.appKey, mailPort: i.Mail.Port,
 		demo: i.opts.Demo, override: i.opts.Env})
 	// The interlock runs on every instance's own environment, not only the
 	// template's, so an option can never open a way around it.
 	if err := checkPHPEnv(i.tpl.scan, i.env, i.Root, i.tpl.dir); err != nil {
-		return err
+		return nil, err
 	}
 	w, err := newPHPWriter(dbPath, i.tpl.appKey, i.tpl.repo)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	i.Fixtures = w
 
@@ -118,7 +120,7 @@ func (i *Instance) startPHP() error {
 	// Port 0: PHP binds a free port and prints it, so there is no window in
 	// which another process can take the port between choosing and binding.
 	argv = append(argv, "-S", "127.0.0.1:0", router)
-	p, err := startProcess(processSpec{
+	return startProcess(processSpec{
 		argv: argv,
 		// server.php serves static files from the working directory. The
 		// router only reads there; every write goes to the instance folder.
@@ -127,37 +129,23 @@ func (i *Instance) startPHP() error {
 		logPath: i.serverLogPath(),
 		readyRE: phpReadyRE,
 	})
-	if err != nil {
-		return err
-	}
-	i.proc = p
-	i.BaseURL = "http://127.0.0.1:" + strconv.Itoa(p.port)
-	return nil
 }
 
-func (i *Instance) startGo() error {
+func (i *Instance) startGo() (*process, error) {
 	dataDir := filepath.Join(i.Root, "data")
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	i.env = goEnv(goEnvSpec{dataDir: dataDir, mailPort: i.Mail.Port, demo: i.opts.Demo})
-	for k, v := range goOverrides(i.opts.Env) {
-		i.env[k] = v
-	}
+	maps.Copy(i.env, goOverrides(i.opts.Env))
 	i.Fixtures = goWriter{}
-	p, err := startProcess(processSpec{
+	return startProcess(processSpec{
 		argv:    []string{i.tpl.binary, "serve"},
 		dir:     i.Root,
 		env:     envList(i.env),
 		logPath: i.serverLogPath(),
 		readyRE: goReadyRE,
 	})
-	if err != nil {
-		return err
-	}
-	i.proc = p
-	i.BaseURL = "http://127.0.0.1:" + strconv.Itoa(p.port)
-	return nil
 }
 
 type goEnvSpec struct {
@@ -228,10 +216,8 @@ func (i *Instance) Close() {
 // mail an error to the maintainer. It turns any unexpected warning or
 // exception into a failure.
 func (i *Instance) requireQuiet() {
-	if i.Target == TargetPHP {
-		if log := i.AppLog(); log != "" {
-			i.t.Errorf("laravel.log is not empty:\n%.800s", log)
-		}
+	if log := i.AppLog(); log != "" {
+		i.t.Errorf("laravel.log is not empty:\n%.800s", log)
 	}
 	if _, ok := i.Mail.WaitFor(MaintainerEmail, 0); ok {
 		i.t.Error("an error mail was sent to the maintainer")
@@ -258,14 +244,6 @@ func (i *Instance) AppLog() string {
 		return ""
 	}
 	return readFile(filepath.Join(i.Root, "storage", "logs", "laravel.log"))
-}
-
-// MediaPath is where uploaded files land: Laravel's local disk.
-func (i *Instance) MediaPath() string {
-	if i.Target == TargetGo {
-		return filepath.Join(i.Root, "data", "media")
-	}
-	return filepath.Join(i.Root, "storage", "app", "private")
 }
 
 // CreateUser writes a user fixture and returns its id.

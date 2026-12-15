@@ -10,10 +10,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -230,12 +231,7 @@ func DatasetSources(tests []PHPTest) []string {
 			}
 		}
 	}
-	out := make([]string, 0, len(seen))
-	for f := range seen {
-		out = append(out, f)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // AppSources is the app/ part of a recorded Sources map, to recompute it.
@@ -246,7 +242,7 @@ func AppSources(sources map[string]string) []string {
 			out = append(out, f)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -287,7 +283,7 @@ func DiffSources(recorded, current map[string]string) []string {
 			diff = append(diff, "removed "+path)
 		}
 	}
-	sort.Strings(diff)
+	slices.Sort(diff)
 	return diff
 }
 

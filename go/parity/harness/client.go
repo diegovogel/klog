@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -98,10 +99,8 @@ func (c *Client) refuse(req *http.Request) error {
 		return nil
 	}
 	p := routePath(req.URL.Path)
-	for _, r := range shellRoutes {
-		if p == r {
-			return fmt.Errorf("%s %s: this route runs Composer or npm in the checkout; see Client.AllowShellRoutes", req.Method, req.URL.Path)
-		}
+	if slices.Contains(shellRoutes, p) {
+		return fmt.Errorf("%s %s: this route runs Composer or npm in the checkout; see Client.AllowShellRoutes", req.Method, req.URL.Path)
 	}
 	if p == toggleRoute && c.inst.env["QUEUE_CONNECTION"] != "sync" && c.inst.Target == TargetPHP {
 		return fmt.Errorf("%s %s: on a %s queue, enabling screenshots queues the install job; see Client.AllowShellRoutes",
@@ -172,8 +171,12 @@ func localPath(raw, base string) (string, bool) {
 
 // Text is the body with tags removed and entities decoded, for copy
 // assertions that should not depend on markup.
-func (r *Response) Text() string {
-	s := tagRE.ReplaceAllString(r.Body, " ")
+func (r *Response) Text() string { return htmlText(r.Body) }
+
+// htmlText removes tags, scripts and styles, decodes entities and collapses
+// whitespace.
+func htmlText(s string) string {
+	s = tagRE.ReplaceAllString(s, " ")
 	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
 }
 
@@ -223,11 +226,21 @@ func (r *Response) Token(t testing.TB) string {
 // Post submits a form exactly as given. No CSRF token is added.
 func (c *Client) Post(path string, form url.Values) *Response {
 	c.t.Helper()
-	req, err := http.NewRequest(http.MethodPost, c.inst.BaseURL+path, strings.NewReader(form.Encode()))
+	return c.post(path, "", "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+}
+
+// post sends a POST to action. A page sends its URL as Referer, which
+// Laravel's back() prefers; Post sends none.
+func (c *Client) post(action, referer, contentType string, body io.Reader) *Response {
+	c.t.Helper()
+	req, err := http.NewRequest(http.MethodPost, c.inst.BaseURL+action, body)
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Content-Type", contentType)
+	if referer != "" {
+		req.Header.Set("Referer", c.inst.BaseURL+referer)
+	}
 	return c.Do(req)
 }
 
@@ -241,13 +254,7 @@ func (c *Client) Submit(page, method, action string, form url.Values) *Response 
 	if method != http.MethodPost {
 		form.Set("_method", method)
 	}
-	req, err := http.NewRequest(http.MethodPost, c.inst.BaseURL+action, strings.NewReader(form.Encode()))
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Referer", c.inst.BaseURL+page)
-	return c.Do(req)
+	return c.post(action, page, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
 }
 
 // SubmitMultipart is Submit for forms with enctype multipart/form-data.
@@ -277,13 +284,7 @@ func (c *Client) SubmitMultipart(page, action string, form url.Values, files []F
 	if err := w.Close(); err != nil {
 		c.t.Fatal(err)
 	}
-	req, err := http.NewRequest(http.MethodPost, c.inst.BaseURL+action, &body)
-	if err != nil {
-		c.t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set("Referer", c.inst.BaseURL+page)
-	return c.Do(req)
+	return c.post(action, page, w.FormDataContentType(), &body)
 }
 
 // Login submits the login form.

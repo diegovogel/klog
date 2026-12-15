@@ -117,23 +117,31 @@ func (w *phpWriter) CreateUser(u User) (int64, error) {
 }
 
 func (w *phpWriter) insert(table string, row map[string]any) (int64, error) {
+	stmt, err := insertSQL(table, row)
+	if err != nil {
+		return 0, err
+	}
+	out, err := w.run(stmt + " SELECT last_insert_rowid();")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(out, 10, 64)
+}
+
+// insertSQL renders one INSERT statement, columns in name order.
+func insertSQL(table string, row map[string]any) (string, error) {
 	cols := sortedKeys(row)
 	vals := make([]string, len(cols))
 	quoted := make([]string, len(cols))
 	for i, c := range cols {
 		v, err := lit(row[c])
 		if err != nil {
-			return 0, fmt.Errorf("%s.%s: %w", table, c, err)
+			return "", fmt.Errorf("%s.%s: %w", table, c, err)
 		}
 		vals[i] = v
 		quoted[i] = `"` + c + `"`
 	}
-	out, err := w.run(fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s); SELECT last_insert_rowid();",
-		table, strings.Join(quoted, ","), strings.Join(vals, ",")))
-	if err != nil {
-		return 0, err
-	}
-	return strconv.ParseInt(out, 10, 64)
+	return fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s);", table, strings.Join(quoted, ","), strings.Join(vals, ",")), nil
 }
 
 // CreateMemory inserts what the create form stores: the memory row, its tags
@@ -160,19 +168,15 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 	}
 	var sql strings.Builder
 	sql.WriteString("BEGIN;\nCREATE TEMP TABLE fixture_id (id INTEGER);\n")
-	cols := map[string]any{
+	stmt, err := insertSQL("memories", map[string]any{
 		"user_id": m.UserID, "title": title, "content": content,
-		"memory_date": m.Date.UTC().Format("2006-01-02") + " 00:00:00",
+		"memory_date": m.Date.UTC().Format(time.DateOnly) + " 00:00:00",
 		"created_at":  now, "updated_at": now,
+	})
+	if err != nil {
+		return 0, err
 	}
-	names := sortedKeys(cols)
-	vals := make([]string, len(names))
-	for i, c := range names {
-		if vals[i], err = lit(cols[c]); err != nil {
-			return 0, fmt.Errorf("memories.%s: %w", c, err)
-		}
-	}
-	fmt.Fprintf(&sql, "INSERT INTO memories (%s) VALUES (%s);\n", strings.Join(names, ","), strings.Join(vals, ","))
+	sql.WriteString(stmt + "\n")
 	sql.WriteString("INSERT INTO fixture_id SELECT last_insert_rowid();\n")
 	ts, _ := lit(now)
 	for _, tag := range m.Tags {
@@ -311,7 +315,7 @@ func lit(v any) (string, error) {
 }
 
 // stamp is Laravel's storage format for timestamps (UTC).
-func stamp(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") }
+func stamp(t time.Time) string { return t.UTC().Format(time.DateTime) }
 
 var hashCache sync.Map
 

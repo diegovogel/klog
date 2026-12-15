@@ -229,14 +229,7 @@ func TestLaravelCrypt_RoundTrip(t *testing.T) {
 // PHP's own Encrypter reads what LaravelEncrypt writes, and the other way
 // round: this is the format of the 2FA columns the importer must read.
 func TestLaravelCrypt_MatchesPHP(t *testing.T) {
-	repo, err := RepoDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	autoload := filepath.Join(repo, "vendor", "autoload.php")
-	if _, err := os.Stat(autoload); err != nil {
-		t.Skip("no PHP checkout with vendor/ beside the Go module")
-	}
+	autoload := filepath.Join(phpCheckout(t), "vendor", "autoload.php")
 	key, _ := newAppKey()
 	enc, err := LaravelEncrypt(key, "from go")
 	if err != nil {
@@ -347,11 +340,8 @@ func TestGoEnv_SecretIs32Bytes(t *testing.T) {
 // A phase outside the plan would skip the test on Go for good.
 func TestGoFrom_RefusesPhasesOutsideThePlan(t *testing.T) {
 	for _, phase := range []int{1, 11, 44} {
-		rec := &fatalRecorder{TB: t}
-		func() {
-			defer func() { recover() }()
-			GoFrom(rec, phase)
-		}()
+		rec := &fakeTB{TB: t}
+		rec.capture(func() { GoFrom(rec, phase) })
 		if !strings.Contains(rec.fatal, "parity phases are 2 to 10") {
 			t.Errorf("GoFrom(%d): %q", phase, rec.fatal)
 		}

@@ -3,11 +3,9 @@
 //
 //	go run ./tools/testmap skeleton tests/Feature/ChunkedUploadTest.php
 //	go run ./tools/testmap check
-//	go run ./tools/testmap init   # writes the first testmap.tsv; refuses to overwrite
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -27,7 +25,7 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: testmap skeleton FILE | check | init")
+		fmt.Fprintln(stderr, "usage: testmap skeleton FILE | check")
 		return 2
 	}
 	mod, err := harness.ModuleDir()
@@ -55,8 +53,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if err == nil {
 			fmt.Fprintln(stdout, "testmap.tsv: ok")
 		}
-	case "init":
-		err = initTSV(mod, stdout)
 	default:
 		fmt.Fprintf(stderr, "testmap: unknown command %q\n", args[0])
 		return 2
@@ -118,28 +114,4 @@ func check(mod string) ([]string, error) {
 		return nil, err
 	}
 	return Check(rows, tests, phase, mod), nil
-}
-
-func initTSV(mod string, w io.Writer) error {
-	path := filepath.Join(mod, TSVPath)
-	if _, err := os.Stat(path); err == nil {
-		return errors.New("testmap.tsv exists; edit it instead (init writes only the first one)")
-	}
-	tests, err := loadTests(mod)
-	if err != nil {
-		return err
-	}
-	rows, err := Assign(tests)
-	if err != nil {
-		return err
-	}
-	text, err := FormatTSV(rows)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		return err
-	}
-	fmt.Fprintf(w, "wrote %s: %d rows\n", path, len(rows))
-	return nil
 }

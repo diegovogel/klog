@@ -4,12 +4,13 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/mail"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -53,11 +54,7 @@ func inheritedEnv() map[string]string {
 	env := map[string]string{}
 	for _, kv := range os.Environ() {
 		name, value, _ := strings.Cut(kv, "=")
-		keep := strings.HasPrefix(name, "HERD_PHP_")
-		for _, p := range passthrough {
-			keep = keep || name == p
-		}
-		if keep {
+		if strings.HasPrefix(name, "HERD_PHP_") || slices.Contains(passthrough, name) {
 			env[name] = value
 		}
 	}
@@ -162,12 +159,8 @@ func phpEnv(s phpEnvSpec) map[string]string {
 		"LOG_LEVEL":                "debug",
 		"LOG_DEPRECATIONS_CHANNEL": "null",
 	}
-	for k, v := range vars {
-		env[k] = v
-	}
-	for k, v := range s.override {
-		env[k] = v
-	}
+	maps.Copy(env, vars)
+	maps.Copy(env, s.override)
 	return env
 }
 
@@ -228,10 +221,8 @@ func goOverrides(override map[string]string) map[string]string {
 
 func oneOf(values ...string) func(string) error {
 	return func(v string) error {
-		for _, ok := range values {
-			if v == ok {
-				return nil
-			}
+		if slices.Contains(values, v) {
+			return nil
 		}
 		return fmt.Errorf("want one of %v", values)
 	}
@@ -331,12 +322,7 @@ func checkOverrides(override map[string]string) error {
 }
 
 func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
+	return slices.Sorted(maps.Keys(m))
 }
 
 func envList(m map[string]string) []string {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,12 +11,13 @@ import (
 	"github.com/diegovogel/klog/parity/harness"
 )
 
-func signedIn(t *testing.T, app *harness.Instance) *harness.Client {
+// signedIn creates a user, signs a new browser in as them and returns both.
+func signedIn(t *testing.T, app *harness.Instance) (*harness.Client, int64) {
 	t.Helper()
-	app.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse"})
+	id := app.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse"})
 	c := app.NewClient(t)
 	wantRedirect(t, c.Login("ana@example.test", "correct-horse"), "/")
-	return c
+	return c, id
 }
 
 // The plain multipart form is what a browser without JavaScript submits.
@@ -25,9 +25,9 @@ func TestMemories_FormCreatesMemoryShownInFeed(t *testing.T) {
 	harness.GoFrom(t, 5)
 	t.Parallel()
 	app := harness.New(t, harness.Options{})
-	c := signedIn(t, app)
+	c, uid := signedIn(t, app)
 
-	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format(time.DateOnly)
 	form := url.Values{
 		"title":       {"Picnic by the river"},
 		"memory_date": {yesterday},
@@ -46,7 +46,7 @@ func TestMemories_FormCreatesMemoryShownInFeed(t *testing.T) {
 
 	// And a fixture memory written straight into the database shows the
 	// same way, next to it.
-	app.CreateMemory(harness.Memory{UserID: 1, Title: "Rainy walk", Content: "Puddles <em>everywhere</em>",
+	app.CreateMemory(harness.Memory{UserID: uid, Title: "Rainy walk", Content: "Puddles <em>everywhere</em>",
 		Tags: []harness.Tag{{Name: "Outdoors", Slug: "outdoors"}}})
 	feed = c.Get("/")
 	wantText(t, feed, "Rainy walk")
@@ -76,12 +76,12 @@ func TestMemories_FixtureWriterMatchesForm(t *testing.T) {
 	start := time.Now().UTC().Truncate(time.Second)
 	form := harness.New(t, harness.Options{})
 	fixture := harness.New(t, harness.Options{})
-	c := signedIn(t, form)
+	c, _ := signedIn(t, form)
 	uid := fixture.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse"})
 	day := time.Now().UTC().AddDate(0, 0, -2)
 
 	for n, entry := range selfCheckCorpus {
-		values := url.Values{"title": {entry.title}, "memory_date": {day.Format("2006-01-02")}, "content": {entry.content}}
+		values := url.Values{"title": {entry.title}, "memory_date": {day.Format(time.DateOnly)}, "content": {entry.content}}
 		for _, tag := range entry.tags {
 			values.Add("new_tags[]", tag)
 		}
@@ -133,7 +133,7 @@ func TestMemories_FixtureWriterMatchesForm(t *testing.T) {
 		"SELECT rowid, * FROM memories_fts ORDER BY rowid",
 	} {
 		end := time.Now().UTC()
-		got, want := normalizeRows(t, fixture.Rows(q), start, end), normalizeRows(t, form.Rows(q), start, end)
+		got, want := harness.NormalizeRows(t, fixture.Rows(q), start, end), harness.NormalizeRows(t, form.Rows(q), start, end)
 		if len(want) == 0 {
 			t.Errorf("%s: the form wrote no rows", q)
 		}
@@ -141,45 +141,4 @@ func TestMemories_FixtureWriterMatchesForm(t *testing.T) {
 			t.Errorf("%s\nfixture: %v\nform:    %v", q, got, want)
 		}
 	}
-}
-
-var digitsRE = regexp.MustCompile(`[0-9]`)
-
-// normalizeRows keeps every column but replaces the digits of timestamps,
-// which differ by when each side wrote them. Each timestamp must first be
-// a UTC time within the test (from, to), so a writer that stores another
-// clock, zone or format still fails.
-func normalizeRows(t *testing.T, rows []map[string]any, from, to time.Time) []map[string]string {
-	t.Helper()
-	out := make([]map[string]string, len(rows))
-	for i, row := range rows {
-		out[i] = map[string]string{}
-		for k, v := range row {
-			s := "NULL"
-			if v != nil {
-				s = fmt.Sprint(v)
-			}
-			if strings.HasSuffix(k, "_at") && v != nil {
-				if err := withinTest(s, from, to); err != nil {
-					t.Errorf("row %d, %s: %v", i, k, err)
-				}
-				s = digitsRE.ReplaceAllString(s, "N")
-			}
-			out[i][k] = s
-		}
-	}
-	return out
-}
-
-// withinTest checks a stored timestamp: Laravel's format, read as UTC,
-// between from and to.
-func withinTest(stamp string, from, to time.Time) error {
-	at, err := time.ParseInLocation("2006-01-02 15:04:05", stamp, time.UTC)
-	if err != nil {
-		return fmt.Errorf("%q is not a Y-m-d H:i:s timestamp", stamp)
-	}
-	if at.Before(from) || at.After(to) {
-		return fmt.Errorf("%s is outside the test (%s to %s UTC)", stamp, from.Format(time.DateTime), to.Format(time.DateTime))
-	}
-	return nil
 }

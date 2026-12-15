@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -87,8 +86,7 @@ var codeRE = regexp.MustCompile(`\b\d{6}\b`)
 
 func mailedCode(t *testing.T, msg harness.Message) string {
 	t.Helper()
-	text := strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(msg.Body, " ")), " ")
-	code := codeRE.FindString(text)
+	code := codeRE.FindString(msg.Text())
 	if code == "" {
 		t.Fatalf("no 6-digit code in the mail body:\n%s", msg.Body)
 	}
@@ -142,18 +140,16 @@ func TestAuth_RecoveryCodePassesTwoFactorOnce(t *testing.T) {
 	app.CreateUser(harness.User{Email: "bea@example.test", Password: "correct-horse", TwoFactor: "email",
 		RecoveryCodes: []string{"ABCDE-12345", "FGHIJ-67890"}})
 	form := url.Values{"code": {"abcde-12345"}, "recovery": {"1"}}
+	const challenge = "/two-factor/challenge"
 
 	c := app.NewClient(t)
 	wantRedirect(t, c.Login("bea@example.test", "correct-horse"), "/")
-	token := c.Token("/two-factor/challenge")
-	form.Set("_token", token)
-	wantRedirect(t, c.Post("/two-factor/challenge", form), "/")
+	wantRedirect(t, c.Submit(challenge, http.MethodPost, challenge, form), "/")
 	wantStatus(t, c.Get("/"), 200)
 
 	// Single use: a second browser cannot spend it again.
 	c2 := app.NewClient(t)
 	wantRedirect(t, c2.Login("bea@example.test", "correct-horse"), "/")
-	form.Set("_token", c2.Token("/two-factor/challenge"))
-	wantRedirect(t, c2.Post("/two-factor/challenge", form), "/two-factor/challenge")
+	wantRedirect(t, c2.Submit(challenge, http.MethodPost, challenge, form), challenge)
 	wantRedirect(t, c2.Get("/"), "/two-factor/challenge")
 }

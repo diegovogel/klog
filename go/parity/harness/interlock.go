@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -19,7 +20,9 @@ import (
 
 // unsetOnly are names the harness deliberately leaves unset so config's
 // default applies. Their default is part of the isolation, so the interlock
-// fails if a dotenv file sets one (the file would win).
+// fails if a dotenv file sets one (the file would win). The overridable names
+// phpEnv does not pin are treated the same way (unsetOnlyName), so they are
+// not repeated here.
 var unsetOnly = map[string]string{
 	"APP_PREVIOUS_KEYS":               "decryption must use APP_KEY alone",
 	"ASSET_URL":                       "asset URLs must point at the instance",
@@ -56,20 +59,6 @@ var unsetOnly = map[string]string{
 	"SESSION_HTTP_ONLY":               "framework default",
 	"SESSION_SAME_SITE":               "framework default",
 	"SESSION_PARTITIONED_COOKIE":      "framework default",
-	// Overridable through Options.Env; otherwise config's default.
-	"TWO_FACTOR_REMEMBER_DAYS": "config default unless Options.Env sets it",
-	"UPLOAD_CHUNK_SIZE":        "config default unless Options.Env sets it",
-	"UPLOAD_MAX_FILE_SIZE":     "config default unless Options.Env sets it",
-	"UPLOAD_SESSION_TTL":       "config default unless Options.Env sets it",
-	"IMAGE_MAX_DIMENSION":      "config default unless Options.Env sets it",
-	"IMAGE_QUALITY":            "config default unless Options.Env sets it",
-	"VIDEO_MAX_DIMENSION":      "config default unless Options.Env sets it",
-	"VIDEO_CRF":                "config default unless Options.Env sets it",
-	"VIDEO_PRESET":             "config default unless Options.Env sets it",
-	"DEMO_EMAIL":               "config default unless Options.Env sets it",
-	"DEMO_PASSWORD":            "config default unless Options.Env sets it",
-	"DEMO_RESET_CRON":          "config default unless Options.Env sets it",
-	"DEMO_TRUSTED_PROXIES":     "config default unless Options.Env sets it",
 }
 
 // unusedPrefixes and unusedNames configure drivers and features the pinned
@@ -199,12 +188,22 @@ func scanSettings(repo string) (*settingsScan, error) {
 }
 
 func appendOnce(list []string, v string) []string {
-	for _, x := range list {
-		if x == v {
-			return list
-		}
+	if slices.Contains(list, v) {
+		return list
 	}
 	return append(list, v)
+}
+
+// unsetOnlyName reports whether config's default must apply to name when
+// Options.Env leaves it out: it is in unsetOnly, or overridable and not
+// pinned by phpEnv.
+func unsetOnlyName(name string, pinned map[string]string) bool {
+	if _, ok := unsetOnly[name]; ok {
+		return true
+	}
+	_, isOverride := overridable[name]
+	_, isPinned := pinned[name]
+	return isOverride && !isPinned
 }
 
 func unusedReason(name string) (string, bool) {
@@ -231,11 +230,12 @@ func checkPHPEnv(scan *settingsScan, env map[string]string, root, shared string)
 	for n := range scan.dotenv {
 		names[n] = true
 	}
+	pinned := phpEnv(phpEnvSpec{root: root, shared: shared})
 	for _, name := range sortedKeys(names) {
 		if _, set := env[name]; set {
 			continue
 		}
-		if _, ok := unsetOnly[name]; ok {
+		if unsetOnlyName(name, pinned) {
 			if files := scan.dotenv[name]; len(files) > 0 {
 				problems = append(problems, fmt.Sprintf("%s is set in %s, but the harness relies on config's default: pin it in phpEnv or remove it from the file",
 					name, strings.Join(files, " and ")))
@@ -251,7 +251,6 @@ func checkPHPEnv(scan *settingsScan, env map[string]string, root, shared string)
 	}
 
 	inherited := inheritedEnv()
-	pinned := phpEnv(phpEnvSpec{root: root, shared: shared})
 	for _, name := range sortedKeys(env) {
 		_, isPinned := pinned[name]
 		_, isOverride := overridable[name]

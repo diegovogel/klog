@@ -173,29 +173,6 @@ func TestReadTSV(t *testing.T) {
 	}
 }
 
-func TestFormatTSV_RoundTrips(t *testing.T) {
-	rows := []Row{{File: "tests/A.php", Describe: "a → b", It: "it x", Kind: KindDropped, Note: "planned difference 2"}}
-	text, err := FormatTSV(rows)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(t.TempDir(), "t.tsv")
-	os.WriteFile(p, []byte(text), 0o644)
-	got, err := ReadTSV(p)
-	if err != nil || len(got) != 1 || got[0].Key() != rows[0].Key() || got[0].Note != rows[0].Note {
-		t.Fatalf("got %+v, %v", got, err)
-	}
-	if _, err := FormatTSV([]Row{{File: "a\tb"}}); err == nil {
-		t.Error("a tab in a field was written")
-	}
-}
-
-func TestAssign_RefusesUnknownFiles(t *testing.T) {
-	if _, err := Assign([]phptests.PHPTest{{File: "tests/Feature/BrandNewTest.php", It: "it x"}}); err == nil {
-		t.Error("a file with no rule was assigned")
-	}
-}
-
 func TestRun(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if code := run([]string{"skeleton", "tests/Feature/ExampleTest.php"}, &out, &errOut); code != 0 {
@@ -208,8 +185,8 @@ func TestRun(t *testing.T) {
 	if code := run([]string{"skeleton", "tests/Feature/NoSuchTest.php"}, &out, &errOut); code != 1 {
 		t.Errorf("skeleton of an unknown file: %d", code)
 	}
-	if code := run([]string{"init"}, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "exists") {
-		t.Errorf("init over an existing file: %d %s", code, errOut.String())
+	if code := run([]string{"init"}, &out, &errOut); code != 2 {
+		t.Errorf("unknown command: %d", code)
 	}
 	if code := run(nil, &out, &errOut); code != 2 {
 		t.Errorf("no command: %d", code)
