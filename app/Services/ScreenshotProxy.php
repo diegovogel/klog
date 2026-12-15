@@ -23,7 +23,8 @@ class ScreenshotProxy
      */
     public function start(?array $refusedSubnets = null): string
     {
-        $node = (new ExecutableFinder)->find('node');
+        // Where Browsershot looks for node too (its default include path).
+        $node = (new ExecutableFinder)->find('node', null, ['/usr/local/bin', '/opt/homebrew/bin']);
         if ($node === null) {
             throw new RuntimeException('node is not installed, so the screenshot proxy cannot run');
         }
