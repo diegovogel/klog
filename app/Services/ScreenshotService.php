@@ -2,14 +2,21 @@
 
 namespace App\Services;
 
+use Spatie\Browsershot\Browsershot;
+
 class ScreenshotService
 {
+    public function __construct(
+        private HostValidator $hostValidator,
+        private ScreenshotProxy $proxy,
+    ) {}
+
     /**
      * Check if the Browsershot package is installed and available.
      */
     public function isAvailable(): bool
     {
-        return class_exists(\Spatie\Browsershot\Browsershot::class);
+        return class_exists(Browsershot::class);
     }
 
     /**
@@ -17,29 +24,55 @@ class ScreenshotService
      *
      * @return string Path to the temporary PNG file.
      *
+     * @throws NonPublicUrlException If the URL is not http(s) on a public host.
      * @throws \Throwable If screenshot capture fails.
      */
     public function capture(string $url): string
     {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (! in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)
+            || ! is_string($host) || $this->hostValidator->resolvePublic($host) === null) {
+            throw new NonPublicUrlException('Not an http(s) URL on a public host');
+        }
+
         $tempPath = sys_get_temp_dir().'/'.uniqid('klog_screenshot_').'.png';
 
-        $browsershot = \Spatie\Browsershot\Browsershot::url($url)
+        try {
+            $this->browsershot($url, $this->proxy->start())->save($tempPath);
+        } finally {
+            $this->proxy->stop();
+        }
+
+        return $tempPath;
+    }
+
+    /**
+     * The browser for one capture. Every request it makes goes through the
+     * proxy, which reaches only public addresses: <-loopback> stops Chromium
+     * from sending loopback and link-local addresses around the proxy, as it
+     * does by default, and WebRTC may not send UDP outside it.
+     */
+    public function browsershot(string $url, string $proxyAddress): Browsershot
+    {
+        $browsershot = Browsershot::url($url)
             ->windowSize(1280, 960)
             ->fullPage()
             ->waitUntilNetworkIdle(false)
-            ->userAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+            ->userAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
+            ->setProxyServer($proxyAddress)
+            ->addChromiumArguments([
+                'proxy-bypass-list' => '<-loopback>',
+                'force-webrtc-ip-handling-policy' => 'disable_non_proxied_udp',
+            ]);
 
         if (config('klog.screenshots.no_sandbox', true)) {
             $browsershot->setOption('args', ['--no-sandbox']);
         }
 
-        $browsershot
+        return $browsershot
             ->setOption('addStyleTag', json_encode(['content' => self::overlayHidingCss()]))
             ->setOption('addScriptTag', json_encode(['content' => self::overlayDismissalScript()]))
-            ->delay(1000)
-            ->save($tempPath);
-
-        return $tempPath;
+            ->delay(1000);
     }
 
     /**
@@ -171,7 +204,7 @@ class ScreenshotService
         $tempPath = sys_get_temp_dir().'/'.uniqid('klog_test_').'.png';
 
         try {
-            \Spatie\Browsershot\Browsershot::html('<html><body><h1>Klog Screenshot Test</h1></body></html>')
+            Browsershot::html('<html><body><h1>Klog Screenshot Test</h1></body></html>')
                 ->save($tempPath);
 
             $result = file_exists($tempPath) && filesize($tempPath) > 0;

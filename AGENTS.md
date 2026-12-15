@@ -80,6 +80,11 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   works without it. Failed URLs are retried up to 14 times. `--force` recaptures all clippings, replacing existing
   screenshots. Before capture, `ScreenshotService` injects CSS and JS to dismiss cookie banners, consent dialogs,
   and other overlays (three-phase: selector-based click → text-based button click → removal of large fixed overlays).
+  Chromium reaches the page only through `resources/node/screenshot-proxy.cjs` (`ScreenshotProxy`, started per
+  capture), a forward proxy that refuses the same non-public list. A pre-check of the URL is not enough: a public
+  page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local
+  Network Access checks don't cover top-level navigation. `<-loopback>` in the bypass list is required, or
+  Chromium sends loopback and link-local requests around the proxy.
 - **Optional authenticator app add-on** — TOTP-based 2FA uses `pragmarx/google2fa` + `chillerlan/php-qrcode`,
   installed via `php artisan 2fa:install-authenticator`. Follows the same pattern as the screenshot feature:
   `AuthenticatorService::isAvailable()` uses `class_exists()` guard. The settings UI conditionally shows the

@@ -98,16 +98,21 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped.
 - **URL probe with SSRF protection** — `/url-check` validates web-clipping URLs at form-blur time
   (suggests fixes for partial entries like `google.com`, warns on auth-walled / unreachable URLs).
-  Uses `HostValidator::resolvePublic()` to reject private / loopback / link-local / reserved IPs,
-  pins the validated IP via `CURLOPT_RESOLVE` to defeat DNS rebinding, and follows redirects
-  manually with per-hop re-validation. Reuse `HostValidator` for any future outbound HTTP that
-  takes user-supplied hosts.
+  Requests go through `PublicHttpClient`, which rejects any host that resolves to a non-public
+  address (`HostValidator`, whose list is fuller than PHP's own flags), pins the validated IP via
+  `CURLOPT_RESOLVE` to defeat DNS rebinding, and follows redirects by hand, checking each hop. The
+  clipping content fetch uses it too: send any outbound HTTP to a user-supplied URL through it.
 - **Optional screenshot add-on** — web clipping screenshots use `spatie/browsershot` + `puppeteer`, installed via
   `php artisan clippings:install-screenshots`. The schedule in `routes/console.php` activates automatically via
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`. The app
   works without it. Failed URLs are retried up to 14 times. `--force` recaptures all clippings, replacing existing
   screenshots. Before capture, `ScreenshotService` injects CSS and JS to dismiss cookie banners, consent dialogs,
   and other overlays (three-phase: selector-based click → text-based button click → removal of large fixed overlays).
+  Chromium reaches the page only through `resources/node/screenshot-proxy.cjs` (`ScreenshotProxy`, started per
+  capture), a forward proxy that refuses the same non-public list. A pre-check of the URL is not enough: a public
+  page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local
+  Network Access checks don't cover top-level navigation. `<-loopback>` in the bypass list is required, or
+  Chromium sends loopback and link-local requests around the proxy.
 - **Optional authenticator app add-on** — TOTP-based 2FA uses `pragmarx/google2fa` + `chillerlan/php-qrcode`,
   installed via `php artisan 2fa:install-authenticator`. Follows the same pattern as the screenshot feature:
   `AuthenticatorService::isAvailable()` uses `class_exists()` guard. The settings UI conditionally shows the
