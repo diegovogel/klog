@@ -235,6 +235,13 @@ func TestLoad_EnvFile(t *testing.T) {
 		t.Fatal("the environment does not win over the file")
 	}
 
+	// The file is Klog's own: a name that is not a Klog setting is a
+	// mistake (a pasted Laravel .env), refused like an unknown KLOG_* name.
+	if _, err := Load(nil, writeEnvFile(t, "PATH=/usr/bin\nAPP_URL=https://x.example", 0o600)); err == nil ||
+		!strings.Contains(err.Error(), "PATH: unknown setting") || !strings.Contains(err.Error(), "APP_URL: unknown setting") {
+		t.Errorf("non-Klog names in the env file: %v", err)
+	}
+
 	for _, bad := range []string{"KLOG_URL", "KLOG_URL=\"x", "KLOG BAD=1", "KLOG_URL=a\nKLOG_URL=b"} {
 		if _, err := Load(nil, writeEnvFile(t, bad, 0o600)); err == nil {
 			t.Errorf("env file %q accepted", bad)

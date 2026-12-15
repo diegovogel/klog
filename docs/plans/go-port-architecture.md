@@ -1221,7 +1221,8 @@ Read once by `config.Load(environ []string, envFile string) (*Config, error)`, v
 reported together), passed down as plain structs. Sources: the process environment, and the file named by the
 global flag `klog --env-file=PATH` (no automatic loading). The file format is `KEY=VALUE` lines, `#` comments,
 optional double quotes, no interpolation; it must not be readable by group or others. The process environment wins
-over the file. An unknown `KLOG_*` name in either source refuses to start. `klog config check` prints the effective
+over the file. An unknown `KLOG_*` name in either source refuses to start; the environment's other names are
+ignored, but the file is Klog's own, so any other name in it (a pasted Laravel `.env`) refuses to start too. `klog config check` prints the effective
 values with secrets redacted and the nginx size from 2.7. No `.env` library.
 
 | Name | Laravel name | Default | Validation |

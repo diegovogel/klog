@@ -94,15 +94,27 @@ type Options struct {
 // Open opens the database at path, creating the file when Migrate is set.
 //
 // A file that exists is first checked over a read-only connection: one that
-// is not Klog's is refused before the write connection could put it in WAL
-// mode or leave -wal and -shm files beside it. A new file is created 0600,
+// is not Klog's, has a newer schema, or cannot be read is refused before the
+// write connection could put it in WAL mode or leave -wal and -shm files
+// beside it. A new file is created 0600,
 // and the database, -wal and -shm files are set to 0600 once open
 // (architecture 9.2), since the data folder may be readable by others.
 func Open(ctx context.Context, path string, drv sqlite.Driver, o Options) (*DB, error) {
 	switch _, err := os.Stat(path); {
 	case err == nil:
-		if _, err := SchemaVersion(ctx, path, drv); errors.Is(err, ErrNotKlog) {
+		// Any probe failure stops here, not only ErrNotKlog: the writer's
+		// connection would otherwise touch a file nobody has checked. A
+		// schema newer than this binary (a rollback) is refused here too.
+		v, err := SchemaVersion(ctx, path, drv)
+		if err != nil {
 			return nil, err
+		}
+		ms, err := Migrations()
+		if err != nil {
+			return nil, err
+		}
+		if v > len(ms) {
+			return nil, fmt.Errorf("%w (schema version %d, this binary knows %d)", ErrTooNew, v, len(ms))
 		}
 	case !o.Migrate || !errors.Is(err, os.ErrNotExist):
 		return nil, fmt.Errorf("store: %w", err)

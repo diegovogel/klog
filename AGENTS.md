@@ -148,7 +148,7 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 - `go/vendor` is committed and CI builds offline (`GOFLAGS=-mod=vendor GOPROXY=off GOTOOLCHAIN=local`): after any
   `go.mod` change run `go mod tidy && go mod vendor`. The nested module `tools/htmloracle` has its own vendor folder.
 - The Go binary reads only `KLOG_*` settings (every one, with its default, in `go/deploy/klog.env.example`) and
-  refuses unknown `KLOG_*` names. `klog config check` prints the values it would use, secrets redacted.
+  refuses unknown `KLOG_*` names, and any non-`KLOG_*` name in its env file. `klog config check` prints the values it would use, secrets redacted.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
 

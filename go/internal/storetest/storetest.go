@@ -144,6 +144,51 @@ func migratesAndRefuses(t *testing.T, drv sqlite.Driver) {
 		}
 	}
 
+	// Codex review: a too-new or unreadable file must be refused before a
+	// write connection exists, so it is left byte for byte as it was, in
+	// its own journal mode, with nothing beside it. The too-new copy is put
+	// in rollback-journal mode first, so a writer would switch it to WAL.
+	tooNew := filepath.Join(dir, "too-new.sqlite")
+	copyFile(t, path, tooNew)
+	{
+		dsn, err := drv.DSN(tooNew, sqlite.Write)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := drv.Open(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec(`PRAGMA journal_mode = DELETE`); err != nil {
+			t.Fatal(err)
+		}
+		raw.Close()
+	}
+	corrupt := filepath.Join(dir, "corrupt.sqlite")
+	if err := os.WriteFile(corrupt, bytes.Repeat([]byte("not a database "), 512), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{tooNew, corrupt} {
+		before, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range []store.Options{{}, {Migrate: true, Now: func() time.Time { return Now }}} {
+			if db, err := store.Open(ctx, f, drv, o); err == nil {
+				db.Close()
+				t.Errorf("%s with %+v opened", filepath.Base(f), o)
+			}
+		}
+		if after, err := os.ReadFile(f); err != nil || !bytes.Equal(before, after) {
+			t.Errorf("%s changed: %v", filepath.Base(f), err)
+		}
+		for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+			if _, err := os.Stat(f + suffix); err == nil {
+				t.Errorf("%s%s left beside a refused file", filepath.Base(f), suffix)
+			}
+		}
+	}
+
 	// A foreign file in WAL mode, and one with a rollback journal, as a
 	// Laravel database has: refused, and the rollback one left exactly as it
 	// was, with no -wal or -shm beside it.
@@ -411,5 +456,16 @@ func searchTokenizer(t *testing.T, drv sqlite.Driver) {
 		if err := db.Read().QueryRowContext(ctx, `SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?`, q).Scan(&id); err != nil || id != 7 {
 			t.Errorf("MATCH %q: id %d, %v", q, id, err)
 		}
+	}
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+	b, err := os.ReadFile(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to, b, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
