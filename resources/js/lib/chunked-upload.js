@@ -66,12 +66,21 @@ async function uploadWithRetry (fn, maxRetries = 3) {
             if (err.name === 'AbortError') {
                 throw err
             }
-            if (attempt === maxRetries) {
+            if (attempt === maxRetries || isFinal(err)) {
                 throw err
             }
             await delay(1000 * Math.pow(2, attempt))
         }
     }
+}
+
+// Retry only what can succeed on a second try: network errors, 5xx, 408 and
+// 429. Any other client error fails the same way again, and for a rejected
+// file the session is already gone, so a retry would only turn the server's
+// message into a 404.
+function isFinal (err) {
+    const status = err.response?.status
+    return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
 function delay (ms) {

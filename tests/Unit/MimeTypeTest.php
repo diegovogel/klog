@@ -108,3 +108,24 @@ describe('MimeType enum', function () {
             ->and($accept)->toBe(array_values(array_unique($accept)));
     });
 });
+
+describe('resolve', function () {
+    it('takes the type from the contents, except an audio claim for an audio-only container', function (string $detected, string $claimed, ?MimeType $expected) {
+        expect(MimeType::resolve($detected, $claimed))->toBe($expected);
+    })->with([
+        'contents match the claim' => ['image/jpeg', 'image/jpeg', MimeType::JPEG],
+        'contents win over the claim' => ['image/jpeg', 'image/heic', MimeType::JPEG],
+        'a playlist claimed as video is unsupported' => ['text/plain', 'video/quicktime', null],
+        'an SVG claimed as HEIC is unsupported' => ['image/svg+xml', 'image/heic', null],
+        'an alias is normalized' => ['audio/x-wav', 'audio/wav', MimeType::WAV],
+        'audio-only WebM keeps the audio claim' => ['video/webm', 'audio/webm', MimeType::WEBM_AUDIO],
+        'audio-only MP4 keeps the audio claim' => ['video/mp4', 'audio/mp4;codecs=mp4a.40.2', MimeType::MP4_AUDIO],
+        'an audio claim does not cross containers' => ['video/quicktime', 'audio/mp4', MimeType::MOV],
+        'a video claim gets no audio override' => ['video/webm', 'video/webm', MimeType::WEBM_VIDEO],
+    ]);
+
+    it('gives every type the extension its stored files get', function () {
+        expect(array_map(fn (MimeType $type): string => $type->extension(), MimeType::cases()))
+            ->toBe(['jpg', 'png', 'gif', 'webp', 'heic', 'heif', 'avif', 'mov', 'mp4', 'webm', 'mp3', 'wav', 'm4a', 'webm']);
+    });
+});

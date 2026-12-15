@@ -3,6 +3,19 @@
 use App\Enums\MimeType;
 use App\Models\Media;
 use App\Services\MediaOptimizationService;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\Exception\ProcessFailedException;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
+
+/**
+ * A one-second 64x48 H.264 clip, written by FFmpeg's own test source.
+ */
+function makeTestVideo(string $ffmpeg, string $path): void
+{
+    (new Process([$ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x48:rate=5', '-t', '1',
+        '-pix_fmt', 'yuv420p', $path]))->mustRun();
+}
 
 describe('MediaOptimizationService', function () {
     describe('needsOptimization', function () {
@@ -118,6 +131,57 @@ describe('MediaOptimizationService', function () {
             $media = Media::factory()->make(['mime_type' => MimeType::MP4->value]);
 
             expect($service->needsVideoOptimization($media))->toBeFalse();
+        });
+    });
+
+    describe('decoders a file cannot choose', function () {
+        beforeEach(function () {
+            Storage::fake('local');
+            Storage::disk('local')->makeDirectory('uploads/2026/03');
+        });
+
+        describe('with FFmpeg', function () {
+            beforeEach(function () {
+                $finder = new ExecutableFinder;
+                $this->ffmpeg = $finder->find('ffmpeg');
+                requireTool($this->ffmpeg !== null && $finder->find('ffprobe') !== null, 'ffmpeg and ffprobe');
+            });
+
+            it('refuses a QuickTime upload that is an FFmpeg concat list pointing at another video', function () {
+                $disk = Storage::disk('local');
+                makeTestVideo($this->ffmpeg, $disk->path('uploads/2026/03/victim.mp4'));
+                $disk->put('uploads/2026/03/attacker.mov', "ffconcat version 1.0\nfile victim.mp4\n");
+                $media = Media::factory()->mov()->create(['filename' => 'attacker', 'path' => 'uploads/2026/03/attacker.mov']);
+
+                expect(fn () => (new MediaOptimizationService)->optimizeVideo($media))->toThrow(ProcessFailedException::class)
+                    ->and($disk->exists('uploads/2026/03/attacker.mp4'))->toBeFalse()
+                    ->and($media->fresh()->path)->toBe('uploads/2026/03/attacker.mov');
+            });
+
+            it('still converts a real QuickTime video', function () {
+                $disk = Storage::disk('local');
+                makeTestVideo($this->ffmpeg, $disk->path('uploads/2026/03/clip.mov'));
+                $media = Media::factory()->mov()->create(['filename' => 'clip', 'path' => 'uploads/2026/03/clip.mov']);
+
+                (new MediaOptimizationService)->optimizeVideo($media);
+
+                $media->refresh();
+                expect($media->path)->toBe('uploads/2026/03/clip.mp4')
+                    ->and($media->mime_type)->toBe('video/mp4')
+                    ->and($media->metadata)->toMatchArray(['width' => 64, 'height' => 48])
+                    ->and($disk->exists('uploads/2026/03/clip.mov'))->toBeFalse();
+            });
+        });
+
+        it('refuses a HEIC upload that is really an SVG', function () {
+            requireTool(extension_loaded('imagick'), 'the imagick extension');
+
+            $disk = Storage::disk('local');
+            $disk->put('uploads/2026/03/drawing.heic', '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="red"/></svg>');
+            $media = Media::factory()->heic()->create(['filename' => 'drawing', 'path' => 'uploads/2026/03/drawing.heic']);
+
+            expect(fn () => (new MediaOptimizationService)->convertImage($media))->toThrow(ImagickException::class)
+                ->and($disk->exists('uploads/2026/03/drawing.jpg'))->toBeFalse();
         });
     });
 });

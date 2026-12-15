@@ -36,32 +36,6 @@ class MediaStorageService
     }
 
     /**
-     * Resolve the MIME type for an uploaded file.
-     *
-     * PHP's finfo detects audio-only files in video containers (WebM, MP4)
-     * as video/* because it sees the container format, not the tracks.
-     * When the client reports an audio/* MIME and finfo says video/* for the
-     * same container, we trust the client since validation already confirmed
-     * the MIME type is in our allowed list.
-     */
-    private function resolveMimeType(UploadedFile $file): string
-    {
-        $detected = MimeType::normalize((string) $file->getMimeType());
-        $clientMime = MimeType::normalize($file->getClientMimeType());
-
-        $audioOverrides = [
-            'video/webm' => 'audio/webm',
-            'video/mp4' => 'audio/mp4',
-        ];
-
-        if (isset($audioOverrides[$detected]) && $clientMime === $audioOverrides[$detected]) {
-            return $clientMime;
-        }
-
-        return $detected;
-    }
-
-    /**
      * Store a screenshot file and attach it as Media to the given WebClipping.
      */
     public function storeScreenshotForClipping(WebClipping $clipping, string $tempFilePath): Media
@@ -137,16 +111,17 @@ class MediaStorageService
 
         Storage::disk(self::DISK)->putFileAs($directory, $file, $filename);
 
-        $mimeType = $this->resolveMimeType($file);
+        // StoreMemoryRequest's mimetypes rule already accepted the detected type.
+        $type = MimeType::resolve((string) $file->getMimeType(), $file->getClientMimeType());
 
         $media = $memory->media()->create([
             'filename' => $uuid,
             'original_filename' => $file->getClientOriginalName(),
-            'mime_type' => $mimeType,
+            'mime_type' => $type->value,
             'size' => $file->getSize(),
             'disk' => self::DISK,
             'path' => $path,
-            'type' => MimeType::mediaTypeFromMime($mimeType),
+            'type' => $type->mediaType()->value,
             'metadata' => null,
             'order' => $order,
         ]);

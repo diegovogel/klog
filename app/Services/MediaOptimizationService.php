@@ -11,17 +11,29 @@ use Symfony\Component\Process\Process;
 
 class MediaOptimizationService
 {
-    /** @var list<string> */
-    private const IMAGE_CONVERSION_TYPES = [
-        'image/heic',
-        'image/heif',
-        'image/avif',
+    /**
+     * ImageMagick decoder for each type converted to JPEG. Without a prefix ImageMagick
+     * picks the decoder from the file's contents, which would let a file named
+     * .heic be read as SVG or MVG, formats that can reference other files.
+     *
+     * @var array<string, string>
+     */
+    private const IMAGICK_FORMATS = [
+        'image/heic' => 'HEIC',
+        'image/heif' => 'HEIC',
+        'image/avif' => 'AVIF',
     ];
 
-    /** @var list<string> */
-    private const VIDEO_OPTIMIZATION_TYPES = [
-        'video/quicktime',
-        'video/webm',
+    /**
+     * FFmpeg demuxer for each type re-encoded to MP4. A pinned demuxer, the file:
+     * protocol and nothing else keep FFmpeg from following a playlist (concat,
+     * HLS) to other files or to the network.
+     *
+     * @var array<string, string>
+     */
+    private const FFMPEG_FORMATS = [
+        'video/quicktime' => 'mov',
+        'video/webm' => 'matroska',
     ];
 
     public function needsOptimization(Media $media): bool
@@ -31,12 +43,12 @@ class MediaOptimizationService
 
     public function needsImageConversion(Media $media): bool
     {
-        return in_array($media->mime_type, self::IMAGE_CONVERSION_TYPES);
+        return isset(self::IMAGICK_FORMATS[$media->mime_type]);
     }
 
     public function needsVideoOptimization(Media $media): bool
     {
-        return in_array($media->mime_type, self::VIDEO_OPTIMIZATION_TYPES);
+        return isset(self::FFMPEG_FORMATS[$media->mime_type]);
     }
 
     public function convertImage(Media $media): void
@@ -47,7 +59,8 @@ class MediaOptimizationService
         $maxDimension = config('klog.media_optimization.image_max_dimension', 2048);
         $quality = config('klog.media_optimization.image_quality', 85);
 
-        $imagick = new Imagick($absolutePath);
+        $imagick = new Imagick;
+        $imagick->readImage(self::IMAGICK_FORMATS[$media->mime_type].':'.$absolutePath);
         $imagick->autoOrient();
 
         $width = $imagick->getImageWidth();
@@ -85,7 +98,8 @@ class MediaOptimizationService
         $disk = Storage::disk($media->disk);
         $inputPath = $disk->path($media->path);
 
-        $probeData = $this->probeVideo($inputPath);
+        $inputFormat = self::FFMPEG_FORMATS[$media->mime_type];
+        $probeData = $this->probeVideo($inputPath, $inputFormat);
         $width = $probeData['width'];
         $height = $probeData['height'];
         $duration = $probeData['duration'];
@@ -102,7 +116,7 @@ class MediaOptimizationService
         $ffmpeg = config('klog.media_optimization.ffmpeg_path', 'ffmpeg');
 
         $command = [
-            $ffmpeg, '-i', $inputPath,
+            $ffmpeg, '-protocol_whitelist', 'file', '-f', $inputFormat, '-i', 'file:'.$inputPath,
             '-c:v', 'libx264', '-crf', (string) $crf, '-preset', $preset,
             '-c:a', 'aac', '-b:a', '128k',
             '-movflags', '+faststart',
@@ -113,13 +127,14 @@ class MediaOptimizationService
         }
 
         $command[] = '-y';
-        $command[] = $outputPath;
+        $command[] = 'file:'.$outputPath;
 
         $process = new Process($command);
         $process->setTimeout(600);
         $process->mustRun();
 
-        $outputProbe = $this->probeVideo($outputPath);
+        // The output is the MP4 written above, which FFmpeg's mov demuxer reads.
+        $outputProbe = $this->probeVideo($outputPath, 'mov');
 
         if ($media->path !== $newPath) {
             $disk->delete($media->path);
@@ -141,13 +156,13 @@ class MediaOptimizationService
     /**
      * @return array{width: int, height: int, duration: float|null}
      */
-    private function probeVideo(string $path): array
+    private function probeVideo(string $path, string $format): array
     {
         $ffprobe = config('klog.media_optimization.ffprobe_path', 'ffprobe');
 
         $process = new Process([
-            $ffprobe, '-v', 'quiet', '-print_format', 'json',
-            '-show_streams', '-select_streams', 'v:0', $path,
+            $ffprobe, '-v', 'quiet', '-protocol_whitelist', 'file', '-f', $format,
+            '-print_format', 'json', '-show_streams', '-select_streams', 'v:0', 'file:'.$path,
         ]);
         $process->mustRun();
 
