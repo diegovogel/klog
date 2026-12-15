@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
@@ -57,6 +58,21 @@ function requireTool(bool $available, string $name): void
 
     expect(getenv('CI'))->toBeFalsy("{$name} is required in CI");
     test()->markTestSkipped("{$name} is not installed in this environment");
+}
+
+/**
+ * Make the CSRF middleware check tokens in this test: Laravel skips the token
+ * check (not the app's cross-origin header check) while running unit tests.
+ */
+function enforceCsrfTokens(): void
+{
+    app()->instance(ValidateCsrfToken::class, new class(app(), app('encrypter')) extends ValidateCsrfToken
+    {
+        protected function runningUnitTests(): bool
+        {
+            return false;
+        }
+    });
 }
 
 /**

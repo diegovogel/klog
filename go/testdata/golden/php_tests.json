@@ -7,7 +7,7 @@
     "pest_version": "v3.8.5",
     "sources": {
       "app/Enums/MimeType.php": "f634249ec1cbd4e90707fbf80fdaa299dfd416ce32503f199ddfca5b585ebd49",
-      "phpunit.xml": "cdb0cb728fc010b1590629c9664796b496540cb22d3b54c78b69ce5980cab61f",
+      "phpunit.xml": "cdb113783fdf6b0e54d8b762b6ad8ad1d9fd1b335851353d41ee1eecb5eeb413",
       "tests/Datasets/NonPublicHosts.php": "89d717f68ae74644ff4255b62c535d084843874153895c8cd167252931c673e9",
       "tests/Feature/AppSettingModelTest.php": "92eae8fa55d6d503ff29d95c38d3bb2277c5c44d800c4612262085385d49de85",
       "tests/Feature/AssetManifestTest.php": "e74c10bd526a530e9da7924911de07476b7fab0a42dc38a82d169c86d63531bb",
@@ -28,7 +28,9 @@
       "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
       "tests/Feature/Commands/VerifyScreenshotPipelineTest.php": "d7b1b7862f2d598d71b7fac4671cc72d0f9bfd9b5351b5e34ba34ae9adf421a3",
+      "tests/Feature/CorsTest.php": "5e65b66fa76b2e16c141a9d8717068249b3f0c3ee0e6a3bfb458655dbdd62910",
       "tests/Feature/CreateMemoryTest.php": "37e0752e8b4e350e4e883a05ceb01074099306610fa0fde78f149797f1634018",
+      "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
       "tests/Feature/EmailLogHandlerTest.php": "022337e12a256f79195b0248b8fede355815dad1fbb284bd843841d0ccad64aa",
@@ -51,9 +53,11 @@
       "tests/Feature/MemoryDeletionTest.php": "92efd0d6373eafa4bb169bcf843bf64ec51fb395740092d0153db73d8592d651",
       "tests/Feature/MemoryModelTest.php": "8b65314519bf519c2042ac772f60f2b5b549a0feddc467caab0d673cd7dc1870",
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
+      "tests/Feature/MethodOverrideTest.php": "f453d84f8c34b2ac249793d11dbc384db3ef760bf75f0c845133b510826210b8",
       "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
       "tests/Feature/PublicHttpClientTest.php": "9f4b8a0de2e0c629f7b08afa6bbd48d3fa4d05dbd694de84136ea9088e3786de",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
+      "tests/Feature/RedirectBackTest.php": "5a05875f55626f9d66e6aa76c4a212b49867845c2a20e69b933b9e4bc209e03f",
       "tests/Feature/ScreenshotProxyTest.php": "6a5cd8c596aaf7fbdb1753f8ff656cbdd697bedc562181a127ac6112ef82d704",
       "tests/Feature/ScreenshotServiceTest.php": "250096937409efb00554b34d1c6ecbb6c1d5abaa95812ae1780b74bbffebb083",
       "tests/Feature/SearchControllerTest.php": "b1251d75ce6e1a05f9633e3974d7aae3af45b1afadd8f5e09459b33e96d4fd0b",
@@ -108,7 +112,7 @@
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
       "tests/Feature/WebClippingContentServiceTest.php": "f3b386da9831ebea91d3675b233377812da3afda7f1bd00a86c43e04b2db34a2",
       "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
-      "tests/Pest.php": "24008d87665da072542eed27c4cb4b84223b207c2a4cb7b02be090147610edec",
+      "tests/Pest.php": "3bb2320d37e4e46d872c12fee57270ee79e19e6f6bcb22023d1af386056a26ec",
       "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
       "tests/Unit/ExampleTest.php": "d86e67e8dbb5e66fa3f63b8eaaf98529bf11786e3345e76dc2e1e1635e20ea56",
       "tests/Unit/HostValidatorTest.php": "db2faf8ba809a8db8d86677fabb8201ce96071f8a857743cbd193f232fb74676",
@@ -899,6 +903,11 @@
       "it": "it also surfaces a previous exception message when present"
     },
     {
+      "file": "tests/Feature/CorsTest.php",
+      "describe": "CORS",
+      "it": "it answers a preflight on api_ as any unknown path_without CORS headers"
+    },
+    {
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
       "it": "it shows the create form to authenticated users"
@@ -1097,6 +1106,99 @@
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
       "it": "it stores a memory with clippings and media together"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Sec Fetch Site",
+      "it": "it passes same origin and none",
+      "datasets": [
+        "('same-origin')",
+        "('none')"
+      ]
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Sec Fetch Site",
+      "it": "it refuses any other value even with a valid token",
+      "datasets": [
+        "('cross-site')",
+        "('same-site')",
+        "('SAME-ORIGIN')",
+        "('unknown')"
+      ]
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Sec Fetch Site",
+      "it": "it passes a cross site request whose Origin is exactly APP_URL"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Sec Fetch Site",
+      "it": "it refuses a cross site request whose Origin only matches the Host"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Sec Fetch Site",
+      "it": "it answers JSON with the CSRF message"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Origin without Sec Fetch Site",
+      "it": "it passes an Origin whose host is the Host header",
+      "datasets": [
+        "Host and APP_URL",
+        "Host only",
+        "Host with another scheme, as Go compares hosts only"
+      ]
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Origin without Sec Fetch Site",
+      "it": "it passes an Origin that is exactly APP_URL on another Host"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF → Origin without Sec Fetch Site",
+      "it": "it refuses any other Origin even with a valid token",
+      "datasets": [
+        "another host",
+        "another port",
+        "upper case, as Go compares exactly",
+        "a longer host",
+        "an opaque origin",
+        "APP_URL with another scheme on another Host"
+      ]
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF",
+      "it": "it passes a request with neither header to the token check"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF",
+      "it": "it still needs the token when the headers pass"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF",
+      "it": "it accepts the token from the X CSRF TOKEN header"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF",
+      "it": "it refuses a token sent only in X XSRF TOKEN"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF",
+      "it": "it sets no XSRF TOKEN cookie"
+    },
+    {
+      "file": "tests/Feature/CsrfTest.php",
+      "describe": "CSRF",
+      "it": "it lets a GET with cross site headers through"
     },
     {
       "file": "tests/Feature/DemoModeTest.php",
@@ -2014,6 +2116,87 @@
       "it": "it restores a soft deleted tag when submitted as new_tags"
     },
     {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it turns a POST into the DELETE it names in a urlencoded body",
+      "datasets": [
+        "DELETE",
+        "lower case",
+        "mixed case",
+        "padded with spaces (%20DELETE%20)",
+        "padded with tabs and line breaks",
+        "padded with Unicode spaces",
+        "padded with NUL and invisible characters"
+      ]
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it turns a POST into PATCH or PUT",
+      "datasets": [
+        "('PATCH')",
+        "('PUT')"
+      ]
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it keeps a POST a POST for any other value",
+      "datasets": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "CONNECT",
+        "TRACE",
+        "POST",
+        "an unknown verb",
+        "a verb with a space inside",
+        "a verb with punctuation",
+        "empty",
+        "an array"
+      ]
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it ignores_ method in the query string"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it ignores the X HTTP Method Override header"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it ignores_ method in a multipart body"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it reads_ method from a JSON body"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it ignores a JSON_ method that is not a string"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it overrides only a POST"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it answers 405 to an overridden method the route does not have"
+    },
+    {
+      "file": "tests/Feature/MethodOverrideTest.php",
+      "describe": "_method override",
+      "it": "it cannot skip the CSRF token with_ method GET"
+    },
+    {
       "file": "tests/Feature/OptimizeMediaJobTest.php",
       "describe": "OptimizeMedia job",
       "it": "it skips processing when media does not exist"
@@ -2166,6 +2349,47 @@
       "file": "tests/Feature/PwaTest.php",
       "describe": "PWA static assets",
       "it": "it serves all manifest icons"
+    },
+    {
+      "file": "tests/Feature/RedirectBackTest.php",
+      "describe": "redirect back",
+      "it": "it goes to a same origin Referer",
+      "datasets": [
+        "path and query",
+        "explicit default port",
+        "upper-case scheme and host"
+      ]
+    },
+    {
+      "file": "tests/Feature/RedirectBackTest.php",
+      "describe": "redirect back",
+      "it": "it goes to the session previous URL when the Referer is not same origin",
+      "datasets": [
+        "another host",
+        "another scheme",
+        "another port",
+        "a host that starts with the same name",
+        "protocol-relative",
+        "a relative path",
+        "userinfo",
+        "a backslash before the userinfo",
+        "another scheme with the same host"
+      ]
+    },
+    {
+      "file": "tests/Feature/RedirectBackTest.php",
+      "describe": "redirect back",
+      "it": "it goes to the session previous URL without a Referer"
+    },
+    {
+      "file": "tests/Feature/RedirectBackTest.php",
+      "describe": "redirect back",
+      "it": "it goes to the root without a same origin Referer or a previous URL"
+    },
+    {
+      "file": "tests/Feature/RedirectBackTest.php",
+      "describe": "redirect back",
+      "it": "it sends a failed form back to a same origin Referer only"
     },
     {
       "file": "tests/Feature/ScreenshotProxyTest.php",

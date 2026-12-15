@@ -71,6 +71,13 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   middleware intercepts authenticated users who haven't completed 2FA, redirecting to a challenge page. Devices
   can be remembered via an encrypted cookie (configurable via `TWO_FACTOR_REMEMBER_DAYS` env var, default 30).
   Recovery codes (8 per user, bcrypt-hashed) work with both methods.
+- **Request hardening (CSRF, method override, `back()`):** CSRF is `App\Http\Middleware\ValidateCsrfToken` in the
+  `web` group: Laravel's token check (`_token` or `X-CSRF-TOKEN` only, no `XSRF-TOKEN` cookie) after Go's
+  `CrossOriginProtection` header check: an unsafe request is 419 even with a valid token when `Sec-Fetch-Site` is
+  present and not `same-origin` or `none`, or, without it, when the `Origin` host is not the `Host` header. Either
+  is forgiven when `Origin` is exactly APP_URL's origin. `_method` is resolved by `OverrideHttpMethod` alone
+  (Symfony's override is off): only on a POST, only from a urlencoded or JSON body, only `PATCH`, `PUT` or `DELETE`.
+  `back()` trusts only a same-origin `Referer` (`SameOriginUrlGenerator`). `HandleCors` is removed (no API).
 - **Web clipping content extraction** — `clippings:fetch-content` fetches page HTML via Laravel's HTTP client,
   strips non-content elements, and stores minimal structural HTML (headings, paragraphs, lists). Runs daily at 01:00.
   No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped.
@@ -176,7 +183,8 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 
 ## Testing
 
-- Tests use in-memory SQLite (`phpunit.xml` overrides DB)
+- Tests use in-memory SQLite (`phpunit.xml` overrides DB). `phpunit.xml` also pins `APP_URL` to `http://localhost`:
+  the CSRF and `back()` tests compare against it, and a checkout's `.env` may say otherwise
 - `RefreshDatabase` trait for test isolation
 - Feature tests for models, seeders, auth, and commands in `tests/Feature/`
 - Factories available for all models in `database/factories/`
