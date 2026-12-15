@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -618,5 +619,36 @@ func TestArtisanProcesses(t *testing.T) {
 	pids, err := artisanProcesses(proc, from)
 	if err != nil || !slices.Equal(pids, []string{"12"}) {
 		t.Fatalf("pids %v, %v", pids, err)
+	}
+}
+
+// Codex review: only the deepest folder of uploads/2026/01/a.heic was synced,
+// so a power cut after the import could lose the uploads or 2026 entry.
+// Not parallel: it swaps the package's syncPath.
+func TestImport_SyncsEveryCreatedFolder(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	to := filepath.Join(t.TempDir(), "data")
+
+	var mu sync.Mutex
+	synced := map[string]bool{}
+	syncPath = func(p string) error {
+		mu.Lock()
+		synced[p] = true
+		mu.Unlock()
+		return store.SyncPath(p)
+	}
+	t.Cleanup(func() { syncPath = store.SyncPath })
+
+	if _, err := Run(context.Background(), options(t, a, to)); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{
+		"media/uploads", "media/uploads/2026", "media/uploads/2026/01", "media",
+		"chunks/0190a1b2-0000-7000-8000-000000000001", "chunks", "",
+	} {
+		if !synced[filepath.Join(to, d)] {
+			t.Errorf("%s was not synced; synced: %v", filepath.Join(to, d), synced)
+		}
 	}
 }

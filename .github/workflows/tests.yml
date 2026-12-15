@@ -102,4 +102,5 @@ jobs:
         working-directory: go/tools/htmloracle
         run: |
           go vet .
+          go test .
           go run . ../../testdata/golden

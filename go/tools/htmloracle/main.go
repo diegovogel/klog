@@ -85,41 +85,18 @@ func check(out string, pol policy) map[[2]string]bool {
 	ctx := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := html.ParseFragment(strings.NewReader(out), ctx)
 	if err != nil {
-		// x/net/html refuses more than 512 open elements; that is no verdict.
-		found[[2]string{unverified, "parser gave up: " + err.Error()}] = true
+		// x/net/html refuses more than 512 open elements. The tokenizer has no
+		// depth limit and yields every tag the tree builder would see, so it
+		// judges the same names and attributes (without namespaces, but svg
+		// and math are disallowed elements either way).
+		found[[2]string{unexpected, "judged by the tokenizer: " + err.Error()}] = true
+		tokenCheck(out, pol, found)
 		return found
 	}
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
-			name := n.Data
-			switch {
-			case n.Namespace != "":
-				found[[2]string{dangerous, "foreign element <" + n.Namespace + ":" + name + ">"}] = true
-			case pol.elements[name]:
-			case n.DataAtom != 0:
-				found[[2]string{dangerous, "disallowed element <" + name + ">"}] = true
-			default:
-				found[[2]string{unexpected, "unknown element name (inert)"}] = true
-			}
-			for _, a := range n.Attr {
-				key := strings.ToLower(a.Key)
-				switch {
-				case strings.HasPrefix(key, "on"):
-					found[[2]string{dangerous, "event handler " + key + " on <" + name + ">"}] = true
-				case key == "style":
-					found[[2]string{dangerous, "style on <" + name + ">"}] = true
-				case urlAttrs[key] && urlKind(a.Val) == "scheme":
-					found[[2]string{dangerous, "non-http(s) scheme in " + key + " on <" + name + ">"}] = true
-				case urlAttrs[key] && !pol.attrs[name][key]:
-					found[[2]string{dangerous, "URL attribute " + key + " on <" + name + ">"}] = true
-				case urlAttrs[key] && urlKind(a.Val) == "relative":
-					found[[2]string{unexpected, "relative URL in " + key + " on <" + name + ">"}] = true
-				case pol.attrs[name][key]:
-				default:
-					found[[2]string{unexpected, "attribute " + key + " on <" + name + ">"}] = true
-				}
-			}
+			judge(n.Data, n.DataAtom, n.Namespace, n.Attr, pol, found)
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			walk(c)
@@ -129,6 +106,54 @@ func check(out string, pol policy) map[[2]string]bool {
 		walk(n)
 	}
 	return found
+}
+
+// tokenCheck judges every start tag the tokenizer yields. A tokenizer error
+// other than the end of input is no verdict, and fails the run.
+func tokenCheck(out string, pol policy, found map[[2]string]bool) {
+	z := html.NewTokenizer(strings.NewReader(out))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			if err := z.Err(); err != io.EOF {
+				found[[2]string{unverified, "tokenizer gave up: " + err.Error()}] = true
+			}
+			return
+		case html.StartTagToken, html.SelfClosingTagToken:
+			t := z.Token()
+			judge(t.Data, t.DataAtom, "", t.Attr, pol, found)
+		}
+	}
+}
+
+func judge(name string, a atom.Atom, namespace string, attrs []html.Attribute, pol policy, found map[[2]string]bool) {
+	switch {
+	case namespace != "":
+		found[[2]string{dangerous, "foreign element <" + namespace + ":" + name + ">"}] = true
+	case pol.elements[name]:
+	case a != 0:
+		found[[2]string{dangerous, "disallowed element <" + name + ">"}] = true
+	default:
+		found[[2]string{unexpected, "unknown element name (inert)"}] = true
+	}
+	for _, at := range attrs {
+		key := strings.ToLower(at.Key)
+		switch {
+		case strings.HasPrefix(key, "on"):
+			found[[2]string{dangerous, "event handler " + key + " on <" + name + ">"}] = true
+		case key == "style":
+			found[[2]string{dangerous, "style on <" + name + ">"}] = true
+		case urlAttrs[key] && urlKind(at.Val) == "scheme":
+			found[[2]string{dangerous, "non-http(s) scheme in " + key + " on <" + name + ">"}] = true
+		case urlAttrs[key] && !pol.attrs[name][key]:
+			found[[2]string{dangerous, "URL attribute " + key + " on <" + name + ">"}] = true
+		case urlAttrs[key] && urlKind(at.Val) == "relative":
+			found[[2]string{unexpected, "relative URL in " + key + " on <" + name + ">"}] = true
+		case pol.attrs[name][key]:
+		default:
+			found[[2]string{unexpected, "attribute " + key + " on <" + name + ">"}] = true
+		}
+	}
 }
 
 // gstr decodes one golden string (go/tools/golden/php/lib.php).
@@ -248,14 +273,14 @@ func main() {
 				ex = ex[:200] + "..."
 			}
 			fmt.Printf("  %-10s %6d  %s  e.g. %q\n", f[0], counts[f], f[1], ex)
-			if f[0] == dangerous {
+			if f[0] == dangerous || f[0] == unverified {
 				failed = true
 			}
 		}
 	}
 	if failed {
-		fmt.Println("FAIL: a browser could act on PHP's output")
+		fmt.Println("FAIL: a browser could act on PHP's output, or an output could not be checked")
 		os.Exit(1)
 	}
-	fmt.Println("ok: no dangerous findings")
+	fmt.Println("ok: no dangerous or unverified findings")
 }

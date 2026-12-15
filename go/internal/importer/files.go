@@ -66,7 +66,7 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 			return fmt.Errorf("%s: %w", f.owner, err)
 		default:
 			rep.CopiedFiles++
-			dirs[filepath.Join(to, "media", filepath.Dir(f.path))] = true
+			addFolders(dirs, filepath.Join(to, "media"), f.path)
 		}
 	}
 
@@ -122,7 +122,7 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 	})
 	sorted = append(sorted, filepath.Join(to, "media"), filepath.Join(to, "chunks"), to)
 	for _, d := range sorted {
-		if err := store.SyncPath(d); err != nil {
+		if err := syncPath(d); err != nil {
 			return err
 		}
 	}
@@ -189,4 +189,17 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 		return errMismatch
 	}
 	return nil
+}
+
+// syncPath is store.SyncPath; a test records the folders it is given.
+var syncPath = store.SyncPath
+
+// addFolders records every folder between base and the file at rel, so each
+// folder the copy may have created gets its entry synced, not only the
+// deepest (uploads/2026/01/x.jpg creates uploads, uploads/2026 and
+// uploads/2026/01).
+func addFolders(dirs map[string]bool, base, rel string) {
+	for d := filepath.Dir(rel); d != "." && d != string(filepath.Separator); d = filepath.Dir(d) {
+		dirs[filepath.Join(base, d)] = true
+	}
 }
