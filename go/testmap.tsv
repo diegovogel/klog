@@ -725,24 +725,24 @@ tests/Feature/WebClippingModelTest.php		it should have a screenshot	pending		8
 tests/Unit/ExampleTest.php		that true is true	dropped		no behavior: it asserts true
 tests/Unit/HostValidatorTest.php	resolvePublic	it refuses an address that is not on the public internet	pending		8
 tests/Unit/HostValidatorTest.php	resolvePublic	it allows a public address	pending		8
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for null input	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for empty string	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for whitespace only input	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves allowed tags	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves links with allowed attributes	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves br tags	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed tags	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from allowed tags	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from links	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs in href	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs with whitespace	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves plain text	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips img tags	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips div and span tags but keeps content	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	pending		5
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	pending		5
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for null input	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for empty string	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for whitespace only input	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves allowed tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves links with allowed attributes	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves br tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from allowed tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from links	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs with whitespace	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves plain text	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips img tags	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips div and span tags but keeps content	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	pending		3
 tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	pending		6
 tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	pending		6
 tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	pending		6

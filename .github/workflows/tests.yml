@@ -40,6 +40,13 @@ jobs:
   go:
     runs-on: ubuntu-latest
 
+    # Dependencies come only from go/vendor and the toolchain only from setup-go:
+    # nothing is fetched while building or testing (architecture 13.1, section 16).
+    env:
+      GOFLAGS: -mod=vendor
+      GOPROXY: 'off'
+      GOTOOLCHAIN: local
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -80,15 +87,9 @@ jobs:
       # Includes the parity suite against PHP (its default target) and the testmap gate.
       - name: Run tests
         working-directory: go
-        env:
-          GOTOOLCHAIN: local
-          GOFLAGS: -mod=mod
         run: go test -race -shuffle=on ./...
 
       # Tests above parity/GO_PHASE are skipped on this target.
       - name: Run the parity suite against Go
         working-directory: go
-        env:
-          GOTOOLCHAIN: local
-          GOFLAGS: -mod=mod
         run: go test -race -shuffle=on ./parity/... -target=go
