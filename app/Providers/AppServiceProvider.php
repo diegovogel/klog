@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use App\Auth\TimingSafeUserProvider;
 use App\Listeners\StampAuthEpoch;
 use App\Models\User;
 use App\Services\AssetManifest;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -39,6 +41,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-app-settings', fn (User $user) => $user->isAdmin());
 
         Event::listen(Login::class, StampAuthEpoch::class);
+
+        // config/auth.php's users provider. Every failed login, unknown email
+        // included, then costs one password hash comparison (register row D31).
+        Auth::provider('timing-safe-eloquent', fn ($app, array $config) => new TimingSafeUserProvider($app['hash'], $config['model']));
 
         $this->configureDemoRateLimiters();
     }

@@ -40,11 +40,11 @@ class AccountSettingsController extends Controller
         // Rehashes the password, which voids every other device's remember cookie.
         Auth::logoutOtherDevices($request->validated('password'));
 
-        // Backend-agnostic invalidation: bump the per-user session epoch and
-        // keep the new value in this session, so EnsureUserActive logs out
-        // every other one. The remember token is not cycled, so the cookie
-        // the guard just re-issued for this device keeps working.
-        $request->session()->put('auth.epoch', $user->revokeSessions());
+        // Bump the session epoch and keep the new value in this session, so
+        // EnsureUserActive logs out every other one. The guard's rehash is a
+        // separate write because only the guard can re-issue this device's
+        // remember cookie; the token is not cycled so that cookie keeps working.
+        $request->session()->put('auth.epoch', $user->revokeSessions(everyDevice: false));
 
         $currentToken = $request->cookie('two_factor_remember');
         $query = $user->rememberedDevices();

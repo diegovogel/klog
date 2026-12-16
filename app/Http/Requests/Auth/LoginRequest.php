@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Auth;
 
-use App\Auth\TimingSafeUserProvider;
 use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
@@ -50,23 +49,17 @@ class LoginRequest extends FormRequest
     /**
      * Every failure (unknown email, deactivated account, wrong password) runs one
      * password hash comparison inside the guard's timebox, so the response time
-     * does not tell which emails have an account or which are deactivated.
+     * does not tell which emails have an account or which are deactivated. The
+     * users provider (TimingSafeUserProvider) covers the unknown email; checking
+     * isActive() only after the password comparison covers the deactivated one.
      */
     private function attemptLogin(): bool
     {
-        $guard = Auth::guard();
-        $provider = $guard->getProvider();
-        $guard->setProvider(new TimingSafeUserProvider($provider, app('hash')));
-
-        try {
-            return $guard->attemptWhen(
-                $this->only('email', 'password'),
-                fn (User $user): bool => $user->isActive(),
-                $this->boolean('remember'),
-            );
-        } finally {
-            $guard->setProvider($provider);
-        }
+        return Auth::attemptWhen(
+            $this->only('email', 'password'),
+            fn (User $user): bool => $user->isActive(),
+            $this->boolean('remember'),
+        );
     }
 
     public function ensureIsNotRateLimited(): void

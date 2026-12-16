@@ -61,7 +61,9 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // Eloquent's provider with a timing-safe retrieveByCredentials,
+            // registered in AppServiceProvider.
+            'driver' => 'timing-safe-eloquent',
             'model' => env('AUTH_MODEL', App\Models\User::class),
         ],
 

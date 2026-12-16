@@ -14,7 +14,6 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class User extends Authenticatable
@@ -97,11 +96,7 @@ class User extends Authenticatable
     public function deactivate(): void
     {
         DB::transaction(function () {
-            $this->revokeSessions([
-                'deactivated_at' => now(),
-                'remember_token' => Str::random(60),
-            ]);
-            $this->rememberedDevices()->delete();
+            $this->revokeSessions(['deactivated_at' => now()]);
             $this->invalidateSessions();
         });
     }
@@ -113,40 +108,44 @@ class User extends Authenticatable
      */
     public function changePassword(string $password): int
     {
-        return DB::transaction(function () use ($password): int {
-            $epoch = $this->revokeSessions([
-                'password' => Hash::make($password),
-                'remember_token' => Str::random(60),
-            ]);
-            $this->rememberedDevices()->delete();
-
-            return $epoch;
-        });
+        return $this->revokeSessions(['password' => $password]);
     }
 
     /**
-     * Revokes every session of this user: increments session_epoch in the
-     * same UPDATE that writes session_invalidated_at (and $attributes, given
-     * in stored form), then returns the new epoch read back in the same
-     * transaction. A session that should survive stores it as auth.epoch.
+     * The one writer of a revocation: increments session_epoch in the same
+     * UPDATE that writes session_invalidated_at (read by the pre-epoch fallback
+     * in EnsureUserActive) and $attributes, and returns the new epoch, read back
+     * in the same transaction. A session that should survive stores it as
+     * auth.epoch. With $everyDevice the remember token is cycled and every
+     * remembered 2FA device forgotten; log out other devices keeps both for the
+     * acting device and passes false.
      *
      * @param  array<string, mixed>  $attributes
      */
-    public function revokeSessions(array $attributes = []): int
+    public function revokeSessions(array $attributes = [], bool $everyDevice = true): int
     {
-        return DB::transaction(function () use ($attributes): int {
-            $columns = $attributes + ['session_invalidated_at' => now()];
+        return DB::transaction(function () use ($attributes, $everyDevice): int {
+            if ($everyDevice) {
+                $attributes['remember_token'] = Str::random(60);
+            }
+
+            // Filled through the model so casts apply (a password is hashed),
+            // then written with the increment in one UPDATE.
+            $this->forceFill($attributes + ['session_invalidated_at' => now()]);
+            $this->updateTimestamps();
 
             static::query()
                 ->whereKey($this->getKey())
-                ->update($columns + ['session_epoch' => DB::raw('session_epoch + 1')]);
+                ->update($this->getDirty() + ['session_epoch' => DB::raw('session_epoch + 1')]);
 
-            $epoch = (int) static::query()->whereKey($this->getKey())->value('session_epoch');
+            $this->forceFill(['session_epoch' => static::query()->whereKey($this->getKey())->value('session_epoch')])
+                ->syncOriginal();
 
-            $this->forceFill($columns + ['session_epoch' => $epoch]);
-            $this->syncOriginalAttributes(array_keys($columns + ['session_epoch' => $epoch]));
+            if ($everyDevice) {
+                $this->rememberedDevices()->delete();
+            }
 
-            return $epoch;
+            return $this->session_epoch;
         });
     }
 

@@ -30,10 +30,12 @@ class StampAuthEpoch
         // just checked. Reading the epoch again here could pick up a
         // revocation that committed after that check and let a session
         // authenticated by the revoked credential survive it.
-        request()->session()->put('auth.epoch', (int) $event->user->session_epoch);
+        request()->session()->put('auth.epoch', $event->user->session_epoch);
 
-        // Informational only: every session stamped here also has auth.epoch,
-        // so EnsureUserActive never judges it by this timestamp.
+        // Not read while auth.epoch is set. It keeps these sessions alive if
+        // the deploy is rolled back, since the previous release kills a session
+        // without it once the user has a session_invalidated_at. Drop it
+        // together with the pre-epoch fallback in EnsureUserActive.
         request()->session()->put('auth.created_at', now()->getTimestamp());
     }
 }

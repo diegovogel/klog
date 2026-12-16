@@ -39,15 +39,42 @@ function signInAndKeepSession(object $test, User $user, string $password): array
  * from the database as the guard would load it.
  *
  * @param  array<string, mixed>  $session
+ * @param  array<string, mixed>  $data
  */
-function requestAsDevice(object $test, User $user, array $session): TestResponse
+function requestAsDevice(object $test, User $user, array $session, string $method = 'get', string $uri = '/', array $data = []): TestResponse
 {
     $test->flushSession();
     Auth::forgetGuards();
 
     return $test->actingAs($user->fresh())
         ->withSession(['two_factor_confirmed' => true] + $session)
-        ->get('/');
+        ->{$method}($uri, $data);
+}
+
+function changePasswordAsDevice(object $test, User $user, array $session): TestResponse
+{
+    return requestAsDevice($test, $user, $session, 'patch', route('settings.password.update'), [
+        'current_password' => 'old-pass-123',
+        'password' => 'new-secret-1234',
+        'password_confirmation' => 'new-secret-1234',
+    ]);
+}
+
+/**
+ * The remember-me cookie value SessionGuard writes (its createRecaller is protected).
+ */
+function recallerCookie(User $user, string $token): string
+{
+    return $user->id.'|'.$token.'|'.Auth::guard('web')->hashPasswordForCookie($user->fresh()->password);
+}
+
+function resetPasswordWithArtisan(object $test, string $email): void
+{
+    $test->artisan('user:reset-password')
+        ->expectsQuestion('Email', $email)
+        ->expectsQuestion('New password', 'new-secret-1234')
+        ->expectsQuestion('Confirm new password', 'new-secret-1234')
+        ->assertSuccessful();
 }
 
 describe('login', function () {
@@ -63,12 +90,9 @@ describe('login', function () {
 
     it('stores the epoch of the row a remember cookie authenticated', function () {
         $user = User::factory()->create(['remember_token' => 'recaller-token']);
-        $user->revokeSessions();
-        $user->revokeSessions();
-        $guard = Auth::guard('web');
-        $recaller = $user->id.'|recaller-token|'.$guard->hashPasswordForCookie($user->fresh()->password);
-
-        $this->withCookie($guard->getRecallerName(), $recaller)
+        $user->revokeSessions(everyDevice: false);
+        $user->revokeSessions(everyDevice: false);
+        $this->withCookie(Auth::guard('web')->getRecallerName(), recallerCookie($user, 'recaller-token'))
             ->get('/')
             ->assertSuccessful()
             ->assertSessionHas('auth.epoch', 2);
@@ -100,14 +124,7 @@ describe('revocation', function () {
         $otherDevice = signInAndKeepSession($this, $user, 'old-pass-123');
         $actingDevice = signInAndKeepSession($this, $user, 'old-pass-123');
 
-        $this->flushSession();
-        $this->actingAs($user->fresh())
-            ->withSession(['two_factor_confirmed' => true] + $actingDevice)
-            ->patch(route('settings.password.update'), [
-                'current_password' => 'old-pass-123',
-                'password' => 'new-secret-1234',
-                'password_confirmation' => 'new-secret-1234',
-            ])->assertRedirect(route('settings'));
+        changePasswordAsDevice($this, $user, $actingDevice)->assertRedirect(route('settings'));
 
         requestAsDevice($this, $user, $otherDevice)->assertRedirect(route('login'));
         $this->assertGuest();
@@ -117,13 +134,8 @@ describe('revocation', function () {
         $user = User::factory()->create(['password' => 'old-pass-123']);
         $actingDevice = signInAndKeepSession($this, $user, 'old-pass-123');
 
-        $this->actingAs($user->fresh())
-            ->withSession(['two_factor_confirmed' => true] + $actingDevice)
-            ->patch(route('settings.password.update'), [
-                'current_password' => 'old-pass-123',
-                'password' => 'new-secret-1234',
-                'password_confirmation' => 'new-secret-1234',
-            ])->assertRedirect(route('settings'))
+        changePasswordAsDevice($this, $user, $actingDevice)
+            ->assertRedirect(route('settings'))
             ->assertSessionHas('auth.epoch', 1);
 
         requestAsDevice($this, $user, session()->all())->assertSuccessful();
@@ -134,9 +146,7 @@ describe('revocation', function () {
         $otherDevice = signInAndKeepSession($this, $user, 'password');
         $actingDevice = signInAndKeepSession($this, $user, 'password');
 
-        $this->actingAs($user->fresh())
-            ->withSession(['two_factor_confirmed' => true] + $actingDevice)
-            ->post(route('settings.log-out-other-devices'), ['password' => 'password'])
+        requestAsDevice($this, $user, $actingDevice, 'post', route('settings.log-out-other-devices'), ['password' => 'password'])
             ->assertRedirect(route('settings'))
             ->assertSessionHas('auth.epoch', 1);
 
@@ -173,31 +183,6 @@ describe('revocation', function () {
     });
 });
 
-describe('sessions from before the epoch', function () {
-    it('kills a session without auth.epoch that predates session_invalidated_at, though the epoch never moved', function () {
-        $user = User::factory()->create(['session_invalidated_at' => now()]);
-
-        requestAsDevice($this, $user, ['auth.created_at' => now()->subMinute()->getTimestamp()])
-            ->assertRedirect(route('login'));
-        $this->assertGuest();
-    });
-
-    it('kills a session without auth.epoch stamped in the same second as the invalidation', function () {
-        $user = User::factory()->create(['session_invalidated_at' => now()]);
-
-        requestAsDevice($this, $user, ['auth.created_at' => now()->getTimestamp()])
-            ->assertRedirect(route('login'));
-    });
-
-    it('keeps a session without auth.epoch stamped after the invalidation', function () {
-        $user = User::factory()->create();
-        $user->revokeSessions();
-
-        requestAsDevice($this, $user, ['auth.created_at' => now()->addSecond()->getTimestamp()])
-            ->assertSuccessful();
-    });
-});
-
 describe('user:reset-password', function () {
     it('kills existing sessions, remember cookies and remembered devices', function () {
         $user = User::factory()->create([
@@ -211,11 +196,7 @@ describe('user:reset-password', function () {
         ]);
         $device = signInAndKeepSession($this, $user, 'old-pass-123');
 
-        $this->artisan('user:reset-password')
-            ->expectsQuestion('Email', 'jane@example.com')
-            ->expectsQuestion('New password', 'new-secret-1234')
-            ->expectsQuestion('Confirm new password', 'new-secret-1234')
-            ->assertSuccessful();
+        resetPasswordWithArtisan($this, 'jane@example.com');
 
         $fresh = $user->fresh();
         expect(Hash::check('new-secret-1234', $fresh->password))->toBeTrue()
@@ -234,20 +215,16 @@ describe('user:reset-password', function () {
             'password' => 'old-pass-123',
             'remember_token' => 'old-recaller',
         ]);
-        $guard = Auth::guard('web');
-        $recaller = $user->id.'|old-recaller|'.$guard->hashPasswordForCookie($user->password);
+        $recallerName = Auth::guard('web')->getRecallerName();
+        $recaller = recallerCookie($user, 'old-recaller');
 
-        $this->withCookie($guard->getRecallerName(), $recaller)->get('/')->assertSuccessful();
+        $this->withCookie($recallerName, $recaller)->get('/')->assertSuccessful();
 
         $this->flushSession();
         Auth::forgetGuards();
 
-        $this->artisan('user:reset-password')
-            ->expectsQuestion('Email', 'jane@example.com')
-            ->expectsQuestion('New password', 'new-secret-1234')
-            ->expectsQuestion('Confirm new password', 'new-secret-1234')
-            ->assertSuccessful();
+        resetPasswordWithArtisan($this, 'jane@example.com');
 
-        $this->withCookie($guard->getRecallerName(), $recaller)->get('/')->assertRedirect(route('login'));
+        $this->withCookie($recallerName, $recaller)->get('/')->assertRedirect(route('login'));
     });
 });

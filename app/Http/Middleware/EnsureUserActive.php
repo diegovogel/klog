@@ -36,7 +36,7 @@ class EnsureUserActive
         $epoch = $request->session()->get('auth.epoch');
 
         if ($epoch !== null) {
-            return (int) $epoch < (int) $user->session_epoch;
+            return (int) $epoch < $user->session_epoch;
         }
 
         // Fallback for sessions created before session_epoch existed, so the

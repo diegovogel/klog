@@ -3,75 +3,57 @@
 use App\Models\User;
 use App\Models\UserInvite;
 use App\Services\UserInviteService;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportException;
 
 beforeEach(function () {
-    $this->admin = User::factory()->admin()->create(['password' => 'password']);
+    $this->admin = User::factory()->admin()->create();
     $this->actingAs($this->admin)->withSession(['two_factor_confirmed' => true]);
 });
 
 describe('resending an invite when the mail fails', function () {
-    it('shows the fixed text, logs the failure and hides the transport message', function () {
+    it('shows the fixed text, reports the failure and hides its message', function (Throwable $failure) {
+        Exceptions::fake();
         $user = User::factory()->create();
         UserInvite::factory()->for($user)->create();
 
         $this->mock(UserInviteService::class)
             ->shouldReceive('resend')
             ->once()
-            ->andThrow(new TransportException('smtp.internal.example refused AUTH'));
-
-        Log::shouldReceive('error')
-            ->atLeast()->once()
-            ->withArgs(fn ($message) => str_contains((string) $message, 'smtp.internal.example refused AUTH'));
-        Log::shouldReceive('channel', 'stack', 'debug', 'info', 'warning')->zeroOrMoreTimes()->andReturnSelf();
+            ->andThrow($failure);
 
         $this->post(route('settings.users.resend-invite', $user))
             ->assertRedirect(route('settings'))
             ->assertSessionHasErrors(['invite' => 'Could not send the invitation. Check the mail configuration and try again.']);
 
+        Exceptions::assertReported($failure::class);
+
         $this->get(route('settings'))
             ->assertSee('Could not send the invitation. Check the mail configuration and try again.')
-            ->assertDontSee('smtp.internal.example');
-    });
+            ->assertDontSee('10.0.0.5');
+    })->with([
+        'a mail transport failure' => [new TransportException('smtp at 10.0.0.5 refused AUTH')],
+        'a plain runtime exception' => [new RuntimeException('SMTP outage at 10.0.0.5')],
+    ]);
 
-    it('hides the message of a plain runtime exception from the mailer', function () {
-        $user = User::factory()->create();
-        UserInvite::factory()->for($user)->create();
-
-        $this->mock(UserInviteService::class)
-            ->shouldReceive('resend')
-            ->once()
-            ->andThrow(new RuntimeException('SMTP outage at 10.0.0.5'));
-
-        $this->post(route('settings.users.resend-invite', $user))
-            ->assertSessionHasErrors(['invite' => 'Could not send the invitation. Check the mail configuration and try again.']);
-    });
-
-    it('still shows the refusal for a deactivated user', function () {
+    it('still shows the refusal', function (Closure $invitee, string $message) {
         Mail::fake();
-        $user = User::factory()->deactivated()->create();
-        UserInvite::factory()->for($user)->create();
 
-        $this->post(route('settings.users.resend-invite', $user))
-            ->assertSessionHasErrors(['invite' => 'Reactivate the user before resending their invite.']);
-    });
-
-    it('still shows the refusal for a user who was never invited', function () {
-        Mail::fake();
-        $user = User::factory()->create();
-
-        $this->post(route('settings.users.resend-invite', $user))
-            ->assertSessionHasErrors(['invite' => 'This user was not invited; cannot resend an invite.']);
-    });
-
-    it('still shows the refusal for an invite already accepted', function () {
-        Mail::fake();
-        $user = User::factory()->create();
-        UserInvite::factory()->for($user)->create(['accepted_at' => now()]);
-
-        $this->post(route('settings.users.resend-invite', $user))
-            ->assertSessionHasErrors(['invite' => 'User has already accepted their invite.']);
-    });
+        $this->post(route('settings.users.resend-invite', $invitee()))
+            ->assertSessionHasErrors(['invite' => $message]);
+    })->with([
+        'for a deactivated user' => [
+            fn () => tap(User::factory()->deactivated()->create(), fn (User $user) => UserInvite::factory()->for($user)->create()),
+            'Reactivate the user before resending their invite.',
+        ],
+        'for a user who was never invited' => [
+            fn () => User::factory()->create(),
+            'This user was not invited; cannot resend an invite.',
+        ],
+        'for an invite already accepted' => [
+            fn () => tap(User::factory()->create(), fn (User $user) => UserInvite::factory()->for($user)->create(['accepted_at' => now()])),
+            'User has already accepted their invite.',
+        ],
+    ]);
 });

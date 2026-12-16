@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Illuminate\Auth\EloquentUserProvider;
 use Illuminate\Auth\Events\Attempting;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -9,117 +8,68 @@ use Illuminate\Hashing\HashManager;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Testing\TestResponse;
 
 /**
- * Records the order of auth events and password hash comparisons. The Attempting,
- * Failed and Login events all fire inside SessionGuard's timebox, so a comparison
- * logged between them ran inside it too.
+ * Records the order of auth events and password hash comparisons, and the hash
+ * each comparison used. The Attempting, Failed and Login events all fire inside
+ * SessionGuard's timebox, so a comparison logged between them ran inside it too.
+ *
+ * @return object{steps: ArrayObject, hashes: ArrayObject}
  */
-/**
- * The hashes the recording hasher compared against, in order.
- */
-function loginTimingComparedHashes(bool $reset = false): ArrayObject
+function loginTimingRecorder(): object
 {
-    static $hashes;
+    $recorder = (object) ['steps' => new ArrayObject, 'hashes' => new ArrayObject];
 
-    if ($reset || $hashes === null) {
-        $hashes = new ArrayObject;
-    }
-
-    return $hashes;
-}
-
-function loginTimingRecordSteps(): ArrayObject
-{
-    $steps = new ArrayObject;
-    loginTimingComparedHashes(reset: true);
-
-    $hasher = new class(app(), $steps) extends HashManager
+    Hash::swap(new class(app(), $recorder) extends HashManager
     {
-        public function __construct($container, private ArrayObject $steps)
+        public function __construct($container, private object $recorder)
         {
             parent::__construct($container);
         }
 
         public function check(#[SensitiveParameter] $value, $hashedValue, array $options = [])
         {
-            $this->steps[] = 'check';
-            loginTimingComparedHashes()->append($hashedValue);
+            $this->recorder->steps[] = 'check';
+            $this->recorder->hashes[] = $hashedValue;
 
             return parent::check($value, $hashedValue, $options);
         }
-    };
-
-    Hash::swap($hasher);
+    });
     Auth::forgetGuards();
 
-    Event::listen(Attempting::class, fn () => $steps[] = 'attempting');
-    Event::listen(Failed::class, fn () => $steps[] = 'failed');
-    Event::listen(Login::class, fn () => $steps[] = 'login');
+    Event::listen(Attempting::class, fn () => $recorder->steps[] = 'attempting');
+    Event::listen(Failed::class, fn () => $recorder->steps[] = 'failed');
+    Event::listen(Login::class, fn () => $recorder->steps[] = 'login');
 
-    return $steps;
-}
-
-function loginTimingPost(string $email, string $password): TestResponse
-{
-    return test()->post('/login', ['email' => $email, 'password' => $password]);
+    return $recorder;
 }
 
 describe('login timing', function () {
-    it('compares one password hash inside the timebox for an unknown email', function () {
-        $steps = loginTimingRecordSteps();
+    it('compares one password hash inside the timebox for every failure', function (Closure $credentials) {
+        [$email, $password] = $credentials();
+        $recorder = loginTimingRecorder();
 
-        loginTimingPost('nobody@example.com', 'secret123')
+        $this->post('/login', ['email' => $email, 'password' => $password])
             ->assertSessionHasErrors(['email' => __('auth.failed')]);
 
-        expect($steps->getArrayCopy())->toBe(['attempting', 'check', 'failed']);
-        // The dummy hash must cost what a real one does under the configured rounds.
-        expect(loginTimingComparedHashes())->toHaveCount(1)
-            ->and(Hash::needsRehash(loginTimingComparedHashes()[0]))->toBeFalse();
+        expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'check', 'failed'])
+            // The dummy hash for an unknown email must cost what a real one does.
+            ->and(Hash::needsRehash($recorder->hashes[0]))->toBeFalse();
         $this->assertGuest();
-    });
-
-    it('compares one password hash inside the timebox for a deactivated user with the right password', function () {
-        $user = User::factory()->deactivated()->create(['password' => 'secret123']);
-        $steps = loginTimingRecordSteps();
-
-        loginTimingPost($user->email, 'secret123')
-            ->assertSessionHasErrors(['email' => __('auth.failed')]);
-
-        expect($steps->getArrayCopy())->toBe(['attempting', 'check', 'failed']);
-        $this->assertGuest();
-    });
-
-    it('compares one password hash inside the timebox for a deactivated user with a wrong password', function () {
-        $user = User::factory()->deactivated()->create(['password' => 'secret123']);
-        $steps = loginTimingRecordSteps();
-
-        loginTimingPost($user->email, 'wrong-password')
-            ->assertSessionHasErrors(['email' => __('auth.failed')]);
-
-        expect($steps->getArrayCopy())->toBe(['attempting', 'check', 'failed']);
-        $this->assertGuest();
-    });
-
-    it('compares one password hash inside the timebox for a wrong password', function () {
-        $user = User::factory()->create(['password' => 'secret123']);
-        $steps = loginTimingRecordSteps();
-
-        loginTimingPost($user->email, 'wrong-password')
-            ->assertSessionHasErrors(['email' => __('auth.failed')]);
-
-        expect($steps->getArrayCopy())->toBe(['attempting', 'check', 'failed']);
-        $this->assertGuest();
-    });
+    })->with([
+        'an unknown email' => [fn () => ['nobody@example.com', 'secret123']],
+        'a deactivated user with the right password' => [fn () => [User::factory()->deactivated()->create(['password' => 'secret123'])->email, 'secret123']],
+        'a deactivated user with a wrong password' => [fn () => [User::factory()->deactivated()->create(['password' => 'secret123'])->email, 'wrong-password']],
+        'a wrong password' => [fn () => [User::factory()->create(['password' => 'secret123'])->email, 'wrong-password']],
+    ]);
 
     it('logs in an active user with the right password after one comparison', function () {
         $user = User::factory()->create(['password' => 'secret123']);
-        $steps = loginTimingRecordSteps();
+        $recorder = loginTimingRecorder();
 
-        loginTimingPost($user->email, 'secret123')->assertRedirect('/');
+        $this->post('/login', ['email' => $user->email, 'password' => 'secret123'])->assertRedirect('/');
 
-        expect($steps->getArrayCopy())->toBe(['attempting', 'check', 'login']);
+        expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'check', 'login']);
         $this->assertAuthenticatedAs($user);
     });
 
@@ -127,28 +77,21 @@ describe('login timing', function () {
         $user = User::factory()->create();
         User::query()->whereKey($user->id)->update(['password' => password_hash('secret123', PASSWORD_BCRYPT, ['cost' => 5])]);
 
-        loginTimingPost($user->email, 'secret123')->assertRedirect('/');
+        $this->post('/login', ['email' => $user->email, 'password' => 'secret123'])->assertRedirect('/');
 
         $stored = $user->fresh()->password;
         expect(password_get_info($stored)['options']['cost'])->toBe((int) config('hashing.bcrypt.rounds'))
             ->and(Hash::check('secret123', $stored))->toBeTrue();
     });
 
-    it('puts the guard user provider back after the attempt', function () {
-        $user = User::factory()->create(['password' => 'secret123']);
-
-        loginTimingPost($user->email, 'wrong-password');
-
-        expect(Auth::guard()->getProvider())->toBeInstanceOf(EloquentUserProvider::class);
-    });
-
     it('throttles unknown emails like known ones', function () {
         for ($i = 0; $i < 5; $i++) {
-            loginTimingPost('nobody@example.com', 'secret123')
+            $this->post('/login', ['email' => 'nobody@example.com', 'password' => 'secret123'])
                 ->assertSessionHasErrors(['email' => __('auth.failed')]);
         }
 
-        loginTimingPost('nobody@example.com', 'secret123')->assertSessionHasErrors('email');
+        $this->post('/login', ['email' => 'nobody@example.com', 'password' => 'secret123'])
+            ->assertSessionHasErrors('email');
 
         expect(session('errors')->get('email')[0])->toContain('Too many login attempts');
     });

@@ -23,7 +23,7 @@
       "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
       "app/Http/Controllers/TwoFactorSettingsController.php": "81aa361da320eb933401092ed4df668635851b0f23f0b934166b0fb21ef28b02",
       "app/Http/Requests/Auth/AcceptInviteRequest.php": "9efdd23543858a2ddbe131266042ce3dd6e75870ee2ee8192d3b95d370536dd9",
-      "app/Http/Requests/Auth/LoginRequest.php": "2f5a7e7590aad2e16b3474333de3c57de80666a84ebd729047dbed0fcebc4c2e",
+      "app/Http/Requests/Auth/LoginRequest.php": "083a1e3f2f07769472a34da1a6b60728832be81a71060d7920e5a6a6f0f1227f",
       "app/Http/Requests/Auth/TwoFactorChallengeRequest.php": "3fe57f92edadd9b5bfde8305d676e893f2ced4e91b537e7d2084deda64195309",
       "app/Http/Requests/CancelUploadRequest.php": "928796f03e217632ead293bece9b538496a8280398b37c6122a88f943e148e4b",
       "app/Http/Requests/CheckUrlRequest.php": "e149ccf205a256b2e952a5ffdb9d2bd46c17c6509cb2996f2935ac57794e27da",
