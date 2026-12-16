@@ -54,3 +54,9 @@ func (s *Server) login(_ http.ResponseWriter, rq *Request) error {
 	}
 	return ErrNotPorted
 }
+
+// logout is LoginController::logout. Phase 4 (S6) ports it.
+func (s *Server) logout(http.ResponseWriter, *Request) error { return ErrNotPorted }
+
+// demoLogin is DemoLoginController::store. Phase 4 (S6) ports it.
+func (s *Server) demoLogin(http.ResponseWriter, *Request) error { return ErrNotPorted }

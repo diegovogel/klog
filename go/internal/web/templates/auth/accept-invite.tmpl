@@ -1,0 +1,49 @@
+{{define "title"}}Accept invitation - {{.AppName}}{{end}}
+{{- define "content"}}
+    <div class="login-page">
+        <div class="login-card">
+            <div class="login-card__header">
+                <h1 class="login-card__logo">{{.AppName}}</h1>
+                <p class="login-card__tagline">You've been invited. Set your name and password to finish.</p>
+            </div>
+
+            <form method="POST" action="{{route "invites.accept" .Token}}">
+                <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+
+                <div class="form-group">
+                    <label for="invite-email" class="form-label">Email</label>
+                    <input id="invite-email" type="email" class="form-input"
+                           value="{{.Email}}" disabled readonly>
+                </div>
+
+                <div class="form-group">
+                    <label for="invite-name" class="form-label">Name</label>
+                    {{/* old('name', $invite->user->name): an old value wins even when it is null, and prints only when it is a string (D45). */ -}}
+                    <input id="invite-name" name="name" type="text" class="form-input"
+                           value="{{if .Old.Has "name"}}{{.Old.String "name"}}{{else}}{{.Name}}{{end}}" required autofocus>
+                    {{if .Errors.Has "name"}}
+                    <span class="form-error">{{.Errors.First "name"}}</span>
+                    {{end}}
+                </div>
+
+                <div class="form-group">
+                    <label for="invite-password" class="form-label">Password</label>
+                    <input id="invite-password" name="password" type="password" class="form-input"
+                           autocomplete="new-password" required>
+                    {{if .Errors.Has "password"}}
+                    <span class="form-error">{{.Errors.First "password"}}</span>
+                    {{end}}
+                </div>
+
+                <div class="form-group">
+                    <label for="invite-password-confirm" class="form-label">Confirm password</label>
+                    <input id="invite-password-confirm" name="password_confirmation" type="password"
+                           class="form-input" autocomplete="new-password" required>
+                </div>
+
+                <button type="submit" class="btn btn--primary btn--block">Accept &amp; log in</button>
+            </form>
+        </div>
+    </div>
+{{end}}
+{{- template "components/layouts/public" .}}

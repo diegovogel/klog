@@ -348,11 +348,6 @@ func (h *rowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Steps that are pass-throughs until phase 4 (EnsureUserActive.php,
-// EnsureTwoFactorChallenge.php).
-func (s *Server) stepUserActive(http.ResponseWriter, *Request) error { return nil }
-func (s *Server) stepTwoFactor(http.ResponseWriter, *Request) error  { return nil }
-
 // stepAdmin is RequireAdmin: abort(403).
 func (s *Server) stepAdmin(_ http.ResponseWriter, rq *Request) error {
 	if rq.User == nil || rq.User.Role != store.RoleAdmin {

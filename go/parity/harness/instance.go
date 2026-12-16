@@ -139,7 +139,12 @@ func (i *Instance) startGo() (*process, error) {
 	}
 	i.env = goEnv(goEnvSpec{dataDir: dataDir, mailPort: i.Mail.Port, demo: i.opts.Demo})
 	maps.Copy(i.env, goOverrides(i.opts.Env))
-	i.Fixtures = goWriter{}
+	// The app creates the database as it starts; the writer is used after.
+	w, err := newGoWriter(filepath.Join(dataDir, "klog.sqlite"), i.env["KLOG_SECRET"])
+	if err != nil {
+		return nil, err
+	}
+	i.Fixtures = w
 	return startProcess(processSpec{
 		argv:    []string{i.tpl.binary, "serve"},
 		dir:     i.Root,
@@ -156,7 +161,7 @@ type goEnvSpec struct {
 }
 
 // goEnv is the Go app's whole environment, built from scratch (architecture
-// section 7). The secret is fixed: the Go-schema fixture writer of phase 3
+// section 7). The secret is fixed: the Go-schema fixture writer (goWriter)
 // seals 2FA columns with it.
 func goEnv(s goEnvSpec) map[string]string {
 	return map[string]string{

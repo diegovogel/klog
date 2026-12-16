@@ -59,6 +59,9 @@ type reqState struct {
 	// noSession: a global 413 answered, which in PHP comes before
 	// StartSession, so the session is not saved.
 	noSession bool
+	// rememberTried: the remember cookie was looked at, which Laravel does
+	// at most once a request (SessionGuard::$recallAttempted).
+	rememberTried bool
 }
 
 type stateKey struct{}

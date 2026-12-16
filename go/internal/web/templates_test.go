@@ -37,6 +37,8 @@ func pageModels(s *web.Server) map[string][2]any {
 		"health-up":       {web.HealthPage{}, web.HealthPage{AppName: "Klog", Exception: true, RenderedMs: 3}},
 		"errors/fallback": {web.ErrorPage{}, web.ErrorPage{Code: 400, Title: "Bad Request", Message: "message"}},
 	}
+	out["auth/two-factor-challenge"] = [2]any{web.ChallengePage{}, web.ChallengePage{Page: page, Email: true, RememberDays: 30}}
+	out["auth/accept-invite"] = [2]any{web.AcceptInvitePage{}, web.AcceptInvitePage{Page: page, Token: "tok", Email: "a@example.test", Name: "Ana"}}
 	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503", "minimal"} {
 		out["errors/"+code] = [2]any{web.ErrorPage{}, web.ErrorPage{Code: 500, Title: "Title", Message: "message"}}
 	}
@@ -100,6 +102,8 @@ func TestTemplates_EscapeEveryField(t *testing.T) {
 	}
 	renders := map[string]any{
 		"auth/login":                web.LoginPage{Page: page, DemoLoginAvailable: true, DemoEmail: hostile, DemoPassword: hostile},
+		"auth/two-factor-challenge": web.ChallengePage{Page: page, Email: true, RememberDays: 30},
+		"auth/accept-invite":        web.AcceptInvitePage{Page: page, Token: hostile, Email: hostile, Name: hostile},
 		"offline":                   web.OfflinePage{Page: page},
 		"health-up":                 web.HealthPage{AppName: hostile, Exception: true, RenderedMs: 3},
 		"components/layouts/app":    page,
@@ -119,6 +123,77 @@ func TestTemplates_EscapeEveryField(t *testing.T) {
 		}
 		if strings.Contains(string(b), "<script>alert") || strings.Contains(string(b), "' onmouseover='") {
 			t.Errorf("%s prints a field unescaped", name)
+		}
+	}
+}
+
+// The challenge page names the method in its text and in its script, and
+// offers a resend only for email (two-factor-challenge.blade.php).
+func TestTemplates_ChallengePageFollowsTheMethod(t *testing.T) {
+	s := server(t, testkit.New(t))
+	page := web.Page{AppName: "Klog", Locale: "en", CSRF: "token", Assets: s.Assets(), Flash: web.FlashView{Status: "A new code has been sent to your email."}}
+	for _, email := range []bool{true, false} {
+		b, err := s.Render("auth/two-factor-challenge", web.ChallengePage{Page: page, Email: email, RememberDays: 14})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(b)
+		sentence, other := "A verification code has been sent to your email.", "Enter the code from your authenticator app."
+		if !email {
+			sentence, other = other, sentence
+		}
+		for _, want := range []string{
+			"<title>Two-Factor Authentication - Klog</title>",
+			"\n                        " + sentence + "\n",
+			"instructions.textContent = \n                    '" + sentence + "';",
+			"Remember this device for 14 days",
+			`<form method="POST"` + "\n" + `                  action="/two-factor/challenge"`,
+			`<form method="POST" action="/logout" style="display: inline;">`,
+			`<div class="alert alert--success">A new code has been sent to your email.</div>`,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("email %v: no %q", email, want)
+			}
+		}
+		if strings.Contains(got, other) {
+			t.Errorf("email %v: the page also says %q", email, other)
+		}
+		if strings.Contains(got, `action="/two-factor/resend"`) != email {
+			t.Errorf("email %v: resend form shown %v", email, !email)
+		}
+	}
+}
+
+// The name field prints an old value only when it is a string, and the
+// user's name when there is no old value (D45).
+func TestTemplates_AcceptInviteNameField(t *testing.T) {
+	s := server(t, testkit.New(t))
+	field := func(old validate.Input) string {
+		b, err := s.Render("auth/accept-invite", web.AcceptInvitePage{
+			Page:  web.Page{AppName: "Klog", Locale: "en", CSRF: "token", Assets: s.Assets(), Old: web.NewOldView(old)},
+			Token: "a/b c", Email: "ana@example.test", Name: "Ana",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := string(b)
+		if !strings.Contains(got, `action="/invites/a%2Fb%20c"`) || !strings.Contains(got, `value="ana@example.test" disabled readonly`) {
+			t.Errorf("form action or email missing:\n%s", got)
+		}
+		_, rest, _ := strings.Cut(got, `id="invite-name"`)
+		_, rest, _ = strings.Cut(rest, `value="`)
+		v, _, _ := strings.Cut(rest, `"`)
+		return v
+	}
+	var none, str, arr validate.Input
+	str.Set("name", validate.StringValue("Ana B"))
+	arr.Set("name", validate.Value{Kind: validate.KindMap})
+	for _, c := range []struct {
+		old  validate.Input
+		want string
+	}{{none, "Ana"}, {str, "Ana B"}, {arr, ""}} {
+		if got := field(c.old); got != c.want {
+			t.Errorf("name field %q, want %q", got, c.want)
 		}
 	}
 }
@@ -150,7 +225,7 @@ func TestViewModels_NoRawHTMLFields(t *testing.T) {
 			walk(path+"[]", ty.Elem())
 		}
 	}
-	for _, v := range []any{web.Page{}, web.LoginPage{}, web.OfflinePage{}, web.ErrorPage{}, web.HealthPage{}} {
+	for _, v := range []any{web.Page{}, web.LoginPage{}, web.ChallengePage{}, web.AcceptInvitePage{}, web.OfflinePage{}, web.ErrorPage{}, web.HealthPage{}} {
 		ty := reflect.TypeOf(v)
 		walk(ty.Name(), ty)
 	}
