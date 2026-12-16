@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -104,14 +105,7 @@ func (s *Server) funcs() template.FuncMap {
 		"ucfirst":    tmplUcfirst,
 		"dateYMD":    func(t time.Time) string { return t.UTC().Format("2006-01-02") },
 		"dateMJY":    func(t time.Time) string { return t.UTC().Format("Jan 2, 2006") },
-		"contains": func(list []string, s string) bool {
-			for _, x := range list {
-				if x == s {
-					return true
-				}
-			}
-			return false
-		},
+		"contains":   slices.Contains[[]string],
 	}
 }
 

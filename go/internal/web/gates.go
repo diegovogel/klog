@@ -71,34 +71,12 @@ func (s *Server) stepAuth(w http.ResponseWriter, rq *Request) error {
 // limiters are keyed by md5 of their name and the IP, and exist only in
 // demo mode (Limit::none() otherwise, which sends no headers).
 func (s *Server) stepThrottle(w http.ResponseWriter, rq *Request) error {
-	var key string
-	var maxAttempts int
-	switch name := rq.Route.Limit; name {
-	case LimitDemoWrites, LimitDemoChunks:
-		if !s.d.Demo.On() {
-			return nil
-		}
-		maxAttempts = demo.WritesPerMinute
-		if name == LimitDemoChunks {
-			maxAttempts = demo.ChunksPerMinute
-		}
-		sum := md5.Sum([]byte(name + rq.ClientIP.String()))
-		key = hex.EncodeToString(sum[:])
-	default:
-		n, err := strconv.Atoi(name)
-		if err != nil {
-			return err
-		}
-		maxAttempts = n
-		signature := "|" + rq.ClientIP.String()
-		if rq.User != nil {
-			signature = strconv.FormatInt(rq.User.ID, 10)
-		}
-		sum := sha1.Sum([]byte(signature))
-		key = hex.EncodeToString(sum[:])
+	key, maxAttempts, apply, err := s.throttleKey(rq)
+	if err != nil || !apply {
+		return err
 	}
 	var d store.Decision
-	err := s.d.DB.Write(rq.R.Context(), func(tx *store.Tx) error {
+	err = s.d.DB.Write(rq.R.Context(), func(tx *store.Tx) error {
 		var err error
 		d, err = store.Attempt(tx.Context(), tx, key, maxAttempts, time.Minute, rq.Now)
 		return err
@@ -117,6 +95,34 @@ func (s *Server) stepThrottle(w http.ResponseWriter, rq *Request) error {
 		"Retry-After":       {strconv.FormatInt(retry, 10)},
 		"X-Ratelimit-Reset": {strconv.FormatInt(rq.Now.Unix()+retry, 10)},
 	}}
+}
+
+// throttleKey is the limiter key and limit of the row's throttle, and
+// whether it applies at all.
+func (s *Server) throttleKey(rq *Request) (key string, maxAttempts int, apply bool, err error) {
+	switch name := rq.Route.Limit; name {
+	case LimitDemoWrites, LimitDemoChunks:
+		if !s.d.Demo.On() {
+			return "", 0, false, nil
+		}
+		maxAttempts = demo.WritesPerMinute
+		if name == LimitDemoChunks {
+			maxAttempts = demo.ChunksPerMinute
+		}
+		sum := md5.Sum([]byte(name + rq.ClientIP.String()))
+		return hex.EncodeToString(sum[:]), maxAttempts, true, nil
+	default:
+		n, err := strconv.Atoi(name)
+		if err != nil {
+			return "", 0, false, err
+		}
+		signature := "|" + rq.ClientIP.String()
+		if rq.User != nil {
+			signature = strconv.FormatInt(rq.User.ID, 10)
+		}
+		sum := sha1.Sum([]byte(signature))
+		return hex.EncodeToString(sum[:]), n, true, nil
+	}
 }
 
 // bindings resolve the route wildcards SubstituteBindings loads.
@@ -148,7 +154,7 @@ var bindings = map[string]func(rq *Request, s *Server, key string) (bool, error)
 // a 404 with Laravel's model message.
 func (s *Server) stepBindings(_ http.ResponseWriter, rq *Request) error {
 	for _, name := range rq.Route.Bind {
-		key := rq.R.PathValue(name)
+		key := rq.PathValue(name)
 		ok, err := bindings[name](rq, s, key)
 		if err != nil {
 			return err

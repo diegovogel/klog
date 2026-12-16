@@ -140,6 +140,9 @@ func TestCsrf_CSRF_AcceptsTheTokenFromTheXCSRFTOKENHeader(t *testing.T) {
 	expectRedirect(t, postLogin(t, cl, "", map[string]string{"X-CSRF-TOKEN": "valid"}, ""))
 }
 
+// PHP's test sends the encrypted XSRF-TOKEN cookie value Laravel used to
+// accept; Go never decrypts the header, so the raw token stands in here.
+// parity/csrf_test.go sends the encrypted form to both apps.
 func TestCsrf_CSRF_RefusesATokenSentOnlyInXXSRFTOKEN(t *testing.T) {
 	cl := csrfClient(t)
 	postLogin(t, cl, "", map[string]string{"X-XSRF-TOKEN": "valid"}, "").Status(419)

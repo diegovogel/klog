@@ -23,9 +23,9 @@ import (
 	"github.com/diegovogel/klog/internal/web/static"
 )
 
-// Deps is what the server needs, built by cli serve (and testkit). It
-// stands in for 9.1's web.New(a *app.App): app has no data root, session
-// store or demo policy, and app may not import web.
+// Deps is what the server needs, built by cli serve (and testkit) from an
+// *app.App and the embedded trees. It stands in for 9.1's
+// web.New(a *app.App), which would take those fields from the App itself.
 type Deps struct {
 	Config    *config.Config
 	DB        *store.DB

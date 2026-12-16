@@ -62,7 +62,7 @@ func (s *Server) serve(w http.ResponseWriter, rq *Request) {
 	}
 	// ValidatePostSize compares CONTENT_LENGTH only.
 	if r.ContentLength > s.d.Config.Uploads.MaxRequestSize {
-		s.respondError(w, rq, http.StatusRequestEntityTooLarge, "The POST data is too large.", nil)
+		s.tooLarge(w, rq, msgPostTooLarge)
 		return
 	}
 	if !st.publicHit {
@@ -136,8 +136,8 @@ func (s *Server) readEarly(rq *Request) error {
 		if err != nil {
 			return err
 		}
-		rq.st.form = body
-		keys += validate.KeyBytes(body.input)
+		rq.st.form = &body
+		keys += validate.KeyBytes(body)
 	}
 	if keys > validate.MaxKeyBytes {
 		return errKeysTooLarge
@@ -152,7 +152,7 @@ func (s *Server) readEarly(rq *Request) error {
 // a urlencoded or JSON body (never the query string or a multipart part),
 // and only PATCH, PUT or DELETE.
 func (s *Server) overrideMethod(rq *Request) {
-	if v, ok := rq.st.form.input.Get("_method"); ok {
+	if v, ok := rq.st.form.Get("_method"); ok {
 		if m, ok := validate.OverrideMethod(v); ok {
 			r2 := *rq.R
 			r2.Method = m
@@ -238,30 +238,24 @@ func (s *Server) steps(r *Route) []step {
 		step{"body", s.stepBody},
 		step{"csrf", s.stepCSRF},
 	)
-	throttle := step{"throttle", s.stepThrottle}
-	switch r.Access {
-	case Public:
-		if r.Limit != "" {
-			out = append(out, throttle)
-		}
-		out = append(out, step{"bindings", s.stepBindings})
-	case Guest:
-		if r.Limit != "" {
-			out = append(out, throttle)
-		}
-		out = append(out, step{"bindings", s.stepBindings}, step{"guest", s.stepGuest})
-	default:
+	if r.Access >= Auth {
 		out = append(out, step{"auth", s.stepAuth})
-		if r.Limit != "" {
-			out = append(out, throttle)
-		}
-		out = append(out, step{"bindings", s.stepBindings}, step{"user-active", s.stepUserActive})
-		if r.Access >= Member {
-			out = append(out, step{"two-factor", s.stepTwoFactor})
-		}
-		if r.Access == Admin {
-			out = append(out, step{"admin", s.stepAdmin})
-		}
+	}
+	if r.Limit != "" {
+		out = append(out, step{"throttle", s.stepThrottle})
+	}
+	out = append(out, step{"bindings", s.stepBindings})
+	if r.Access == Guest {
+		out = append(out, step{"guest", s.stepGuest})
+	}
+	if r.Access >= Auth {
+		out = append(out, step{"user-active", s.stepUserActive})
+	}
+	if r.Access >= Member {
+		out = append(out, step{"two-factor", s.stepTwoFactor})
+	}
+	if r.Access == Admin {
+		out = append(out, step{"admin", s.stepAdmin})
 	}
 	if !safeMethod(r.Method) && r.Body != NoBody {
 		out = append(out, step{"multipart", s.stepMultipart})

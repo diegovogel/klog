@@ -73,7 +73,7 @@ added then.
 | D43 | A `Range` request that cannot be satisfied (an asset or, later, a media file) answers 416 with an empty body but `Content-Length` equal to the whole file's size, as Symfony's `BinaryFileResponse::prepare` leaves it | `BinaryFileResponse.php` (`prepare`, `setStatusCode(416)` without resetting the length) | Copy: `web/static` sends the same headers. Clients end the response at the 416 status, so nothing hangs. Candidate after cutover | n/a | n/a |
 | D44 | Fields that a rule assumes are strings reach PHP code typed `string` when sent as arrays: `current_password[]=x` on the account, password, log-out-other-devices and two-factor forms, and array-shaped `clippings`, `uploads` and `media` entries on `POST /memories`, end in a `TypeError` (500 and an error mail) instead of a 422 | `UpdateAccountRequest.php`, `UpdatePasswordRequest.php`, `LogOutOtherDevicesRequest.php`, the two-factor requests (`current_password` rule, `Hash::check`), `StoreMemoryRequest.php` | Fix in PHP: add `string` (or `array` with element rules) ahead of each rule, so the request gets the validation message, each with a PHP test. Go ports the fixed forms | 5 and 9 (the memory form; the settings forms) | Copy (500 and the error mail) |
 | D45 | Old input that is an array where a template prints a string field ends in a `TypeError` in `htmlspecialchars` (500 and an error mail) on the next page: `email[]=a` on `POST /login` fails the string rule, and the following `GET /login` is a 500. `old('name')` on the invite page and the `old()` fields of the settings forms have the same shape | `resources/views/auth/login.blade.php` line 39 (`old('email', ...)`), `accept-invite.blade.php`, `settings/partials/*.blade.php` | Fix in PHP: print `old()` of a string field only when it is a string. Login fixed in phase 3 (`AuthTest`, "should render an empty email field when the old email is an array"); Go's `OldView.Get` prints "" for an array, and "Stay logged in" follows PHP's truthiness of `old('remember')` (a non-empty array is checked). The invite page and the settings forms get the same fix in their phases, each with a PHP test | 3 (login), 4 (invite), 9 (settings) | Copy (500 and the error mail) |
-| D46 | PHP parses a whole multipart body before Laravel runs, so the CSRF decision reads the last `_token` text part and `TransformsRequest` counts every text part's key before routing. Go reads a multipart body in two stages (2.5) so a gate that refuses the request never makes it spool the files sent after `_token`: it re-checks a `_token` text part met after the gates, and counts the keys as the parts are read. The outcomes differ only for bodies a browser never sends: a `_token` text part after a file part that follows an earlier passing `_token`, when a gate answers first (Go answers the gate's 302, 401, 403, 404 or 429; PHP answers 419), and multipart text keys over 20 MiB (PHP answers 413 before routing; Go answers the 413 once those parts are read, so a 404, a 405 or the cross-origin 419 comes first, and so does a gate's answer when the keys follow a file part after `_token`) | `rfc1867.c`, `VerifyCsrfToken::getTokenFromRequest`, `TransformsRequest::cleanArray`; 2.5 | Owner to decide (phase 3): keep the two-stage read, which no form submit can tell apart, or read the whole multipart body before routing, which is exact and spools files before the gates | 3 | Read the whole multipart body before routing |
+| D46 | PHP parses a whole multipart body before Laravel runs, so the CSRF decision reads the last `_token` text part and `TransformsRequest` counts every text part's key before routing. Go reads a multipart body in two stages (2.5) so a gate that refuses the request never makes it spool the files sent after `_token`: it re-checks a `_token` text part met after the gates, and counts the keys as the parts are read. The outcomes differ only for bodies a browser never sends: a `_token` text part after a file part that follows an earlier passing `_token`, when a gate answers first (Go answers the gate's 302, 401, 403, 404 or 429; PHP answers 419), and multipart text keys over 20 MiB (PHP answers 413 before routing; Go answers the 413 once those parts are read, so a 404, a 405 or the cross-origin 419 comes first, and so does a gate's answer when the keys follow a file part after `_token`) | `rfc1867.c`, `VerifyCsrfToken::getTokenFromRequest`, `TransformsRequest::cleanArray`; 2.5 | Owner to decide (phase 3, open in section 19): keep the two-stage read, which no form submit can tell apart, or read the whole multipart body before routing, which is exact and spools files before the gates | 3 | Read the whole multipart body before routing |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -262,7 +262,7 @@ Rows that are not in `routes/web.php`:
 |---|---|---|---|
 | GET /assets/{version}/{path...} | Static | `bootstrap/app.php`, `AssetController.php`, `AssetManifest.php` | Section 3.5 |
 | GET /up | Static | `bootstrap/app.php` health route | Registered only when `KLOG_HEALTH_CHECK=true`. Answers during maintenance (Laravel's `ApplicationBuilder::withRouting` calls `PreventRequestsDuringMaintenance::except($health)`) |
-| GET /sw.js, /robots.txt, /favicon.ico, /favicon.svg, /favicon-96x96.png, /apple-touch-icon.png, /icons/{name} | Static | `public/` (served by nginx before) | Embedded copies. No security headers and no maintenance 503: PHP never saw these requests (2.2). Status, `Content-Type` and body match the parity target's `php -S`, which serves an existing file for any method, so Go does too (`OPTIONS` and `POST` included; nginx's static module answered other methods itself, and no client of the app sends them). These rows are not Laravel routes: a missing file under them (`/icons/missing.png`) gets the app's 404 on every method and never adds to an `Allow` list |
+| GET /sw.js, /robots.txt, /favicon.ico, /favicon.svg, /favicon-96x96.png, /apple-touch-icon.png, /icons/{name} | Static | `public/` (served by nginx before) | Embedded copies. No security headers and no maintenance 503: PHP never saw these requests (2.2). Status, `Content-Type` and body match the parity target's `php -S`, which serves an existing file for any method, so Go does too (`OPTIONS` and `POST` included; nginx's static module answered other methods itself, and no client of the app sends them). Like `php -S`, Go sends no `Last-Modified` or `ETag` and ignores `Range` here, where nginx sent validators (so 304 revalidation) and honored `Range`; the files are a few KiB, so a browser only refetches them in full (open question in section 19). These rows are not Laravel routes: a missing file under them (`/icons/missing.png`) gets the app's 404 on every method and never adds to an `Allow` list |
 
 `TestRoutes_Golden` compares the table (method, URI, name, effective middleware in Laravel names, bindings) with
 `testdata/golden/routes.json` in memory (as built: no `routes.golden.tsv` file), which `tools/golden` writes from
@@ -289,10 +289,11 @@ unexported type `rowHandler`. `web.Server.ServeHTTP` does, for every request:
 6. Set the four security headers of `SecurityHeaders.php` on the response, except for the public files. PHP
    appends `SecurityHeaders`, so it is the innermost global middleware: the 400, 503 and 413 of steps 3 to 5 never
    pass through it and carry none of the headers, while 404, 405, `OPTIONS`, 419, 429, 500, assets and `/up` do.
-   The public files were served by nginx, outside PHP. `fail` also removes them, and the session, from a 413
-   found later: a body without `Content-Length` that passes the size limit while it is read (PHP's
-   `ValidatePostSize` answer), and input keys over 20 MiB (`TransformsRequest`'s), both global middleware that
-   runs before `SecurityHeaders` and the session in PHP (step 8, 2.5).
+   The public files were served by nginx, outside PHP. Every 413 goes through one responder (`tooLarge`), which
+   clears every header set before it (the security headers, a throttle's `X-RateLimit-*`) and saves no session,
+   wherever Go finds the overflow: a `Content-Length` over the limit, a body without one that passes the limit
+   while it is read (PHP's `ValidatePostSize` answer), and input keys over 20 MiB (`TransformsRequest`'s), both
+   global middleware that runs before `SecurityHeaders`, the session and every gate in PHP (step 8, 2.5).
 7. Trim trailing slashes from the path, keeping `/`, on a shallow copy of the request and its URL (`Path` and
    `RawPath`): Laravel matches `rtrim($pathInfo, '/') ?: '/'` (`Routing/Matching/UriValidator.php`), so
    `/settings/` is the settings page and `//` is the feed.
@@ -456,7 +457,7 @@ there, as `$request->all()` merges files), so there is no `Files` field. Handler
 | `uploads.chunk` | The body limit. The chunk part is spooled to disk, never held in memory, so a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation and gets the 422 `max` message, as in PHP |
 | One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default 64 MiB, production's value). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
 | File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
-| Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored. A part with neither a name nor a filename also ends the parse, keeping what came before (`rfc1867.c`, "File Upload Mime headers garbled") |
+| Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored. A part whose `Content-Disposition` has neither a name nor a filename also ends the parse, keeping what came before (`rfc1867.c`, "File Upload Mime headers garbled"); a part with no `Content-Disposition` header at all is skipped without counting toward the 1,100, and the parse goes on |
 | Keys of the input | `TransformsRequest`'s 20 MiB: the keys of the query plus those of the body (urlencoded, JSON or multipart text fields), each nested key counted with its dotted prefix. Over it, `PostTooLargeException`'s 413 (2.2 step 8; multipart, D46) |
 | A stalled multipart body | 60 s without a byte while a read waits ends the request (`idleTimeout`, as nginx's `client_body_timeout`), which gives its spool reservation back. Multipart bodies have no overall deadline (uploads) |
 
@@ -489,15 +490,20 @@ body read first takes its `Content-Length` (or, without one, the bound) from a p
 `KLOG_BODY_MEMORY_BUDGET` (default 256 MiB, at least `KLOG_MAX_REQUEST_SIZE`), and waits while the budget is
 short, as a request waits for a free FPM worker. The wait is bounded by the request's read deadline; on expiry the
 connection is closed, as PHP-FPM's queue timeout would. File parts and chunks are spooled to disk and take only
-their buffers from the budget. Spooled bytes have a budget of their own, since PHP's pool also bounds how many
+their buffers from the budget. Multipart text parts take their bytes as they arrive, and a request never waits
+while it holds part of the budget (`budget.grow`): when more is not free at once, it gives its holding back and
+waits for the whole, so two bodies that each hold some text cannot wait on each other until the deadline. Spooled bytes have a budget of their own, since PHP's pool also bounds how many
 bodies are spooled at once: before a multipart body is read, the request reserves its `Content-Length` (or, without
 one, the bound) from `KLOG_SPOOL_DISK_BUDGET` (default 1 GiB, at least `KLOG_MAX_REQUEST_SIZE`) and waits while the
 budget is short, with the same deadline and the same close on expiry; the reservation is released when the request's
 spool folder is removed. A file part is written through one descriptor at a time, so descriptors stay at one per
 request. Nothing observable changes except waiting under load. Tests:
-`TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath` (success, parse error, 413, client
-disconnect, panic), `TestSpoolBudget_WaitsWhenShort` (anonymous multipart bodies with a file before `_token`),
-`TestSpoolBudget_ReleasedWhenAMultipartBodyStalls` (headers and part of a body, then nothing).
+`TestBodyBudget_WaitsWhenShort` (its `memory` and `spool` cases), `TestBodyBudget_ReleasedOnEveryPath` (success,
+parse error, 413, client disconnect, panic), `TestBodyBudget_NoWaitWhileHolding` (two multipart text bodies that
+together need more than the budget, and a form body behind them),
+`TestSpoolBudget_ReleasedWhenAMultipartBodyStalls` (headers and part of a body, then nothing),
+`TestIdleBody_DisarmedOnceAReadReturns` (a handler that outlives the idle timeout keeps its context and the
+keep-alive connection).
 
 Multipart keeps Laravel's order (the token decides before any gate) and accepts what PHP accepts, while the memory
 form, sent as a browser sends it, is never spooled before the gates:
@@ -520,9 +526,10 @@ form, sent as a browser sends it, is never spooled before the gates:
    `ParseMultipartForm`, never the system temp folder. A `_token` text part met here is the one PHP would decide
    on, so the token is checked again (419 after removing the spooled files). Only a gate that answers before this
    step can make the outcome differ from PHP's, for a body no browser sends (D46).
-4. When a gate or any later step answers before the body was read to its end, and the request had no
-   `Content-Length`, the rest of the body is read and discarded at the same bound first; an overflow answers the
-   413 instead of that response, as 2.5's table promises. With a `Content-Length` the global step already
+4. When the request had no `Content-Length`, the rest of the body (the parts no step read, and anything after the
+   closing boundary) is read and discarded at the same bound before the response; when a gate or any later step
+   answered before the body was read to its end, an overflow answers the 413 instead of that response, as 2.5's
+   table promises. With a `Content-Length` the global step already
    decided. Test: `TestBody_ChunkedOversizeBeforeEarlyGate` (a signed-in POST to `/login`, and a throttled one).
 
 ### 2.6 Client IP
@@ -1791,9 +1798,10 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
 
 - `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
   per request at info, message `request` (the parity harness skips only those records): method, route pattern,
-  status, bytes, duration, user id. The path is logged only when no row matched, without its query string: a
-  matched row's path can hold a secret (the invite token of `/invites/{token}`), which redaction by attribute
-  name would not catch.
+  status, bytes, duration, user id. A path that a row's pattern matches, with any method, logs that pattern even
+  when the answer came before the row ran (the maintenance 503, a 405, `OPTIONS`, a 413): such a path can hold a
+  secret (the invite token of `/invites/{token}`), which redaction by attribute name would not catch. Only a path
+  no row matches is logged, without its query string (`TestRequestLog_NoPathValueOfAMatchedRow`).
 - The JSON handler's `ReplaceAttr` redacts: attributes named `password`, `password_confirmation`,
   `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization`, every
   attribute inside a group with one of those names, and every `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
@@ -2391,6 +2399,8 @@ Riskiest three, in order:
 
 | Question | Working decision until answered | Needed by |
 |---|---|---|
+| D46: keep the two-stage multipart read, or read the whole multipart body before routing (the row's "If declined"). The phase-3 review found the two-stage read spools files anyway for a body that puts them before `_token` or sends a wrong token, and that it accounts for most of the special cases in the body, CSRF, multipart and 413 code | Two-stage read as built; owner to decide before the phase-3b PR merges | Phase 3 |
+| Public files without `Last-Modified`, `ETag` or `Range` (2.1), as the parity target's `php -S` serves them, where nginx sent validators and honored `Range` | Accept (a few KiB each); the alternative is `web/static`'s `ServeContent` with the binary's time, as assets are served | Phase 3 |
 | Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D38, D39, D40, D41 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |
 | PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Read 2026-12-15 (PHP 8.5 FPM): `post_max_size` 64M and `upload_max_filesize` 64M, now the defaults of `KLOG_MAX_REQUEST_SIZE` and `KLOG_UPLOAD_PART_MAX_SIZE`; `max_input_vars` unset, so 1,000 (2.5 unchanged); `max_file_uploads` 20 (D32 raises it in phase 5); nginx `client_max_body_size` 64M. The parity target's `php -S` gets the same values with `-d` | Done |

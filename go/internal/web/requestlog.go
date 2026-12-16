@@ -71,10 +71,10 @@ func (s *Server) logRequest(l *logWriter, rq *Request, start time.Time) {
 		slog.Int64("bytes", l.bytes),
 		slog.Duration("duration", s.d.Now().Sub(start)),
 	}
-	// A matched row logs its pattern, never the path: a path value can be
-	// a secret (the invite token of /invites/{token}).
-	if rq.Route != nil {
-		attrs = append(attrs, slog.String("route", rq.Route.Pattern))
+	// A path a row matches logs the row's pattern, never the path: a path
+	// value can be a secret (the invite token of /invites/{token}).
+	if pattern, ok := s.logPattern(rq); ok {
+		attrs = append(attrs, slog.String("route", pattern))
 	} else {
 		attrs = append(attrs, slog.String("path", rq.R.URL.Path))
 	}
@@ -82,4 +82,23 @@ func (s *Server) logRequest(l *logWriter, rq *Request, start time.Time) {
 		attrs = append(attrs, slog.Int64("user", rq.User.ID))
 	}
 	s.d.Logger.LogAttrs(rq.R.Context(), slog.LevelInfo, "request", attrs...)
+}
+
+// logPattern is the pattern of the row that ran, or else of a row the path
+// matches with any method: the 503 of maintenance, a 405, OPTIONS, a 413
+// and the other answers that come before a row runs leave rq.Route nil,
+// and their path can still hold a row's secret path value.
+func (s *Server) logPattern(rq *Request) (string, bool) {
+	if rq.Route != nil {
+		return rq.Route.Pattern, true
+	}
+	r := trimTrailingSlashes(rq.R)
+	for _, v := range verbs {
+		probe := *r
+		probe.Method = v
+		if h, _ := s.mux.Handler(&probe); isRow(h) {
+			return h.(*rowHandler).route.Pattern, true
+		}
+	}
+	return "", false
 }

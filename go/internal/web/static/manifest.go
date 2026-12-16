@@ -117,20 +117,4 @@ func (m *Manifest) Files() []string { return slices.Clone(m.files) }
 // escapes that Laravel puts back.
 const dontEncode = "/@:;,=+!*|?&#%"
 
-func routeEncode(s string) string {
-	const hexDigits = "0123456789ABCDEF"
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case 'A' <= c && c <= 'Z', 'a' <= c && c <= 'z', '0' <= c && c <= '9',
-			c == '-', c == '_', c == '.', c == '~', strings.IndexByte(dontEncode, c) >= 0:
-			b.WriteByte(c)
-		default:
-			b.WriteByte('%')
-			b.WriteByte(hexDigits[c>>4])
-			b.WriteByte(hexDigits[c&15])
-		}
-	}
-	return b.String()
-}
+func routeEncode(s string) string { return RawURLEncode(s, dontEncode) }

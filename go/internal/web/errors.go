@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/diegovogel/klog/internal/validate"
+	"github.com/diegovogel/klog/internal/web/static"
 )
 
 // HTTPError is an HttpException: the status, the exception message (what
@@ -57,18 +57,10 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error) {
 	var he *HTTPError
 	var ve *ValidationError
 	switch {
-	case errors.Is(err, errTooLarge), errors.Is(err, errKeysTooLarge):
-		// ValidatePostSize's and TrimStrings' answers, before SecurityHeaders
-		// and the session in PHP: no security headers, no session cookie.
-		removeSecurityHeaders(w.Header())
-		if cw, ok := w.(*commitWriter); ok && !cw.hooked {
-			cw.rq.Session = nil
-		}
-		msg := "The POST data is too large."
-		if errors.Is(err, errKeysTooLarge) {
-			msg = "The cumulative size of the input keys is too large."
-		}
-		s.respondError(w, rq, http.StatusRequestEntityTooLarge, msg, nil)
+	case errors.Is(err, errTooLarge):
+		s.tooLarge(w, rq, msgPostTooLarge)
+	case errors.Is(err, errKeysTooLarge):
+		s.tooLarge(w, rq, "The cumulative size of the input keys is too large.")
 	case errors.As(err, &he):
 		if he.Status >= 500 {
 			s.logError(rq, err)
@@ -82,6 +74,18 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error) {
 	}
 }
 
+const msgPostTooLarge = "The POST data is too large."
+
+// tooLarge is the 413 of ValidatePostSize or TrimStrings, global middleware
+// that answers before SecurityHeaders and StartSession run in PHP, wherever
+// Go finds the overflow: no header set so far is kept (security headers, a
+// throttle's X-RateLimit-*), and the session is not saved, so no cookie.
+func (s *Server) tooLarge(w http.ResponseWriter, rq *Request, msg string) {
+	clear(w.Header())
+	rq.st.noSession = true
+	s.respondError(w, rq, http.StatusRequestEntityTooLarge, msg, nil)
+}
+
 func (s *Server) logError(rq *Request, err error) {
 	s.d.Logger.LogAttrs(rq.R.Context(), slog.LevelError, err.Error(),
 		slog.String("route", routeLabel(rq)), slog.Any("err", err))
@@ -90,13 +94,7 @@ func (s *Server) logError(rq *Request, err error) {
 // failValidation is Handler::invalid and invalidJson.
 func (s *Server) failValidation(w http.ResponseWriter, rq *Request, ve *ValidationError) {
 	if rq.JSON() {
-		var b bytes.Buffer
-		b.WriteString(`{"message":`)
-		writePHPString(&b, validate.Summary(ve.Errors), true)
-		b.WriteString(`,"errors":`)
-		writeErrorsJSON(&b, ve.Errors)
-		b.WriteString("}")
-		s.writeJSON(w, http.StatusUnprocessableEntity, b.Bytes())
+		_ = s.json(w, http.StatusUnprocessableEntity, jsonObject{{"message", validate.Summary(ve.Errors)}, {"errors", ve.Errors}})
 		return
 	}
 	bag := ve.Bag
@@ -196,56 +194,7 @@ func (s *Server) writeJSON(w http.ResponseWriter, status int, body []byte) {
 	_, _ = w.Write(body)
 }
 
-// writePHPString is json_encode of a string. escape is the default flags
-// (slashes escaped, non-ASCII as \uXXXX); without it, JSON_UNESCAPED_SLASHES
-// and JSON_UNESCAPED_UNICODE, which still escape U+2028 and U+2029.
-// Invalid UTF-8 is replaced, where PHP would fail the whole encoding.
+// writePHPString is json_encode of a string (static.AppendJSONString).
 func writePHPString(b *bytes.Buffer, s string, escape bool) {
-	const hexDigits = "0123456789abcdef"
-	u4 := func(r rune) {
-		b.WriteString(`\u`)
-		for shift := 12; shift >= 0; shift -= 4 {
-			b.WriteByte(hexDigits[(r>>shift)&15])
-		}
-	}
-	b.WriteByte('"')
-	for _, r := range s {
-		switch {
-		case r == '"':
-			b.WriteString(`\"`)
-		case r == '\\':
-			b.WriteString(`\\`)
-		case r == '/':
-			if escape {
-				b.WriteString(`\/`)
-			} else {
-				b.WriteByte('/')
-			}
-		case r == '\b':
-			b.WriteString(`\b`)
-		case r == '\f':
-			b.WriteString(`\f`)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r < 0x20:
-			u4(r)
-		case r < utf8.RuneSelf:
-			b.WriteRune(r)
-		case r == 0x2028 || r == 0x2029:
-			u4(r)
-		case !escape:
-			b.WriteRune(r)
-		case r > 0xFFFF:
-			r -= 0x10000
-			u4(0xD800 + r>>10)
-			u4(0xDC00 + r&0x3FF)
-		default:
-			u4(r)
-		}
-	}
-	b.WriteByte('"')
+	b.Write(static.AppendJSONString(b.AvailableBuffer(), s, escape))
 }

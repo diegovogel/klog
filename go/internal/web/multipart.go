@@ -33,6 +33,7 @@ type multipartState struct {
 	builder   *validate.Builder
 	query     validate.Input
 	body      *idleBody
+	limited   io.Reader       // the body behind MaxBytesReader, which drainUnread reads
 	pending   *multipart.Part // a file part read up to its headers, not yet handled
 	parts     int
 	fileParts int
@@ -62,7 +63,7 @@ func (s *Server) readMultipartHead(rq *Request, q validate.Input) (validate.Inpu
 		// PHP fills $_POST with nothing from a body it cannot parse.
 		return validate.Input{}, nil
 	}
-	st.mp = &multipartState{reader: mr, builder: validate.NewBuilder(validate.DefaultLimits), query: q, body: body}
+	st.mp = &multipartState{reader: mr, builder: validate.NewBuilder(validate.DefaultLimits), query: q, body: body, limited: r.Body}
 	st.unread = r.ContentLength < 0
 	if err := s.readParts(rq, true); err != nil {
 		return validate.Input{}, err
@@ -119,7 +120,8 @@ func (s *Server) readParts(rq *Request, head bool) error {
 	for !mp.done || mp.pending != nil {
 		p := mp.pending
 		mp.pending = nil
-		if p == nil {
+		fresh := p == nil
+		if fresh {
 			if mp.parts >= maxParts {
 				mp.done = true
 				break
@@ -134,20 +136,25 @@ func (s *Server) readParts(rq *Request, head bool) error {
 				if mp.body.timedOut() {
 					return errBodyRead
 				}
-				if err == io.EOF {
-					st.unread = false
-				}
 				// A malformed body keeps what was parsed, as PHP does.
 				break
 			}
+		}
+		if len(p.Header.Values("Content-Disposition")) == 0 {
+			// rfc1867.c reads a part only when it has a Content-Disposition
+			// header; it skips one without and goes on to the next part, and
+			// counts only parts with one toward max_multipart_body_parts.
+			continue
+		}
+		if fresh {
 			mp.parts++
 		}
 		name := p.FormName()
 		filename, isFile := partFilename(p)
 		if name == "" && !isFile {
-			// rfc1867.c: a part with neither a name nor a filename is "File
-			// Upload Mime headers garbled", and PHP stops parsing there
-			// (fileupload_done), keeping what came before.
+			// rfc1867.c: a part whose Content-Disposition has neither a name
+			// nor a filename is "File Upload Mime headers garbled", and PHP
+			// stops parsing there (fileupload_done), keeping what came before.
 			mp.done = true
 			break
 		}
@@ -213,8 +220,9 @@ func partFilename(p *multipart.Part) (string, bool) {
 	return p.FileName(), strings.Contains(strings.ToLower(cd), "filename=")
 }
 
-// readText reads a text part's value. The bytes kept are taken from the
-// memory budget as they arrive; the read buffer itself is not counted.
+// readText reads a text part's value. The bytes kept are added to the
+// request's share of the memory budget as they arrive (grow, which never
+// waits holding); the read buffer itself is not counted.
 func (s *Server) readText(rq *Request, p *multipart.Part) (string, error) {
 	var b strings.Builder
 	buf := make([]byte, textChunk)
@@ -222,7 +230,7 @@ func (s *Server) readText(rq *Request, p *multipart.Part) (string, error) {
 		n, err := io.ReadFull(p, buf)
 		if n > 0 {
 			ctx, cancel := context.WithTimeout(rq.R.Context(), readTimeout)
-			rq.st.memHeld += s.memory.acquire(ctx, int64(n))
+			s.memory.grow(ctx, &rq.st.memHeld, int64(n))
 			cancel()
 			b.Write(buf[:n])
 		}
@@ -249,33 +257,20 @@ func partError(err error) error {
 	return errBodyRead
 }
 
-// drainUnread is 2.5 step 4: before a response that comes before the body
-// was read to its end, a body without Content-Length is read and
-// discarded at the same bound. It reports an overflow.
+// drainUnread is 2.5 step 4: before the response, the rest of a body
+// without Content-Length (the parts no step read, and anything after the
+// closing boundary) is read and discarded at the same bound, so a response
+// that comes before the body was read to its end is still the 413 of an
+// oversized body. It reports an overflow.
 func (s *Server) drainUnread(st *reqState) bool {
 	if !st.unread || st.mp == nil {
 		return false
 	}
 	st.unread = false
-	st.mp.done = true
-	if p := st.mp.pending; p != nil {
-		st.mp.pending = nil
-		if _, err := io.Copy(io.Discard, p); err != nil {
-			_, over := errors.AsType[*http.MaxBytesError](err)
-			return over
-		}
-	}
-	for {
-		p, err := st.mp.reader.NextRawPart()
-		if err != nil {
-			_, over := errors.AsType[*http.MaxBytesError](err)
-			return over
-		}
-		if _, err := io.Copy(io.Discard, p); err != nil {
-			_, over := errors.AsType[*http.MaxBytesError](err)
-			return over
-		}
-	}
+	st.mp.done, st.mp.pending = true, nil
+	_, err := io.Copy(io.Discard, st.mp.limited)
+	_, over := errors.AsType[*http.MaxBytesError](err)
+	return over
 }
 
 // idleBody ends a multipart read that waits longer than timeout for the

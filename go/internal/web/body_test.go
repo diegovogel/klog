@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 	"github.com/diegovogel/klog/internal/validate"
 	"github.com/diegovogel/klog/internal/web"
@@ -532,5 +534,231 @@ func TestSpoolBudget_ReleasedWhenAMultipartBodyStalls(t *testing.T) {
 	waitFor("the stalled body still holds the spool budget", func(spool int64) bool { return spool == 1024 })
 	if left := spoolEntries(t, a); len(left) != 0 {
 		t.Errorf("spool files left: %v", left)
+	}
+}
+
+// Two multipart bodies whose text parts together need more than the memory
+// budget, each sent in two halves: a request that holds part of the budget
+// never waits for more while holding it, so neither waits on the other
+// until the read deadline, and a small form body queued behind them is
+// answered too (2.5).
+func TestBodyBudget_NoWaitWhileHolding(t *testing.T) {
+	a := testkit.New(t, smallLimits(256<<10, 256<<10, 4<<20, 256<<10))
+	row := web.Route{Method: "POST", Pattern: "/in", Access: web.Public, Body: web.AnyBody, Handle: func(w http.ResponseWriter, _ *web.Request) error {
+		_, err := w.Write([]byte("ok"))
+		return err
+	}}
+	srv := server(t, a, row)
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	const field = 200 << 10
+	body := "--b\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n" + strings.Repeat("x", field) + "\r\n--b--\r\n"
+	half := len(body) / 2
+	done := make(chan string, 3)
+	send := func(r io.Reader, n int, ct string) {
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/in", r)
+		if err != nil {
+			done <- err.Error()
+			return
+		}
+		req.ContentLength = int64(n)
+		req.Header.Set("Content-Type", ct)
+		res, err := ts.Client().Do(req)
+		if err != nil {
+			done <- err.Error()
+			return
+		}
+		_ = res.Body.Close()
+		done <- res.Status
+	}
+	var writers []*io.PipeWriter
+	for range 2 {
+		pr, pw := io.Pipe()
+		writers = append(writers, pw)
+		go send(pr, len(body), "multipart/form-data; boundary=b")
+		go func() { _, _ = pw.Write([]byte(body[:half])) }()
+	}
+	// Both hold the text of their first half (three 32 KiB chunks each)
+	// before either sends the rest.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if m, _ := srv.Budgets(); m == 256<<10-2*96<<10 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the two bodies never held their first halves")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	for _, pw := range writers {
+		go func() {
+			_, _ = pw.Write([]byte(body[half:]))
+			_ = pw.Close()
+		}()
+	}
+	go send(strings.NewReader("a=b"), 3, "application/x-www-form-urlencoded")
+	for range 3 {
+		select {
+		case got := <-done:
+			// No session token: every request ends at the CSRF check.
+			if !strings.HasPrefix(got, "419") {
+				t.Errorf("a request got %s", got)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the requests wait on each other for the budget")
+		}
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		m, s := srv.Budgets()
+		if m == 256<<10 && s == 4<<20 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("budgets left at %d and %d", m, s)
+		}
+	}
+}
+
+// TestBody_ChunkedOversizeBeforeEarlyGate is 2.5 step 4: a body without
+// Content-Length that a gate answers before it was read to its end is
+// drained at the bound first, so an oversized one gets the 413 PHP's
+// ValidatePostSize gives, with none of the headers the gate set and no
+// session cookie.
+func TestBody_ChunkedOversizeBeforeEarlyGate(t *testing.T) {
+	oversized := func(cl *testkit.Client, path string) *http.Request {
+		body, ct := testkit.Multipart(testkit.Part{Name: "_token", Body: []byte(cl.Token())},
+			testkit.Part{Name: "f", Filename: "a.bin", Body: bytes.Repeat([]byte("y"), 4096)})
+		r := cl.Request(http.MethodPost, path, bytes.NewReader(body))
+		r.ContentLength = -1
+		r.Header.Set("Content-Type", ct)
+		return r
+	}
+	expect413 := func(t *testing.T, res *testkit.Response) {
+		t.Helper()
+		res.Status(413)
+		for k := range res.Header {
+			if k != "Content-Type" && k != "Cache-Control" {
+				t.Errorf("the 413 carries %s: %q", k, res.Header.Get(k))
+			}
+		}
+	}
+	t.Run("signed in to POST /login", func(t *testing.T) {
+		a := testkit.New(t, smallLimits(2048, 1<<20, 1<<20, 1<<20))
+		cl := a.Client(t).ActingAs(a.CreateUser(t, "member@example.com", store.RoleMember))
+		expect413(t, cl.Do(oversized(cl, "/login")))
+	})
+	t.Run("throttled", func(t *testing.T) {
+		a := testkit.New(t, smallLimits(2048, 1<<20, 1<<20, 1<<20))
+		var got validate.Input
+		row := inputRow(&got, nil)
+		row.Limit = "1"
+		cl := client(t, a, row)
+		cl.Post("/in", url.Values{"a": {"b"}}).Status(200)
+		expect413(t, cl.Do(oversized(cl, "/in")))
+	})
+}
+
+// TestBody_LateGlobal413CarriesNoGateHeaders: multipart text keys over
+// 20 MiB that follow a file part after _token are counted after the gates
+// (D46), and the 413 then carries none of the headers a gate set (here the
+// throttle's), as PHP's TransformsRequest answers before any of them runs.
+func TestBody_LateGlobal413CarriesNoGateHeaders(t *testing.T) {
+	a := testkit.New(t, smallLimits(32<<20, 64<<20, 64<<20, 1<<20))
+	var got validate.Input
+	row := inputRow(&got, nil)
+	row.Limit = "5"
+	cl := client(t, a, row)
+	parts := []testkit.Part{{Name: "_token", Body: []byte(cl.Token())}, {Name: "f", Filename: "a.bin", Body: []byte("y")}}
+	for i := range 21 {
+		parts = append(parts, testkit.Part{Name: fmt.Sprintf("%d%s", i, strings.Repeat("k", 1<<20)), Body: []byte("v")})
+	}
+	body, ct := testkit.Multipart(parts...)
+	r := cl.Request(http.MethodPost, "/in", bytes.NewReader(body))
+	r.Header.Set("Content-Type", ct)
+	r.Header.Set("Accept", jsonAccept)
+	res := cl.Do(r).Status(413)
+	expectMessage(t, res, "The cumulative size of the input keys is too large.")
+	for k := range res.Header {
+		if k != "Content-Type" && k != "Cache-Control" {
+			t.Errorf("the 413 carries %s: %q", k, res.Header.Get(k))
+		}
+	}
+}
+
+// TestIdleBody_DisarmedOnceAReadReturns: the idle watchdog runs only while
+// a read of the body waits (2.5). A handler that runs longer than the idle
+// timeout after the whole body arrived keeps its request context, and the
+// keep-alive connection serves the next request.
+func TestIdleBody_DisarmedOnceAReadReturns(t *testing.T) {
+	a := testkit.New(t)
+	slow := web.Route{Method: "POST", Pattern: "/slow", Access: web.Public, Body: web.AnyBody, Handle: func(w http.ResponseWriter, rq *web.Request) error {
+		time.Sleep(300 * time.Millisecond)
+		if err := rq.R.Context().Err(); err != nil {
+			_, werr := w.Write([]byte("context ended: " + err.Error()))
+			return werr
+		}
+		_, err := w.Write([]byte("ok"))
+		return err
+	}}
+	srv := server(t, a, slow)
+	srv.SetIdleTimeout(50 * time.Millisecond)
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	cl := testkit.NewClient(t, a, srv)
+	body, ct := testkit.Multipart(testkit.Part{Name: "_token", Body: []byte(cl.Token())}, testkit.Part{Name: "a", Body: []byte("b")})
+	cookie := cl.Request(http.MethodPost, "/slow", nil).Header.Get("Cookie")
+
+	conn, err := (&net.Dialer{}).Dial("tcp", ts.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	br := bufio.NewReader(conn)
+	for i := range 2 {
+		fmt.Fprintf(conn, "POST /slow HTTP/1.1\r\nHost: localhost\r\nCookie: %s\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s", cookie, ct, len(body), body)
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		res, err := http.ReadResponse(br, nil)
+		if err != nil {
+			t.Fatalf("request %d: %v", i+1, err)
+		}
+		got, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != 200 || string(got) != "ok" {
+			t.Fatalf("request %d: %d %.120q", i+1, res.StatusCode, got)
+		}
+	}
+}
+
+// TestMultipart_PartWithoutADispositionIsSkipped: rfc1867.c skips a part
+// with no Content-Disposition header and reads on; only a disposition with
+// neither a name nor a filename ends the parse.
+func TestMultipart_PartWithoutADispositionIsSkipped(t *testing.T) {
+	a := testkit.New(t)
+	var got validate.Input
+	cl := client(t, a, inputRow(&got, nil))
+	raw := func(headers string) string {
+		return "--B\r\n" + headers + "\r\n\r\nq\r\n"
+	}
+	field := func(name, value string) string {
+		return "--B\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n"
+	}
+	for _, c := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"no disposition before the token", raw("Content-Type: text/plain") + field("_token", cl.Token()) + field("a", "b") + "--B--\r\n", []string{"_token", "a"}},
+		{"no disposition after the token", field("_token", cl.Token()) + raw("Content-Type: text/plain") + field("a", "b") + "--B--\r\n", []string{"_token", "a"}},
+		{"a disposition without a name ends the parse", field("_token", cl.Token()) + raw("Content-Disposition: form-data") + field("a", "b") + "--B--\r\n", []string{"_token"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got = validate.Input{}
+			r := cl.Request(http.MethodPost, "/in", strings.NewReader(c.body))
+			r.Header.Set("Content-Type", "multipart/form-data; boundary=B")
+			cl.Do(r).Status(200)
+			if keys := got.Keys(); !slices.Equal(keys, c.want) {
+				t.Errorf("input keys %v, want %v", keys, c.want)
+			}
+		})
 	}
 }

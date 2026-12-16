@@ -44,8 +44,7 @@ func (s *Server) clientIP(r *http.Request) (netip.Addr, bool) {
 		}
 	}
 	chain = append(chain, peer.String())
-	var untrusted []netip.Addr
-	var firstTrusted netip.Addr
+	var lastUntrusted, firstTrusted netip.Addr
 	for _, e := range chain {
 		if i := strings.IndexByte(e, '.'); i > 0 {
 			if j := strings.IndexByte(e, ':'); j > 0 {
@@ -68,10 +67,10 @@ func (s *Server) clientIP(r *http.Request) (netip.Addr, bool) {
 			}
 			continue
 		}
-		untrusted = append(untrusted, a)
+		lastUntrusted = a
 	}
-	if len(untrusted) > 0 {
-		return untrusted[len(untrusted)-1], https
+	if lastUntrusted.IsValid() {
+		return lastUntrusted, https
 	}
 	return firstTrusted, https
 }

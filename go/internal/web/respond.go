@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/diegovogel/klog/internal/validate"
+	"github.com/diegovogel/klog/internal/web/static"
 )
 
 // render executes a page into a buffer, then writes it (3.2).
@@ -253,10 +254,16 @@ func (c *commitWriter) WriteHeader(code int) {
 	}
 }
 
-func (c *commitWriter) Write(p []byte) (int, error) {
+// ensureHooked sends the implied 200 through the commit hook before the
+// first write or flush.
+func (c *commitWriter) ensureHooked() {
 	if !c.hooked {
 		c.WriteHeader(http.StatusOK)
 	}
+}
+
+func (c *commitWriter) Write(p []byte) (int, error) {
+	c.ensureHooked()
 	if c.swallow {
 		return len(p), nil
 	}
@@ -264,9 +271,7 @@ func (c *commitWriter) Write(p []byte) (int, error) {
 }
 
 func (c *commitWriter) ReadFrom(r io.Reader) (int64, error) {
-	if !c.hooked {
-		c.WriteHeader(http.StatusOK)
-	}
+	c.ensureHooked()
 	if c.swallow {
 		return io.Copy(io.Discard, r)
 	}
@@ -279,9 +284,7 @@ func (c *commitWriter) ReadFrom(r io.Reader) (int64, error) {
 // FlushError sends the headers through the commit hook first, so a handler
 // that flushes before writing still saves its session.
 func (c *commitWriter) FlushError() error {
-	if !c.hooked {
-		c.WriteHeader(http.StatusOK)
-	}
+	c.ensureHooked()
 	if c.swallow {
 		return nil
 	}
@@ -291,11 +294,10 @@ func (c *commitWriter) FlushError() error {
 func (c *commitWriter) beforeHeaders() bool {
 	s, rq := c.s, c.rq
 	if s.drainUnread(rq.st) {
-		clear(c.inner.Header())
-		s.respondError(c.inner, rq, http.StatusRequestEntityTooLarge, "The POST data is too large.", nil)
+		s.tooLarge(c.inner, rq, msgPostTooLarge)
 		return false
 	}
-	if rq.Session == nil {
+	if rq.Session == nil || rq.st.noSession {
 		return true
 	}
 	if storesCurrentURL(rq.R) {
@@ -391,21 +393,7 @@ func buildQuery(parts []string, key string, v validate.Value) []string {
 }
 
 // rawURLEncode is PHP's rawurlencode.
-func rawURLEncode(s string) string {
-	const hexDigits = "0123456789ABCDEF"
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-' || c == '_' || c == '.' || c == '~' {
-			b.WriteByte(c)
-			continue
-		}
-		b.WriteByte('%')
-		b.WriteByte(hexDigits[c>>4])
-		b.WriteByte(hexDigits[c&15])
-	}
-	return b.String()
-}
+func rawURLEncode(s string) string { return static.RawURLEncode(s, "") }
 
 // ExpectsJSON is Laravel's expectsJson(): (ajax and not pjax and accepts
 // any content type) or wantsJson.

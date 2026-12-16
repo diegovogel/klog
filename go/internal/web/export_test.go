@@ -3,6 +3,7 @@ package web
 import (
 	"html/template"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/diegovogel/klog/internal/validate"
@@ -62,3 +63,6 @@ func WantsJSON(r *http.Request) bool {
 
 // SetIdleTimeout shortens how long a multipart body may stall.
 func (s *Server) SetIdleTimeout(d time.Duration) { s.idle = d }
+
+// ClientIP is the client IP and HTTPS flag 2.6 derives for r.
+func (s *Server) ClientIP(r *http.Request) (netip.Addr, bool) { return s.clientIP(r) }

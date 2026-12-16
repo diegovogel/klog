@@ -54,10 +54,6 @@ func bodyKindOf(r *http.Request) bodyKind {
 	return otherBody
 }
 
-// parsedBody is a urlencoded or JSON body, cleaned (TrimStrings and
-// ConvertEmptyStringsToNull).
-type parsedBody struct{ input validate.Input }
-
 var (
 	// errTooLarge is ValidatePostSize's 413 for a body without
 	// Content-Length that passed the limit while it was read.
@@ -69,8 +65,9 @@ var (
 )
 
 // readBody reads a urlencoded or JSON body into memory within the memory
-// budget and the 30 s read deadline, and parses it.
-func (s *Server) readBody(rq *Request, kind bodyKind) (*parsedBody, error) {
+// budget and the 30 s read deadline, and parses and cleans it (TrimStrings
+// and ConvertEmptyStringsToNull).
+func (s *Server) readBody(rq *Request, kind bodyKind) (validate.Input, error) {
 	st, r := rq.st, rq.R
 	limit := s.d.Config.Uploads.MaxRequestSize
 	n := r.ContentLength
@@ -88,9 +85,9 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (*parsedBody, error) {
 	b, err := io.ReadAll(http.MaxBytesReader(st.raw, r.Body, limit))
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			return nil, errTooLarge
+			return validate.Input{}, errTooLarge
 		}
-		return nil, errBodyRead
+		return validate.Input{}, errBodyRead
 	}
 	var in validate.Input
 	if kind == jsonBody {
@@ -99,7 +96,7 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (*parsedBody, error) {
 		// Fields past the 1,000th are dropped, as PHP drops them.
 		in, _ = validate.ParseForm(b, validate.DefaultLimits)
 	}
-	return &parsedBody{input: validate.Clean(in)}, nil
+	return validate.Clean(in), nil
 }
 
 // query is the cleaned query string.
@@ -109,30 +106,24 @@ func query(r *http.Request) validate.Input {
 }
 
 // stepBody builds rq.Input (2.4): the body with the query merged under
-// it, as Laravel's input() merges getInputSource() over the query. GET and
+// it, as Laravel's input() merges getInputSource() over the query. A
+// urlencoded or JSON body was read before routing (readEarly); GET and
 // HEAD have only the query, unless the body is JSON. A multipart body is
 // read up to the first file part after a _token text part here, the rest
 // after the gates (2.5).
 func (s *Server) stepBody(w http.ResponseWriter, rq *Request) error {
-	r, st := rq.R, rq.st
-	q := query(r)
-	var body validate.Input
-	switch kind := bodyKindOf(r); {
-	case st.form != nil:
-		body = st.form.input
-	case kind == formBody || kind == jsonBody:
-		pb, err := s.readBody(rq, kind)
-		if err != nil {
-			return err
-		}
-		body = pb.input
-	case kind == multipartBody:
+	q := query(rq.R)
+	if bodyKindOf(rq.R) == multipartBody {
 		in, err := s.readMultipartHead(rq, q)
 		if err != nil {
 			return err
 		}
 		rq.Input = in
 		return nil
+	}
+	var body validate.Input
+	if rq.st.form != nil {
+		body = *rq.st.form
 	}
 	rq.Input = body.MergeUnder(q)
 	return nil
@@ -185,6 +176,27 @@ func (b *budget) acquire(ctx context.Context, n int64) int64 {
 		b.release(n)
 		panic(http.ErrAbortHandler)
 	}
+}
+
+// grow adds n bytes to *held, what the request already holds of this
+// budget, without ever waiting while it holds any: two multipart bodies
+// that each hold some text and wait for more would wait on each other until
+// the read deadline, and every body read queued behind them too. When the
+// n bytes are not free at once, the holding is given back and the whole of
+// it is waited for, so a waiting request holds nothing.
+func (b *budget) grow(ctx context.Context, held *int64, n int64) {
+	b.mu.Lock()
+	if len(b.waiters) == 0 && b.free >= n {
+		b.free -= n
+		b.mu.Unlock()
+		*held += n
+		return
+	}
+	b.mu.Unlock()
+	h := *held
+	*held = 0
+	b.release(h)
+	*held = b.acquire(ctx, h+n)
 }
 
 func (b *budget) release(n int64) {

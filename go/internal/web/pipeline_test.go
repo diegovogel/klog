@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -103,19 +104,46 @@ func TestRequestLog_OneInfoRecordPerRequest(t *testing.T) {
 	}
 }
 
-// A matched row logs its pattern, not the path: the invite token of
-// /invites/{token} lets its holder set the account's password.
+// A path a row matches logs the row's pattern, not the path: the invite
+// token of /invites/{token} lets its holder set the account's password.
+// That holds for the answers that come before the row runs too.
 func TestRequestLog_NoPathValueOfAMatchedRow(t *testing.T) {
-	a := testkit.New(t)
-	cl := a.Client(t)
 	token := strings.Repeat("Ab3", 21) + "x"
-	cl.Get("/invites/" + token)
-	cl.Post("/invites/"+token, url.Values{"name": {"n"}})
-	if logs := a.Logs(); strings.Contains(logs, token) {
-		t.Errorf("the invite token is in the log:\n%s", logs)
-	}
-	if logs := a.Logs(); !strings.Contains(logs, `"route":"/invites/{token}"`) {
-		t.Errorf("no record names the invite row:\n%s", logs)
+	for _, c := range []struct {
+		name string
+		send func(t *testing.T, a *testkit.App, cl *testkit.Client)
+	}{
+		{"GET", func(_ *testing.T, _ *testkit.App, cl *testkit.Client) { cl.Get("/invites/" + token) }},
+		{"POST", func(_ *testing.T, _ *testkit.App, cl *testkit.Client) {
+			cl.Post("/invites/"+token, url.Values{"name": {"n"}})
+		}},
+		{"maintenance", func(t *testing.T, a *testkit.App, cl *testkit.Client) {
+			maintenanceOn(t, a)
+			cl.Get("/invites/" + token + "/").Status(503)
+		}},
+		{"405", func(_ *testing.T, _ *testkit.App, cl *testkit.Client) {
+			cl.Do(cl.Request(http.MethodPut, "/invites/"+token, nil)).Status(405)
+		}},
+		{"OPTIONS", func(_ *testing.T, _ *testkit.App, cl *testkit.Client) {
+			cl.Do(cl.Request(http.MethodOptions, "/invites/"+token, nil)).Status(200)
+		}},
+		{"413", func(_ *testing.T, _ *testkit.App, cl *testkit.Client) {
+			r := cl.Request(http.MethodPost, "/invites/"+token, strings.NewReader("a=b"))
+			r.ContentLength = 1 << 40
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			cl.Do(r).Status(413)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t)
+			c.send(t, a, a.Client(t))
+			if logs := a.Logs(); strings.Contains(logs, token) {
+				t.Errorf("the invite token is in the log:\n%s", logs)
+			}
+			if logs := a.Logs(); !strings.Contains(logs, `"route":"/invites/{token}"`) {
+				t.Errorf("no record names the invite row:\n%s", logs)
+			}
+		})
 	}
 }
 

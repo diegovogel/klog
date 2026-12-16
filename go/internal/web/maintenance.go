@@ -3,6 +3,7 @@ package web
 import (
 	"io/fs"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -34,18 +35,12 @@ func (s *Server) isPublicFile(path string) bool {
 	if !ok {
 		return false
 	}
-	if dir, base, nested := strings.Cut(name, "/"); nested {
-		if dir != "icons" || base == "" || strings.Contains(base, "/") {
-			return false
-		}
-	} else {
-		known := false
-		for _, p := range publicFiles {
-			known = known || p == path
-		}
-		if !known {
-			return false
-		}
+	dir, base, nested := strings.Cut(name, "/")
+	if nested && (dir != "icons" || base == "" || strings.Contains(base, "/")) {
+		return false
+	}
+	if !nested && !slices.Contains(publicFiles, path) {
+		return false
 	}
 	info, err := fs.Stat(s.d.Public, name)
 	return err == nil && info.Mode().IsRegular()

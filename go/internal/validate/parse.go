@@ -563,13 +563,6 @@ func blankFile(v Value) bool {
 	return v.Kind == KindNull || (v.Kind == KindMap && v.Map.Len() == 0)
 }
 
-// Input is the multipart body as $request->all() shows it when the request
-// has no query string: the cleaned fields with the files merged in
-// (MergeFiles).
-func (b *Builder) Input() Input {
-	return MergeFiles(Clean(b.fields), b.Files())
-}
-
 // MergeFiles is Laravel's mergeFilesWithInput (InteractsWithInput.php), how
 // all() adds allFiles() to input(): a file takes a key the input lacks or
 // holds blank (null, an empty or whitespace string, an empty array), two

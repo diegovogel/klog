@@ -46,16 +46,19 @@ type reqState struct {
 	publicHit bool                // an existing public file: no maintenance, no security headers
 	rq        *Request
 
-	form      *parsedBody // a POST's urlencoded or JSON body, read for the method override
-	memHeld   int64       // bytes taken from the memory budget
-	spoolDir  string      // tmp/ folder of this request's spooled parts, "" if none
-	spoolHeld int64       // bytes taken from the spool budget
+	form      *validate.Input // the cleaned urlencoded or JSON body readEarly read, on any method
+	memHeld   int64           // bytes taken from the memory budget
+	spoolDir  string          // tmp/ folder of this request's spooled parts, "" if none
+	spoolHeld int64           // bytes taken from the spool budget
 	mp        *multipartState
 	files     []*validate.UploadedFile
 
-	// unread is a body without Content-Length that a step may answer
-	// before reading to its end (2.5 step 4).
+	// unread is a body without Content-Length that has not been read to
+	// its end: it is drained before the response (2.5 step 4).
 	unread bool
+	// noSession: a global 413 answered, which in PHP comes before
+	// StartSession, so the session is not saved.
+	noSession bool
 }
 
 type stateKey struct{}

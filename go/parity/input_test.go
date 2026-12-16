@@ -25,6 +25,7 @@ import (
 type part struct {
 	name, value, filename string
 	noName                bool
+	noDisposition         bool // no Content-Disposition header at all
 }
 
 func multipartBody(t *testing.T, parts ...part) (*bytes.Buffer, string) {
@@ -40,6 +41,9 @@ func multipartBody(t *testing.T, parts ...part) (*bytes.Buffer, string) {
 			cd += fmt.Sprintf(`; filename="%s"`, p.filename)
 		}
 		h := textproto.MIMEHeader{"Content-Disposition": {cd}}
+		if p.noDisposition {
+			h = textproto.MIMEHeader{"Content-Type": {"text/plain"}}
+		}
 		if p.filename != "" {
 			h.Set("Content-Type", "text/plain")
 		}
@@ -234,6 +238,39 @@ func TestInput_MultipartPartWithoutANameEndsTheBody(t *testing.T) {
 			t.Errorf("old email %q, want zz", got)
 		}
 	})
+}
+
+// rfc1867.c skips a part that has no Content-Disposition header and reads
+// on, so the parts after it still count.
+func TestInput_MultipartPartWithoutADispositionIsSkipped(t *testing.T) {
+	app := inputApp(t)
+	for _, tc := range []struct {
+		name  string
+		parts func(token string) []part
+	}{
+		{"before the token", func(tok string) []part {
+			return []part{{noDisposition: true, value: "q"}, {name: "_token", value: tok}, {name: "email", value: "zz"}}
+		}},
+		{"after the token", func(tok string) []part {
+			return []part{{name: "_token", value: tok}, {noDisposition: true, value: "q"}, {name: "email", value: "zz"}}
+		}},
+		{"1,100 of them before the token, which do not count toward the part limit", func(tok string) []part {
+			parts := make([]part, 0, 1102)
+			for range 1100 {
+				parts = append(parts, part{noDisposition: true, value: "q"})
+			}
+			return append(parts, part{name: "_token", value: tok}, part{name: "email", value: "zz"})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := app.NewClient(t)
+			body, ct := multipartBody(t, tc.parts(c.Token("/login"))...)
+			wantRedirect(t, send(t, app, c, call{method: "POST", path: "/login", header: map[string]string{"Content-Type": ct}, body: body}), "/login")
+			if got := oldEmail(t, c); got != "zz" {
+				t.Errorf("old email %q, want zz", got)
+			}
+		})
+	}
 }
 
 // PHP keeps the first 1,000 fields of a source (max_input_vars); a

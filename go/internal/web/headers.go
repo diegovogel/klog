@@ -15,9 +15,3 @@ func setSecurityHeaders(h http.Header) {
 		h.Set(kv[0], kv[1])
 	}
 }
-
-func removeSecurityHeaders(h http.Header) {
-	for _, kv := range securityHeaders {
-		h.Del(kv[0])
-	}
-}

@@ -246,8 +246,8 @@ func TestPWAManifest_EncodesAsPHP(t *testing.T) {
 		"\U0001F600":     `"` + bs + `ud83d` + bs + `ude00"`,
 		"\t\x01":         `"\t\u0001"`,
 	} {
-		if got := phpJSONString(in); got != want {
-			t.Errorf("phpJSONString(%q) = %s, want %s", in, got, want)
+		if got := string(AppendJSONString(nil, in, true)); got != want {
+			t.Errorf("AppendJSONString(%q) = %s, want %s", in, got, want)
 		}
 	}
 	var v struct{ Name, ShortName string }

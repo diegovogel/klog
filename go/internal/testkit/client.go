@@ -297,7 +297,7 @@ func (c *Client) ActingAs(u store.User) *Client {
 func (a *App) CreateUser(t testing.TB, email string, role store.UserRole) store.User {
 	t.Helper()
 	ctx := context.Background()
-	now := a.clock.Now().UTC().Format("2006-01-02 15:04:05")
+	now := store.FormatTime(a.clock.Now())
 	var id int64
 	err := a.Store.Write(ctx, func(tx *store.Tx) error {
 		res, err := tx.ExecContext(tx.Context(),
