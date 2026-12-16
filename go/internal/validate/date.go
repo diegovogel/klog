@@ -13,10 +13,12 @@ import (
 // treated as one PHP cannot read (see the package notes for the gap).
 
 // parsedDate is a date string as date_parse reports it, with the moment it
-// names (Carbon::parse in UTC, overflow carried as PHP carries it).
+// names (Carbon::parse in UTC, overflow carried as PHP carries it) and the
+// offset it was written in, seconds east of UTC (Carbon keeps it).
 type parsedDate struct {
 	year, month, day int
 	at               time.Time
+	offset           int
 }
 
 // parseDate reads s, or reports false when it is not a supported form.
@@ -34,13 +36,19 @@ func parseDate(s string) (parsedDate, bool) {
 		switch {
 		case c == 'T' || c == 't':
 			p.i++
+			start := p.i
 			if hour, ok = p.num(1, 2); !ok || hour > 24 {
 				return parsedDate{}, false
 			}
+			oneDigitHour := p.i-start == 1
 			if p.peek(':') {
 				if minute, sec, nsec, ok = p.minutesSeconds(); !ok {
 					return parsedDate{}, false
 				}
+			}
+			// timelib's T forms with a fraction need a two-digit hour.
+			if oneDigitHour && strings.Contains(p.s[start:p.i], ".") {
+				return parsedDate{}, false
 			}
 		case c == ' ':
 			for p.peek(' ') {
@@ -60,7 +68,7 @@ func parseDate(s string) (parsedDate, bool) {
 		}
 	}
 	at := time.Date(y, time.Month(m), d, hour, minute, sec, nsec, time.UTC).Add(-time.Duration(offset) * time.Second)
-	return parsedDate{year: y, month: m, day: d, at: at}, true
+	return parsedDate{year: y, month: m, day: d, at: at, offset: offset}, true
 }
 
 type dateScanner struct {
@@ -85,19 +93,22 @@ func (p *dateScanner) num(min, max int) (int, bool) {
 	return n, true
 }
 
-// date reads Y-m-d (an optional '+' first), Y/m/d, YYYYMMDD, d-m-Y, d.m.Y,
+// date reads Y-m-d (an optional '+' first, which needs a two-digit month
+// and day, as timelib's signed form does), Y/m/d, YYYYMMDD, d-m-Y, d.m.Y,
 // or m/d/Y with a two- or four-digit year.
 func (p *dateScanner) date() (y, m, d int, ok bool) {
 	save := p.i
+	minDigits := 1
 	if p.peek('+') {
 		p.i++
+		minDigits = 2
 	}
 	if y, ok = p.num(4, 4); ok && (p.peek('-') || p.peek('/')) {
 		sep := p.s[p.i]
 		p.i++
-		if m, ok = p.num(1, 2); ok && m <= 12 && p.peek(sep) {
+		if m, ok = p.num(minDigits, 2); ok && m <= 12 && p.peek(sep) {
 			p.i++
-			if d, ok = p.num(1, 2); ok && d <= 31 {
+			if d, ok = p.num(minDigits, 2); ok && d <= 31 {
 				return y, m, d, true
 			}
 		}
@@ -186,6 +197,7 @@ func (p *dateScanner) minutesSeconds() (minute, sec, nsec int, ok bool) {
 
 // zone reads an optional "Z", "UTC", "+HH:MM", "+HHMM" or "+HH", each
 // after optional spaces, and returns the offset east of UTC in seconds.
+// Minutes above 59 are refused, as timelib refuses them.
 func (p *dateScanner) zone() (int, bool) {
 	if p.done() {
 		return 0, true
@@ -229,6 +241,9 @@ func (p *dateScanner) zone() (int, bool) {
 		default:
 			return 0, false
 		}
+		if m > 59 {
+			return 0, false
+		}
 		return sign * (h*3600 + m*60), true
 	}
 	return 0, false
@@ -256,7 +271,9 @@ func daysIn(y, m int) int {
 func relativeDate(s string, now time.Time) (time.Time, bool) {
 	now = now.UTC()
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	switch strings.ToLower(strings.TrimSpace(s)) {
+	// timelib skips ASCII whitespace and a no-break space around the word,
+	// not every Unicode space.
+	switch strings.ToLower(strings.Trim(s, " \t\n\v\f\r\u00a0")) {
 	case "now":
 		return now, true
 	case "today", "midnight":

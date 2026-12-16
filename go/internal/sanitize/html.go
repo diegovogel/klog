@@ -12,7 +12,8 @@ package sanitize
 import "html/template"
 
 // HTML is markup the app trusts: the output of Memory or Extract, stored
-// content that passed StoredMemory or StoredClipping, or Escape's output.
+// content that passed StoredMemory or StoredClipping, Escape's output, or a
+// Link built from escaped parts.
 // The zero value is the empty string.
 type HTML struct{ s string }
 
