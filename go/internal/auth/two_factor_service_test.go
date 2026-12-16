@@ -778,3 +778,33 @@ func TestSendEmailCode_MailsTheIssuedCode(t *testing.T) {
 		t.Error("the code issued before the failed send is gone")
 	}
 }
+
+// TestDisableTwoFactor_UpdatedAtOnlyWhenSomethingChanges: $user->update
+// saves nothing when no column changes, so disabling a user without
+// two-factor leaves updated_at alone (its devices still go), while a user
+// with two-factor gets updated_at written.
+func TestDisableTwoFactor_UpdatedAtOnlyWhenSomethingChanges(t *testing.T) {
+	a, svc := setup(t)
+	ctx := context.Background()
+	plain := a.CreateUser(t, "u@example.test", store.RoleMember)
+	if _, _, err := svc.RememberDevice(ctx, plain.ID); err != nil {
+		t.Fatal(err)
+	}
+	enabled := a.CreateUser(t, "v@example.test", store.RoleMember, testkit.TwoFactor(store.TwoFactorEmail))
+	plainBefore, enabledBefore := a.User(t, plain.ID).UpdatedAt, a.User(t, enabled.ID).UpdatedAt
+	a.Clock().Advance(time.Minute)
+	for _, id := range []int64{plain.ID, enabled.ID} {
+		if err := svc.DisableTwoFactor(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := a.User(t, plain.ID).UpdatedAt; got != plainBefore {
+		t.Errorf("updated_at of a user without two-factor went from %v to %v", plainBefore, got)
+	}
+	if n := tfaDeviceCount(t, a, plain.ID); n != 0 {
+		t.Errorf("%d devices left", n)
+	}
+	if got := a.User(t, enabled.ID).UpdatedAt; got == enabledBefore {
+		t.Error("updated_at of a user with two-factor not written")
+	}
+}

@@ -204,10 +204,18 @@ func (s *Service) EnableTwoFactor(ctx context.Context, userID int64, m store.Two
 
 // DisableTwoFactor is TwoFactorService::disable: the four two-factor
 // columns cleared and every remembered device forgotten, in one Write.
+// $user->update saves nothing when no column changes, so a user whose four
+// columns are already NULL keeps its updated_at; the devices go either way.
 func (s *Service) DisableTwoFactor(ctx context.Context, userID int64) error {
 	return s.o.DB.Write(ctx, func(tx *store.Tx) error {
-		if err := store.DisableTwoFactor(tx.Context(), tx, userID, s.o.Now()); err != nil {
+		u, ok, err := store.UserByID(tx.Context(), tx, userID)
+		if err != nil {
 			return err
+		}
+		if ok && (u.TwoFactorMethod.Valid || u.TwoFactorSecret.Valid || u.TwoFactorRecoveryCodes.Valid || u.TwoFactorConfirmedAt.Valid) {
+			if err := store.DisableTwoFactor(tx.Context(), tx, userID, s.o.Now()); err != nil {
+				return err
+			}
 		}
 		return store.DeleteUserDevices(tx.Context(), tx, userID, "")
 	})

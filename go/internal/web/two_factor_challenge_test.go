@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/store"
@@ -57,6 +58,20 @@ func tfaRemember(t *testing.T, a *testkit.App, u store.User) string {
 
 // tfaCodeError is the session's error on code after a redirect.
 func tfaCodeError(cl *testkit.Client) string { return cl.Session().Errors("default").First("code") }
+
+// tfaPassed checks that the client's session passed the challenge with no
+// error flashed: a failed attempt also redirects to "/" (back() without a
+// Referer), so the redirect alone proves nothing.
+func tfaPassed(t *testing.T, cl *testkit.Client) {
+	t.Helper()
+	sess := cl.Session()
+	if !sess.TwoFactorOK {
+		t.Error("the session did not pass the challenge")
+	}
+	if e := sess.Errors("default").First("code"); e != "" {
+		t.Errorf("error on code: %q", e)
+	}
+}
 
 func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage(t *testing.T) {
 	a := testkit.New(t)
@@ -190,7 +205,9 @@ func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidRecovery
 		t.Fatal(err)
 	}
 	u := tfaUser(t, a, store.TwoFactorEmail, testkit.RecoveryCodes(codes...))
-	tfaPending(t, a, u).Post(tfaChallenge, url.Values{"code": {codes[0]}, "recovery": {"1"}}).RedirectsTo("/")
+	first := tfaPending(t, a, u)
+	first.Post(tfaChallenge, url.Values{"code": {codes[0]}, "recovery": {"1"}}).RedirectsTo("/")
+	tfaPassed(t, first)
 	// Spent: another session cannot use it again.
 	cl := tfaPending(t, a, u)
 	cl.Post(tfaChallenge, url.Values{"code": {codes[0]}, "recovery": {"1"}}).SessionHasErrors("default", "code")
@@ -218,7 +235,9 @@ func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_DoesNotSetARememberCoo
 	a := testkit.New(t)
 	u := tfaUser(t, a, store.TwoFactorEmail)
 	code := tfaIssue(t, a, u)
-	res := tfaPending(t, a, u).Post(tfaChallenge, url.Values{"code": {code}, "recovery": {"0"}}).RedirectsTo("/")
+	cl := tfaPending(t, a, u)
+	res := cl.Post(tfaChallenge, url.Values{"code": {code}, "recovery": {"0"}}).RedirectsTo("/")
+	tfaPassed(t, cl)
 	if ck, ok := res.Cookie(auth.DeviceCookie); ok {
 		t.Errorf("cookie %+v", ck)
 	}
@@ -258,6 +277,7 @@ func TestTwoFactorChallenge_VerifyValidatesFirst(t *testing.T) {
 	}
 	code := tfaIssue(t, a, u)
 	cl.Post(tfaChallenge, url.Values{"code": {code}}).RedirectsTo("/")
+	tfaPassed(t, cl)
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_ResendCode_ResendsAnEmailCode(t *testing.T) {
@@ -368,6 +388,7 @@ func TestTwoFactorStep_NoIntendedURL(t *testing.T) {
 		t.Fatalf("no code in %s", m.HTML)
 	}
 	cl.Post(tfaChallenge, url.Values{"code": {code[1]}}).RedirectsTo("/")
+	tfaPassed(t, cl)
 }
 
 // TestTwoFactorChallenge_GuestGoesToLogin: the challenge rows are Auth
@@ -378,4 +399,63 @@ func TestTwoFactorChallenge_GuestGoesToLogin(t *testing.T) {
 	cl.Get(tfaChallenge).RedirectsTo("/login")
 	cl.Post(tfaChallenge, url.Values{"code": {"123456"}}).RedirectsTo("/login")
 	cl.Post("/two-factor/resend", nil).RedirectsTo("/login")
+}
+
+// TestTwoFactorChallenge_SuccessClearsTheAttempts: passing the challenge
+// clears its count (clearRateLimit), so after four failures and a success
+// a new session gets its own five attempts.
+func TestTwoFactorChallenge_SuccessClearsTheAttempts(t *testing.T) {
+	a := testkit.New(t)
+	u := tfaUser(t, a, store.TwoFactorEmail)
+	cl := tfaPending(t, a, u)
+	for range 4 {
+		cl.Post(tfaChallenge, url.Values{"code": {"000000"}}).SessionHasErrors("default", "code")
+	}
+	cl.Post(tfaChallenge, url.Values{"code": {tfaIssue(t, a, u)}}).RedirectsTo("/")
+	tfaPassed(t, cl)
+	next := tfaPending(t, a, u)
+	for i := range 5 {
+		next.Post(tfaChallenge, url.Values{"code": {"000000"}}).SessionHasErrors("default", "code")
+		if got := tfaCodeError(next); got != "The provided code is invalid." {
+			t.Fatalf("attempt %d after the success: error %q", i+1, got)
+		}
+	}
+}
+
+// TestTwoFactorChallenge_SuccessGoesToTheIntendedURL: the challenge ends
+// with redirect()->intended('/'), so an intended URL still in the session
+// (here stored by the auth step for a guest) is where it lands, once.
+func TestTwoFactorChallenge_SuccessGoesToTheIntendedURL(t *testing.T) {
+	a := testkit.New(t)
+	u := tfaUser(t, a, store.TwoFactorEmail)
+	cl := probeClient(t, a)
+	cl.Get("/probe").RedirectsTo("/login")
+	cl.ActingAs(u, testkit.PendingTwoFactor())
+	if got := cl.Session().IntendedURL(); got == "" {
+		t.Fatal("no intended URL stored for the guest")
+	}
+	cl.Post(tfaChallenge, url.Values{"code": {tfaIssue(t, a, u)}}).RedirectsTo("/probe")
+	if got := cl.Session().IntendedURL(); got != "" {
+		t.Errorf("intended URL %q not pulled", got)
+	}
+}
+
+// TestTwoFactorChallenge_LimitedAttemptSpendsNothing: the limiter is
+// checked before any code is (isRateLimited first in PHP; reserved first
+// in Go, D18), so a refused attempt with a valid recovery code leaves that
+// code unspent.
+func TestTwoFactorChallenge_LimitedAttemptSpendsNothing(t *testing.T) {
+	a := testkit.New(t)
+	u := tfaUser(t, a, store.TwoFactorEmail, testkit.RecoveryCodes("ABCDE-12345"))
+	cl := tfaPending(t, a, u)
+	for range 5 {
+		cl.Post(tfaChallenge, url.Values{"code": {"000000"}})
+	}
+	cl.Post(tfaChallenge, url.Values{"code": {"ABCDE-12345"}, "recovery": {"1"}}).SessionHasErrors("default", "code")
+	if got := tfaCodeError(cl); got != "Too many attempts. Please wait before trying again." {
+		t.Errorf("error %q", got)
+	}
+	a.Clock().Advance(10*time.Minute + time.Second)
+	cl.Post(tfaChallenge, url.Values{"code": {"ABCDE-12345"}, "recovery": {"1"}}).RedirectsTo("/")
+	tfaPassed(t, cl)
 }
