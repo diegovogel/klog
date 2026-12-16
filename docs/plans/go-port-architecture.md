@@ -17,7 +17,7 @@ Reading order for an agent starting a phase: section 18 (conventions), then the 
 Ground rule: PHP is the reference, and Go matches its observable behavior. A Go-only difference is allowed only
 when it is one of the plan's planned differences, when a PHP fix lands first (a row whose Decision is "Fix in PHP",
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
-requests (D18 to D20, D35, D37, D56, D57), where parity asserts the invariant only. Every other defect is either copied, or
+requests (D18 to D20, D35, D37, D56 to D58), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
 no to a PHP fix, and it is always "Copy", except D41, which RE2 makes impossible to copy (D36, the other such row, is settled). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
@@ -83,12 +83,13 @@ added then.
 | D53 | A login or two-factor attempt that ends in an exception (a 500) is not counted by the throttle: PHP counts after the check fails (`RateLimiter::hit` after `Auth::attempt` returns false; the challenge hits after `verify` returns false) | `LoginRequest::authenticate`, `TwoFactorChallengeController::verify` | Go reserves the attempt before the check (D18), so an attempt that ends in a 500 is counted too. Why: the reservation is what keeps parallel requests under the limit, and only a server fault (or D52's hashes in PHP, or an authenticator user without a secret) ends in a 500. Owner to decide (open in section 19) | 4 | Copy |
 | D54 | A request that never resolves the user (a `Public` row such as `/offline`, or a 419 before the `auth` middleware) but carries a valid remember cookie still stores that user's id in `sessions.user_id`: the database session handler asks the guard for the id when it saves, and the guard then reads the recaller cookie. The session holds no `login_web_*` key, so the next request is a guest's | `DatabaseSessionHandler::addUserInformation`, `SessionGuard::user` | Go writes `sessions.user_id` only in `Store.Login`, so such a session row has no user. Why: storage only, nothing reads `user_id` to authenticate, and the row is a guest's on both sides (`TestAuth_RememberCookieOnlyNeverReachesOffline`, `TestAuth_RememberCookieNotReadBeforeCSRF`). Owner to decide (open in section 19) | 4 | Copy |
 | D55 | A revocation that keeps the acting session (password change, log out other devices) writes the new epoch to that session unconditionally, so a request that passed `EnsureUserActive` before another revocation of the same user committed (the `current_password` bcrypt check runs in between) revives its session, and its password is written after the other one | `AccountSettingsController.php`, `User::revokeSessions` | Go moves the kept session only from the epoch just before the revocation (`UPDATE sessions ... WHERE auth_epoch = new - 1`); otherwise `Revoke` returns `session.ErrEpochMoved`, the `Write` rolls back and nothing is written; phase 9 answers it as the kick (`TestRevoke_StaleKeptSessionStaysDead`). Why: a session a revocation ended must stay ended, and this is the same rule that already refuses keeping another user's session. Owner to decide (open in section 19) | 9 | Copy |
-| D56 | Two parallel submits of one valid emailed code in one session both pass: `verifyEmailCode` reads the cached hash, checks it, then forgets it, so both requests see it (PHP: both `302 /`) | `TwoFactorService::verifyEmailCode`, `TwoFactorChallengeController::verify`, manual QA of phase 4 (b3.py, five trials) | Go spends the code in one `Write` (read, constant-time compare, delete), so the second request finds no code: it answers as a wrong code (`302` back to the challenge, an `errors` flash, one counted attempt) while the session already holds `two_factor_ok` from the first. A sequential resubmit answers the same on both. A race between parallel requests (ground rule above): the invariant is that the session passes once and nothing else changes; the user lands on `/` and the challenge page, which would show the flash, redirects home. Parity asserts the invariant only | n/a | n/a |
+| D56 | Two parallel submits of one valid emailed code in one session both pass: `verifyEmailCode` reads the cached hash, checks it, then forgets it, so both requests see it (PHP: both `302 /`) | `TwoFactorService::verifyEmailCode`, `TwoFactorChallengeController::verify`, manual QA of phase 4 (b3.py, five trials) | Go spends the code in one `Write` (read, constant-time compare, delete), so the second request finds no code: it answers as a wrong code (`302` back to the challenge, an `errors` flash, one counted attempt) while the session keeps `two_factor_ok` from the first, which the second request's save cannot clear whichever commits last (D58). A sequential resubmit answers the same on both. A race between parallel requests (ground rule above): the invariant is that the session passes once and nothing else changes; the user lands on `/` and the challenge page, which would show the flash, redirects home. Parity asserts the invariant only | n/a | n/a |
 | D57 | A login with "remember me" whose user had no `remember_token` writes a fresh one unconditionally (`ensureRememberTokenIsSet`), so a revocation that cycled the token (deactivate, reset-password) while the login ran its bcrypt is overwritten, and the login's remember cookie signs in again once the user is reactivated | `SessionGuard::login`, `ensureRememberTokenIsSet`, `cycleRememberToken` | Go fills the token only while it is still empty; when the fill loses to the revocation the login sets no remember cookie (`TestLogin_RememberRacingDeactivationDiesAfterReactivation`). A race between parallel requests (ground rule above): the invariant is that a cookie issued across a revocation never signs in afterwards. Parity asserts the invariant only | n/a | n/a |
+| D58 | A session save writes the whole payload (`DatabaseSessionHandler::write`, `Session\Store::save`), last writer wins, so a request on the same session that loaded it before the challenge passed (a slow `GET /two-factor/challenge`, a parallel failed submit) and saves after the pass drops `two_factor_confirmed`: the spent code is gone and the session is at the challenge again | `DatabaseSessionHandler::write`, `performUpdate`, `TwoFactorChallengeController::verify`, `EnsureTwoFactorChallenge` | Go's save never clears a stored `two_factor_ok` (`two_factor_ok = MAX(two_factor_ok, ?)`); nothing clears it on the same session id, in PHP or in Go: a login makes a new row and a logout or kick deletes it (`TestSession_StaleSaveKeepsTwoFactorPass`, `TestTwoFactorChallenge_StaleSaveKeepsThePass`). A race between parallel requests (ground rule above): the invariant is that a passed challenge stays passed for that session. Parity asserts the invariant only | n/a | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
-to D20, D35, D37, D56, D57), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
+to D20, D35, D37, D56 to D58), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
 planned difference, or it waits for its PHP fix.
 
 ---
@@ -1096,7 +1097,11 @@ the session, and the id was already regenerated at login.
   request on the acting session that saves after a revocation cannot put the old epoch back
   (`TestSession_SaveKeepsRevokedEpoch`). INSERT happens only for an id
   created in this request. A loaded row that is gone (logged out or deactivated meanwhile) is not recreated.
-  `TestSession_LogoutRaceDoesNotResurrect` runs a slow request alongside a logout.
+  `TestSession_LogoutRaceDoesNotResurrect` runs a slow request alongside a logout. Save never clears `two_factor_ok`
+  (`MAX(two_factor_ok, ?)`), so a request that loaded the session before the challenge passed cannot undo the pass
+  by saving late (D58, `TestSession_StaleSaveKeepsTwoFactorPass`). Only `Store.Login` (a new row) and `Invalidate`
+  (the row deleted) start a session without it; a later phase that must clear it on the same id needs its own
+  explicit write, never a plain save.
 - Flash generations: at load, `Data.Flash` takes what the previous request put in `Data.Next`, and `Data.Next`
   starts empty. A flash therefore lives for exactly one following request, whatever kind (Laravel's `ageFlashData`).
 
@@ -1220,7 +1225,7 @@ checked (`auth.ReserveChallenge`: `store.Attempt` on `two_factor_challenge:<id>`
 `code`; then verification (`auth.Verify`, or `auth.SpendRecoveryCode`). `recovery=1`: uppercase ASCII and spend a recovery code (4.4). Otherwise by method: email code
 (constant-time HMAC compare, deleted on success) or TOTP (RFC 6238, SHA-1, 6 digits, 30 s, one step each way, no
 replay tracking, D13). Failure (already counted by the reservation): "The provided code is invalid." on
-`code`. Success: clear the counter, set `two_factor_ok` (no id rotation, 5.2), create a device row and cookie when
+`code`. Success: clear the counter, set `two_factor_ok` (no id rotation, 5.2; a late save of the same session cannot clear it, D58), create a device row and cookie when
 `remember` is set (`TwoFactorConfigService`: `app_settings.two_factor_remember_days`, else
 `KLOG_TWO_FACTOR_REMEMBER_DAYS`), redirect to the intended URL or `/`. Bcrypt compares for recovery codes run
 before any `Write` (4.1). An email code is compared up to its first NUL byte, as `Hash::check` of PHP's stored
@@ -1862,7 +1867,8 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
 
 - `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
   per request at info, message `request` (the parity harness skips only those records): method, route pattern,
-  status, bytes, duration, user id. A path that a row's pattern matches, with any method, logs that pattern even
+  status, bytes, duration, user id (the signed-in user, or the one a logout or kick signed out in this request,
+  `TestRequestLog_SignOutKeepsTheUser`). A path that a row's pattern matches, with any method, logs that pattern even
   when the answer came before the row ran (the maintenance 503, a 405, `OPTIONS`, a 413): such a path can hold a
   secret (the invite token of `/invites/{token}`), which redaction by attribute name would not catch. A path no row
   matches logs only the first segment of its cleaned form (`path.Clean`: `//`, `/./`, `/../`), and `/...` when more
@@ -2206,11 +2212,11 @@ database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail si
 `-d max_file_uploads=100` once D32's PHP fix lands, so neither side's PHP CLI defaults (20M here) decide a case.
 Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
 holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`,
-which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D37, D56, D57;
+which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D37, D56 to D58;
 section 0), each with its reason or D-number; any other difference fails. A behavior difference never gets a row: a
 planned difference is covered by cases that name its number and state each target's own expected result, and a "Fix
 in PHP" row's cases compare equal once the PHP fix has landed. Concurrency tests stay native (plan: `php -S` answers
-"database is locked" under parallel requests); a parity case that touches D18 to D20, D35, D37, D56 or D57 asserts the
+"database is locked" under parallel requests); a parity case that touches D18 to D20, D35, D37 or D56 to D58 asserts the
 invariant only. Specific cases required by this document: the users-row effects table (5.3), flash consumed but not
 shown (D11), remember-cookie-only requests, including one on `offline` (5.3), the generated matrix, mail subjects
 and bodies, and the request limits of 2.5: an oversized chunk (422 `max`), a form and a query string with more than

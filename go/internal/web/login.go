@@ -102,7 +102,7 @@ func (s *Server) logout(w http.ResponseWriter, rq *Request) error {
 	if err := s.d.Auth.Logout(rq.R.Context(), rq.Session, rq.User); err != nil {
 		return err
 	}
-	rq.User = nil
+	rq.signOut()
 	s.forgetAuthCookies(w, rq)
 	return s.redirect(w, rq, "/login")
 }

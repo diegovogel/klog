@@ -130,9 +130,12 @@ func (s *Store) newToken() (string, error) {
 // sets its cookie, as StartSession does for every response of a route with
 // a session. A loaded session is updated, never inserted again, and the
 // update writes neither user_id nor auth_epoch; a session created in this
-// request is inserted as a guest's (only Login attaches a user). Every
-// commit moves last_seen_at, as Laravel's database handler writes
-// last_activity on every save.
+// request is inserted as a guest's (only Login attaches a user). The update
+// never clears a stored TwoFactorOK, so a request that loaded the session
+// before the challenge passed cannot undo the pass by saving late (D58);
+// nothing clears it on the same row: Login makes a new row and Invalidate
+// deletes it. Every commit moves last_seen_at, as Laravel's database
+// handler writes last_activity on every save.
 func (s *Store) Commit(ctx context.Context, w http.ResponseWriter, sess *Session, https bool) error {
 	now := s.o.Now()
 	sess.data.age()

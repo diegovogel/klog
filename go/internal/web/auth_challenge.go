@@ -67,8 +67,9 @@ func parseChallenge(in validate.Input) (challengeForm, error) {
 // verifyChallenge is TwoFactorChallengeController::verify. The attempt is
 // counted before any code is checked (auth.ReserveChallenge, D18), so a
 // failure needs no further write. Success clears the count, marks the
-// session (no new id, 5.2), remembers the device when asked, and goes to
-// the intended URL or "/".
+// session (no new id, 5.2; a save of the same session from a request that
+// loaded it earlier cannot clear the mark, D58), remembers the device when
+// asked, and goes to the intended URL or "/".
 func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 	f, err := parseChallenge(rq.Input)
 	if err != nil {

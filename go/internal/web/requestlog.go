@@ -82,6 +82,8 @@ func (s *Server) logRequest(l *logWriter, rq *Request, start time.Time) {
 	}
 	if rq.User != nil {
 		attrs = append(attrs, slog.Int64("user", rq.User.ID))
+	} else if rq.st.signedOut != 0 {
+		attrs = append(attrs, slog.Int64("user", rq.st.signedOut))
 	}
 	s.d.Logger.LogAttrs(rq.R.Context(), slog.LevelInfo, "request", attrs...)
 }

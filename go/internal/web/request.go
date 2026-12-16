@@ -62,6 +62,18 @@ type reqState struct {
 	// rememberTried: the remember cookie was looked at, which Laravel does
 	// at most once a request (SessionGuard::$recallAttempted).
 	rememberTried bool
+	// signedOut is the id of the user a logout or kick signed out (0:
+	// none), for the request log (section 10).
+	signedOut int64
+}
+
+// signOut drops the request's user after its session was invalidated
+// (logout, kick). The request log still names that user.
+func (rq *Request) signOut() {
+	if rq.User != nil {
+		rq.st.signedOut = rq.User.ID
+	}
+	rq.User = nil
 }
 
 type stateKey struct{}

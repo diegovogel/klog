@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 	"github.com/diegovogel/klog/internal/validate"
 	"github.com/diegovogel/klog/internal/web"
@@ -262,6 +263,49 @@ func TestLogin_RememberIsRequestBoolean(t *testing.T) {
 			}
 			if got != c.want {
 				t.Errorf("remember %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestRequestLog_SignOutKeepsTheUser: a logout or a kick drops the
+// request's user, but its request record still names the user who sent it
+// (section 10).
+func TestRequestLog_SignOutKeepsTheUser(t *testing.T) {
+	for _, c := range []struct {
+		name, route string
+		send        func(a *testkit.App, cl *testkit.Client, u store.User)
+	}{
+		{"logout", "/logout", func(_ *testkit.App, cl *testkit.Client, u store.User) {
+			cl.ActingAs(u)
+			cl.Post("/logout", nil).RedirectsTo("/login")
+		}},
+		{"kick", "/two-factor/challenge", func(_ *testkit.App, cl *testkit.Client, u store.User) {
+			cl.ActingAs(u, testkit.AuthEpoch(u.SessionEpoch-1))
+			cl.Get("/two-factor/challenge").RedirectsTo("/login")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t)
+			u := a.CreateUser(t, "ana@example.test", store.RoleMember)
+			c.send(a, a.Client(t), u)
+			var found bool
+			sc := bufio.NewScanner(strings.NewReader(a.Logs()))
+			for sc.Scan() {
+				var r struct {
+					Msg, Route string
+					User       *int64
+				}
+				if json.Unmarshal(sc.Bytes(), &r) != nil || r.Msg != "request" || r.Route != c.route {
+					continue
+				}
+				found = true
+				if r.User == nil || *r.User != u.ID {
+					t.Errorf("request record %s, want user %d", sc.Text(), u.ID)
+				}
+			}
+			if !found {
+				t.Fatalf("no request record for %s:\n%s", c.route, a.Logs())
 			}
 		})
 	}

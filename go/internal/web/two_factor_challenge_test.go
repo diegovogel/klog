@@ -2,6 +2,8 @@ package web_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -458,4 +460,28 @@ func TestTwoFactorChallenge_LimitedAttemptSpendsNothing(t *testing.T) {
 	a.Clock().Advance(10*time.Minute + time.Second)
 	cl.Post(tfaChallenge, url.Values{"code": {"ABCDE-12345"}, "recovery": {"1"}}).RedirectsTo("/")
 	tfaPassed(t, cl)
+}
+
+// TestTwoFactorChallenge_StaleSaveKeepsThePass: a request on the same
+// session that loaded it before the challenge passed (the losing parallel
+// submit of D56, a slow GET of the challenge page) and saves after the pass
+// leaves the session passed (D58), so the spent code is not lost.
+func TestTwoFactorChallenge_StaleSaveKeepsThePass(t *testing.T) {
+	a := testkit.New(t)
+	u := tfaUser(t, a, store.TwoFactorEmail)
+	cl := tfaPending(t, a, u)
+	stale, err := a.Sessions().Load(context.Background(), cl.Request(http.MethodGet, tfaChallenge, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stale.TwoFactorOK {
+		t.Fatal("the session passed before the code was sent")
+	}
+	cl.Post(tfaChallenge, url.Values{"code": {tfaIssue(t, a, u)}}).RedirectsTo("/")
+	if err := a.Sessions().Commit(context.Background(), httptest.NewRecorder(), stale, false); err != nil {
+		t.Fatal(err)
+	}
+	tfaPassed(t, cl)
+	cl.Get(tfaChallenge).RedirectsTo("/")
+	cl.Get("/probe").Status(200)
 }

@@ -23,7 +23,7 @@ func (s *Server) stepUserActive(w http.ResponseWriter, rq *Request) error {
 	if err := s.d.Sessions.Invalidate(rq.R.Context(), rq.Session); err != nil {
 		return err
 	}
-	rq.User = nil
+	rq.signOut()
 	flashError(rq, "email", auth.ErrFailed.Error())
 	s.forgetAuthCookies(w, rq)
 	if err := s.redirect(w, rq, "/login"); err != nil {

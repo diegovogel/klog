@@ -18,8 +18,11 @@ FROM sessions WHERE id_hash = ?`
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	// Never user_id or auth_epoch: only a login sets them (a fresh row) and
 	// only a revocation moves the epoch, so a slow request saving late
-	// cannot put an old value back (5.2).
-	updateSessionSQL         = `UPDATE sessions SET csrf_token = ?, data = ?, two_factor_ok = ?, last_seen_at = ? WHERE id_hash = ?`
+	// cannot put an old value back (5.2). two_factor_ok only rises: a
+	// request that loaded the session before the challenge passed cannot
+	// clear the pass when it saves late (D58). Only a new row (login) or a
+	// deleted one (logout, kick) starts it over.
+	updateSessionSQL         = `UPDATE sessions SET csrf_token = ?, data = ?, two_factor_ok = MAX(two_factor_ok, ?), last_seen_at = ? WHERE id_hash = ?`
 	deleteSessionSQL         = `DELETE FROM sessions WHERE id_hash = ?`
 	deleteUserSessionsSQL    = `DELETE FROM sessions WHERE user_id = ?`
 	deleteExpiredSessionsSQL = `DELETE FROM sessions WHERE last_seen_at <= ?`
@@ -63,7 +66,8 @@ func InsertSession(ctx context.Context, tx *Tx, r SessionRow) error {
 }
 
 // UpdateSession saves csrf_token, data, two_factor_ok and last_seen_at of
-// the row with r.IDHash. A row that is gone (logged out or deactivated
+// the row with r.IDHash; a stored two_factor_ok that is set stays set
+// whatever r says (D58). A row that is gone (logged out or deactivated
 // meanwhile) stays gone.
 func UpdateSession(ctx context.Context, tx *Tx, r SessionRow) error {
 	if _, err := tx.ExecContext(ctx, updateSessionSQL, r.CSRFToken, r.Data, r.TwoFactorOK, r.LastSeenAt, r.IDHash); err != nil {

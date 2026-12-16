@@ -844,3 +844,36 @@ func TestSession_LoginInsertFails(t *testing.T) {
 		t.Fatal("Login over an existing row did not fail")
 	}
 }
+
+// TestSession_StaleSaveKeepsTwoFactorPass: a copy of the session loaded
+// before the challenge passed, saved after the pass, does not clear it
+// (D58). Only a login (a new row) or a logout (the row deleted) starts the
+// session over without it.
+func TestSession_StaleSaveKeepsTwoFactorPass(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	seedUser(t, f.db, 1)
+	s, _ := f.request("", false, nil)
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.Login(tx, s, 1, 1) }); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := f.st.Load(context.Background(), cookieRequest(s.ID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.request(s.ID(), false, func(s *session.Session) { s.TwoFactorOK = true })
+	_ = stale.Put("stale", "saved")
+	if err := f.st.Commit(context.Background(), httptest.NewRecorder(), stale, false); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := f.request(s.ID(), false, nil)
+	if !again.TwoFactorOK || str(t, again.Get, "stale") != "saved" {
+		t.Fatalf("after the stale save: passed %v, data %q", again.TwoFactorOK, str(t, again.Get, "stale"))
+	}
+
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.Login(tx, again, 1, 1) }); err != nil {
+		t.Fatal(err)
+	}
+	if row, ok := f.row(again.ID()); !ok || row.TwoFactorOK {
+		t.Fatalf("a login kept the pass: %+v, %v", row, ok)
+	}
+}
