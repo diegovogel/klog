@@ -14,11 +14,12 @@ import (
 //   - text, where '<' is followed by ASCII whitespace or ends the string
 //     (HTML reads both as a literal '<'), and no NUL byte appears;
 //   - start tags in the form the writer emits (below);
-//   - end tags of the allowed names, which strip_tags copies as written,
-//     junk after the name included. Browsers drop an end tag's attributes,
-//     and since no '>' can appear inside the junk or inside an accepted
-//     attribute value, a browser that reads the junk as an unclosed quoted
-//     value only discards bytes up to a later '>' that ends a token here.
+//   - end tags of the allowed names. The writers keep only the name; rows
+//     written before that may hold junk after it, which browsers drop with
+//     the tag. The token ends where a browser's tokenizer ends it, so a quote
+//     that opens an attribute value in the junk carries the tag past any '>'
+//     up to its closing quote, and junk whose quote is still open at the end
+//     of the content fails.
 //
 // Memory start tags (HtmlSanitizer): <strong>, <em>, <br>, <a>, and <a> with
 // href, target and rel written as ` name="value"` by sanitizeTag (href empty
@@ -40,6 +41,15 @@ var memoryNames, linkAttrs = func() (names, link []string) {
 		}
 	}
 	return names, link
+}()
+
+// memoryExactStart are the memory start tags accepted byte for byte: the
+// writer's names bare, plus DemoSeeder's <p>.
+var memoryExactStart = func() (tags []string) {
+	for _, name := range append(slices.Clip(memoryNames), "p") {
+		tags = append(tags, "<"+name+">")
+	}
+	return tags
 }()
 
 // StoredMemory is the read-path check for memories.content. Content that
@@ -110,10 +120,10 @@ func selfClosedTag(s string, i int, names []string) int {
 	return 0
 }
 
-// endTag is "</name" with a name in names, any case, then
-// ">", "/>", or ASCII whitespace and junk up to the next '>'. The junk holds
-// no NUL, and a '<' in it is followed by whitespace, as in strip_tags' tag
-// buffer.
+// endTag is "</name" with a name in names, any case, then ">", "/>", or
+// ASCII whitespace and junk up to the '>' where a browser ends the tag (see
+// endTagState). The junk holds no NUL, and a '<' in it is followed by
+// whitespace, as in strip_tags' tag buffer.
 func endTag(s string, i int, names []string) int {
 	name := wordAt(s, i+2)
 	j := i + 2 + len(name)
@@ -128,15 +138,88 @@ func endTag(s string, i int, names []string) int {
 	case !IsSpace(s[j]):
 		return 0
 	}
+	state := tagName
 	for k := j; k < len(s); k++ {
-		switch {
-		case s[k] == '>':
-			return k + 1 - i
-		case s[k] == 0, s[k] == '<' && (k+1 == len(s) || !IsSpace(s[k+1])):
+		if s[k] == 0 || s[k] == '<' && (k+1 == len(s) || !IsSpace(s[k+1])) {
 			return 0
+		}
+		if state = endTagState(state, s[k]); state == tagEnd {
+			return k + 1 - i
 		}
 	}
 	return 0
+}
+
+// The HTML tokenizer's states inside a tag, from tag name state on.
+type tagState int
+
+const (
+	tagName tagState = iota
+	beforeAttrName
+	attrName
+	afterAttrName
+	beforeAttrValue
+	doubleQuoted
+	singleQuoted
+	unquoted
+	afterQuoted
+	selfClosing
+	tagEnd // the tag is emitted
+)
+
+// endTagState is the tokenizer's state after byte c. A quote opens an
+// attribute value only right after '=', and a '>' inside a quoted value
+// does not end the tag. Reconsumed bytes go straight to the state they land
+// in. The tokenizer's whitespace has no vertical tab (a CR reaches it as LF).
+func endTagState(state tagState, c byte) tagState {
+	space := c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
+	switch state {
+	case doubleQuoted:
+		if c == '"' {
+			return afterQuoted
+		}
+		return doubleQuoted
+	case singleQuoted:
+		if c == '\'' {
+			return afterQuoted
+		}
+		return singleQuoted
+	case beforeAttrValue:
+		switch {
+		case space:
+			return beforeAttrValue
+		case c == '"':
+			return doubleQuoted
+		case c == '\'':
+			return singleQuoted
+		case c == '>':
+			return tagEnd
+		}
+		return unquoted
+	case unquoted:
+		switch {
+		case space:
+			return beforeAttrName
+		case c == '>':
+			return tagEnd
+		}
+		return unquoted
+	}
+	switch {
+	case c == '>':
+		return tagEnd
+	case space && (state == attrName || state == afterAttrName):
+		return afterAttrName
+	case space:
+		return beforeAttrName
+	case c == '/':
+		return selfClosing
+	case state == tagName:
+		return tagName
+	case c == '=' && (state == attrName || state == afterAttrName):
+		return beforeAttrValue
+	}
+	return attrName
 }
 
 func memoryEndTag(s string, i int) int {
@@ -147,7 +230,7 @@ func memoryEndTag(s string, i int) int {
 }
 
 func memoryStartTag(s string, i int) int {
-	for _, exact := range []string{"<strong>", "<em>", "<br>", "<a>", "<p>"} {
+	for _, exact := range memoryExactStart {
 		if strings.HasPrefix(s[i:], exact) {
 			return len(exact)
 		}
@@ -217,16 +300,10 @@ func escapedValue(v string) bool {
 func clippingStartTag(s string, i int) int {
 	name := wordAt(s, i+1)
 	j := i + 1 + len(name)
-	if !nameIn(name, clippingNames) {
-		return 0
-	}
-	switch {
-	case strings.HasPrefix(s[j:], ">"):
+	if nameIn(name, clippingNames) && strings.HasPrefix(s[j:], ">") {
 		return j + 1 - i
-	case strings.HasPrefix(s[j:], "/>"):
-		return j + 2 - i
 	}
-	return 0
+	return selfClosedTag(s, i, clippingNames)
 }
 
 func clippingEndTag(s string, i int) int { return endTag(s, i, clippingNames) }

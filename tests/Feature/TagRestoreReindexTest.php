@@ -58,6 +58,15 @@ describe('restoring a trashed tag', function () {
             ->and(tagRestoreSearchIds('garden'))->toContain($memory->id);
     });
 
+    it('reindexes the tag\'s other memories when the tag is restored directly', function () {
+        [$memory, $tag] = memoryIndexedWhileGardenTrashed();
+
+        $tag->restore();
+
+        expect(DB::table('memories_fts')->where('rowid', $memory->id)->value('tag_names'))->toBe('garden')
+            ->and(tagRestoreSearchIds('garden'))->toContain($memory->id);
+    });
+
     it('rolls back the restore and the reindex with the caller\'s transaction', function () {
         [$memory] = memoryIndexedWhileGardenTrashed();
 

@@ -122,7 +122,12 @@ func hasTagOpen(s, tag string) bool {
 	return false
 }
 
-func stripAttributes(html string) string { return reAttributes.ReplaceAllString(html, "<$1>") }
+// stripAttributes reduces every tag to its bare name. End tags lose what
+// strip_tags copied after the name, where a browser could read a quote as an
+// attribute value that runs past the content (D26).
+func stripAttributes(html string) string {
+	return reEndTag.ReplaceAllString(reAttributes.ReplaceAllString(html, "<$1>"), "</$1>")
+}
 
 // removeEmptyTags removes what preg_replace('/<(\w+)><\/\1>/') matches. RE2 has no
 // backreferences, so the closing name is compared by hand, in one pass like

@@ -82,6 +82,9 @@ func urlKind(v string) string {
 
 func check(out string, pol policy) map[[2]string]bool {
 	found := map[[2]string]bool{}
+	if !keepsFollowingMarkup(out) {
+		found[[2]string{dangerous, "swallows the page markup after the content"}] = true
+	}
 	ctx := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := html.ParseFragment(strings.NewReader(out), ctx)
 	if err != nil {
@@ -106,6 +109,20 @@ func check(out string, pol policy) map[[2]string]bool {
 		walk(n)
 	}
 	return found
+}
+
+// keepsFollowingMarkup reports whether a tokenizer, given the content and
+// then the markup the card prints after it, still yields that markup as a
+// tag of its own: an end tag whose quoted junk is open at the end of the
+// content would carry it off (D26).
+func keepsFollowingMarkup(out string) bool {
+	const after = `<p id="after-content">`
+	z := html.NewTokenizer(strings.NewReader(out + after))
+	var last string
+	for z.Next() != html.ErrorToken {
+		last = string(z.Raw())
+	}
+	return last == after
 }
 
 // tokenCheck judges every start tag the tokenizer yields. A tokenizer error

@@ -89,6 +89,11 @@ func TestStoredMemory_RejectsAndEscapes(t *testing.T) {
 		"<br/ >",
 		"<svg/onload=alert(1)>",
 		"<a href=\"https://e.com\" rel=\"\xff\">x</a>",
+		// A quote after '=' in end-tag junk opens a value a browser ends
+		// only at its closing quote, here past the end of the content.
+		`</em a"=">x`,
+		"</strong a'='>x",
+		`</a x = "> y`,
 	} {
 		got, ok := StoredMemory(in)
 		if ok {
@@ -113,6 +118,8 @@ func TestStoredMemory_AcceptedShapes(t *testing.T) {
 		`<a href="https://e.com/?a=1&amp;b=&quot;2&quot;&#039;&lt;&gt;" target="_blank" rel="noopener noreferrer">x</a>`,
 		`<a href="  HTTP://e.com">x</a>`,
 		"</STRONG></em/></a junk here></br\t x=\"y\">",
+		`</em a=">">x`,
+		"</em\vb\">\">x", // a vertical tab is part of the tag name, so the quote opens nothing
 		"<p>para</p>",
 	} {
 		if got, ok := StoredMemory(in); !ok || got.String() != in {
@@ -122,12 +129,12 @@ func TestStoredMemory_AcceptedShapes(t *testing.T) {
 }
 
 func TestStoredClipping(t *testing.T) {
-	for _, in := range []string{"<h1>t</h1><p>a</p><UL><li>x</li></UL><br/><blockquote>q</blockquote>", "<H6/>", "</p junk>"} {
+	for _, in := range []string{"<h1>t</h1><p>a</p><UL><li>x</li></UL><br/><blockquote>q</blockquote>", "<H6/>", "</p junk>", `<p>a</p a=">">b`} {
 		if _, ok := StoredClipping(in); !ok {
 			t.Errorf("StoredClipping rejected %q", in)
 		}
 	}
-	for _, in := range []string{"<p class=\"x\">", "<a>x</a>", "<strong>x</strong>", "<script>", "<p >", "<img src=x>", "<p\x00>"} {
+	for _, in := range []string{"<p class=\"x\">", "<a>x</a>", "<strong>x</strong>", "<script>", "<p >", "<img src=x>", "<p\x00>", `<p>Intro</p></p a"=">more`} {
 		if got, ok := StoredClipping(in); ok || got != Escape(in) {
 			t.Errorf("StoredClipping(%q) = %q, %v", in, got.String(), ok)
 		}
@@ -157,6 +164,7 @@ func TestStoredMemory_AcceptsSanitizedHandCases(t *testing.T) {
 		`<a href="http://e.com/<x>">z</a>`,
 		"<a href=\"https://e.com\"\n rel=\"x\">y</a>",
 		strings.Repeat("<a href=\"https://e.com/é\">", 3),
+		`</em a"=">x`,
 	} {
 		out, ok := Memory(in)
 		if !ok {
@@ -165,5 +173,16 @@ func TestStoredMemory_AcceptsSanitizedHandCases(t *testing.T) {
 		if _, ok := StoredMemory(out.String()); !ok {
 			t.Errorf("case %d: StoredMemory rejects Memory(%q) = %q", i, in, out.String())
 		}
+	}
+}
+
+// The writers keep only the name of an end tag, so no quote in its junk can
+// run past the content (D26).
+func TestWriters_DropEndTagJunk(t *testing.T) {
+	if got, _ := Memory(`</em a"=">x`); got.String() != `</em>x` {
+		t.Errorf("Memory = %q", got.String())
+	}
+	if _, got, _ := Extract([]byte(`<body><p>Intro</p></p a"=">more</body>`)); got.String() != `<p>Intro</p></p>more` {
+		t.Errorf("Extract = %q", got.String())
 	}
 }

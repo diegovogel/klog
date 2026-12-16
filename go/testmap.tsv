@@ -656,8 +656,9 @@ tests/Feature/StoredContentCheckTest.php	stored content check for memories	it re
 tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts everything the sanitizer writes	pending		5
 tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts the shapes the extractor produces	pending		5
 tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it rejects anything else	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it keeps the allowed names in step with the extractor	pending		5
 tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts everything the extractor writes	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it has the writers keep only the name of an end tag	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it never accepts content that swallows the markup after it	pending		5
 tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that passes the check as HTML	pending		5
 tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that fails the check escaped and logs the memory id	pending		5
 tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	pending		5
@@ -668,6 +669,7 @@ tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and e
 tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
 tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when POST_memories restores it from new_tags	pending		5
 tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when findOrCreateByName restores it	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when the tag is restored directly	pending		5
 tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it rolls back the restore and the reindex with the caller s transaction	pending		5
 tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex trashed memories	pending		5
 tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex other memories when the tag was never trashed	pending		5

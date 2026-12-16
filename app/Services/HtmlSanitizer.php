@@ -2,8 +2,11 @@
 
 namespace App\Services;
 
+use App\Models\Memory;
+use App\Models\WebClipping;
 use Closure;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\HtmlString;
 
 /**
  * The write path for memory content (sanitize) and the read path for stored
@@ -18,9 +21,12 @@ use Illuminate\Support\Facades\Log;
  * - text, where a '<' is followed by ASCII whitespace or ends the string (HTML
  *   reads both as a literal '<'), and no NUL byte appears;
  * - start tags in the form the writer emits;
- * - end tags of the allowed names, which strip_tags copies as written, junk
- *   after the name included. Browsers drop an end tag's attributes, and no '>'
- *   can appear inside the junk or inside an accepted attribute value.
+ * - end tags of the allowed names. The writers keep only the name; rows
+ *   written before that may hold junk after it, which browsers drop with the
+ *   tag. The token ends where a browser's tokenizer ends it, so a quote that
+ *   opens an attribute value in the junk carries the tag past any '>' up to
+ *   its closing quote, and junk whose quote is still open at the end of the
+ *   content fails.
  *
  * Memory start tags: <strong>, <em>, <br>, <a>, and <a> with href, target and
  * rel written as ` name="value"` by sanitizeTag() (href empty or http(s), the
@@ -44,20 +50,13 @@ class HtmlSanitizer
         'br' => [],
     ];
 
-    /**
-     * WebClippingContentService::ALLOWED_TAGS as names, in its order.
-     *
-     * @var array<int, string>
-     */
-    private const CLIPPING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'br', 'blockquote'];
-
-    /** @var array<int, string> The start tags of a memory accepted byte for byte */
-    private const MEMORY_EXACT_START_TAGS = ['<strong>', '<em>', '<br>', '<a>', '<p>'];
-
-    /** @var array<int, string> The references htmlspecialchars writes with ENT_QUOTES */
-    private const ESCAPED_REFERENCES = ['&amp;', '&quot;', '&#039;', '&lt;', '&gt;'];
+    /** The href values sanitizeTag() keeps, and the stored-content check accepts */
+    private const SAFE_HREF = '/^\s*https?:\/\//i';
 
     private const ASCII_SPACE = " \t\n\x0B\f\r";
+
+    /** The whitespace of the HTML tokenizer (a CR reaches it as LF); unlike ASCII_SPACE, no vertical tab */
+    private const HTML_SPACE = " \t\n\f\r";
 
     private const WORD_BYTES = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
 
@@ -76,6 +75,9 @@ class HtmlSanitizer
         ));
 
         $html = strip_tags($html, $allowedTags);
+
+        // strip_tags copies an end tag as written; keep its name only (D26)
+        $html = preg_replace('/<\/(\w+)[^>]*>/', '</$1>', $html);
 
         // Strip disallowed attributes from remaining tags
         return preg_replace_callback(
@@ -112,7 +114,7 @@ class HtmlSanitizer
             }
 
             // Only allow http/https URLs in href (blocks javascript:, data:, etc.)
-            if ($name === 'href' && ! preg_match('/^\s*https?:\/\//i', $value)) {
+            if ($name === 'href' && ! preg_match(self::SAFE_HREF, $value)) {
                 continue;
             }
 
@@ -125,21 +127,21 @@ class HtmlSanitizer
     }
 
     /**
-     * Whether stored memory content may be printed raw. Content that fails is
-     * logged at warning with the memory id, never with the content.
+     * A memory's content as the card prints it: raw when it passes the
+     * stored-content check, else escaped, and the memory id (never the
+     * content) logged at warning.
      */
-    public function trustStoredMemoryContent(int $memoryId, string $content): bool
+    public function storedMemoryHtml(Memory $memory): HtmlString
     {
-        return $this->trustStored($this->passesStoredMemoryCheck($content), ['memory_id' => $memoryId]);
+        return $this->storedHtml((string) $memory->content, $this->passesStoredMemoryCheck((string) $memory->content), ['memory_id' => $memory->id]);
     }
 
     /**
-     * Whether stored clipping content may be printed raw. Content that fails is
-     * logged at warning with the web clipping id, never with the content.
+     * A web clipping's content as the card prints it, as storedMemoryHtml().
      */
-    public function trustStoredClippingContent(int $webClippingId, string $content): bool
+    public function storedClippingHtml(WebClipping $webClipping): HtmlString
     {
-        return $this->trustStored($this->passesStoredClippingCheck($content), ['web_clipping_id' => $webClippingId]);
+        return $this->storedHtml((string) $webClipping->content, $this->passesStoredClippingCheck((string) $webClipping->content), ['web_clipping_id' => $webClipping->id]);
     }
 
     /**
@@ -161,13 +163,13 @@ class HtmlSanitizer
     /**
      * @param  array<string, int>  $row
      */
-    private function trustStored(bool $passes, array $row): bool
+    private function storedHtml(string $content, bool $passes, array $row): HtmlString
     {
         if (! $passes) {
             Log::warning('Stored content failed the stored-content check and was printed escaped', $row);
         }
 
-        return $passes;
+        return new HtmlString($passes ? $content : e($content));
     }
 
     /**
@@ -212,9 +214,9 @@ class HtmlSanitizer
 
     private function memoryStartTag(string $s, int $i): int
     {
-        foreach (self::MEMORY_EXACT_START_TAGS as $exact) {
-            if ($this->startsAt($s, $i, $exact)) {
-                return strlen($exact);
+        foreach ([...array_keys(self::ALLOWED), 'p'] as $name) {
+            if ($this->startsAt($s, $i, "<{$name}>")) {
+                return strlen($name) + 2;
             }
         }
 
@@ -237,24 +239,16 @@ class HtmlSanitizer
         $name = $this->wordAt($s, $i + 1);
         $j = $i + 1 + strlen($name);
 
-        if (! $this->nameIn($name, self::CLIPPING_TAGS)) {
-            return 0;
-        }
-
-        if ($this->startsAt($s, $j, '>')) {
+        if ($this->nameIn($name, WebClippingContentService::ALLOWED_TAGS) && $this->startsAt($s, $j, '>')) {
             return $j + 1 - $i;
         }
 
-        if ($this->startsAt($s, $j, '/>')) {
-            return $j + 2 - $i;
-        }
-
-        return 0;
+        return $this->selfClosedTag($s, $i, WebClippingContentService::ALLOWED_TAGS);
     }
 
     private function clippingEndTag(string $s, int $i): int
     {
-        return $this->endTag($s, $i, self::CLIPPING_TAGS);
+        return $this->endTag($s, $i, WebClippingContentService::ALLOWED_TAGS);
     }
 
     /**
@@ -272,8 +266,9 @@ class HtmlSanitizer
 
     /**
      * "</name" with a name in $names, any case, then ">", "/>", or ASCII
-     * whitespace and junk up to the next '>'. The junk holds no NUL, and a '<'
-     * in it is followed by whitespace, as in strip_tags' tag buffer.
+     * whitespace and junk up to the '>' where a browser ends the tag (see
+     * endTagState()). The junk holds no NUL, and a '<' in it is followed by
+     * whitespace, as in strip_tags' tag buffer.
      *
      * @param  array<int, string>  $names
      */
@@ -299,17 +294,42 @@ class HtmlSanitizer
             return 0;
         }
 
-        for ($k = $j; $k < $length; $k++) {
-            if ($s[$k] === '>') {
-                return $k + 1 - $i;
-            }
-
+        for ($k = $j, $state = 'tag name'; $k < $length; $k++) {
             if ($s[$k] === "\0" || ($s[$k] === '<' && ($k + 1 === $length || ! $this->isAsciiSpace($s[$k + 1])))) {
                 return 0;
+            }
+
+            $state = $this->endTagState($state, $s[$k]);
+
+            if ($state === 'end') {
+                return $k + 1 - $i;
             }
         }
 
         return 0;
+    }
+
+    /**
+     * The HTML tokenizer's state after byte $c inside a tag, from tag name
+     * state on ("end" once the tag is emitted). A quote opens an attribute
+     * value only right after '=', and a '>' inside a quoted value does not
+     * end the tag. Reconsumed bytes go straight to the state they land in.
+     */
+    private function endTagState(string $state, string $c): string
+    {
+        $space = str_contains(self::HTML_SPACE, $c);
+
+        return match ($state) {
+            'tag name' => $space ? 'before name' : ($c === '/' ? 'self-closing' : ($c === '>' ? 'end' : 'tag name')),
+            'before name', 'self-closing' => $space ? 'before name' : ($c === '/' ? 'self-closing' : ($c === '>' ? 'end' : 'name')),
+            'name' => $space ? 'after name' : ($c === '/' ? 'self-closing' : ($c === '>' ? 'end' : ($c === '=' ? 'before value' : 'name'))),
+            'after name' => $space ? 'after name' : ($c === '/' ? 'self-closing' : ($c === '>' ? 'end' : ($c === '=' ? 'before value' : 'name'))),
+            'before value' => $space ? 'before value' : ($c === '"' ? 'double' : ($c === "'" ? 'single' : ($c === '>' ? 'end' : 'unquoted'))),
+            'double' => $c === '"' ? 'after value' : 'double',
+            'single' => $c === "'" ? 'after value' : 'single',
+            'unquoted' => $space ? 'before name' : ($c === '>' ? 'end' : 'unquoted'),
+            'after value' => $space ? 'before name' : ($c === '/' ? 'self-closing' : ($c === '>' ? 'end' : 'name')),
+        };
     }
 
     /**
@@ -350,7 +370,7 @@ class HtmlSanitizer
             $value = substr($s, $j, $close - $j);
 
             if (! $this->isEscapedValue($value)
-                || ($name === 'href' && $value !== '' && preg_match('/^[\t\n\x0B\f\r ]*[Hh][Tt][Tt][Pp][Ss]?:\/\//', $value) !== 1)) {
+                || ($name === 'href' && $value !== '' && preg_match(self::SAFE_HREF, $value) !== 1)) {
                 return 0;
             }
 
@@ -365,24 +385,14 @@ class HtmlSanitizer
     }
 
     /**
-     * Whether $value could be htmlspecialchars output: valid UTF-8, no NUL,
-     * quote, '<' or '>', and every '&' starting a reference it writes.
+     * Whether $value could be htmlspecialchars output, as sanitizeTag()
+     * writes it: valid UTF-8, no NUL, quote, '<' or '>', and every '&'
+     * starting a reference it writes.
      */
     private function isEscapedValue(string $value): bool
     {
-        if (preg_match('//u', $value) !== 1 || strpbrk($value, "\0\"'<>") !== false) {
-            return false;
-        }
-
-        for ($k = strpos($value, '&'); $k !== false; $k = strpos($value, '&', $k + 1)) {
-            $known = array_filter(self::ESCAPED_REFERENCES, fn (string $reference): bool => $this->startsAt($value, $k, $reference));
-
-            if ($known === []) {
-                return false;
-            }
-        }
-
-        return true;
+        return ! str_contains($value, "\0")
+            && htmlspecialchars(htmlspecialchars_decode($value, ENT_QUOTES), ENT_QUOTES, 'UTF-8') === $value;
     }
 
     /**

@@ -11,8 +11,8 @@ class WebClippingContentService
         'button', 'menu',
     ];
 
-    /** @var string Allowed structural tags for strip_tags() */
-    private const ALLOWED_TAGS = '<h1><h2><h3><h4><h5><h6><p><ul><ol><li><br><blockquote>';
+    /** @var array<int, string> Allowed structural tags for strip_tags(), and for HtmlSanitizer's stored-content check */
+    public const ALLOWED_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'br', 'blockquote'];
 
     public function __construct(private PublicHttpClient $client) {}
 
@@ -118,11 +118,13 @@ class WebClippingContentService
     }
 
     /**
-     * Reduce every opening tag to its bare name, dropping all content if the
-     * pattern fails rather than letting unfiltered markup through.
+     * Reduce every tag to its bare name, dropping all content if a pattern
+     * fails rather than letting unfiltered markup through. End tags lose
+     * what strip_tags copied after the name, where a browser could read a
+     * quote as an attribute value that runs past the content (D26).
      */
     private function stripAttributes(string $html): string
     {
-        return preg_replace('/<(\w+)\s[^>]*>/', '<$1>', $html) ?? '';
+        return preg_replace(['/<(\w+)\s[^>]*>/', '/<\/(\w+)[^>]*>/'], ['<$1>', '</$1>'], $html) ?? '';
     }
 }

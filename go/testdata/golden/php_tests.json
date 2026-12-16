@@ -107,10 +107,10 @@
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
       "tests/Feature/StorageRoutesTest.php": "f7be04d1de9f207df44290a0b627e86efdd28869c9fb3268ff000145922c1949",
       "tests/Feature/StoreMemoryRequestTest.php": "4118306406487b8430ac817c08f678e3e0162d36522855f9d16a9ac9ac5b954c",
-      "tests/Feature/StoredContentCheckTest.php": "3ed7d15ba03e6c9ea0ff5aea92aaf0ec2213937ad76b408f9062e0e986672a0e",
+      "tests/Feature/StoredContentCheckTest.php": "85a3c0a618831e5ad9bec4bf447c69faabf4c9d952b1c9112d2196424ec6c3bc",
       "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
       "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
-      "tests/Feature/TagRestoreReindexTest.php": "a7450311bd9441c764b2abd15d12ce2f5c42fa74781cd530508f577f98009863",
+      "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
       "tests/Feature/TwoFactorChallengeTest.php": "6f16ad2942f7c03a3f12cf7bf0fb61e9cb8ac404cbe7ab9024b0b35b35592fed",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
       "tests/Feature/TwoFactorSettingsTest.php": "cf9bedb4206c12bab074ecef5e29a9a80d1986ef739f25805bffd10b89bb53d9",
@@ -3573,6 +3573,8 @@
         "a link with escaped values",
         "an href with leading space and upper case",
         "end tags with junk",
+        "an end tag whose quoted junk holds a greater-than",
+        "an end tag with a vertical tab in its name",
         "demo seeder paragraphs"
       ]
     },
@@ -3601,6 +3603,9 @@
         "a processing instruction",
         "an end tag not allowed",
         "a NUL in an end tag",
+        "an end tag whose double quote is still open at the end",
+        "an end tag whose single quote is still open at the end",
+        "an end tag whose quote opens after spaces round the equals sign",
         "an unclosed end tag",
         "an unclosed start tag",
         "a NUL in text",
@@ -3623,6 +3628,7 @@
         "structural tags",
         "a self-closed heading",
         "an end tag with junk",
+        "an end tag whose quoted junk holds a greater-than",
         "text with entities left decoded"
       ]
     },
@@ -3637,18 +3643,28 @@
         "a script tag",
         "a space before the bracket",
         "an onerror attribute",
-        "a NUL in a tag"
+        "a NUL in a tag",
+        "an end tag whose quote is still open at the end"
       ]
     },
     {
       "file": "tests/Feature/StoredContentCheckTest.php",
       "describe": "stored content check for web clippings",
-      "it": "it keeps the allowed names in step with the extractor"
+      "it": "it accepts everything the extractor writes"
     },
     {
       "file": "tests/Feature/StoredContentCheckTest.php",
-      "describe": "stored content check for web clippings",
-      "it": "it accepts everything the extractor writes"
+      "describe": "stored content check against a browser",
+      "it": "it has the writers keep only the name of an end tag"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check against a browser",
+      "it": "it never accepts content that swallows the markup after it",
+      "datasets": [
+        "('passesStoredMemoryCheck')",
+        "('passesStoredClippingCheck')"
+      ]
     },
     {
       "file": "tests/Feature/StoredContentCheckTest.php",
@@ -3713,6 +3729,11 @@
       "file": "tests/Feature/TagRestoreReindexTest.php",
       "describe": "restoring a trashed tag",
       "it": "it reindexes the tag s other memories when findOrCreateByName restores it"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it reindexes the tag s other memories when the tag is restored directly"
     },
     {
       "file": "tests/Feature/TagRestoreReindexTest.php",

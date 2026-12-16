@@ -6,6 +6,7 @@ use App\Models\WebClipping;
 use App\Services\HostValidator;
 use App\Services\HtmlSanitizer;
 use App\Services\WebClippingContentService;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -46,6 +47,17 @@ function storedContentFuzzInputs(int $seed, int $count): array
     return $inputs;
 }
 
+/**
+ * Whether a browser's HTML5 parser, given the content inside the card's div,
+ * still finds the markup the page puts after it.
+ */
+function storedContentKeepsFollowingMarkup(string $content): bool
+{
+    $page = '<!DOCTYPE html><body><div>'.$content.'</div><p id="after-content"></p></body>';
+
+    return HTMLDocument::createFromString($page, LIBXML_NOERROR)->getElementById('after-content') !== null;
+}
+
 beforeEach(function () {
     $this->sanitizer = new HtmlSanitizer;
 });
@@ -64,6 +76,8 @@ describe('stored-content check for memories', function () {
         'a link with escaped values' => '<a href="https://e.com/?a=1&amp;b=&quot;2&quot;&#039;&lt;&gt;" target="_blank" rel="noopener noreferrer">x</a>',
         'an href with leading space and upper case' => '<a href="  HTTP://e.com">x</a>',
         'end tags with junk' => "</STRONG></em/></a junk here></br\t x=\"y\">",
+        'an end tag whose quoted junk holds a greater-than' => '</em a=">">x',
+        'an end tag with a vertical tab in its name' => "</em\x0Bb\">\">x",
         'demo seeder paragraphs' => '<p>We drove up to the lake &amp; stayed late.</p><p>Second paragraph.</p>',
     ]);
 
@@ -90,6 +104,9 @@ describe('stored-content check for memories', function () {
         'a processing instruction' => '<?php echo 1 ?>',
         'an end tag not allowed' => '</div>',
         'a NUL in an end tag' => "</strong\x00>",
+        'an end tag whose double quote is still open at the end' => '</em a"=">x',
+        'an end tag whose single quote is still open at the end' => "</strong a'='>x",
+        'an end tag whose quote opens after spaces round the equals sign' => '</a x = "> y',
         'an unclosed end tag' => '</strong',
         'an unclosed start tag' => '<strong',
         'a NUL in text' => "a\x00b",
@@ -116,6 +133,8 @@ describe('stored-content check for memories', function () {
             '<!-- c --><?php x ?><!doctype html>',
             '1 < 2 and 3 <4 and <',
             '</strong junk="x"><br/ >',
+            '</em a"=">x',
+            "</strong a'='>x<em>y</em>",
             ...storedContentFuzzInputs(26, 3000),
         ];
 
@@ -130,7 +149,9 @@ describe('stored-content check for memories', function () {
 
             $checked++;
             expect($this->sanitizer->passesStoredMemoryCheck($output))
-                ->toBeTrue('sanitize('.json_encode($input, JSON_INVALID_UTF8_SUBSTITUTE).') fails the check');
+                ->toBeTrue('sanitize('.json_encode($input, JSON_INVALID_UTF8_SUBSTITUTE).') fails the check')
+                ->and(storedContentKeepsFollowingMarkup($output))
+                ->toBeTrue('sanitize('.json_encode($input, JSON_INVALID_UTF8_SUBSTITUTE).') swallows the markup after it');
         }
 
         expect($checked)->toBeGreaterThan(2000);
@@ -144,6 +165,7 @@ describe('stored-content check for web clippings', function () {
         'structural tags' => '<h1>t</h1><p>a</p><UL><li>x</li></UL><br/><blockquote>q</blockquote>',
         'a self-closed heading' => '<H6/>',
         'an end tag with junk' => '</p junk>',
+        'an end tag whose quoted junk holds a greater-than' => '<p>a</p a=">">b',
         'text with entities left decoded' => '<p>a < b & c</p>',
     ]);
 
@@ -157,14 +179,8 @@ describe('stored-content check for web clippings', function () {
         'a space before the bracket' => '<p >',
         'an onerror attribute' => '<img src=x onerror=alert(1)>',
         'a NUL in a tag' => "<p\x00>",
+        'an end tag whose quote is still open at the end' => '<p>Intro</p></p a"=">more',
     ]);
-
-    it('keeps the allowed names in step with the extractor', function () {
-        $names = (new ReflectionClassConstant(HtmlSanitizer::class, 'CLIPPING_TAGS'))->getValue();
-        $allowed = (new ReflectionClassConstant(WebClippingContentService::class, 'ALLOWED_TAGS'))->getValue();
-
-        expect('<'.implode('><', $names).'>')->toBe($allowed);
-    });
 
     it('accepts everything the extractor writes', function () {
         $this->mock(HostValidator::class)
@@ -182,6 +198,8 @@ describe('stored-content check for web clippings', function () {
             '<body><blockquote cite="x">q</blockquote><br/><BR CLEAR="all"><img src=x onerror=alert(1)><a href="javascript:x">l</a></body>',
             '<body><p>1 &lt; 2 and 3 &lt;4 and &amp;lt;b&amp;gt;</p><svg><script>x</script></svg></body>',
             "<body><p>NUL\x00 and \xff bytes</p></p junk='x'></body>",
+            '<body><p>Intro</p></p a"=">more</body>',
+            '<body><p>Intro</p>&lt;/p a"="&gt;more</body>',
             ...array_map(fn (string $body): string => '<body>'.$body.'</body>', storedContentFuzzInputs(2626, 600)),
         ];
 
@@ -198,11 +216,45 @@ describe('stored-content check for web clippings', function () {
 
             $checked++;
             expect($this->sanitizer->passesStoredClippingCheck($content))
-                ->toBeTrue('the extractor output for '.json_encode($candidate, JSON_INVALID_UTF8_SUBSTITUTE).' fails the check');
+                ->toBeTrue('the extractor output for '.json_encode($candidate, JSON_INVALID_UTF8_SUBSTITUTE).' fails the check')
+                ->and(storedContentKeepsFollowingMarkup($content))
+                ->toBeTrue('the extractor output for '.json_encode($candidate, JSON_INVALID_UTF8_SUBSTITUTE).' swallows the markup after it');
         }
 
         expect($checked)->toBeGreaterThan(300);
     });
+});
+
+describe('stored-content check against a browser', function () {
+    it('has the writers keep only the name of an end tag', function () {
+        $this->mock(HostValidator::class)
+            ->shouldReceive('resolvePublic')
+            ->andReturn(['93.184.215.14']);
+        Http::fake(['*' => Http::response('<body><p>Intro</p></p a"=">more</body>')]);
+
+        expect($this->sanitizer->sanitize('</em a"=">x</strong junk>'))->toBe('</em>x</strong>')
+            ->and(app(WebClippingContentService::class)->extractText('https://example.com/')['content'])->toBe('<p>Intro</p></p>more');
+    });
+
+    it('never accepts content that swallows the markup after it', function (string $check) {
+        $inputs = [
+            '</em a"=">x', "</strong a'='>x", '<p>Intro</p></p a"=">more', '</p a=">">x', "</p\x0Bb\">\">x",
+            ...storedContentFuzzInputs(2026, 30000),
+        ];
+        $passed = 0;
+
+        foreach ($inputs as $input) {
+            if (! $this->sanitizer->{$check}($input)) {
+                continue;
+            }
+
+            $passed++;
+            expect(storedContentKeepsFollowingMarkup($input))
+                ->toBeTrue($check.' accepts '.json_encode($input, JSON_INVALID_UTF8_SUBSTITUTE).', which swallows the markup after it');
+        }
+
+        expect($passed)->toBeGreaterThan(200);
+    })->with(['passesStoredMemoryCheck', 'passesStoredClippingCheck']);
 });
 
 describe('memory card', function () {

@@ -7,13 +7,13 @@
     "lc_ctype": "C",
     "packages": {},
     "sources": {
-      "app/Services/HtmlSanitizer.php": "8e35e52a0455ed43c17ddc6c17862c6315906d359049d4470d36d50f49fc3657",
-      "app/Services/WebClippingContentService.php": "20234358100c816d27eb104bfbcd1205c67d1a88e75fc3fa1607b86784f6c877",
+      "app/Services/HtmlSanitizer.php": "1d0404818f28b18ebf867149cb1c8c60b70a31247bd3c9d99f7cd09788d6d495",
+      "app/Services/WebClippingContentService.php": "7165fb3f165219f499eed88569e82da1c2ba96bf1cb9469c48cb85db691e9527",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",
       "go/tools/golden/php/html_fuzz.php": "118d10b185f4424d4e6704241c7b58c57f705b1cc688fb296df75a107701247a",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "go/tools/golden/php/strip_tags.php": "b426ce6eba003f47dc5008f619d12e2a333b63e7a0f44bf4bb029ec2a7ec58c3"
+      "go/tools/golden/php/strip_tags.php": "53850e9eda397a063d85976538cf6ccca2f9bfdfba14b38a8d8647aa291a8c29"
     }
   },
   "data": {

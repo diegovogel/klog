@@ -116,6 +116,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   included: it rejects any host that resolves to an address in `HostValidator::NON_PUBLIC_SUBNETS` and pins
   the validated IP via `CURLOPT_RESOLVE` to defeat DNS rebinding. The clipping content fetch uses it too:
   send any outbound HTTP to a user-supplied URL through it.
+- **Stored content is printed raw only if it passes the stored-content check** (`HtmlSanitizer::passesStored*Check`,
+  D26 of `docs/plans/go-port-architecture.md`), else escaped and logged. The check accepts exactly what
+  `HtmlSanitizer::sanitize`, `WebClippingContentService` and `DemoSeeder` write: changing what they write means
+  changing the check with it (and its Go port, `go/internal/sanitize/stored.go`), or those rows show as markup.
 - **Optional screenshot add-on** — web clipping screenshots use `spatie/browsershot` + `puppeteer`, installed via
   `php artisan clippings:install-screenshots`. The schedule in `routes/console.php` activates automatically via
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`. The app
