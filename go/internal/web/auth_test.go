@@ -2,12 +2,14 @@ package web_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
@@ -372,4 +374,52 @@ func TestLogin_RedirectsToTheIntendedURL(t *testing.T) {
 	cl.Get("/probe?x=1").RedirectsTo("/login")
 	loginPost(cl, u.Email, "password").RedirectsTo("/probe?x=1")
 	cl.Get("/probe").Status(http.StatusOK)
+}
+
+// rememberPreviousKeyApp is an app with a previous secret, and the
+// klog_remember value for u issued under that secret.
+func rememberPreviousKeyApp(t *testing.T, userOpts ...testkit.UserOption) (*testkit.App, store.User, string) {
+	t.Helper()
+	encoded := base64.StdEncoding.EncodeToString([]byte("web-previous-secret-not-real-123"))
+	previous, err := secret.ParseKey(secret.New(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testkit.New(t, testkit.WithEnv("KLOG_PREVIOUS_SECRETS="+encoded))
+	u := a.CreateUser(t, "ana@example.test", store.RoleMember, append([]testkit.UserOption{testkit.RememberToken("recaller-token")}, userOpts...)...)
+	old := auth.New(auth.Options{Now: a.Clock().Now, Rand: strings.NewReader(""), RememberKeys: [][]byte{previous.Subkey(secret.LabelRemember)}})
+	return a, u, old.RememberValue(a.User(t, u.ID))
+}
+
+// A cookie that matched under a previous secret signs the user in and is
+// re-issued under the current one, with the same attributes as at login.
+func TestRemember_PreviousKeyReissued(t *testing.T) {
+	a, u, issued := rememberPreviousKeyApp(t)
+	cl := probeClient(t, a)
+	cl.SetCookie(auth.RememberCookie, issued)
+	res := cl.Get("/probe").Status(200)
+	loginSignedInAs(t, cl, u.ID)
+	ck, ok := res.Cookie(auth.RememberCookie)
+	if !ok || ck.Value != a.Auth().RememberValue(a.User(t, u.ID)) || ck.MaxAge != int(auth.RememberMaxAge.Seconds()) || !ck.HttpOnly || ck.Path != "/" {
+		t.Fatalf("re-issued cookie %v", ck)
+	}
+}
+
+// clearUserDataFromStorage unqueues the recaller before it forgets it: a
+// deactivated user whose previous-secret cookie the remember step just
+// re-issued gets only the forget, never the new value as well.
+func TestUserActive_KickUnqueuesTheReissuedRememberCookie(t *testing.T) {
+	a, _, issued := rememberPreviousKeyApp(t, testkit.Deactivated())
+	cl := probeClient(t, a)
+	cl.SetCookie(auth.RememberCookie, issued)
+	res := cl.Get("/probe").RedirectsTo("/login")
+	var lines []string
+	for _, l := range res.Header.Values("Set-Cookie") {
+		if strings.HasPrefix(l, auth.RememberCookie+"=") {
+			lines = append(lines, l)
+		}
+	}
+	if ck, ok := res.Cookie(auth.RememberCookie); len(lines) != 1 || !ok || ck.MaxAge >= 0 {
+		t.Errorf("klog_remember Set-Cookie lines %q, want only the forget", lines)
+	}
 }

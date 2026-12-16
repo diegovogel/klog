@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/store"
@@ -97,12 +98,33 @@ func (s *Server) logout(w http.ResponseWriter, rq *Request) error {
 
 // forgetAuthCookies forgets two_factor_remember, and klog_remember when the
 // request sent one (SessionGuard::clearUserDataFromStorage forgets the
-// recaller only then).
+// recaller only then). Like clearUserDataFromStorage it first unqueues any
+// klog_remember this request set (the remember step's re-issue under the
+// current secret), so the response never carries both.
 func (s *Server) forgetAuthCookies(w http.ResponseWriter, rq *Request) {
+	unqueueCookie(w.Header(), auth.RememberCookie)
 	if c, err := rq.R.Cookie(auth.RememberCookie); err == nil && truthyCookie(c.Value) {
 		http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.RememberCookie, rq.HTTPS))
 	}
 	http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.DeviceCookie, rq.HTTPS))
+}
+
+// unqueueCookie is CookieJar::unqueue: it drops the Set-Cookie lines for
+// name set so far.
+func unqueueCookie(h http.Header, name string) {
+	prefix := name + "="
+	lines := h["Set-Cookie"]
+	kept := lines[:0]
+	for _, l := range lines {
+		if !strings.HasPrefix(l, prefix) {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == 0 {
+		h.Del("Set-Cookie")
+		return
+	}
+	h["Set-Cookie"] = kept
 }
 
 // truthyCookie is a cookie value's truth in PHP: neither "" nor "0".

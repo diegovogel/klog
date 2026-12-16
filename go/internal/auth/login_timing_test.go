@@ -16,28 +16,39 @@ import (
 
 // loginRecorder is the Hasher LoginTimingTest swaps in: it records each
 // comparison ("check", with the hash it used) and each new hash ("make", with
-// its cost), and runs the real bcrypt. onCompare, when set, runs after each
-// comparison (a revocation racing the login).
+// its cost and the value hashed), and runs the real bcrypt. onCompare, when
+// set, runs after each comparison (a revocation racing the login); tick,
+// when set, runs inside each operation (the test clock moving while bcrypt
+// works).
 type loginRecorder struct {
 	mu        sync.Mutex
 	steps     []string
 	hashes    []string
 	costs     []int
+	made      []string
 	onCompare func()
+	tick      func()
 }
 
 func (r *loginRecorder) Hash(pw []byte, cost int) (string, error) {
 	r.mu.Lock()
-	r.steps, r.costs = append(r.steps, "make"), append(r.costs, cost)
+	r.steps, r.costs, r.made = append(r.steps, "make"), append(r.costs, cost), append(r.made, string(pw))
+	tick := r.tick
 	r.mu.Unlock()
+	if tick != nil {
+		tick()
+	}
 	return auth.Bcrypt{}.Hash(pw, cost)
 }
 
 func (r *loginRecorder) Compare(hash string, pw []byte) bool {
 	r.mu.Lock()
 	r.steps, r.hashes = append(r.steps, "check"), append(r.hashes, hash)
-	hook := r.onCompare
+	hook, tick := r.onCompare, r.tick
 	r.mu.Unlock()
+	if tick != nil {
+		tick()
+	}
 	ok := auth.Bcrypt{}.Compare(hash, pw)
 	if hook != nil {
 		hook()
@@ -135,14 +146,70 @@ func TestLoginTiming_LoginTiming_HashesOnceAtTheConfiguredCostForAnUnknownEmailW
 	}
 }
 
+// Go's Hash never refuses a long password (it cuts at 72 bytes, as
+// password_hash does), so what PHP's BCRYPT_LIMIT would catch is checked
+// directly: an unknown email hashes the fixed dummy value, never the
+// submitted password.
 func TestLoginTiming_LoginTiming_AnswersAnOverLongPasswordForAnUnknownEmailLikeOneForAKnownEmailUnderBCRYPTLIMIT(t *testing.T) {
-	a, _ := setup(t)
+	rec := &loginRecorder{}
+	a, _ := setup(t, testkit.WithHasher(rec))
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Password("secret123"))
 	tooLong := strings.Repeat("a", 100)
+	before := len(rec.Steps())
 	got, err := loginTry(t, a, "nobody@example.com", tooLong)
 	loginWantFailed(t, a, got, err)
+	rec.mu.Lock()
+	steps, made := slices.Clone(rec.steps[before:]), slices.Clone(rec.made)
+	rec.mu.Unlock()
+	if !slices.Equal(steps, []string{"make"}) || made[len(made)-1] != "timing-safe-dummy-password" {
+		t.Errorf("unknown email: steps %v, last hashed %q; want one make of the dummy value", steps, made[len(made)-1])
+	}
+	before = len(rec.Steps())
 	got, err = loginTry(t, a, u.Email, tooLong)
 	loginWantFailed(t, a, got, err)
+	if steps := rec.Steps()[before:]; !slices.Equal(steps, []string{"check"}) {
+		t.Errorf("known email: steps %v, want one check", steps)
+	}
+}
+
+// Attempting, the hash and Failed all run inside the timebox: the bcrypt
+// work of every failure path counts toward the 200 ms, so the wait after it
+// is what is left. A success waits for nothing.
+func TestLogin_TimeboxCoversTheHash(t *testing.T) {
+	for name, c := range map[string]struct {
+		email, password string
+		deactivated     bool
+		cost            int
+	}{
+		"unknown email, dummy hash compared": {"nobody@example.com", "secret123", false, 12},
+		"unknown email, dummy value hashed":  {"nobody@example.com", "secret123", false, 0},
+		"wrong password":                     {"ana@example.test", "wrong-password", false, 0},
+		"deactivated, right password":        {"ana@example.test", "secret123", true, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := &loginRecorder{}
+			opts := []testkit.Option{testkit.WithHasher(rec)}
+			if c.cost != 0 {
+				opts = append(opts, testkit.WithBcryptCost(c.cost))
+			}
+			a, _ := setup(t, opts...)
+			uopts := []testkit.UserOption{testkit.Password("secret123")}
+			if c.deactivated {
+				uopts = append(uopts, testkit.Deactivated())
+			}
+			if c.cost == 0 {
+				a.CreateUser(t, "ana@example.test", store.RoleMember, uopts...)
+			}
+			rec.tick = func() { a.Clock().Advance(70 * time.Millisecond) }
+			_, err := loginTry(t, a, c.email, c.password)
+			if !errors.Is(err, auth.ErrFailed) {
+				t.Fatalf("err = %v", err)
+			}
+			if calls := a.Sleeps().Calls(); len(calls) != 1 || calls[0] != 130*time.Millisecond {
+				t.Errorf("waited %v, want 130ms: the hash did not run inside the timebox", calls)
+			}
+		})
+	}
 }
 
 func TestLoginTiming_LoginTiming_LogsInAnActiveUserWithTheRightPasswordAfterOneComparison(t *testing.T) {
