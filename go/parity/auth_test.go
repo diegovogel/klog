@@ -33,9 +33,9 @@ func TestAuth_WrongPasswordShowsGenericFailure(t *testing.T) {
 }
 
 // tests/Feature/ExampleTest.php: "the application returns a successful
-// response for authenticated users".
+// response for authenticated users". It ends on GET /, which phase 5 builds.
 func TestAuth_SignedInUserGetsHome(t *testing.T) {
-	harness.GoFrom(t, 4)
+	harness.GoFrom(t, 5)
 	t.Parallel()
 	app := harness.New(t, harness.Options{})
 	app.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse"})
@@ -53,15 +53,18 @@ func TestAuth_SignedInUserGetsHome(t *testing.T) {
 	}
 }
 
+// The logout form's token comes from the challenge page, the one signed-in
+// page phase 4 builds (/settings is phase 9), so the user has 2FA: logout
+// works at the challenge, before 2FA is passed.
 func TestAuth_LogoutEndsTheSession(t *testing.T) {
 	harness.GoFrom(t, 4)
 	t.Parallel()
 	app := harness.New(t, harness.Options{})
-	app.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse"})
+	app.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse", TwoFactor: "email"})
 	c := app.NewClient(t)
 	wantRedirect(t, c.Login("ana@example.test", "correct-horse"), "/")
 
-	wantRedirect(t, c.Submit("/settings", http.MethodPost, "/logout", nil), "/login")
+	wantRedirect(t, c.Submit(signedInProbe, http.MethodPost, "/logout", nil), "/login")
 	wantRedirect(t, c.Get("/"), "/login")
 	wantStatus(t, c.Get("/login"), 200)
 }
@@ -128,9 +131,10 @@ func TestAuth_EmailTwoFactorCode(t *testing.T) {
 	wantRedirect(t, c.Post("/two-factor/challenge", url.Values{"_token": {token}, "code": {wrong}}), "/two-factor/challenge")
 	wantRedirect(t, c.Get("/"), "/two-factor/challenge")
 
-	// The wrong code did not consume the real one.
+	// The wrong code did not consume the real one. Passed: the challenge
+	// page now sends the user home (GET / itself is phase 5).
 	wantRedirect(t, c.Post("/two-factor/challenge", url.Values{"_token": {token}, "code": {code}}), "/")
-	wantStatus(t, c.Get("/"), 200)
+	wantRedirect(t, c.Get(signedInProbe), "/")
 }
 
 func TestAuth_RecoveryCodePassesTwoFactorOnce(t *testing.T) {
@@ -145,7 +149,7 @@ func TestAuth_RecoveryCodePassesTwoFactorOnce(t *testing.T) {
 	c := app.NewClient(t)
 	wantRedirect(t, c.Login("bea@example.test", "correct-horse"), "/")
 	wantRedirect(t, c.Submit(challenge, http.MethodPost, challenge, form), "/")
-	wantStatus(t, c.Get("/"), 200)
+	wantRedirect(t, c.Get(challenge), "/") // passed (GET / itself is phase 5)
 
 	// Single use: a second browser cannot spend it again.
 	c2 := app.NewClient(t)
