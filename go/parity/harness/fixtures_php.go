@@ -259,7 +259,7 @@ func (w *phpWriter) appView(m Memory) (*appView, error) {
 	} else {
 		cmd := exec.Command(PHPBin(), "-r", appViewScript, "--", filepath.Join(w.repo, "vendor", "autoload.php"))
 		cmd.Dir = filepath.Dir(w.dbPath)
-		cmd.Env = envList(inheritedEnv())
+		cmd.Env = EnvList(InheritedEnv())
 		cmd.Stdin = bytes.NewReader(in)
 		out, err := cmd.Output()
 		if err != nil {
@@ -332,7 +332,7 @@ func bcryptHash(password string, cost int) (string, error) {
 	cmd := exec.Command(PHPBin(), "-r",
 		`echo password_hash($argv[1], PASSWORD_BCRYPT, ["cost" => (int) $argv[2]]);`,
 		"--", password, strconv.Itoa(cost))
-	cmd.Env = envList(inheritedEnv())
+	cmd.Env = EnvList(InheritedEnv())
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("password_hash: %v", err)

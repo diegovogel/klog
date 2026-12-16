@@ -1,0 +1,169 @@
+package sanitize
+
+import (
+	"html/template"
+	"strings"
+	"testing"
+)
+
+// Everything PHP's writers produced for the goldens must pass the read-path
+// check unchanged: an escaped row would show a user their memory as markup.
+func TestStored_AcceptsEveryGoldenOutput(t *testing.T) {
+	t.Parallel()
+	var s sanitizerGolden
+	loadGolden(t, "sanitizer.json", &s)
+	outs := []gstr{}
+	for _, c := range s.Cases {
+		outs = append(outs, c.Out)
+	}
+	for _, c := range append(s.FuzzWide, s.FuzzNarrow...) {
+		outs = append(outs, c[1])
+	}
+	n := 0
+	for _, o := range outs {
+		if o.null {
+			continue
+		}
+		n++
+		if got, ok := StoredMemory(o.s); !ok || got.String() != o.s {
+			t.Errorf("StoredMemory rejects sanitizer output %s", short(o.s))
+		}
+	}
+
+	var e extractorGolden
+	loadGolden(t, "extractor.json", &e)
+	contents := []gstr{}
+	for _, c := range e.Cases {
+		contents = append(contents, c.Content)
+	}
+	for _, c := range append(e.FuzzWide, e.FuzzNarrow...) {
+		contents = append(contents, c[2])
+	}
+	for _, o := range contents {
+		if o.null {
+			continue
+		}
+		n++
+		if got, ok := StoredClipping(o.s); !ok || got.String() != o.s {
+			t.Errorf("StoredClipping rejects extractor output %s", short(o.s))
+		}
+	}
+	if n < 10000 {
+		t.Errorf("only %d outputs checked", n)
+	}
+}
+
+// DemoSeeder writes memory content as bare paragraphs, past the sanitizer.
+func TestStoredMemory_AcceptsDemoSeederParagraphs(t *testing.T) {
+	in := "<p>We drove up to the lake &amp; stayed late.</p><p>Second paragraph.</p>"
+	if _, ok := StoredMemory(in); !ok {
+		t.Errorf("rejected %q", in)
+	}
+}
+
+func TestStoredMemory_RejectsAndEscapes(t *testing.T) {
+	for _, in := range []string{
+		"<script>alert(1)</script>",
+		"<img src=x onerror=alert(1)>",
+		"<a href=\"javascript:alert(1)\">x</a>",
+		"<a href=\"https://e.com\" onclick=\"x\">x</a>",
+		"<a href='https://e.com'>x</a>",
+		"<a href=\"https://e.com\"x>",
+		"<a  href=\"https://e.com\">x</a>",
+		"<a href=\"https://e.com/\"><\">x</a>",
+		"<a href=\"https://e.com/&\">x</a>",
+		"<a target=\"_blank\" target=\"_blank\" rel=\"a\" rel=\"b\" href=\"https://e.com\" href=\"https://f.com\" x=\"\">",
+		"<strong >x</strong>",
+		"<Strong>x</strong>",
+		"<p class=\"x\">y</p>",
+		"<P>y</p>",
+		"<h1>x</h1>",
+		"<!-- x -->",
+		"<!doctype html>",
+		"<?php echo 1 ?>",
+		"</div>",
+		"</strong\x00>",
+		"</strong",
+		"<strong",
+		"a\x00b",
+		"<br/ >",
+		"<svg/onload=alert(1)>",
+		"<a href=\"https://e.com\" rel=\"\xff\">x</a>",
+	} {
+		got, ok := StoredMemory(in)
+		if ok {
+			t.Errorf("StoredMemory accepted %q", in)
+			continue
+		}
+		if !ok && got != Escape(in) {
+			t.Errorf("StoredMemory(%q) = %q, want the escaped string", in, got.String())
+		}
+	}
+}
+
+func TestStoredMemory_AcceptedShapes(t *testing.T) {
+	for _, in := range []string{
+		"",
+		"plain text & more",
+		"a < b, 1 <\t2, ends with <",
+		"<strong>b</strong><em>i</em><br>",
+		"<STRONG/><Em/><a/><bR/>",
+		"<a>x</a>",
+		`<a href="">x</a>`,
+		`<a href="https://e.com/?a=1&amp;b=&quot;2&quot;&#039;&lt;&gt;" target="_blank" rel="noopener noreferrer">x</a>`,
+		`<a href="  HTTP://e.com">x</a>`,
+		"</STRONG></em/></a junk here></br\t x=\"y\">",
+		"<p>para</p>",
+	} {
+		if got, ok := StoredMemory(in); !ok || got.String() != in {
+			t.Errorf("StoredMemory rejected %q", in)
+		}
+	}
+}
+
+func TestStoredClipping(t *testing.T) {
+	for _, in := range []string{"<h1>t</h1><p>a</p><UL><li>x</li></UL><br/><blockquote>q</blockquote>", "<H6/>", "</p junk>"} {
+		if _, ok := StoredClipping(in); !ok {
+			t.Errorf("StoredClipping rejected %q", in)
+		}
+	}
+	for _, in := range []string{"<p class=\"x\">", "<a>x</a>", "<strong>x</strong>", "<script>", "<p >", "<img src=x>", "<p\x00>"} {
+		if got, ok := StoredClipping(in); ok || got != Escape(in) {
+			t.Errorf("StoredClipping(%q) = %q, %v", in, got.String(), ok)
+		}
+	}
+}
+
+func TestHTML_Template(t *testing.T) {
+	h, _ := Memory("<em>x</em> & y")
+	if h.Template() != template.HTML("<em>x</em> & y") {
+		t.Errorf("Template() = %q", h.Template())
+	}
+	var zero HTML
+	if zero.String() != "" || zero.Template() != "" {
+		t.Error("zero HTML is not empty")
+	}
+	if Escape("<b>").Template() != template.HTML("&lt;b&gt;") {
+		t.Errorf("Escape(<b>) = %q", Escape("<b>").Template())
+	}
+}
+
+// The check must accept a writer's output however it was produced, so build
+// some from the sanitizer directly as well.
+func TestStoredMemory_AcceptsSanitizedHandCases(t *testing.T) {
+	for i, in := range []string{
+		`<A HREF="https://e.com" TARGET="_top" onclick="x">y</A>`,
+		`<strong class="a">b</strong><em/>`,
+		`<a href="http://e.com/<x>">z</a>`,
+		"<a href=\"https://e.com\"\n rel=\"x\">y</a>",
+		strings.Repeat("<a href=\"https://e.com/é\">", 3),
+	} {
+		out, ok := Memory(in)
+		if !ok {
+			continue
+		}
+		if _, ok := StoredMemory(out.String()); !ok {
+			t.Errorf("case %d: StoredMemory rejects Memory(%q) = %q", i, in, out.String())
+		}
+	}
+}

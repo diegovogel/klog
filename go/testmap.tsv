@@ -10,11 +10,11 @@
 # The screenshot settings tests left pending under 8 wait for planned difference 2's design.
 # Checked by: go run ./tools/testmap check (and TestTestmap_Complete in go test ./...).
 php_file	describe	it	kind	target	note
-tests/Feature/AppSettingModelTest.php	AppSetting	it stores and retrieves a setting value	pending		3
-tests/Feature/AppSettingModelTest.php	AppSetting	it returns default when setting does not exist	pending		3
-tests/Feature/AppSettingModelTest.php	AppSetting	it returns null when setting does not exist and no default given	pending		3
-tests/Feature/AppSettingModelTest.php	AppSetting	it overwrites an existing setting value	pending		3
-tests/Feature/AppSettingModelTest.php	AppSetting	it stores null as a value	pending		3
+tests/Feature/AppSettingModelTest.php	AppSetting	it stores and retrieves a setting value	go	internal/store.TestAppSettingModel_AppSetting_StoresAndRetrievesASettingValue	
+tests/Feature/AppSettingModelTest.php	AppSetting	it returns default when setting does not exist	go	internal/store.TestAppSettingModel_AppSetting_ReturnsDefaultWhenSettingDoesNotExist	
+tests/Feature/AppSettingModelTest.php	AppSetting	it returns null when setting does not exist and no default given	go	internal/store.TestAppSettingModel_AppSetting_ReturnsNullWhenSettingDoesNotExistAndNoDefaultGiven	
+tests/Feature/AppSettingModelTest.php	AppSetting	it overwrites an existing setting value	go	internal/store.TestAppSettingModel_AppSetting_OverwritesAnExistingSettingValue	
+tests/Feature/AppSettingModelTest.php	AppSetting	it stores null as a value	go	internal/store.TestAppSettingModel_AppSetting_StoresNullAsAValue	
 tests/Feature/AssetManifestTest.php	asset version	it is 16 lowercase hex characters	pending		3
 tests/Feature/AssetManifestTest.php	asset version	it is stable between calls and between instances	pending		3
 tests/Feature/AssetManifestTest.php	asset version	it hashes each path and its contents in byte order of the paths	pending		3
@@ -619,8 +619,8 @@ tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accept
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects data_clipping URLs	pending		5
-tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	pending		3
-tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	pending		3
+tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
+tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	pending		4
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	pending		4
@@ -753,24 +753,24 @@ tests/Feature/WebClippingModelTest.php		it should have a screenshot	pending		8
 tests/Unit/ExampleTest.php		that true is true	dropped		no behavior: it asserts true
 tests/Unit/HostValidatorTest.php	resolvePublic	it refuses an address that is not on the public internet	pending		8
 tests/Unit/HostValidatorTest.php	resolvePublic	it allows a public address	pending		8
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for null input	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for empty string	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for whitespace only input	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves allowed tags	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves links with allowed attributes	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves br tags	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed tags	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from allowed tags	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from links	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs in href	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs with whitespace	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves plain text	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips img tags	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips div and span tags but keeps content	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	pending		3
-tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	pending		3
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for null input	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_ReturnsNullForNullInput	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for empty string	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_ReturnsNullForEmptyString	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for whitespace only input	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_ReturnsNullForWhitespaceOnlyInput	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves allowed tags	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesAllowedTags	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves links with allowed attributes	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesLinksWithAllowedAttributes	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves br tags	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesBrTags	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed tags	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_StripsDisallowedTags	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from allowed tags	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_StripsDisallowedAttributesFromAllowedTags	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips disallowed attributes from links	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_StripsDisallowedAttributesFromLinks	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_BlocksJavascriptURLsInHref	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks javascript_URLs with whitespace	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_BlocksJavascriptURLsWithWhitespace	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves plain text	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesPlainText	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips img tags	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_StripsImgTags	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it strips div and span tags but keeps content	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_StripsDivAndSpanTagsButKeepsContent	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_BlocksDataURLsInHref	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_BlocksVbscriptURLsInHref	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesHttpURLsInHref	
+tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesHttpsURLsInHref	
 tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	pending		6
 tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	pending		6
 tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	pending		6

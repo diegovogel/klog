@@ -1,0 +1,114 @@
+// Package cli is the klog command line (architecture 12): one flag.FlagSet
+// per subcommand, the global --env-file flag before the subcommand, and exit
+// codes 0 (ok), 1 (failure) and 2 (usage).
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/diegovogel/klog/internal/config"
+)
+
+// IO is what a command reads and writes. Env is the process environment
+// (os.Environ), passed in so tests choose it.
+type IO struct {
+	In         io.Reader
+	Out, Err   io.Writer
+	IsTerminal func() bool
+	Env        []string
+}
+
+// StdIO is the process's own streams and environment. IsTerminal answers
+// false until the password prompts add the ioctl check (architecture 12).
+func StdIO() IO {
+	return IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, IsTerminal: func() bool { return false }, Env: os.Environ()}
+}
+
+// Version is set at build time with -ldflags "-X github.com/diegovogel/klog/internal/cli.Version=...".
+var Version = "dev"
+
+const usageText = `usage: klog [--env-file=PATH] COMMAND
+commands:
+  serve                                  run the server
+  version                                print versions
+  config check                           print the effective configuration, secrets redacted
+  backup DEST                            write a consistent copy of the database to DEST
+  import-laravel --from=DIR --to=DIR     import a stopped Laravel Klog into a new data folder`
+
+// errUsage is a usage error: exit 2 with the usage text.
+var errUsage = errors.New("usage")
+
+type command struct {
+	name string
+	run  func(ctx context.Context, env *environment, args []string) error
+}
+
+var commands = []command{
+	{"serve", runServe},
+	{"version", runVersion},
+	{"config", runConfig},
+	{"backup", runBackup},
+	{"import-laravel", runImport},
+}
+
+// environment is what every command gets: the streams, and the
+// configuration loaded on first use.
+type environment struct {
+	io      IO
+	envFile string
+}
+
+func (e *environment) config() (*config.Config, error) {
+	cfg, err := config.Load(e.io.Env, e.envFile)
+	if err != nil {
+		return nil, fmt.Errorf("configuration:\n  %s", strings.ReplaceAll(err.Error(), "\n", "\n  "))
+	}
+	return cfg, nil
+}
+
+// Main runs one command and returns its exit code.
+func Main(ctx context.Context, args []string, stdio IO) int {
+	global := flag.NewFlagSet("klog", flag.ContinueOnError)
+	global.SetOutput(io.Discard)
+	envFile := global.String("env-file", "", "read settings from this file (the environment wins)")
+	if err := global.Parse(args); err != nil || global.NArg() == 0 {
+		fmt.Fprintln(stdio.Err, usageText)
+		return 2
+	}
+	name, rest := global.Arg(0), global.Args()[1:]
+	env := &environment{io: stdio, envFile: *envFile}
+	for _, c := range commands {
+		if c.name != name {
+			continue
+		}
+		err := c.run(ctx, env, rest)
+		switch {
+		case err == nil:
+			return 0
+		case errors.Is(err, errUsage):
+			fmt.Fprintln(stdio.Err, usageText)
+			return 2
+		default:
+			fmt.Fprintf(stdio.Err, "klog %s: %v\n", name, err)
+			return 1
+		}
+	}
+	fmt.Fprintln(stdio.Err, usageText)
+	return 2
+}
+
+// parseFlags parses a subcommand's flags; any error or leftover argument
+// beyond want is a usage error.
+func parseFlags(fs *flag.FlagSet, args []string, want int) ([]string, error) {
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(args); err != nil || fs.NArg() != want {
+		return nil, errUsage
+	}
+	return fs.Args(), nil
+}

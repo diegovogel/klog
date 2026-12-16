@@ -250,7 +250,7 @@ func checkPHPEnv(scan *settingsScan, env map[string]string, root, shared string)
 			name, strings.Join(where, ", ")))
 	}
 
-	inherited := inheritedEnv()
+	inherited := InheritedEnv()
 	for _, name := range sortedKeys(env) {
 		_, isPinned := pinned[name]
 		_, isOverride := overridable[name]

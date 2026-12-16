@@ -1,9 +1,12 @@
 // Command golden writes the goldens taken from the PHP app (architecture
-// 13.5). Phase 2 has one: testdata/golden/php_tests.json, the list of Pest
-// tests that testmap.tsv must account for.
+// 13.5): php_tests.json from Pest's lister, and one file per generator in
+// generators.go from its PHP script. A generator can name a package whose
+// `go generate` reads its golden (tables.go of internal/sanitize); that runs
+// right after the golden is written.
 //
-//	go run ./tools/golden            # from go/, with the PHP checkout at ../
-//	go run ./tools/golden -from=FILE # parse a saved `pest --list-tests` output
+//	go run ./tools/golden                         # every golden, from go/, with the PHP checkout at ../
+//	go run ./tools/golden -only=schema.json       # some of them (comma list)
+//	go run ./tools/golden -from=FILE              # php_tests.json from a saved `pest --list-tests` output
 package main
 
 import (
@@ -31,8 +34,9 @@ func main() {
 func run(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("golden", flag.ContinueOnError)
 	repoFlag := fs.String("repo", "", "PHP checkout (default: the folder above go/)")
-	from := fs.String("from", "", "read `pest --list-tests` output from this file instead of running Pest")
-	out := fs.String("out", "", "output file (default: go/testdata/golden/php_tests.json)")
+	only := fs.String("only", "", "comma list of golden files to write (default: all)")
+	from := fs.String("from", "", "php_tests.json only: read `pest --list-tests` output from this file instead of running Pest")
+	out := fs.String("out", "", "php_tests.json only: output file (default: go/testdata/golden/php_tests.json)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -40,17 +44,108 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if *out == "" {
-		mod, err := harness.ModuleDir()
-		if err != nil {
-			return err
-		}
-		*out = filepath.Join(mod, phptests.GoldenPath)
+	module, err := harness.ModuleDir()
+	if err != nil {
+		return err
 	}
 
+	selected := splitList(*only)
+	if len(selected) == 0 {
+		selected = []string{phpTestsFile}
+		if *from == "" && *out == "" {
+			for _, g := range generators {
+				selected = append(selected, g.file)
+			}
+		}
+	}
+	for _, file := range selected {
+		if file == phpTestsFile {
+			if err := writePHPTests(repo, module, *from, *out, stdout); err != nil {
+				return err
+			}
+			continue
+		}
+		if *from != "" || *out != "" {
+			return fmt.Errorf("-from and -out apply to %s only", phpTestsFile)
+		}
+		g, ok := findGenerator(file)
+		if !ok {
+			return fmt.Errorf("no generator for %q", file)
+		}
+		if err := writeGenerated(repo, module, g, stdout); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+	}
+	return nil
+}
+
+func writeGenerated(repo, module string, g generator, stdout io.Writer) error {
+	meta, err := newMeta(repo, module, g)
+	if err != nil {
+		return err
+	}
+	data, err := runScript(repo, module, g.script)
+	if err != nil {
+		return err
+	}
+	b, err := encodeGolden(meta, data)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(goldenDir(module), g.file)
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "wrote %s\n", path)
+	if g.generate == "" {
+		return nil
+	}
+	cmd := exec.Command("go", "generate", g.generate)
+	cmd.Dir = module
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go generate %s: %v\n%s", g.generate, err, out)
+	}
+	fmt.Fprintf(stdout, "ran go generate %s\n", g.generate)
+	return nil
+}
+
+func newMeta(repo, module string, g generator) (Meta, error) {
+	php, err := phpMeta()
+	if err != nil {
+		return Meta{}, err
+	}
+	files, err := g.sourceFiles(repo, module)
+	if err != nil {
+		return Meta{}, err
+	}
+	m := Meta{
+		Generator:   "go run ./tools/golden",
+		PHPVersion:  php.PHPVersion,
+		PCREVersion: php.PCREVersion,
+		LCCtype:     php.LCCtype,
+	}
+	rel, err := filepath.Rel(repo, filepath.Join(module, "tools", "golden", "php", g.script))
+	if err != nil {
+		return Meta{}, err
+	}
+	m.Script = filepath.ToSlash(rel)
+	if m.Sources, err = hashFiles(repo, files); err != nil {
+		return Meta{}, err
+	}
+	if m.Packages, err = phptests.PackageVersions(repo, g.packages); err != nil {
+		return Meta{}, err
+	}
+	return m, nil
+}
+
+func writePHPTests(repo, module, from, out string, stdout io.Writer) error {
+	if out == "" {
+		out = filepath.Join(module, phptests.GoldenPath)
+	}
 	var list []byte
-	if *from != "" {
-		list, err = os.ReadFile(*from)
+	var err error
+	if from != "" {
+		list, err = os.ReadFile(from)
 	} else {
 		list, err = pestList(repo)
 	}
@@ -65,10 +160,10 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(*out, b, 0o644); err != nil {
+	if err := os.WriteFile(out, b, 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "wrote %s: %d tests from %d files\n", *out, len(golden.Tests), countFiles(golden.Tests))
+	fmt.Fprintf(stdout, "wrote %s: %d tests from %d files\n", out, len(golden.Tests), countFiles(golden.Tests))
 	return nil
 }
 
@@ -130,6 +225,9 @@ func phpMeta() (phptests.Meta, error) {
 	var v [3]string
 	if err := json.Unmarshal(out, &v); err != nil {
 		return phptests.Meta{}, fmt.Errorf("php meta %q: %v", out, err)
+	}
+	if err := phptests.CheckPinnedPHP(v[0]); err != nil {
+		return phptests.Meta{}, err
 	}
 	return phptests.Meta{PHPVersion: v[0], PCREVersion: v[1], LCCtype: v[2]}, nil
 }

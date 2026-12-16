@@ -93,3 +93,11 @@ func TestDiffSources(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+func TestCheckPinnedPHP(t *testing.T) {
+	for v, ok := range map[string]bool{"8.5.13": true, "8.5.0": true, "8.4.15": false, "8.6.0": false, "8.50.1": false, "": false} {
+		if err := CheckPinnedPHP(v); (err == nil) != ok {
+			t.Errorf("CheckPinnedPHP(%q) = %v, want ok %v", v, err, ok)
+		}
+	}
+}

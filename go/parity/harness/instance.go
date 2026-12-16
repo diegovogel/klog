@@ -91,7 +91,7 @@ func New(t testing.TB, opts Options) *Instance {
 }
 
 func (i *Instance) startPHP() (*process, error) {
-	if err := makeStorageDirs(i.Root); err != nil {
+	if err := MakeStorageDirs(i.Root); err != nil {
 		return nil, err
 	}
 	dbPath := filepath.Join(i.Root, "klog.sqlite")
@@ -126,7 +126,7 @@ func (i *Instance) startPHP() (*process, error) {
 		// server.php serves static files from the working directory. The
 		// router only reads there; every write goes to the instance folder.
 		dir:     filepath.Join(i.tpl.repo, "public"),
-		env:     envList(i.env),
+		env:     EnvList(i.env),
 		logPath: i.serverLogPath(),
 		readyRE: phpReadyRE,
 	})
@@ -143,7 +143,7 @@ func (i *Instance) startGo() (*process, error) {
 	return startProcess(processSpec{
 		argv:    []string{i.tpl.binary, "serve"},
 		dir:     i.Root,
-		env:     envList(i.env),
+		env:     EnvList(i.env),
 		logPath: i.serverLogPath(),
 		readyRE: goReadyRE,
 	})
