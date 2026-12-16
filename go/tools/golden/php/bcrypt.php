@@ -17,7 +17,9 @@
 // "verify" is a truth table of password_verify and of Laravel's Hash::check,
 // which with the default hashing config (verify on) refuses any hash that
 // password_get_info does not call bcrypt, $2a$ and $2b$ included, by throwing.
-// "needs_rehash" is password_needs_rehash at each cost. "nul" is what a NUL
+// "needs_rehash" is password_needs_rehash at each cost. "hashed_cast" is what
+// the users model's 'hashed' cast does with a password that looks like a
+// hash: keeps it, hashes it, or refuses it. "nul" is what a NUL
 // byte in a password does to password_hash and to Hash::make, and
 // "nul_positions" shows that a NUL anywhere in the input is refused, past
 // byte 72 too: the check runs before the 72-byte cut.
@@ -27,6 +29,7 @@ declare(strict_types=1);
 require_once __DIR__.'/lib.php';
 
 use App\Auth\TimingSafeUserProvider;
+use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -168,8 +171,37 @@ return golden_script(function (): array {
         '',
         'not a hash',
     ];
+    // Values at the edge of what password_get_info calls bcrypt (60 bytes,
+    // "$2y$", two digits for a cost of 4 to 31, then "$"; the rest is not
+    // checked) or argon2 (the text from the second byte to the next "$" is
+    // argon2i or argon2id), for the rehash check and the hashed cast.
+    $rest = substr(bcrypt_crypt('rehash', 12, 'rehash 12'), 7);
+    $lookalikes = [
+        '$2y$04$'.$rest,
+        '$2y$13$'.$rest,
+        '$2y$31$'.$rest,
+        '$2y$03$'.$rest,
+        '$2y$32$'.$rest,
+        '$2y$00$'.$rest,
+        '$2y$9$$'.$rest,
+        '$2y$ 9$'.$rest,
+        '$2y$+9$'.$rest,
+        '$2y$1x$'.$rest,
+        '$2y$12X'.$rest,
+        '$2yX12$'.$rest,
+        '$2y$12$'.str_repeat('!', 53),
+        '$2y$12$'.$rest.'x',
+        '$2a$12$'.$rest,
+        '$argon2id$v=19$m=65536,t=4,p=1$c2FsdHNhbHQ$aGFzaGhhc2g',
+        '$argon2i$',
+        'Xargon2id$',
+        '$argon2d$v=19$m=65536,t=4,p=1$c2FsdHNhbHQ$aGFzaGhhc2g',
+        '$argon2id',
+        '$ARGON2ID$',
+        'correct horse battery staple',
+    ];
     $needsRehash = [];
-    foreach ($rehashHashes as $hash) {
+    foreach ([...$rehashHashes, ...$lookalikes] as $hash) {
         foreach ([4, 10, 12] as $cost) {
             $php = password_needs_rehash($hash, PASSWORD_BCRYPT, ['cost' => $cost]);
             if (Hash::needsRehash($hash, ['rounds' => $cost]) !== $php) {
@@ -179,10 +211,29 @@ return golden_script(function (): array {
         }
     }
 
+    // The users model's 'hashed' cast (User::create, revokeSessions): a value
+    // password_get_info gives an algorithm is kept when it is bcrypt at a cost
+    // up to the configured one and refused otherwise; anything else is hashed.
+    $hashedCast = [];
+    foreach ($lookalikes as $value) {
+        $hashedCast[] = ['value' => $value, 'outcome' => bcrypt_outcome(function () use ($value): string {
+            $stored = (new User)->forceFill(['password' => $value])->getAttributes()['password'];
+            if ($stored === $value) {
+                return 'kept';
+            }
+            if (password_get_info($stored)['algoName'] !== 'bcrypt' || ! password_verify($value, $stored)) {
+                throw new LogicException('the cast stored neither the value nor its hash');
+            }
+
+            return 'hashed';
+        })];
+    }
+
     return [
         'hashes' => $hashes,
         'verify' => $verify,
         'needs_rehash' => $needsRehash,
+        'hashed_cast' => $hashedCast,
         'nul' => [
             'password_hash' => bcrypt_outcome(fn () => password_hash("a\0b", PASSWORD_BCRYPT, ['cost' => 4])),
             'laravel_make' => bcrypt_outcome(fn () => Hash::make("a\0b", ['rounds' => 4])),

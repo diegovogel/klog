@@ -203,6 +203,27 @@ func TestStore_RestoreInviteSequencesOnlyWhenHighest(t *testing.T) {
 			t.Fatalf("sequences = %d, %d, want 2, 2 (left as they were)", gu, gi)
 		}
 	})
+	t.Run("a higher row took an id after earlier rows", func(t *testing.T) {
+		db := storetest.Open(t, sqlite.Default)
+		insertInvite(t, db, insertUser(t, db, "first@example.com", "", writeNow).ID, "first", writeNow.Add(time.Hour))
+		users, invites, err := store.InviteSequences(ctx, db.Read())
+		if err != nil || users != 1 || invites != 1 {
+			t.Fatalf("sequences = %d, %d, %v", users, invites, err)
+		}
+		u := insertUser(t, db, "stub@example.com", "", writeNow)
+		inv := insertInvite(t, db, u.ID, "stub", writeNow.Add(time.Hour))
+		other := insertUser(t, db, "other@example.com", "", writeNow)
+		insertInvite(t, db, other.ID, "other", writeNow.Add(time.Hour))
+		writeTx(t, db, func(ctx context.Context, tx *store.Tx) error {
+			if ok, err := store.UndoInvite(ctx, tx, inv.ID, "stub", u.ID, u.Password); err != nil || !ok {
+				t.Fatalf("undo: %v, %v", ok, err)
+			}
+			return store.RestoreInviteSequences(ctx, tx, users, invites)
+		})
+		if gu, gi := sequences(t, db); gu != 3 || gi != 3 {
+			t.Fatalf("sequences = %d, %d, want 3, 3 (left as they were, or an id would be reused)", gu, gi)
+		}
+	})
 	t.Run("no sequence row before", func(t *testing.T) {
 		db := storetest.Open(t, sqlite.Default)
 		users, invites, err := store.InviteSequences(ctx, db.Read())

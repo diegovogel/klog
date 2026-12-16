@@ -49,6 +49,11 @@ func (s *Service) Revoke(ctx context.Context, tx *store.Tx, userID int64, r Revo
 	if r.Deactivate && (k.Session != nil || k.DeviceHash != "") {
 		return 0, errors.New("auth: a deactivation keeps no session or device")
 	}
+	// Moving another user's (or a guest's) session to this epoch could
+	// revive a session an earlier revocation of its own user killed.
+	if k.Session != nil && k.Session.UserID != userID {
+		return 0, fmt.Errorf("auth: the kept session is user %d's, not user %d's", k.Session.UserID, userID)
+	}
 	now := s.o.Now()
 	row := store.RevokeRow{Password: r.Password}
 	if r.CycleToken {

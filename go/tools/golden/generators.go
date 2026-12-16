@@ -182,8 +182,9 @@ var generators = []generator{
 		// password_hash, password_verify and crypt are PHP's; the app has no
 		// config/hashing.php, so the framework's defaults and its
 		// BcryptHasher decide the rest. TimingSafeUserProvider holds the
-		// dummy hash an unknown email is compared against.
-		sources:  globs("config/*.php", "app/Auth/TimingSafeUserProvider.php", "go/tools/golden/php/lib.php"),
+		// dummy hash an unknown email is compared against; the User model
+		// declares the hashed cast.
+		sources:  globs("config/*.php", "app/Auth/TimingSafeUserProvider.php", "app/Models/User.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework"},
 	},
 	{

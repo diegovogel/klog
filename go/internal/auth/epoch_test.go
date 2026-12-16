@@ -173,6 +173,33 @@ func TestRevoke_DeactivationKeepsNothing(t *testing.T) {
 	}
 }
 
+// TestRevoke_KeepsOnlyTheUsersOwnSession: a kept session of another user
+// is refused before anything is written, so a revocation can never move a
+// session that its own user's revocation killed to a higher epoch.
+func TestRevoke_KeepsOnlyTheUsersOwnSession(t *testing.T) {
+	e := coreSetup(t)
+	a := coreUser(t, e, "a@example.com", store.RoleMember)
+	b := coreUser(t, e, "b@example.com", store.RoleMember)
+	bSession := coreSignIn(t, e, b)
+	coreRevoke(t, e, b.ID, everyDevice, auth.Keep{})
+	for range 3 {
+		coreRevoke(t, e, a.ID, everyDevice, auth.Keep{})
+	}
+	err := e.db.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := e.svc.Revoke(tx.Context(), tx, a.ID, everyDevice, auth.Keep{Session: bSession})
+		return err
+	})
+	if err == nil {
+		t.Fatal("a revocation of one user kept another user's session")
+	}
+	if got := coreRead(t, e, a.ID); got.SessionEpoch != 3 {
+		t.Fatalf("a refused revocation moved the epoch to %d", got.SessionEpoch)
+	}
+	if reloaded, ok := coreReload(t, e, bSession); !ok || reloaded.AuthEpoch != 0 || !auth.Stale(reloaded, coreRead(t, e, b.ID)) {
+		t.Fatal("the other user's revoked session was revived")
+	}
+}
+
 func TestStale(t *testing.T) {
 	sess := &session.Session{AuthEpoch: 3}
 	for _, c := range []struct {

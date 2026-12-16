@@ -27,7 +27,7 @@ var ErrNulByte = errors.New("Bcrypt password must not contain null character")
 
 // ErrHashConfig is the hashed cast's refusal of a value that looks like a
 // hash but does not fit the hashing config (a bcrypt cost above
-// KLOG_BCRYPT_COST).
+// KLOG_BCRYPT_COST, or an argon2 hash).
 var ErrHashConfig = errors.New("Could not verify the hashed value's configuration.")
 
 // notSupportedError is Laravel's BcryptHasher::make turning
@@ -48,10 +48,6 @@ const dummyPassword = "timing-safe-dummy-password"
 
 // bcryptLimit is how many bytes of a password bcrypt reads.
 const bcryptLimit = 72
-
-// phpDefaultCost is PHP_PASSWORD_BCRYPT_COST (12 since PHP 8.4): the cost
-// password_get_info reports for a "$2y" hash whose cost does not parse.
-const phpDefaultCost = 12
 
 // Bcrypt is the production Hasher, over golang.org/x/crypto/bcrypt.
 type Bcrypt struct{}
@@ -92,35 +88,35 @@ func (Bcrypt) Cost(hash string) (int, bool) {
 	return c, err == nil
 }
 
-// phpBcryptInfo is password_get_info for bcrypt: PHP calls a hash bcrypt
-// when it is 60 bytes and starts "$2y" (php_password_bcrypt_valid), and
-// reads its cost with sscanf("$2y$%ld$"), keeping the default when that
-// does not parse.
+// phpBcryptInfo is password_get_info for bcrypt as PHP 8.5 answers it
+// (bcrypt.json "needs_rehash" and "hashed_cast"): a hash is bcrypt only when
+// it is 60 bytes of "$2y$", two digits whose value is a bcrypt cost (4 to
+// 31), "$" and 53 bytes it does not check. Anything else has no algorithm,
+// so the hashed cast hashes it and password_needs_rehash says yes.
 func phpBcryptInfo(hash string) (cost int, ok bool) {
-	if len(hash) != 60 || !strings.HasPrefix(hash, "$2y") {
+	if len(hash) != 60 || !strings.HasPrefix(hash, "$2y$") || hash[6] != '$' {
 		return 0, false
 	}
-	cost = phpDefaultCost
-	if hash[3] != '$' {
-		return cost, true
+	tens, ones := hash[4], hash[5]
+	if tens < '0' || tens > '9' || ones < '0' || ones > '9' {
+		return 0, false
 	}
-	rest := strings.TrimLeft(hash[4:], " \t\n\v\f\r")
-	sign := 1
-	if rest != "" && (rest[0] == '+' || rest[0] == '-') {
-		if rest[0] == '-' {
-			sign = -1
-		}
-		rest = rest[1:]
-	}
-	n, digits := 0, 0
-	for digits < len(rest) && rest[digits] >= '0' && rest[digits] <= '9' && n < 1<<20 {
-		n = n*10 + int(rest[digits]-'0')
-		digits++
-	}
-	if digits > 0 {
-		cost = sign * n
+	cost = int(tens-'0')*10 + int(ones-'0')
+	if cost < 4 || cost > 31 {
+		return 0, false
 	}
 	return cost, true
+}
+
+// phpArgon2 reports whether password_get_info calls a value argon2: the
+// text from its second byte to the next "$" is argon2i or argon2id (its
+// first byte is not checked).
+func phpArgon2(v string) bool {
+	if len(v) < 3 {
+		return false
+	}
+	ident, _, found := strings.Cut(v[1:], "$")
+	return found && (ident == "argon2i" || ident == "argon2id")
 }
 
 // HashPassword is Hash::make at KLOG_BCRYPT_COST. A NUL byte is
@@ -137,14 +133,18 @@ func (s *Service) HashPassword(pw string) (string, error) {
 // castHashed is the users model's 'hashed' cast, which User::create and
 // revokeSessions(['password' => ...]) go through: a value that
 // password_get_info already calls bcrypt is stored as it is when its cost
-// is at most the configured one, and refused when above; anything else is
-// hashed.
+// is at most the configured one, and refused when above; one it calls
+// argon2 is refused (Hash::verifyConfiguration wants bcrypt); anything else
+// is hashed.
 func (s *Service) castHashed(pw string) (string, error) {
 	if cost, ok := phpBcryptInfo(pw); ok {
 		if cost > s.o.Cost {
 			return "", ErrHashConfig
 		}
 		return pw, nil
+	}
+	if phpArgon2(pw) {
+		return "", ErrHashConfig
 	}
 	return s.HashPassword(pw)
 }
