@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\MimeType;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreMemoryRequest extends FormRequest
 {
@@ -12,12 +13,19 @@ class StoreMemoryRequest extends FormRequest
         return true;
     }
 
+    /**
+     * Drop empty clipping rows. Only an array is filtered: a scalar or null
+     * `clippings` is left for the rules, so a scalar gets the array message
+     * and null means no clippings.
+     */
     protected function prepareForValidation(): void
     {
-        if ($this->has('clippings')) {
+        $clippings = $this->input('clippings');
+
+        if (is_array($clippings)) {
             $this->merge([
                 'clippings' => array_values(array_filter(
-                    $this->input('clippings', []),
+                    $clippings,
                     fn ($url) => filled($url),
                 )),
             ]);
@@ -25,6 +33,12 @@ class StoreMemoryRequest extends FormRequest
     }
 
     /**
+     * `memory_date` takes only the form's `Y-m-d`. The `date` rule would also
+     * pass anything PHP's date parser reads (`10 January 2026`, `@1700000000`),
+     * and a compact `20260114` would then be stored as a Unix timestamp.
+     * `bail` stops at the format message, so `before_or_equal` only ever
+     * compares a `Y-m-d` value.
+     *
      * @return array<string, array<mixed>>
      */
     public function rules(): array
@@ -37,7 +51,7 @@ class StoreMemoryRequest extends FormRequest
 
         return [
             'title' => ['nullable', 'string', 'max:255'],
-            'memory_date' => ['required', 'date', 'before_or_equal:today'],
+            'memory_date' => ['bail', 'required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'content' => ['nullable', 'string', 'max:65535'],
             'clippings' => ['nullable', 'array'],
             'clippings.*' => ['required', 'url:http,https', 'max:2048'],
@@ -60,11 +74,18 @@ class StoreMemoryRequest extends FormRequest
         ];
     }
 
-    public function withValidator(\Illuminate\Validation\Validator $validator): void
+    /**
+     * Cap direct files and chunked uploads together at 20. Only arrays are
+     * counted: a scalar `media` or `uploads` already fails the array rule,
+     * and null means none.
+     */
+    public function withValidator(Validator $validator): void
     {
-        $validator->after(function (\Illuminate\Validation\Validator $validator) {
-            $mediaCount = count($this->file('media', []));
-            $uploadCount = count($this->input('uploads', []));
+        $validator->after(function (Validator $validator) {
+            $media = $this->file('media', []);
+            $uploads = $this->input('uploads', []);
+            $mediaCount = is_array($media) ? count($media) : 0;
+            $uploadCount = is_array($uploads) ? count($uploads) : 0;
 
             if ($mediaCount + $uploadCount > 20) {
                 $validator->errors()->add('media', 'You may upload a maximum of 20 files.');

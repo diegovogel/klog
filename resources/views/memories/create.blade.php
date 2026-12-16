@@ -16,12 +16,13 @@
 
         <div class="form-group">
             <label for="title" class="form-label">Title</label>
+            @php($oldTitle = old('title'))
             <input
                 id="title"
                 name="title"
                 type="text"
                 class="form-input"
-                value="{{ old('title') }}"
+                value="{{ is_string($oldTitle) ? $oldTitle : '' }}"
                 autofocus
             >
             @error('title')
@@ -31,12 +32,13 @@
 
         <div class="form-group">
             <label for="memory_date" class="form-label">Date</label>
+            @php($oldMemoryDate = old('memory_date', now()->format('Y-m-d')))
             <input
                 id="memory_date"
                 name="memory_date"
                 type="date"
                 class="form-input"
-                value="{{ old('memory_date', now()->format('Y-m-d')) }}"
+                value="{{ is_string($oldMemoryDate) ? $oldMemoryDate : '' }}"
                 @if($latestMemoryDate) data-latest-memory-date="{{ \Illuminate\Support\Carbon::parse($latestMemoryDate)->format('Y-m-d') }}" @endif
             >
             <small id="memory-date-warning" class="form-hint" hidden>
@@ -47,7 +49,8 @@
             @enderror
         </div>
 
-        <x-rich-editor name="content" label="Content" :value="old('content')" />
+        @php($oldContent = old('content'))
+        <x-rich-editor name="content" label="Content" :value="is_string($oldContent) ? $oldContent : ''" />
 
         <x-media-upload name="media" label="Media" />
 

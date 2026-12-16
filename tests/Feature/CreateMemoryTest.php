@@ -1,10 +1,14 @@
 <?php
 
+use App\Models\Child;
 use App\Models\Memory;
+use App\Models\Tag;
+use App\Models\UploadSession;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 describe('create memory', function () {
     it('shows the create form to authenticated users', function () {
@@ -121,6 +125,24 @@ describe('create memory', function () {
 
         expect(Memory::count())->toBe(0);
     });
+
+    it('accepts only a Y-m-d memory_date', function (string $date) {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post(route('memories.store'), [
+                'title' => 'Odd date',
+                'memory_date' => $date,
+            ])
+            ->assertSessionHasErrors(['memory_date' => 'The memory date field must match the format Y-m-d.']);
+
+        expect(Memory::count())->toBe(0);
+    })->with([
+        'no leading zeros' => '2026-1-5',
+        'compact' => '20260114',
+        'month name' => '10 January 2026',
+        'unix timestamp' => '@1700000000',
+    ]);
 
     it('stores a memory with content', function () {
         $user = User::factory()->create();
@@ -607,5 +629,82 @@ describe('create memory', function () {
         expect($memory->media)->toHaveCount(1)
             ->and($memory->webClippings)->toHaveCount(1)
             ->and($memory->content)->not->toBeEmpty();
+    });
+
+    it('renders the create form when old input has the wrong shape', function (array $input, string $kept) {
+        $user = User::factory()->create();
+        Child::factory()->create(['name' => 'Ada']);
+        Tag::factory()->create(['name' => 'beach']);
+
+        $this->actingAs($user)
+            ->from(route('memories.create'))
+            ->post(route('memories.store'), array_merge([
+                'title' => str_repeat('a', 256),
+                'memory_date' => '2026-02-15',
+            ], $input))
+            ->assertRedirect(route('memories.create'));
+
+        $response = $this->actingAs($user)
+            ->get(route('memories.create'))
+            ->assertSuccessful()
+            ->assertSee('There were problems with some of the memory info');
+
+        if ($kept !== '') {
+            $response->assertSee($kept, false);
+        }
+
+        expect(Memory::count())->toBe(0);
+    })->with([
+        'title array' => [['title' => ['x']], ''],
+        'memory_date array' => [['memory_date' => ['2026-02-15']], ''],
+        'content array' => [['content' => ['x']], ''],
+        'children string' => [['children' => 'x'], ''],
+        'children empty' => [['children' => ''], ''],
+        'tags string' => [['tags' => '1'], ''],
+        'tags empty' => [['tags' => ''], ''],
+        'new_children string' => [['new_children' => 'x'], ''],
+        'new_children empty' => [['new_children' => ''], ''],
+        'new_children nested' => [['new_children' => ['Dee', ['x']]], 'value="Dee"'],
+        'new_tags string' => [['new_tags' => 'x'], ''],
+        'new_tags empty' => [['new_tags' => ''], ''],
+        'new_tags nested' => [['new_tags' => ['sun', ['x']]], 'value="sun"'],
+    ]);
+
+    it('numbers media from zero whatever the field keys', function () {
+        Storage::fake('local');
+        $user = User::factory()->create();
+
+        $uploads = collect(['upload-a.jpg', 'upload-b.jpg'])->map(fn (string $name) => UploadSession::create([
+            'user_id' => $user->id,
+            'original_filename' => $name,
+            'mime_type' => 'image/jpeg',
+            'total_size' => 15,
+            'total_chunks' => 1,
+            'received_chunks' => 1,
+            'received_chunk_indices' => [0],
+            'completed_at' => now(),
+            'path' => 'uploads/2026/03/'.Str::uuid()->toString().'.jpg',
+        ]));
+
+        $this->actingAs($user)
+            ->post(route('memories.store'), [
+                'memory_date' => '2026-02-15',
+                'media' => [
+                    'foo' => UploadedFile::fake()->image('first.jpg'),
+                    5 => UploadedFile::fake()->image('second.jpg'),
+                ],
+                'uploads' => [
+                    'bar' => $uploads[0]->id,
+                    7 => $uploads[1]->id,
+                ],
+            ])
+            ->assertRedirect('/');
+
+        expect(Memory::sole()->media->pluck('order', 'original_filename')->all())->toBe([
+            'upload-a.jpg' => 0,
+            'upload-b.jpg' => 1,
+            'first.jpg' => 0,
+            'second.jpg' => 1,
+        ]);
     });
 });

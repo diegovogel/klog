@@ -12,7 +12,7 @@
     "sources": {
       "bootstrap/app.php": "88d737eec7af372d81e253abd4951e690f6142b230261e8bfc1b50001531cc92",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
-      "go/tools/golden/php/input_shape.php": "17f5f5f020c3ffde8c61bda3fc8ba104f298657bdb118676b0e73fc141916a79",
+      "go/tools/golden/php/input_shape.php": "c8ce5012bdeadd561286bdb7d932b779f1408b99ac2342df2db1ac4d74fe7cbf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27"
     }
   },

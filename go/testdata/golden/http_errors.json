@@ -27,7 +27,7 @@
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/http_errors.php": "d6f3364a10709bff10ab1dc6af9f02aa61d4ead4d1ea77c3cc9d9c0abca1b321",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "routes/web.php": "b3d1c4437649ae147bef667fb496b647665132d867fff0ae801b4645b6a21cf3"
+      "routes/web.php": "d6005cefbe39c1dd48cd43d77ab751203b450833f751ddf32ef42413d4e7bf84"
     }
   },
   "data": {

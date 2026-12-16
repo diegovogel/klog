@@ -44,3 +44,18 @@ func TestCheck_ShallowOutputUsesTheTree(t *testing.T) {
 		t.Errorf("svg was not flagged: %v", got)
 	}
 }
+
+// An end tag whose junk opens a quoted value runs past the content and takes
+// the page markup after it (D26).
+func TestCheck_EndTagJunkThatSwallowsTheMarkupAfterIt(t *testing.T) {
+	for _, out := range []string{`</em a"=">x`, "</strong a'='>x", `<p>Intro</p></p a"=">more`} {
+		if got := kinds(check(out, clippingPolicy)); !got[dangerous] {
+			t.Errorf("%q was not flagged: %v", out, got)
+		}
+	}
+	for _, out := range []string{`</em a=">">x`, "</em junk>x", "a < b", "<p>x</p>"} {
+		if !keepsFollowingMarkup(out) {
+			t.Errorf("%q was flagged", out)
+		}
+	}
+}

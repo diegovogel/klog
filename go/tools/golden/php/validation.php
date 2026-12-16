@@ -23,9 +23,7 @@
 // 1 and the soft-deleted 2. The clock is 2026-01-15 12:00:00 UTC.
 //
 // Left out: submissions PHP answers with a TypeError (a 500) rather than a
-// validation error. current_password with an array value (Hash::check),
-// clippings that is not an array, and uploads that is a string or null or
-// media that is one file (StoreMemoryRequest's after hook counts them).
+// validation error: current_password with an array value (Hash::check).
 
 declare(strict_types=1);
 
@@ -355,6 +353,17 @@ return golden_script(function (): array {
         'children and tags' => [['memory_date' => '2026-01-15', 'children' => ['1', 'x', '99', '', '+2'], 'tags' => ['1', '2', 'x', '9'],
             'new_children' => ['', 'Ok', $long(101)], 'new_tags' => [$long(100), ['x']]]],
         'not arrays' => [['memory_date' => '2026-01-15', 'children' => 'x', 'tags' => '1', 'new_children' => 'x', 'new_tags' => 'x', 'media' => 'x']],
+        'clippings scalar' => [['memory_date' => '2026-01-15', 'clippings' => 'x']],
+        'clippings null' => [['memory_date' => '2026-01-15', 'clippings' => '']],
+        'uploads scalar' => [['memory_date' => '2026-01-15', 'uploads' => 'x']],
+        'uploads null' => [['memory_date' => '2026-01-15', 'uploads' => '']],
+        'new_children null' => [['memory_date' => '2026-01-15', 'new_children' => '']],
+        'new_tags null' => [['memory_date' => '2026-01-15', 'new_tags' => '']],
+        'new_children scalar' => [['memory_date' => '2026-01-15', 'new_children' => 'x']],
+        'new_tags scalar' => [['memory_date' => '2026-01-15', 'new_tags' => 'x']],
+        'media keyed' => [['memory_date' => '2026-01-15'], ['media' => ['foo' => $file('a.png', $png, 'image/png'), '5' => $file('b.jpg', $jpeg, 'image/jpeg')]]],
+        'media text and uploads' => [['memory_date' => '2026-01-15', 'uploads' => array_fill(0, 15, $uuid), 'media' => array_fill(0, 6, 'x')]],
+        'media one file' => [['memory_date' => '2026-01-15'], ['media' => $file('a.png', $png, 'image/png')]],
         'media' => [['memory_date' => '2026-01-15'], ['media' => [
             $file('a.png', $png, 'image/png'), $file('b.jpg', $jpeg, 'image/jpeg'), $file('c.txt', 'hello', 'text/plain'),
             $file('d.php', $png, 'image/png'), $file('e.phtml', $png), $file('f.PNG', $png), $file('big.png', '', 'image/png', 102400 * 1024 + 1),
@@ -396,6 +405,11 @@ return golden_script(function (): array {
         'dates 28' => [['memory_date' => '2026-01-15 01:00 +05']],
         'dates 29' => [['memory_date' => '31-02-2026']],
         'dates 30' => [['memory_date' => '20261301']],
+        'dates 31' => [['memory_date' => '10 January 2026']],
+        'dates 32' => [['memory_date' => '2026-01-10 +1 hour']],
+        'dates 33' => [['memory_date' => '2026-01-10 first day of next month']],
+        'dates 34' => [['memory_date' => '@1700000000']],
+        'dates 35' => [['memory_date' => '2026-01-05']],
     ]);
 
     $form('settings.account.update', UpdateAccountRequest::class, $formRequest(UpdateAccountRequest::class), [

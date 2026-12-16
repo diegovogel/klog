@@ -50,7 +50,7 @@
       "resources/js/lib/chunked-upload.js": "96fd8527dac48002dbbcb701098e617b669b1c75834139754801004b1cc1d746",
       "resources/js/lib/http.js": "7a793ae333a6d84f09378f1eff508d97df27ac650f2bb54b904505678144c716",
       "resources/js/lib/image-resize.js": "04bf2eb97d8d03b81fcf1f88f988fdab24b499cb259d2907308d8ff800f69460",
-      "routes/web.php": "b3d1c4437649ae147bef667fb496b647665132d867fff0ae801b4645b6a21cf3"
+      "routes/web.php": "d6005cefbe39c1dd48cd43d77ab751203b450833f751ddf32ef42413d4e7bf84"
     }
   },
   "data": {

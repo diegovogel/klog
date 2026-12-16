@@ -54,7 +54,7 @@
       "go/tools/golden/php/mail.php": "63bc9d1beb5b833824806aaf946cf42d96fcd0b6b9b8566fc8880402d2f5feed",
       "resources/views/emails/two-factor-code.blade.php": "3552db368764165b5edd7fe40c5625bfb2b65159116bb875dec923120fd381db",
       "resources/views/emails/user-invited.blade.php": "4db66104d0009c6b24edac2ec183790eb331c711db077a877ff7f8a3549bbd04",
-      "routes/web.php": "b3d1c4437649ae147bef667fb496b647665132d867fff0ae801b4645b6a21cf3"
+      "routes/web.php": "d6005cefbe39c1dd48cd43d77ab751203b450833f751ddf32ef42413d4e7bf84"
     }
   },
   "data": {

@@ -28,6 +28,7 @@ var memoryAllow = func() string {
 
 var (
 	reMemoryTag  = regexp.MustCompile(`<(\w+)(` + ws + `[^>]*)?>`)
+	reEndTag     = regexp.MustCompile(`</(\w+)[^>]*>`)
 	reMemoryAttr = regexp.MustCompile(`(\w[\w-]*)=["']([^"']*)["']`)
 	// /^\s*https?:\/\//i: PCRE's /i without /u folds ASCII only, while Go's
 	// (?i) would let U+017F (long s) match "s", so the letters are spelled out.
@@ -42,6 +43,8 @@ func Memory(input string) (HTML, bool) {
 		return HTML{}, false
 	}
 	s := StripTags(input, memoryAllow)
+	// strip_tags copies an end tag as written; keep its name only (D26).
+	s = reEndTag.ReplaceAllString(s, "</$1>")
 	var b strings.Builder
 	last := 0
 	for _, m := range reMemoryTag.FindAllStringSubmatchIndex(s, -1) {

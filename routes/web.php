@@ -20,6 +20,7 @@ use App\Models\Memory;
 use App\Models\Tag;
 use App\Services\HtmlSanitizer;
 use App\Services\MediaStorageService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -119,46 +120,54 @@ Route::middleware(['auth', 'user-active'])->group(function () {
         })->name('memories.create');
 
         Route::post('memories', function (StoreMemoryRequest $request, HtmlSanitizer $sanitizer, MediaStorageService $mediaStorage) {
-            // Skip MemoryObserver here — its `saved` handler would index
-            // an empty row before tags, web clippings, and children are
-            // attached below. One explicit reindexSearch() at the bottom
-            // does the real work.
-            $memory = Memory::withoutEvents(fn () => Memory::create([
-                'user_id' => $request->user()->id,
-                'title' => $request->validated('title'),
-                'content' => $sanitizer->sanitize($request->validated('content')),
-                'memory_date' => $request->validated('memory_date'),
-            ]));
+            // One transaction, so a failure part way (a bad upload id is a
+            // 404 from firstOrFail) leaves no memory, media, clipping, pivot
+            // or search row behind.
+            DB::transaction(function () use ($request, $sanitizer, $mediaStorage): void {
+                // Skip MemoryObserver here: its `saved` handler would index
+                // an empty row before tags, web clippings, and children are
+                // attached below. One explicit reindexSearch() at the bottom
+                // does the real work.
+                $memory = Memory::withoutEvents(fn () => Memory::create([
+                    'user_id' => $request->user()->id,
+                    'title' => $request->validated('title'),
+                    'content' => $sanitizer->sanitize($request->validated('content')),
+                    'memory_date' => $request->validated('memory_date'),
+                ]));
 
-            if ($request->has('uploads')) {
-                $mediaStorage->attachUploadSessions($memory, $request->validated('uploads'));
-            }
+                // A list field sent empty is null (ConvertEmptyStringsToNull)
+                // and means none.
+                $uploads = $request->validated('uploads');
+                if (is_array($uploads)) {
+                    $mediaStorage->attachUploadSessions($memory, $uploads);
+                }
 
-            if ($request->hasFile('media')) {
-                $mediaStorage->storeForMemory($memory, $request->file('media'));
-            }
+                if ($request->hasFile('media')) {
+                    $mediaStorage->storeForMemory($memory, $request->file('media'));
+                }
 
-            foreach ($request->validated('clippings', []) as $url) {
-                $memory->webClippings()->create(['url' => $url]);
-            }
+                foreach ($request->validated('clippings') ?? [] as $url) {
+                    $memory->webClippings()->create(['url' => $url]);
+                }
 
-            $childIds = collect($request->validated('children', []))->map(fn ($id) => (int) $id);
-            foreach ($request->validated('new_children', []) as $name) {
-                $childIds->push(Child::findOrCreateByName($name)->id);
-            }
-            if ($childIds->isNotEmpty()) {
-                $memory->children()->attach($childIds->unique());
-            }
+                $childIds = collect($request->validated('children', []))->map(fn ($id) => (int) $id);
+                foreach ($request->validated('new_children') ?? [] as $name) {
+                    $childIds->push(Child::findOrCreateByName($name)->id);
+                }
+                if ($childIds->isNotEmpty()) {
+                    $memory->children()->attach($childIds->unique());
+                }
 
-            $tagIds = collect($request->validated('tags', []))->map(fn ($id) => (int) $id);
-            foreach ($request->validated('new_tags', []) as $name) {
-                $tagIds->push(Tag::findOrCreateByName($name)->id);
-            }
-            if ($tagIds->isNotEmpty()) {
-                $memory->tags()->attach($tagIds->unique());
-            }
+                $tagIds = collect($request->validated('tags', []))->map(fn ($id) => (int) $id);
+                foreach ($request->validated('new_tags') ?? [] as $name) {
+                    $tagIds->push(Tag::findOrCreateByName($name)->id);
+                }
+                if ($tagIds->isNotEmpty()) {
+                    $memory->tags()->attach($tagIds->unique());
+                }
 
-            $memory->reindexSearch();
+                $memory->reindexSearch();
+            });
 
             return redirect('/')->with('success', 'Memory saved.');
         })->middleware('throttle:demo-writes')->name('memories.store');

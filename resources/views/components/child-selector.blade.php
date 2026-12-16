@@ -1,22 +1,28 @@
 @props(['children', 'selected' => []])
 
+@php
+    $scalars = fn ($list) => is_array($list) ? array_filter($list, fn ($item) => is_string($item) || is_int($item)) : [];
+    $selectedIds = $scalars(old('children', $selected));
+    $newChildren = $scalars(old('new_children', []));
+@endphp
+
 <div class="form-group">
     <label class="form-label">Children</label>
     <div data-child-selector class="child-selector">
         <div data-child-selector-list class="child-selector__list">
             @foreach($children as $child)
-                <label class="child-selector__btn{{ in_array($child->id, old('children', $selected)) ? ' child-selector__btn--active' : '' }}">
+                <label class="child-selector__btn{{ in_array($child->id, $selectedIds) ? ' child-selector__btn--active' : '' }}">
                     <input
                         type="checkbox"
                         name="children[]"
                         value="{{ $child->id }}"
                         class="child-selector__checkbox"
-                        {{ in_array($child->id, old('children', $selected)) ? 'checked' : '' }}
+                        {{ in_array($child->id, $selectedIds) ? 'checked' : '' }}
                     >
                     {{ $child->name }}
                 </label>
             @endforeach
-            @foreach(old('new_children', []) as $newChild)
+            @foreach($newChildren as $newChild)
                 <label class="child-selector__btn child-selector__btn--active">
                     <input
                         type="checkbox"

@@ -18,7 +18,7 @@
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "ca5835e1016f8b3cf03264af310f8fcc08443f51b22997077c7ba905e04defc7",
-      "tests/Feature/Commands/DeleteMemoriesTest.php": "1fa5e104cc4f4904c145b379091d41a8c7e4270e9520f0a738e0fc3bd67bcb9e",
+      "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
       "tests/Feature/Commands/FetchClippingContentTest.php": "dfa184266ca2a63aed305b10b67d79d31f9ecb646c75a2aec6719a743d2cbc7a",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
@@ -29,7 +29,7 @@
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
       "tests/Feature/Commands/VerifyScreenshotPipelineTest.php": "d7b1b7862f2d598d71b7fac4671cc72d0f9bfd9b5351b5e34ba34ae9adf421a3",
       "tests/Feature/CorsTest.php": "5e65b66fa76b2e16c141a9d8717068249b3f0c3ee0e6a3bfb458655dbdd62910",
-      "tests/Feature/CreateMemoryTest.php": "37e0752e8b4e350e4e883a05ceb01074099306610fa0fde78f149797f1634018",
+      "tests/Feature/CreateMemoryTest.php": "e3740c5f59e0e3eddee38897e87784fc802edba526c7a0e0303920897b1778c7",
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
@@ -53,6 +53,7 @@
       "tests/Feature/MemoryChildTaggingTest.php": "522b10921af6210d8818036caab81e01a21cb5bf918663f8fb46d820265bfec3",
       "tests/Feature/MemoryDeletionTest.php": "92efd0d6373eafa4bb169bcf843bf64ec51fb395740092d0153db73d8592d651",
       "tests/Feature/MemoryModelTest.php": "8b65314519bf519c2042ac772f60f2b5b549a0feddc467caab0d673cd7dc1870",
+      "tests/Feature/MemoryStoreTransactionTest.php": "00550b69d758079c9342a02c804f472b0bd67a4dcc44d8e1ecc44e6ebbb89eed",
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
       "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
       "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
@@ -105,9 +106,11 @@
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
       "tests/Feature/StorageRoutesTest.php": "f7be04d1de9f207df44290a0b627e86efdd28869c9fb3268ff000145922c1949",
-      "tests/Feature/StoreMemoryRequestTest.php": "4118306406487b8430ac817c08f678e3e0162d36522855f9d16a9ac9ac5b954c",
+      "tests/Feature/StoreMemoryRequestTest.php": "29c9ed18e491e18168e52a7aa268d716d4f206cfe59e6c39293fc2f420cd7eec",
+      "tests/Feature/StoredContentCheckTest.php": "85a3c0a618831e5ad9bec4bf447c69faabf4c9d952b1c9112d2196424ec6c3bc",
       "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
       "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
+      "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
       "tests/Feature/TwoFactorChallengeTest.php": "6f16ad2942f7c03a3f12cf7bf0fb61e9cb8ac404cbe7ab9024b0b35b35592fed",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
       "tests/Feature/TwoFactorSettingsTest.php": "cf9bedb4206c12bab074ecef5e29a9a80d1986ef739f25805bffd10b89bb53d9",
@@ -632,6 +635,11 @@
       "it": "it proceeds when confirmation is accepted"
     },
     {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it deletes every matching memory when more than a thousand match"
+    },
+    {
       "file": "tests/Feature/Commands/FetchClippingContentTest.php",
       "describe": "clippings fetch content",
       "it": "it reports when all clippings already have content"
@@ -974,6 +982,17 @@
     {
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
+      "it": "it accepts only a Y m d memory_date",
+      "datasets": [
+        "no leading zeros",
+        "compact",
+        "month name",
+        "unix timestamp"
+      ]
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
       "it": "it stores a memory with content"
     },
     {
@@ -1120,6 +1139,31 @@
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
       "it": "it stores a memory with clippings and media together"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it renders the create form when old input has the wrong shape",
+      "datasets": [
+        "title array",
+        "memory_date array",
+        "content array",
+        "children string",
+        "children empty",
+        "tags string",
+        "tags empty",
+        "new_children string",
+        "new_children empty",
+        "new_children nested",
+        "new_tags string",
+        "new_tags empty",
+        "new_tags nested"
+      ]
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it numbers media from zero whatever the field keys"
     },
     {
       "file": "tests/Feature/CsrfTest.php",
@@ -2093,6 +2137,36 @@
       "file": "tests/Feature/MemoryModelTest.php",
       "describe": "attachTagNames method",
       "it": "it should associate existing tags without creating new ones"
+    },
+    {
+      "file": "tests/Feature/MemoryStoreTransactionTest.php",
+      "describe": "memory store transaction",
+      "it": "it leaves no rows behind when an upload id is unknown"
+    },
+    {
+      "file": "tests/Feature/MemoryStoreTransactionTest.php",
+      "describe": "memory store transaction",
+      "it": "it removes directly uploaded files when a later step rolls the memory back"
+    },
+    {
+      "file": "tests/Feature/MemoryStoreTransactionTest.php",
+      "describe": "memory store transaction",
+      "it": "it keeps directly uploaded files when the memory is stored"
+    },
+    {
+      "file": "tests/Feature/MemoryStoreTransactionTest.php",
+      "describe": "memory store transaction",
+      "it": "it never runs an optimization job for a media row that was rolled back"
+    },
+    {
+      "file": "tests/Feature/MemoryStoreTransactionTest.php",
+      "describe": "memory store transaction",
+      "it": "it runs the optimization job only after the memory transaction commits"
+    },
+    {
+      "file": "tests/Feature/MemoryStoreTransactionTest.php",
+      "describe": "memory store transaction",
+      "it": "it still stores and indexes every part of a valid memory"
     },
     {
       "file": "tests/Feature/MemoryTaggingTest.php",
@@ -3526,6 +3600,163 @@
       "it": "it rejects data_clipping URLs"
     },
     {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it rejects scalar clippings and uploads with a validation message"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it stores the memory when list fields are sent empty"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check for memories",
+      "it": "it accepts the shapes the memory writers produce",
+      "datasets": [
+        "empty",
+        "plain text",
+        "a lone less-than",
+        "allowed tags",
+        "self-closed allowed tags in any case",
+        "a bare link",
+        "an empty href",
+        "a link with escaped values",
+        "an href with leading space and upper case",
+        "end tags with junk",
+        "an end tag whose quoted junk holds a greater-than",
+        "an end tag with a vertical tab in its name",
+        "demo seeder paragraphs"
+      ]
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check for memories",
+      "it": "it rejects anything else",
+      "datasets": [
+        "a script tag",
+        "an onerror attribute",
+        "a javascript href",
+        "an extra attribute",
+        "single quotes",
+        "junk after a value",
+        "two spaces",
+        "a less-than in a value",
+        "a bare ampersand in a value",
+        "unknown attribute after repeats",
+        "a space before the bracket",
+        "a capitalised start tag",
+        "a paragraph with a class",
+        "an upper-case paragraph",
+        "a heading",
+        "a comment",
+        "a doctype",
+        "a processing instruction",
+        "an end tag not allowed",
+        "a NUL in an end tag",
+        "an end tag whose double quote is still open at the end",
+        "an end tag whose single quote is still open at the end",
+        "an end tag whose quote opens after spaces round the equals sign",
+        "an unclosed end tag",
+        "an unclosed start tag",
+        "a NUL in text",
+        "a space after a self-closing slash",
+        "an svg onload",
+        "invalid UTF-8 in a value",
+        "a surrogate in a value"
+      ]
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check for memories",
+      "it": "it accepts everything the sanitizer writes"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check for web clippings",
+      "it": "it accepts the shapes the extractor produces",
+      "datasets": [
+        "structural tags",
+        "a self-closed heading",
+        "an end tag with junk",
+        "an end tag whose quoted junk holds a greater-than",
+        "text with entities left decoded"
+      ]
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check for web clippings",
+      "it": "it rejects anything else",
+      "datasets": [
+        "an attribute",
+        "a link",
+        "a memory-only tag",
+        "a script tag",
+        "a space before the bracket",
+        "an onerror attribute",
+        "a NUL in a tag",
+        "an end tag whose quote is still open at the end"
+      ]
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check for web clippings",
+      "it": "it accepts everything the extractor writes"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check against a browser",
+      "it": "it has the writers keep only the name of an end tag"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "stored content check against a browser",
+      "it": "it never accepts content that swallows the markup after it",
+      "datasets": [
+        "('passesStoredMemoryCheck')",
+        "('passesStoredClippingCheck')"
+      ]
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "memory card",
+      "it": "it prints memory content that passes the check as HTML"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "memory card",
+      "it": "it prints memory content that fails the check escaped and logs the memory id",
+      "datasets": [
+        "a script tag",
+        "an onerror attribute",
+        "a javascript href",
+        "a tag not allowed",
+        "unclosed markup"
+      ]
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "memory card",
+      "it": "it applies the check to the cards on the search page too"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "memory card",
+      "it": "it prints clipping content that passes the check as HTML"
+    },
+    {
+      "file": "tests/Feature/StoredContentCheckTest.php",
+      "describe": "memory card",
+      "it": "it prints clipping content that fails the check escaped and logs the clipping id",
+      "datasets": [
+        "a script tag",
+        "an onerror attribute",
+        "a javascript href",
+        "a tag not allowed",
+        "unclosed markup"
+      ]
+    },
+    {
       "file": "tests/Feature/StripWebClippingAttributesMigrationTest.php",
       "describe": "",
       "it": "it strips attributes from stored clipping content_soft deleted rows included"
@@ -3539,6 +3770,36 @@
       "file": "tests/Feature/TagModelTest.php",
       "describe": "",
       "it": "it should be tied to many memories"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it reindexes the tag s other memories when POST_memories restores it from new_tags"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it reindexes the tag s other memories when findOrCreateByName restores it"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it reindexes the tag s other memories when the tag is restored directly"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it rolls back the restore and the reindex with the caller s transaction"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it does not reindex trashed memories"
+    },
+    {
+      "file": "tests/Feature/TagRestoreReindexTest.php",
+      "describe": "restoring a trashed tag",
+      "it": "it does not reindex other memories when the tag was never trashed"
     },
     {
       "file": "tests/Feature/TwoFactorChallengeTest.php",

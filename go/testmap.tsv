@@ -96,6 +96,7 @@ tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently delet
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	pending		5
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	pending		5
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it deletes every matching memory when more than a thousand match	pending		5
 tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it reports when all clippings already have content	pending		8
 tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches nothing for a clipping on a private address_and logs no error	pending		8
 tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches content for clippings without it	pending		8
@@ -163,6 +164,7 @@ tests/Feature/CreateMemoryTest.php	create memory	it stores the submitted memory_
 tests/Feature/CreateMemoryTest.php	create memory	it defaults memory_date to today on the create form	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it requires memory_date	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it rejects a future memory_date	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it accepts only a Y m d memory_date	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content but no title	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it rejects content longer than 65535 characters	pending		5
@@ -193,6 +195,8 @@ tests/Feature/CreateMemoryTest.php	create memory	it succeeds when all clipping r
 tests/Feature/CreateMemoryTest.php	create memory	it shows a global error banner when validation fails	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it does not show the error banner on a fresh create form	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it renders the create form when old input has the wrong shape	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it numbers media from zero whatever the field keys	pending		5
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes same origin and none	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesSameOriginAndNone	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses any other value even with a valid token	go	internal/web.TestCsrf_CSRF_SecFetchSite_RefusesAnyOtherValueEvenWithAValidToken	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes a cross site request whose Origin is exactly APP_URL	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesACrossSiteRequestWhoseOriginIsExactlyAPPURL	
@@ -377,6 +381,12 @@ tests/Feature/MemoryModelTest.php	syncTagNames method	it should associate existi
 tests/Feature/MemoryModelTest.php	syncTagNames method	it should remove tags not included in sync list	pending		5
 tests/Feature/MemoryModelTest.php	attachTagNames method	it should create new tags if they do not exist	pending		5
 tests/Feature/MemoryModelTest.php	attachTagNames method	it should associate existing tags without creating new ones	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it leaves no rows behind when an upload id is unknown	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it removes directly uploaded files when a later step rolls the memory back	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it keeps directly uploaded files when the memory is stored	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it never runs an optimization job for a media row that was rolled back	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it runs the optimization job only after the memory transaction commits	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it still stores and indexes every part of a valid memory	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it shows the tag input on the create form	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it shows existing tags in the datalist	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with existing tags	pending		5
@@ -645,9 +655,30 @@ tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accept
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects data_clipping URLs	pending		5
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects scalar clippings and uploads with a validation message	pending		5
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it stores the memory when list fields are sent empty	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts the shapes the memory writers produce	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it rejects anything else	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts everything the sanitizer writes	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts the shapes the extractor produces	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it rejects anything else	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts everything the extractor writes	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it has the writers keep only the name of an end tag	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it never accepts content that swallows the markup after it	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that passes the check as HTML	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that fails the check escaped and logs the memory id	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that passes the check as HTML	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that fails the check escaped and logs the clipping id	pending		5
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when POST_memories restores it from new_tags	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when findOrCreateByName restores it	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when the tag is restored directly	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it rolls back the restore and the reindex with the caller s transaction	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex trashed memories	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex other memories when the tag was never trashed	pending		5
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsUsersWithout2faToAccessProtectedRoutes	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWhenSessionHasTwoFactorConfirmed	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands

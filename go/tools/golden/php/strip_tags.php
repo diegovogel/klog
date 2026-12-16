@@ -2,7 +2,8 @@
 
 // strip_tags.json: strip_tags() with the two allow-lists the app passes
 // (HtmlSanitizer's, built from its ALLOWED keys as sanitize() builds it, and
-// WebClippingContentService::ALLOWED_TAGS) over the HTML corpus and the
+// WebClippingContentService::ALLOWED_TAGS, passed as the array the app passes
+// and recorded as the equivalent allow string) over the HTML corpus and the
 // seeded sets. not_idempotent lists the cases where strip_tags(strip_tags(x))
 // differs from strip_tags(x); FuzzStripTags asserts idempotence, which PHP
 // shows only while that list is empty.
@@ -18,13 +19,14 @@ return golden_script(function (): array {
         fn (string $tag) => "<{$tag}>",
         array_keys((new ReflectionClassConstant(App\Services\HtmlSanitizer::class, 'ALLOWED'))->getValue()),
     ));
-    $clippingAllow = (new ReflectionClassConstant(App\Services\WebClippingContentService::class, 'ALLOWED_TAGS'))->getValue();
+    $clippingTags = App\Services\WebClippingContentService::ALLOWED_TAGS;
+    $clippingAllow = '<'.implode('><', $clippingTags).'>';
 
     $notIdempotent = [];
-    $run = function (string $id, string $in) use ($memoryAllow, $clippingAllow, &$notIdempotent): array {
+    $run = function (string $id, string $in) use ($memoryAllow, $clippingTags, &$notIdempotent): array {
         $memory = strip_tags($in, $memoryAllow);
-        $clipping = strip_tags($in, $clippingAllow);
-        if (strip_tags($memory, $memoryAllow) !== $memory || strip_tags($clipping, $clippingAllow) !== $clipping) {
+        $clipping = strip_tags($in, $clippingTags);
+        if (strip_tags($memory, $memoryAllow) !== $memory || strip_tags($clipping, $clippingTags) !== $clipping) {
             $notIdempotent[] = $id;
         }
 

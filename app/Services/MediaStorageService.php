@@ -11,6 +11,7 @@ use App\Models\Memory;
 use App\Models\UploadSession;
 use App\Models\WebClipping;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -28,7 +29,7 @@ class MediaStorageService
     {
         $mediaRecords = [];
 
-        foreach ($files as $order => $file) {
+        foreach (array_values($files) as $order => $file) {
             $mediaRecords[] = $this->storeFile($memory, $file, $order);
         }
 
@@ -72,7 +73,7 @@ class MediaStorageService
     {
         $mediaRecords = [];
 
-        foreach ($uploadIds as $order => $uploadId) {
+        foreach (array_values($uploadIds) as $order => $uploadId) {
             $session = UploadSession::where('id', $uploadId)
                 ->where('user_id', auth()->id())
                 ->whereNotNull('completed_at')
@@ -110,6 +111,9 @@ class MediaStorageService
         $path = $directory.'/'.$filename;
 
         Storage::disk(self::DISK)->putFileAs($directory, $file, $filename);
+        // memories.store holds a transaction: if it rolls back, no media row
+        // will point at this file, so remove it. A no-op outside a transaction.
+        DB::afterRollBack(fn () => Storage::disk(self::DISK)->delete($path));
 
         // StoreMemoryRequest's mimetypes rule already accepted the detected type.
         $type = MimeType::resolve((string) $file->getMimeType(), $file->getClientMimeType());
@@ -137,7 +141,12 @@ class MediaStorageService
 
         if ($service->needsOptimization($media)) {
             $media->update(['processing_status' => ProcessingStatus::Pending]);
-            OptimizeMedia::dispatch($media->id);
+            // The caller may hold a transaction (memories.store): a job for a
+            // media row that is then rolled back must never be queued or run.
+            // The job row is then a write of its own after the commit, so a
+            // crash between the two leaves the media Pending (D10 in the
+            // architecture doc; Go queues the job in the memory's Write).
+            OptimizeMedia::dispatch($media->id)->afterCommit();
         }
     }
 }

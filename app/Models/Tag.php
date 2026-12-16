@@ -30,8 +30,15 @@ class Tag extends Model
                 $tag->slug = Str::slug($tag->name);
             }
         });
+
+        // SearchIndexer leaves trashed tags out of `tag_names`, so a memory reindexed
+        // while the tag was trashed would stay unsearchable by it (D21)
+        static::restored(fn (Tag $tag) => $tag->memories()->each(fn (Memory $memory) => $memory->reindexSearch()));
     }
 
+    /**
+     * Find a tag by the slug of the given name, trashed rows included (restored), or create it.
+     */
     public static function findOrCreateByName(string $name): self
     {
         $name = trim($name);

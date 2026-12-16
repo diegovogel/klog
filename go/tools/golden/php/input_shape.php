@@ -91,7 +91,7 @@ return golden_script(function (): array {
     $env['KLOG_SHAPE_AUTOLOAD'] = base_path('vendor/autoload.php');
     $server = proc_open([PHP_BINARY, '-d', 'max_input_vars=1000', '-d', 'max_input_nesting_level=64',
         '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'upload_tmp_dir='.$tmp,
-        '-d', 'upload_max_filesize=2M', '-d', 'post_max_size=8M', '-d', 'max_file_uploads=20',
+        '-d', 'upload_max_filesize=2M', '-d', 'post_max_size=8M', '-d', 'max_file_uploads=100',
         '-S', '127.0.0.1:'.$port, $router], [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $tmp, $env);
     try {
         // golden_script turns every warning into an exception, so the
