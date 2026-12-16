@@ -325,9 +325,20 @@ type idleBody struct {
 
 	mu    sync.Mutex
 	timer *time.Timer
-	armed bool
-	fired bool
+	// arming is what timer's callback acts for. It is replaced only when a
+	// Read returns as the timer expires, so the common path allocates
+	// nothing (a body is read 32 KiB at a time).
+	arming *idleArming
+	armed  bool
+	fired  bool
 }
+
+// idleArming is one timer's callback. A callback that started as its
+// Read returned can still be waiting for idleBody.mu when the next Read
+// arms; it then finds another arming current and does nothing.
+type idleArming struct{ b *idleBody }
+
+func (a *idleArming) fire() { a.b.fire(a) }
 
 func (b *idleBody) Read(p []byte) (int, error) {
 	b.arm()
@@ -344,7 +355,8 @@ func (b *idleBody) arm() {
 	defer b.mu.Unlock()
 	b.armed = true
 	if b.timer == nil {
-		b.timer = time.AfterFunc(b.timeout, b.fire)
+		b.arming = &idleArming{b: b}
+		b.timer = time.AfterFunc(b.timeout, b.arming.fire)
 		return
 	}
 	b.timer.Reset(b.timeout)
@@ -354,15 +366,17 @@ func (b *idleBody) disarm() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.armed = false
-	if b.timer != nil {
-		b.timer.Stop()
+	if b.timer != nil && !b.timer.Stop() {
+		// The timer expired: its callback has started and may not have run
+		// yet. The next arming gets a timer and callback of its own.
+		b.timer, b.arming = nil, nil
 	}
 }
 
-func (b *idleBody) fire() {
+func (b *idleBody) fire(a *idleArming) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !b.armed {
+	if !b.armed || a != b.arming {
 		return
 	}
 	b.fired = true

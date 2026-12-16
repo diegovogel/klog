@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
@@ -764,8 +765,93 @@ func TestImport_RemovesTheDatabaseWhenOpeningFails(t *testing.T) {
 			t.Errorf("klog.sqlite%s left after the failed open", suffix)
 		}
 	}
+	// The cleanup never removes the lock file: a server started since may
+	// hold it. It stays, and the retry below accepts it.
+	if _, err := os.Stat(filepath.Join(to, config.LockName)); err != nil {
+		t.Errorf("the lock file after the failed open: %v", err)
+	}
 	openStore = store.Open
 	if rep, err := Run(context.Background(), options(t, a, to)); err != nil || !rep.OK() {
 		t.Fatalf("the retry: %v", err)
 	}
+}
+
+// lockTarget takes the target's lock as serve does (app.New with Lock).
+func lockTarget(t *testing.T, to string) (*os.File, error) {
+	t.Helper()
+	root, err := os.OpenRoot(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	return config.LockDataDir(root, to)
+}
+
+// Codex review: only serve took klog.lock, so an import that passed its
+// empty-target check as a server started on the same folder wrote the
+// database beside it. A server holding the lock refuses the import before
+// anything but the lock file is in the target; once it stops, the same
+// target imports, the lock file it left counting as nothing.
+func TestImport_RefusesATargetAServerHolds(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	to := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(to, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	server, err := lockTarget(t, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(context.Background(), options(t, a, to)); !errors.Is(err, config.ErrDataDirInUse) {
+		t.Fatalf("import while a server holds the lock: %v, want ErrDataDirInUse", err)
+	}
+	if entries, _ := os.ReadDir(to); len(entries) != 1 || entries[0].Name() != config.LockName {
+		t.Fatalf("the refused import left %v in the target", entries)
+	}
+	if err := server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err := Run(context.Background(), options(t, a, to)); err != nil || !rep.OK() {
+		t.Fatalf("the import once the server stopped: %v", err)
+	}
+}
+
+// Codex review: the import holds klog.lock from before the database exists
+// until Run returns, so a server started on the target at any point in
+// between refuses instead of migrating the database or serving partial
+// rows; Run releases it at the end.
+// Not parallel: it swaps the package's openStore.
+func TestImport_HoldsTheLockUntilItReturns(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	to := filepath.Join(t.TempDir(), "data")
+	var checks []string
+	serveRefused := func(when string) {
+		if f, err := lockTarget(t, to); !errors.Is(err, config.ErrDataDirInUse) {
+			if f != nil {
+				f.Close()
+			}
+			t.Errorf("a server started %s: %v, want ErrDataDirInUse", when, err)
+		}
+		checks = append(checks, when)
+	}
+	openStore = func(ctx context.Context, path string, drv sqlite.Driver, o store.Options) (*store.DB, error) {
+		serveRefused("before the database is created")
+		return store.Open(ctx, path, drv, o)
+	}
+	t.Cleanup(func() { openStore = store.Open })
+	o := options(t, a, to)
+	o.afterCopy = func() { serveRefused("after the rows and files are copied") }
+	if rep, err := Run(context.Background(), o); err != nil || !rep.OK() {
+		t.Fatalf("import: %v", err)
+	}
+	if len(checks) != 2 {
+		t.Fatalf("checked %v", checks)
+	}
+	f, err := lockTarget(t, to)
+	if err != nil {
+		t.Fatalf("a server after the import: %v", err)
+	}
+	f.Close()
 }

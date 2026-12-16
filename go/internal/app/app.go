@@ -46,8 +46,9 @@ type Options struct {
 	Migrate bool
 	Driver  *sqlite.Driver
 	// Lock takes data/klog.lock for the app's life (serve, architecture
-	// 8.1): New fails with ErrServerRunning, before it opens the database,
-	// when another server holds it, and Close releases it last.
+	// 8.1): New fails with config.ErrDataDirInUse, before it opens the
+	// database, when another server or an import holds it, and Close
+	// releases it last.
 	Lock bool
 }
 
@@ -119,7 +120,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	a.Data = root
 	if o.Lock {
 		// First, before anything in the folder changes.
-		if a.lock, err = lockData(root, cfg.DataDir); err != nil {
+		if a.lock, err = config.LockDataDir(root, cfg.DataDir); err != nil {
 			_ = a.close(ctx, false)
 			return nil, err
 		}

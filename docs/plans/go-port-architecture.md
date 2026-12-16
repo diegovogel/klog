@@ -122,7 +122,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 
 | Package | Owns | Must not import (internal) |
 |---|---|---|
-| `config` | Reading `KLOG_*` from the environment and an explicit env file, validation, the `Config` struct | anything except `secret` |
+| `config` | Reading `KLOG_*` from the environment and an explicit env file, validation, the `Config` struct, the data folder's checks and its lock (`klog.lock`, taken by `app` and `importer`) | anything except `secret` |
 | `secret` | `secret.Value` (redacting string type), AES-256-GCM `k1:` box with HKDF subkeys and row-bound AAD, HMAC helpers, random tokens, digits and UUIDs from an `io.Reader` | everything |
 | `sqlite` | The only driver-specific code: DSN, FTS5 registration, write connection and read pool, error mapping (`IsUnique`, `IsBusy`) | everything |
 | `store` | Schema files, migrations, every SQL statement, row structs, enums, transactions, the `kv` table and the rate limiter, `CheckSearchIndex` | everything except `sqlite`, `sanitize` |
@@ -138,7 +138,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 | `memories` | Create and delete memories with media, clippings, tags and children; tag slugs (`Str::slug` port) and find-or-restore of tags and children; card loading; feed; search (MATCH builder and filters) | `web`, `cli`, `app`, `auth`, `seed`, `importer` |
 | `clippings` | Content fetch through `netguard`, the Chromium pipe client, the capture proxy (forward proxy and CONNECT tunnels dialed through `netguard`'s dialer, refusal records), screenshot capture and the Chromium check | `web`, `cli`, `app`, `auth`, `memories`, `seed`, `importer` |
 | `jobs` | The jobs table worker, the scheduler loop, the cron parser | everything except `store` |
-| `app` | Composition root: `app.App` builds every service from `config`, owns the clock, random source, logger, maintenance flag, data-folder lock and the task table | `web`, `cli`, `importer`, `testkit` |
+| `app` | Composition root: `app.App` builds every service from `config`, owns the clock, random source, logger, maintenance flag, the server's hold on the data-folder lock, and the task table | `web`, `cli`, `importer`, `testkit` |
 | `web` | Route table, pipeline, request parsing and forms, handlers, templates, view models, pagination, dates, assets and public files (embedded), error pages, client IP | `cli`, `importer`, `seed` |
 | `web/static` | The asset manifest and the `BinaryFileResponse` port (conditional and range responses) | everything (its tests may read `web`'s embedded trees) |
 | `seed` | Fixture builders (used by tests, `klog seed` and the demo seeder), dev seeder, demo seeder and its embedded assets, the demo data wipe | `web`, `cli`, `importer`, `app` |
@@ -1394,7 +1394,7 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
   (`TestServe_FirstStartChecksChromium`). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
   bool, "enabled": bool}` as PHP, where `installed` now means "that record says ok" (planned difference 2) and
   `enabled` follows `ScreenshotFeatureService::isEnabled`: a missing `screenshots_enabled` row means enabled.
-- Crash: `serve` first takes an exclusive `flock` on `data/klog.lock` (refusing to start when another server holds
+- Crash: `serve` first takes an exclusive `flock` on `data/klog.lock` (refusing while a server or an import holds
   it), and only then treats `running` rows as stale: requeued if attempts remain, else failed with the hook. A
   conversion works only inside `data/tmp/<pid>/convert/<job id>/` (9.5), which the startup sweep removes once its
   owner is gone (9.2).
@@ -1557,7 +1557,7 @@ SMTP sink.
 ```
 data/
   klog.sqlite (+ -wal, -shm while running)
-  klog.lock               flock held by `serve` for its lifetime
+  klog.lock               flock held by `serve` for its lifetime and by `import-laravel` for the whole import
   heavy.lock              flock taken around each ffmpeg or Chromium run, by the server and by CLI commands
   maintenance             present = maintenance mode
   media/                  mirrors Laravel's storage/app/private/: media.path values are unchanged
@@ -1959,7 +1959,9 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 
 Not ported: `media:migrate-to-private` (plan), `2fa:install-authenticator`, `2fa:uninstall-authenticator`
 (planned difference 1), `clippings:uninstall-screenshots` (planned difference 2). `import-laravel` refuses while a
-server holds the lock; `demo reset` skips with exit 0 (above); the user, memory, clipping, search and seed commands
+server holds the lock, and holds it itself from before it creates the database until it returns, checking under it
+that the target is still empty (a server refuses meanwhile; the empty `klog.lock` either leaves behind does not make
+a folder count as used); `demo reset` skips with exit 0 (above); the user, memory, clipping, search and seed commands
 run beside a live server through the database's own locking, like artisan (`seed` writes in short transactions, as
 each Eloquent insert commits on its own), and the clipping commands take the heavy-program gate (8.2).
 

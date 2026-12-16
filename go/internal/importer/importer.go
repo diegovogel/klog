@@ -84,6 +84,8 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	srcPath := databasePath(from, env)
 
+	// A first look, before anything is written: a folder that is plainly
+	// not new gets no lock file either.
 	if err := checkTarget(to); err != nil {
 		return nil, err
 	}
@@ -120,6 +122,24 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	// files, and serve would refuse it after a "successful" import.
 	if err := config.CheckDataDir(to); err != nil {
 		return nil, fmt.Errorf("--to: %w", err)
+	}
+	// The data folder's lock, held until Run returns (after the last close
+	// and any cleanup): a server started on the target meanwhile refuses,
+	// and the import refuses while one runs (architecture 12). The target
+	// is checked again under it, as a server may have started and written
+	// since the first look.
+	root, err := os.OpenRoot(to)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	lock, err := config.LockDataDir(root, to)
+	if err != nil {
+		return nil, err
+	}
+	defer lock.Close()
+	if err := checkTarget(to); err != nil {
+		return nil, err
 	}
 	dbPath := filepath.Join(to, "klog.sqlite")
 	dst, err := openStore(ctx, dbPath, o.Driver, store.Options{Migrate: true, Now: o.Now})
@@ -179,7 +199,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 
 // checkTarget refuses a --to folder that already holds a database or
 // anything else: a file left by an earlier attempt would only make the copy
-// fail after the rows are committed. A missing or empty folder is fine.
+// fail after the rows are committed. A missing or empty folder is fine, and
+// so is one holding only the lock file (config.LockName), which an import
+// or a server leaves behind.
 func checkTarget(to string) error {
 	for _, name := range []string{"klog.sqlite", "klog.sqlite-wal", "klog.sqlite-journal"} {
 		if _, err := os.Lstat(filepath.Join(to, name)); err == nil {
@@ -190,6 +212,9 @@ func checkTarget(to string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool {
+		return e.Name() == config.LockName && e.Type().IsRegular()
+	})
 	if len(entries) > 0 {
 		return fmt.Errorf("%s is not empty: import into a new, empty folder", to)
 	}

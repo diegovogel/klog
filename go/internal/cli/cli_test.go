@@ -452,7 +452,7 @@ func TestServe_SecondServeOnTheSameDataFolderIsRefused(t *testing.T) {
 		}
 	}
 	code, _, errOut := run(t, second, "serve")
-	if code != 1 || !strings.Contains(errOut, "another klog server is running") || !strings.Contains(errOut, "klog.lock") {
+	if code != 1 || !strings.Contains(errOut, "another klog process") || !strings.Contains(errOut, "klog.lock") {
 		t.Errorf("second serve: exit %d, stderr %q", code, errOut)
 	}
 	if b, err := os.ReadFile(part); err != nil || string(b) != "an upload in progress" {
