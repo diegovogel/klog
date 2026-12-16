@@ -200,6 +200,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   go test ./parity/... -target=go      # parity suite against the Go app; tests above parity/GO_PHASE are skipped
   go run ./tools/testmap check         # every PHP test has a row in go/testmap.tsv
   go run ./tools/golden                # regenerate every golden in testdata/golden from the PHP app (-only=NAME.json for one)
+  go test ./parity -run TestMatrix -update   # regenerate the route matrix parity/testdata/matrix.tsv from the PHP app (PHP 8.5)
   find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +   # must print nothing; vendor is upstream's
   (cd tools/htmloracle && go run . ../../testdata/golden)          # after a sanitize change: HTML5 check of its goldens
   ```

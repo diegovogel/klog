@@ -19,8 +19,9 @@
 
                 <div class="form-group">
                     <label for="invite-name" class="form-label">Name</label>
+                    @php($oldName = old('name', $invite->user->name))
                     <input id="invite-name" name="name" type="text" class="form-input"
-                           value="{{ old('name', $invite->user->name) }}" required autofocus>
+                           value="{{ is_string($oldName) ? $oldName : '' }}" required autofocus>
                     @error('name')
                     <span class="form-error">{{ $message }}</span>
                     @enderror

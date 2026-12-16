@@ -159,9 +159,9 @@ func TestLogin_ShowsTheDemoLoginOnlyWhenTheAccountExists(t *testing.T) {
 	cl.Get("/login").Status(200).Contains("Enter demo").Contains(a.Config.Demo.Email)
 }
 
-func TestLogin_ValidInputReachesThePhase4Handler(t *testing.T) {
+func TestLogin_ValidInputReachesTheLoginAttempt(t *testing.T) {
 	cl := testkit.New(t).Client(t)
-	cl.Post("/login", url.Values{"email": {"a@example.test"}, "password": {"x"}}).Status(500)
+	cl.Post("/login", url.Values{"email": {"a@example.test"}, "password": {"x"}}).RedirectsTo("/").SessionHasErrors("default", "email")
 }
 
 func TestLogin_FailedLoginFlashesOldInputWithoutThePassword(t *testing.T) {

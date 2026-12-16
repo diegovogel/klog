@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
 	"github.com/diegovogel/klog/internal/session"
@@ -39,6 +40,9 @@ type Deps struct {
 	Assets    fs.FS // assets.FS (css/, js/)
 	Public    fs.FS // public.FS
 	ModTime   time.Time
+	// Auth is the auth service (login, remember, two-factor, invites); it
+	// holds the app's mail sender.
+	Auth *auth.Service
 }
 
 // Server is the app's http.Handler.
@@ -97,6 +101,7 @@ func (d *Deps) check() error {
 		"Config": d.Config == nil, "DB": d.DB == nil, "Now": d.Now == nil, "Rand": d.Rand == nil,
 		"Logger": d.Logger == nil, "Data": d.Data == nil, "Sessions": d.Sessions == nil,
 		"Templates": d.Templates == nil, "Assets": d.Assets == nil, "Public": d.Public == nil,
+		"Auth": d.Auth == nil,
 	} {
 		if nilValue {
 			missing = append(missing, name)

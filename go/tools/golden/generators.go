@@ -175,6 +175,51 @@ var generators = []generator{
 		sources:  globs("go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "symfony/http-foundation"},
 	},
+	// The goldens of authentication (internal/auth and internal/mail).
+	{
+		file:   "bcrypt.json",
+		script: "bcrypt.php",
+		// password_hash, password_verify and crypt are PHP's; the app has no
+		// config/hashing.php, so the framework's defaults and its
+		// BcryptHasher decide the rest. TimingSafeUserProvider holds the
+		// dummy hash an unknown email is compared against; the User model
+		// declares the hashed cast.
+		sources:  globs("config/*.php", "app/Auth/TimingSafeUserProvider.php", "app/Models/User.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+	},
+	{
+		file:   "throttle_keys.json",
+		script: "throttle_keys.php",
+		// LoginRequest builds the key with Str::lower and Str::transliterate
+		// (voku/portable-ascii); Symfony gives the client address.
+		sources:  globs("app/Http/Requests/Auth/LoginRequest.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "voku/portable-ascii", "symfony/http-foundation"},
+		generate: "./internal/auth", // translit_table.go
+	},
+	{
+		file:   "mail.json",
+		script: "mail.php",
+		// The two mailables, their views, the code that sends them (who the
+		// mail goes to, the invite link and expiry) and the models and
+		// migrations the invite goes through; Laravel renders and
+		// addresses the mail, Symfony builds the message, Carbon prints
+		// the expiry.
+		sources: globs("app/Mail/TwoFactorCodeMail.php", "app/Mail/UserInvited.php",
+			"resources/views/emails/two-factor-code.blade.php", "resources/views/emails/user-invited.blade.php",
+			"app/Http/Controllers/Auth/TwoFactorChallengeController.php", "app/Services/UserInviteService.php",
+			"app/Models/User.php", "app/Models/UserInvite.php", "app/Enums/UserRole.php", "routes/web.php",
+			"database/migrations/*.php", "config/app.php", "config/mail.php", "config/klog.php",
+			"go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/mailer", "symfony/mime", "nesbot/carbon"},
+	},
+	{
+		file:   "dates.json",
+		script: "dates.php",
+		// Carbon's diffForHumans (with the app's locale, set by Laravel)
+		// and toDayDateTimeString, as the invite mail prints its expiry.
+		sources:  globs("config/app.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon", "symfony/translation"},
+	},
 }
 
 // The helpers the sanitize scripts require.

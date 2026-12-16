@@ -1,0 +1,10 @@
+{{/* resources/views/emails/two-factor-code.blade.php */}}
+{{- define "content" -}}
+{{"    "}}<h2>Your verification code</h2>
+
+    <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; background: #f3f4f6; padding: 16px 24px; border-radius: 4px; display: inline-block;">{{.Code}}</p>
+
+    <p>This code expires in {{.Minutes}} minutes.</p>
+
+    <p style="color: #6b7280; font-size: 13px;">If you did not request this code, you can safely ignore this email. Someone may have entered your email address by mistake.</p>
+{{end}}

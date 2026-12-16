@@ -8,6 +8,7 @@
 # 8 web clippings, 9 settings and admin, 10 operations. A phase's PR replaces its pending rows;
 # the gate fails while a row is pending for a phase at or below parity/GO_PHASE.
 # The screenshot settings tests left pending under 8 wait for planned difference 2's design.
+# Rows moved from 4 to 9 drive the settings routes, built in phase 9.
 # Checked by: go run ./tools/testmap check (and TestTestmap_Complete in go test ./...).
 php_file	describe	it	kind	target	note
 tests/Feature/AppSettingModelTest.php	AppSetting	it stores and retrieves a setting value	go	internal/store.TestAppSettingModel_AppSetting_StoresAndRetrievesASettingValue	
@@ -36,27 +37,28 @@ tests/Feature/AssetRouteTest.php	asset route	it does not let an error be cached	
 tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a version that is not the current one	go	internal/web.TestAssetRoute_AssetRoute_Returns404ForAVersionThatIsNotTheCurrentOne	
 tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a path that is not an asset file	go	internal/web.TestAssetRoute_AssetRoute_Returns404ForAPathThatIsNotAnAssetFile	
 tests/Feature/AssetRouteTest.php	layout asset tags	it links the versioned stylesheet and module script	go	internal/web.TestAssetRoute_LayoutAssetTags_LinksTheVersionedStylesheetAndModuleScript	phase 5: the app-layout case renders the layout directly; switch it to a signed-in GET / when the feed lands
-tests/Feature/Auth/InviteControllerTest.php	show	it renders the form for a usable invite	pending		4
-tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an expired invite	pending		4
-tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an already accepted invite	pending		4
-tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an unknown token	pending		4
-tests/Feature/Auth/InviteControllerTest.php	accept	it sets password_marks invite accepted_and logs the user in	pending		4
-tests/Feature/Auth/InviteControllerTest.php	accept	it rejects accept for an expired invite	pending		4
-tests/Feature/Auth/LoginDeactivatedUserTest.php		it rejects login for deactivated users with generic invalid credentials	pending		4
-tests/Feature/Auth/LoginDeactivatedUserTest.php		it accepts login again after reactivation	pending		4
-tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it stamps auth created_at on fresh credential login	pending		4
-tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it lets a fresh recaller restored session through after a prior invalidation epoch	pending		4
-tests/Feature/AuthTest.php	login	it should show the login form to guests	pending		4
-tests/Feature/AuthTest.php	login	it should redirect authenticated users away from login	pending		4
-tests/Feature/AuthTest.php	login	it should authenticate with valid credentials	pending		4
-tests/Feature/AuthTest.php	login	it should show a stay logged in checkbox	pending		4
-tests/Feature/AuthTest.php	login	it should set a remember cookie when stay logged in is checked	pending		4
-tests/Feature/AuthTest.php	login	it should not set a remember cookie when stay logged in is unchecked	pending		4
-tests/Feature/AuthTest.php	login	it should reject invalid credentials	pending		4
-tests/Feature/AuthTest.php	login	it should require email and password	pending		4
+tests/Feature/Auth/InviteControllerTest.php	show	it renders the form for a usable invite	go	internal/web.TestInviteController_Show_RendersTheFormForAUsableInvite	
+tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an expired invite	go	internal/web.TestInviteController_Show_404sForAnExpiredInvite	
+tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an already accepted invite	go	internal/web.TestInviteController_Show_404sForAnAlreadyAcceptedInvite	
+tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an unknown token	go	internal/web.TestInviteController_Show_404sForAnUnknownToken	
+tests/Feature/Auth/InviteControllerTest.php	accept	it sets password_marks invite accepted_and logs the user in	go	internal/web.TestInviteController_Accept_SetsPasswordMarksInviteAcceptedAndLogsTheUserIn	
+tests/Feature/Auth/InviteControllerTest.php	accept	it rejects accept for an expired invite	go	internal/web.TestInviteController_Accept_RejectsAcceptForAnExpiredInvite	
+tests/Feature/Auth/InviteControllerTest.php	accept	it renders an empty name field when the old name is an array	go	internal/web.TestInviteController_Accept_RendersAnEmptyNameFieldWhenTheOldNameIsAnArray	
+tests/Feature/Auth/LoginDeactivatedUserTest.php		it rejects login for deactivated users with generic invalid credentials	go	internal/web.TestLoginDeactivatedUser_RejectsLoginForDeactivatedUsersWithGenericInvalidCredentials	
+tests/Feature/Auth/LoginDeactivatedUserTest.php		it accepts login again after reactivation	go	internal/web.TestLoginDeactivatedUser_AcceptsLoginAgainAfterReactivation	
+tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it stamps auth created_at on fresh credential login	dropped		auth.created_at fallback, D40 and architecture 14
+tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it lets a fresh recaller restored session through after a prior invalidation epoch	dropped		auth.created_at fallback, D40 and architecture 14
+tests/Feature/AuthTest.php	login	it should show the login form to guests	go	internal/web.TestAuth_Login_ShouldShowTheLoginFormToGuests	
+tests/Feature/AuthTest.php	login	it should redirect authenticated users away from login	go	internal/web.TestAuth_Login_ShouldRedirectAuthenticatedUsersAwayFromLogin	
+tests/Feature/AuthTest.php	login	it should authenticate with valid credentials	go	internal/web.TestAuth_Login_ShouldAuthenticateWithValidCredentials	
+tests/Feature/AuthTest.php	login	it should show a stay logged in checkbox	go	internal/web.TestAuth_Login_ShouldShowAStayLoggedInCheckbox	
+tests/Feature/AuthTest.php	login	it should set a remember cookie when stay logged in is checked	go	internal/web.TestAuth_Login_ShouldSetARememberCookieWhenStayLoggedInIsChecked	
+tests/Feature/AuthTest.php	login	it should not set a remember cookie when stay logged in is unchecked	go	internal/web.TestAuth_Login_ShouldNotSetARememberCookieWhenStayLoggedInIsUnchecked	
+tests/Feature/AuthTest.php	login	it should reject invalid credentials	go	internal/web.TestAuth_Login_ShouldRejectInvalidCredentials	
+tests/Feature/AuthTest.php	login	it should require email and password	go	internal/web.TestAuth_Login_ShouldRequireEmailAndPassword	
 tests/Feature/AuthTest.php	login	it should render an empty email field when the old email is an array	go	internal/web.TestAuth_Login_ShouldRenderAnEmptyEmailFieldWhenTheOldEmailIsAnArray	
-tests/Feature/AuthTest.php	login	it should throttle after 5 failed attempts	pending		4
-tests/Feature/AuthTest.php	logout	it should log out an authenticated user	pending		4
+tests/Feature/AuthTest.php	login	it should throttle after 5 failed attempts	go	internal/web.TestAuth_Login_ShouldThrottleAfter5FailedAttempts	
+tests/Feature/AuthTest.php	logout	it should log out an authenticated user	go	internal/web.TestAuth_Logout_ShouldLogOutAnAuthenticatedUser	
 tests/Feature/ChildModelTest.php		it creates a child with a name	pending		5
 tests/Feature/ChildModelTest.php		it enforces unique names	pending		5
 tests/Feature/ChildModelTest.php		it finds or creates a child by name	pending		5
@@ -133,19 +135,19 @@ tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall 
 tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it reports failure when composer remove fails	dropped		planned difference 2
 tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it reports failure when npm uninstall fails	dropped		planned difference 2
 tests/Feature/Commands/UninstallClippingScreenshotsTest.php	clippings uninstall screenshots	it preserves existing screenshot media records	dropped		planned difference 2
-tests/Feature/Commands/UserCommandsTest.php	user create	it should create a member by default	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user create	it should create an admin when selected	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when passwords do not match	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when email is already taken	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user reset password	it should reset the password for an existing user	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when passwords do not match	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when user does not exist	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user change role	it should promote a member to admin	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user change role	it should demote an admin to member	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when user does not exist	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when role is invalid	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user change role	it should refuse to demote the last active admin	pending		4
-tests/Feature/Commands/UserCommandsTest.php	user change role	it should be a no op when the user already has the requested role	pending		4
+tests/Feature/Commands/UserCommandsTest.php	user create	it should create a member by default	go	internal/cli.TestUserCommands_UserCreate_ShouldCreateAMemberByDefault	
+tests/Feature/Commands/UserCommandsTest.php	user create	it should create an admin when selected	go	internal/cli.TestUserCommands_UserCreate_ShouldCreateAnAdminWhenSelected	
+tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when passwords do not match	go	internal/cli.TestUserCommands_UserCreate_ShouldFailWhenPasswordsDoNotMatch	
+tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when email is already taken	go	internal/cli.TestUserCommands_UserCreate_ShouldFailWhenEmailIsAlreadyTaken	
+tests/Feature/Commands/UserCommandsTest.php	user reset password	it should reset the password for an existing user	go	internal/cli.TestUserCommands_UserResetPassword_ShouldResetThePasswordForAnExistingUser	
+tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when passwords do not match	go	internal/cli.TestUserCommands_UserResetPassword_ShouldFailWhenPasswordsDoNotMatch	
+tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when user does not exist	go	internal/cli.TestUserCommands_UserResetPassword_ShouldFailWhenUserDoesNotExist	
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should promote a member to admin	go	internal/cli.TestUserCommands_UserChangeRole_ShouldPromoteAMemberToAdmin	
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should demote an admin to member	go	internal/cli.TestUserCommands_UserChangeRole_ShouldDemoteAnAdminToMember	
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when user does not exist	go	internal/cli.TestUserCommands_UserChangeRole_ShouldFailWhenUserDoesNotExist	
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when role is invalid	go	internal/cli.TestUserCommands_UserChangeRole_ShouldFailWhenRoleIsInvalid	
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should refuse to demote the last active admin	go	internal/cli.TestUserCommands_UserChangeRole_ShouldRefuseToDemoteTheLastActiveAdmin	
+tests/Feature/Commands/UserCommandsTest.php	user change role	it should be a no op when the user already has the requested role	go	internal/cli.TestUserCommands_UserChangeRole_ShouldBeANoOpWhenTheUserAlreadyHasTheRequestedRole	
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it succeeds when the pipeline returns true	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
@@ -205,12 +207,12 @@ tests/Feature/CsrfTest.php	CSRF	it accepts the token from the X CSRF TOKEN heade
 tests/Feature/CsrfTest.php	CSRF	it refuses a token sent only in X XSRF TOKEN	go	internal/web.TestCsrf_CSRF_RefusesATokenSentOnlyInXXSRFTOKEN	
 tests/Feature/CsrfTest.php	CSRF	it sets no XSRF TOKEN cookie	go	internal/web.TestCsrf_CSRF_SetsNoXSRFTOKENCookie	
 tests/Feature/CsrfTest.php	CSRF	it lets a GET with cross site headers through	go	internal/web.TestCsrf_CSRF_LetsAGETWithCrossSiteHeadersThrough	
-tests/Feature/DemoModeTest.php	one click demo login	it 404s when the app is not in demo mode	pending		10
-tests/Feature/DemoModeTest.php	one click demo login	it logs in as the demo account and redirects when in demo mode	pending		10
-tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when the demo account is missing	pending		10
-tests/Feature/DemoModeTest.php	one click demo login	it will not log in a deactivated demo account	pending		10
-tests/Feature/DemoModeTest.php	one click demo login	it hides the one click panel until the demo account exists	pending		10
-tests/Feature/DemoModeTest.php	one click demo login	it shows the one click panel once the demo account exists	pending		10
+tests/Feature/DemoModeTest.php	one click demo login	it 404s when the app is not in demo mode	go	internal/web.TestDemoMode_OneClickDemoLogin_404sWhenTheAppIsNotInDemoMode	
+tests/Feature/DemoModeTest.php	one click demo login	it logs in as the demo account and redirects when in demo mode	go	internal/web.TestDemoMode_OneClickDemoLogin_LogsInAsTheDemoAccountAndRedirectsWhenInDemoMode	
+tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when the demo account is missing	go	internal/web.TestDemoMode_OneClickDemoLogin_503sInDemoModeWhenTheDemoAccountIsMissing	
+tests/Feature/DemoModeTest.php	one click demo login	it will not log in a deactivated demo account	go	internal/web.TestDemoMode_OneClickDemoLogin_WillNotLogInADeactivatedDemoAccount	
+tests/Feature/DemoModeTest.php	one click demo login	it hides the one click panel until the demo account exists	go	internal/web.TestDemoMode_OneClickDemoLogin_HidesTheOneClickPanelUntilTheDemoAccountExists	
+tests/Feature/DemoModeTest.php	one click demo login	it shows the one click panel once the demo account exists	go	internal/web.TestDemoMode_OneClickDemoLogin_ShowsTheOneClickPanelOnceTheDemoAccountExists	
 tests/Feature/DemoModeTest.php	multipart upload cap	it rejects a multipart file larger than the configured max_file_size	pending		10
 tests/Feature/DemoModeTest.php	multipart upload cap	it accepts a multipart file within the configured max_file_size	pending		10
 tests/Feature/DemoModeTest.php	demo seeding	it seeds without collision when DEMO_EMAIL matches the co parent fixture	pending		10
@@ -263,13 +265,13 @@ tests/Feature/FrontendSourceTest.php	service worker	it caches the versioned asse
 tests/Feature/FrontendSourceTest.php	service worker	it no longer uses the cache name from the build era_so that cache is dropped	go	tools/syncassets.TestFrontendSource_ServiceWorker_NoLongerUsesTheCacheNameFromTheBuildEraSoThatCacheIsDropped	
 tests/Feature/HealthCheckTest.php	health check	it is disabled by default	go	internal/web.TestHealthCheck_HealthCheck_IsDisabledByDefault	
 tests/Feature/HttpHelperTest.php		it passes the fetch helper tests under Node	go	tools/syncassets.TestHttpHelper_PassesTheFetchHelperTestsUnderNode	
-tests/Feature/LoginTimingTest.php	login timing	it logs in an active user with the right password after one comparison	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it still rehashes an outdated password hash on login	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it throttles unknown emails like known ones	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it compares against the dummy hash for an unknown email when it matches the hashing config	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for every known email	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it hashes once at the configured cost for an unknown email when the dummy hash does not match it	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it answers an over long password for an unknown email like one for a known email under BCRYPT_LIMIT	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it logs in an active user with the right password after one comparison	go	internal/auth.TestLoginTiming_LoginTiming_LogsInAnActiveUserWithTheRightPasswordAfterOneComparison	
+tests/Feature/LoginTimingTest.php	login timing	it still rehashes an outdated password hash on login	go	internal/auth.TestLoginTiming_LoginTiming_StillRehashesAnOutdatedPasswordHashOnLogin	
+tests/Feature/LoginTimingTest.php	login timing	it throttles unknown emails like known ones	go	internal/auth.TestLoginTiming_LoginTiming_ThrottlesUnknownEmailsLikeKnownOnes	
+tests/Feature/LoginTimingTest.php	login timing	it compares against the dummy hash for an unknown email when it matches the hashing config	go	internal/auth.TestLoginTiming_LoginTiming_ComparesAgainstTheDummyHashForAnUnknownEmailWhenItMatchesTheHashingConfig	
+tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for every known email	go	internal/auth.TestLoginTiming_LoginTiming_ComparesOnePasswordHashInsideTheTimeboxForEveryKnownEmail	
+tests/Feature/LoginTimingTest.php	login timing	it hashes once at the configured cost for an unknown email when the dummy hash does not match it	go	internal/auth.TestLoginTiming_LoginTiming_HashesOnceAtTheConfiguredCostForAnUnknownEmailWhenTheDummyHashDoesNotMatchIt	
+tests/Feature/LoginTimingTest.php	login timing	it answers an over long password for an unknown email like one for a known email under BCRYPT_LIMIT	go	internal/auth.TestLoginTiming_LoginTiming_AnswersAnOverLongPasswordForAnUnknownEmailLikeOneForAKnownEmailUnderBCRYPTLIMIT	
 tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	pending		10
@@ -433,8 +435,8 @@ tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous
 tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL without a Referer	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheSessionPreviousURLWithoutAReferer	
 tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a same origin Referer or a previous URL	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheRootWithoutASameOriginRefererOrAPreviousURL	
 tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	go	internal/web.TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly	
-tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_reports the failure and hides its message	pending		4
-tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal	pending		4
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_reports the failure and hides its message	pending		9
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal	pending		9
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8
@@ -521,17 +523,17 @@ tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 st
 tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	pending		10
 tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	pending		10
 tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	pending		10
-tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a revocation races the login_so the session dies at its next request	pending		4
-tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	pending		4
-tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	pending		4
-tests/Feature/SessionEpochTest.php	revocation	it increments the epoch in the same update that writes session_invalidated_at	pending		4
-tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after a password change	pending		4
-tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after logging out other devices_and kills the others	pending		4
-tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	pending		4
-tests/Feature/SessionEpochTest.php	revocation	it kills every session of a deactivated user_even one created in the same second	pending		4
-tests/Feature/SessionEpochTest.php	revocation	it keeps the acting device remember cookie working after a logged out device makes a request	pending		4
-tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	pending		4
-tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	pending		4
+tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a revocation races the login_so the session dies at its next request	go	internal/web.TestSessionEpoch_Login_KeepsTheCheckedRowEpochWhenARevocationRacesTheLoginSoTheSessionDiesAtItsNextRequest	
+tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowItAuthenticated	
+tests/Feature/SessionEpochTest.php	revocation	it increments the epoch in the same update that writes session_invalidated_at	go	internal/auth.TestSessionEpoch_Revocation_IncrementsTheEpochInTheSameUpdateThatWritesSessionInvalidatedAt	
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after a password change	pending		9
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after logging out other devices_and kills the others	pending		9
+tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	pending		9
+tests/Feature/SessionEpochTest.php	revocation	it kills every session of a deactivated user_even one created in the same second	go	internal/web.TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreatedInTheSameSecond	
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting device remember cookie working after a logged out device makes a request	pending		9
+tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	go	internal/cli.TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndRememberedDevices	phase 5: GET /two-factor/challenge stands in for GET /; switch to GET / when the feed lands
+tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	go	internal/cli.TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset	phase 5: GET /two-factor/challenge stands in for GET /; switch to GET / when the feed lands
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	pending		9
 tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	pending		9
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	pending		9
@@ -548,10 +550,10 @@ tests/Feature/Settings/AppSettingsTest.php	maintainer email	it rejects invalid e
 tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it saves a new value and uses it for new remembered devices	pending		9
 tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it does not retroactively change existing remembered devices	pending		9
 tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it rejects out of range values	pending		9
-tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php		it cycles the remember_token on deactivate_killing legacy remember me cookies	pending		4
-tests/Feature/Settings/DeactivationEnforcementTest.php		it logs out an already authenticated user once they are deactivated	pending		4
-tests/Feature/Settings/DeactivationEnforcementTest.php		it rejects accepting an invite when the underlying user has been deactivated	pending		4
-tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessions for the deactivated user when using the database session driver	pending		4
+tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php		it cycles the remember_token on deactivate_killing legacy remember me cookies	go	internal/auth.TestDeactivateCyclesRememberToken_CyclesTheRememberTokenOnDeactivateKillingLegacyRememberMeCookies	
+tests/Feature/Settings/DeactivationEnforcementTest.php		it logs out an already authenticated user once they are deactivated	go	internal/web.TestDeactivationEnforcement_LogsOutAnAlreadyAuthenticatedUserOnceTheyAreDeactivated	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/Settings/DeactivationEnforcementTest.php		it rejects accepting an invite when the underlying user has been deactivated	go	internal/web.TestDeactivationEnforcement_RejectsAcceptingAnInviteWhenTheUnderlyingUserHasBeenDeactivated	
+tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessions for the deactivated user when using the database session driver	go	internal/auth.TestDeactivationEnforcement_ClearsDatabaseSessionsForTheDeactivatedUserWhenUsingTheDatabaseSessionDriver	
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	pending		9
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the account form errors into the invite form	pending		9
 tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it does not overwrite a mid flight admin disable when install completes	dropped		planned difference 2
@@ -563,17 +565,17 @@ tests/Feature/Settings/InstallRollbackTest.php		it removes both packages when ne
 tests/Feature/Settings/InstallRollbackTest.php		it removes nothing when neither package was present before and the install failed before adding anything	dropped		planned difference 2
 tests/Feature/Settings/InstallRollbackTest.php		it skips installing when auto enable was undone before the worker picked up the job	dropped		planned difference 2
 tests/Feature/Settings/InstallRollbackTest.php		it still installs when auto enable is set and the feature is still enabled	dropped		planned difference 2
-tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it rejects a second concurrent accept of the same invite token	pending		4
-tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it returns 404 from the controller when an invite has been consumed	pending		4
-tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preselects the member role on a fresh invite form	pending		4
-tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preserves the submitted role on validation failure	pending		4
-tests/Feature/Settings/InviteHandlesMailFailureTest.php		it redirects with an error when the invite service throws_e g_mail outage 	pending		4
-tests/Feature/Settings/InviteResendBlockingTest.php		it blocks resending an invite when the user has been deactivated	pending		4
-tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it keeps the old invite alive when mail send fails during resend	pending		4
-tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it replaces the invite when mail send succeeds	pending		4
-tests/Feature/Settings/InviteResendRequiresInviteTest.php		it refuses to resend an invite for a user who never had one	pending		4
-tests/Feature/Settings/InviteResendRequiresInviteTest.php		it the route also rejects resend for an uninvited user	pending		4
-tests/Feature/Settings/InviteResendRequiresInviteTest.php		it still resends successfully when the user does have a pending invite	pending		4
+tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it rejects a second concurrent accept of the same invite token	go	internal/auth.TestInviteAcceptIsAtomic_RejectsASecondConcurrentAcceptOfTheSameInviteToken	
+tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it returns 404 from the controller when an invite has been consumed	go	internal/web.TestInviteAcceptIsAtomic_Returns404FromTheControllerWhenAnInviteHasBeenConsumed	
+tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preselects the member role on a fresh invite form	pending		9
+tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preserves the submitted role on validation failure	pending		9
+tests/Feature/Settings/InviteHandlesMailFailureTest.php		it redirects with an error when the invite service throws_e g_mail outage 	pending		9
+tests/Feature/Settings/InviteResendBlockingTest.php		it blocks resending an invite when the user has been deactivated	pending		9
+tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it keeps the old invite alive when mail send fails during resend	go	internal/auth.TestInviteResendKeepsOldOnFailure_KeepsTheOldInviteAliveWhenMailSendFailsDuringResend	
+tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it replaces the invite when mail send succeeds	go	internal/auth.TestInviteResendKeepsOldOnFailure_ReplacesTheInviteWhenMailSendSucceeds	
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it refuses to resend an invite for a user who never had one	go	internal/auth.TestInviteResendRequiresInvite_RefusesToResendAnInviteForAUserWhoNeverHadOne	
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it the route also rejects resend for an uninvited user	pending		9
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it still resends successfully when the user does have a pending invite	go	internal/auth.TestInviteResendRequiresInvite_StillResendsSuccessfullyWhenTheUserDoesHaveAPendingInvite	
 tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php		it invalidates other browser sessions while keeping the current one alive	pending		9
 tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it preserves the current trusted device when logging out other devices	pending		9
 tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it still clears all devices when no current trusted device cookie is present	pending		9
@@ -582,9 +584,9 @@ tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it keeps the 
 tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it kicks other sessions out after password change	pending		9
 tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it allows demoting a deactivated admin even when only one active admin remains	pending		9
 tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks demoting the last active admin	pending		9
-tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	pending		4
-tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	pending		4
-tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	pending		4
+tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	dropped		auth.created_at fallback, D40 and architecture 14
+tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	dropped		auth.created_at fallback, D40 and architecture 14
+tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	go	internal/web.TestSameSecondLoginAfterInvalidation_DoesNotKickAFreshLoginThatLandsInTheSameSecondAsAPriorInvalidation	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		8
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	pending		8
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		8
@@ -616,12 +618,12 @@ tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state thr
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	pending		8
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		8
 tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		8
-tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session whose timestamp predates session_invalidated_at_even after reactivation	pending		4
-tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	pending		4
+tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session whose timestamp predates session_invalidated_at_even after reactivation	dropped		auth.created_at fallback, D40 and architecture 14
+tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	pending		9
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows the last admin demotion error	pending		9
-tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it uses the admin configured remember duration for the cookie and DB token	pending		4
-tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it renders the configured remember duration on the challenge page	pending		4
+tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it uses the admin configured remember duration for the cookie and DB token	go	internal/web.TestTwoFactorChallengeRespectsConfiguredExpiration_UsesTheAdminConfiguredRememberDurationForTheCookieAndDBToken	
+tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it renders the configured remember duration on the challenge page	go	internal/web.TestTwoFactorChallengeRespectsConfiguredExpiration_RendersTheConfiguredRememberDurationOnTheChallengePage	
 tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it disables the screenshots feature flag after a successful uninstall	dropped		planned difference 2
 tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it does not disable the flag if the uninstall fails	dropped		planned difference 2
 tests/Feature/Settings/UserManagementTest.php	invite	it creates a user_an invite_and sends the mail	pending		9
@@ -636,9 +638,9 @@ tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks s
 tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks deactivating the last admin	pending		9
 tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it clears remembered devices when deactivating	pending		9
 tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it reactivates a user	pending		9
-tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers POST_PUT and OPTIONS on_storage x like any other unknown path	pending		4
-tests/Feature/StorageRoutesTest.php	local disk serve routes	it does not register the framework storage routes	pending		4
-tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers GET_storage x like any other unknown path	pending		4
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers POST_PUT and OPTIONS on_storage x like any other unknown path	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_AnswersPOSTPUTAndOPTIONSOnStorageXLikeAnyOtherUnknownPath	
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it does not register the framework storage routes	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_DoesNotRegisterTheFrameworkStorageRoutes	
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers GET_storage x like any other unknown path	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_AnswersGETStorageXLikeAnyOtherUnknownPath	
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts https clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5
@@ -646,54 +648,54 @@ tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it reject
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access with a valid remember cookie	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects with an invalid remember cookie	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it keeps device A verified after device B logs in with remember	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for email 2fa users	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for authenticator users without sending email	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if 2fa is not enabled	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if already confirmed	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid email code and redirects to home	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rejects an invalid code	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid recovery code	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it sets a remember cookie when requested	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it does not set a remember cookie when not requested	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rate limits after too many failed attempts	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it resends an email code	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it does not send for authenticator method	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it rate limits resend to 5 per minute	pending		4
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → logout access	it allows logout without completing 2fa challenge	pending		4
-tests/Feature/TwoFactorServiceTest.php	generateCode	it generates a 6 digit numeric string	pending		4
-tests/Feature/TwoFactorServiceTest.php	generateCode	it pads codes shorter than 6 digits	pending		4
-tests/Feature/TwoFactorServiceTest.php	email code	it issues and verifies an email code	pending		4
-tests/Feature/TwoFactorServiceTest.php	email code	it invalidates the code after successful verification	pending		4
-tests/Feature/TwoFactorServiceTest.php	email code	it rejects an incorrect code	pending		4
-tests/Feature/TwoFactorServiceTest.php	email code	it rejects when no code has been issued	pending		4
-tests/Feature/TwoFactorServiceTest.php	email code	it rejects an expired code	pending		4
-tests/Feature/TwoFactorServiceTest.php	verify	it delegates to email verification for email method	pending		4
-tests/Feature/TwoFactorServiceTest.php	verify	it returns false for unknown method	pending		4
-tests/Feature/TwoFactorServiceTest.php	recovery codes	it generates the configured number of codes	pending		4
-tests/Feature/TwoFactorServiceTest.php	recovery codes	it generates codes in XXXXX XXXXX format	pending		4
-tests/Feature/TwoFactorServiceTest.php	recovery codes	it hashes each code individually	pending		4
-tests/Feature/TwoFactorServiceTest.php	recovery codes	it verifies a valid recovery code and consumes it	pending		4
-tests/Feature/TwoFactorServiceTest.php	recovery codes	it verifies recovery codes case insensitively	pending		4
-tests/Feature/TwoFactorServiceTest.php	recovery codes	it rejects an invalid recovery code	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it generates and verifies a remember token	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it keeps previously issued tokens valid when a new one is generated	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it updates last_used_at on a successful verification	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it rejects an expired token	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it rejects an invalid token	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it rejects null token	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it rejects when user has no stored token	pending		4
-tests/Feature/TwoFactorServiceTest.php	remember token	it prunes expired remembered devices	pending		4
-tests/Feature/TwoFactorServiceTest.php	enable and disable	it enables two factor and returns recovery codes	pending		4
-tests/Feature/TwoFactorServiceTest.php	enable and disable	it disables two factor and clears all columns and remembered devices	pending		4
-tests/Feature/TwoFactorServiceTest.php	rate limiting	it is not rate limited initially	pending		4
-tests/Feature/TwoFactorServiceTest.php	rate limiting	it becomes rate limited after max attempts	pending		4
-tests/Feature/TwoFactorServiceTest.php	rate limiting	it clears the rate limit	pending		4
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsUsersWithout2faToAccessProtectedRoutes	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWhenSessionHasTwoFactorConfirmed	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access with a valid remember cookie	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWithAValidRememberCookie	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects with an invalid remember cookie	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsWithAnInvalidRememberCookie	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it keeps device A verified after device B logs in with remember	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_KeepsDeviceAVerifiedAfterDeviceBLogsInWithRemember	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for email 2fa users	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_ShowsTheChallengePageForEmail2faUsers	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for authenticator users without sending email	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_ShowsTheChallengePageForAuthenticatorUsersWithoutSendingEmail	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if 2fa is not enabled	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_RedirectsToHomeIf2faIsNotEnabled	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if already confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_RedirectsToHomeIfAlreadyConfirmed	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid email code and redirects to home	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidEmailCodeAndRedirectsToHome	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rejects an invalid code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_RejectsAnInvalidCode	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid recovery code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidRecoveryCode	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it sets a remember cookie when requested	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_SetsARememberCookieWhenRequested	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it does not set a remember cookie when not requested	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_DoesNotSetARememberCookieWhenNotRequested	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rate limits after too many failed attempts	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_RateLimitsAfterTooManyFailedAttempts	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it resends an email code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ResendCode_ResendsAnEmailCode	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it does not send for authenticator method	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ResendCode_DoesNotSendForAuthenticatorMethod	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → resend code	it rate limits resend to 5 per minute	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ResendCode_RateLimitsResendTo5PerMinute	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → logout access	it allows logout without completing 2fa challenge	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_LogoutAccess_AllowsLogoutWithoutCompleting2faChallenge	
+tests/Feature/TwoFactorServiceTest.php	generateCode	it generates a 6 digit numeric string	go	internal/auth.TestTwoFactorService_GenerateCode_GeneratesA6DigitNumericString	
+tests/Feature/TwoFactorServiceTest.php	generateCode	it pads codes shorter than 6 digits	go	internal/auth.TestTwoFactorService_GenerateCode_PadsCodesShorterThan6Digits	
+tests/Feature/TwoFactorServiceTest.php	email code	it issues and verifies an email code	go	internal/auth.TestTwoFactorService_EmailCode_IssuesAndVerifiesAnEmailCode	
+tests/Feature/TwoFactorServiceTest.php	email code	it invalidates the code after successful verification	go	internal/auth.TestTwoFactorService_EmailCode_InvalidatesTheCodeAfterSuccessfulVerification	
+tests/Feature/TwoFactorServiceTest.php	email code	it rejects an incorrect code	go	internal/auth.TestTwoFactorService_EmailCode_RejectsAnIncorrectCode	
+tests/Feature/TwoFactorServiceTest.php	email code	it rejects when no code has been issued	go	internal/auth.TestTwoFactorService_EmailCode_RejectsWhenNoCodeHasBeenIssued	
+tests/Feature/TwoFactorServiceTest.php	email code	it rejects an expired code	go	internal/auth.TestTwoFactorService_EmailCode_RejectsAnExpiredCode	
+tests/Feature/TwoFactorServiceTest.php	verify	it delegates to email verification for email method	go	internal/auth.TestTwoFactorService_Verify_DelegatesToEmailVerificationForEmailMethod	
+tests/Feature/TwoFactorServiceTest.php	verify	it returns false for unknown method	go	internal/auth.TestTwoFactorService_Verify_ReturnsFalseForUnknownMethod	
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it generates the configured number of codes	go	internal/auth.TestTwoFactorService_RecoveryCodes_GeneratesTheConfiguredNumberOfCodes	
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it generates codes in XXXXX XXXXX format	go	internal/auth.TestTwoFactorService_RecoveryCodes_GeneratesCodesInXXXXXXXXXXFormat	
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it hashes each code individually	go	internal/auth.TestTwoFactorService_RecoveryCodes_HashesEachCodeIndividually	
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it verifies a valid recovery code and consumes it	go	internal/auth.TestTwoFactorService_RecoveryCodes_VerifiesAValidRecoveryCodeAndConsumesIt	
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it verifies recovery codes case insensitively	go	internal/auth.TestTwoFactorService_RecoveryCodes_VerifiesRecoveryCodesCaseInsensitively	
+tests/Feature/TwoFactorServiceTest.php	recovery codes	it rejects an invalid recovery code	go	internal/auth.TestTwoFactorService_RecoveryCodes_RejectsAnInvalidRecoveryCode	
+tests/Feature/TwoFactorServiceTest.php	remember token	it generates and verifies a remember token	go	internal/auth.TestTwoFactorService_RememberToken_GeneratesAndVerifiesARememberToken	
+tests/Feature/TwoFactorServiceTest.php	remember token	it keeps previously issued tokens valid when a new one is generated	go	internal/auth.TestTwoFactorService_RememberToken_KeepsPreviouslyIssuedTokensValidWhenANewOneIsGenerated	
+tests/Feature/TwoFactorServiceTest.php	remember token	it updates last_used_at on a successful verification	go	internal/auth.TestTwoFactorService_RememberToken_UpdatesLastUsedAtOnASuccessfulVerification	
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects an expired token	go	internal/auth.TestTwoFactorService_RememberToken_RejectsAnExpiredToken	
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects an invalid token	go	internal/auth.TestTwoFactorService_RememberToken_RejectsAnInvalidToken	
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects null token	go	internal/auth.TestTwoFactorService_RememberToken_RejectsNullToken	
+tests/Feature/TwoFactorServiceTest.php	remember token	it rejects when user has no stored token	go	internal/auth.TestTwoFactorService_RememberToken_RejectsWhenUserHasNoStoredToken	
+tests/Feature/TwoFactorServiceTest.php	remember token	it prunes expired remembered devices	go	internal/auth.TestTwoFactorService_RememberToken_PrunesExpiredRememberedDevices	
+tests/Feature/TwoFactorServiceTest.php	enable and disable	it enables two factor and returns recovery codes	go	internal/auth.TestTwoFactorService_EnableAndDisable_EnablesTwoFactorAndReturnsRecoveryCodes	
+tests/Feature/TwoFactorServiceTest.php	enable and disable	it disables two factor and clears all columns and remembered devices	go	internal/auth.TestTwoFactorService_EnableAndDisable_DisablesTwoFactorAndClearsAllColumnsAndRememberedDevices	
+tests/Feature/TwoFactorServiceTest.php	rate limiting	it is not rate limited initially	go	internal/auth.TestTwoFactorService_RateLimiting_IsNotRateLimitedInitially	
+tests/Feature/TwoFactorServiceTest.php	rate limiting	it becomes rate limited after max attempts	go	internal/auth.TestTwoFactorService_RateLimiting_BecomesRateLimitedAfterMaxAttempts	
+tests/Feature/TwoFactorServiceTest.php	rate limiting	it clears the rate limit	go	internal/auth.TestTwoFactorService_RateLimiting_ClearsTheRateLimit	
 tests/Feature/TwoFactorSettingsTest.php	settings page	it shows the settings page with two factor section	pending		9
 tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as disabled when 2fa is off	pending		9
 tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as enabled when 2fa is on	pending		9
@@ -742,10 +744,10 @@ tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns f
 tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bare IPv6 literal hosts	pending		8
 tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it lists every address in one entry_so cURL tries each instead of only the last	pending		8
 tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it brackets IPv6 addresses	pending		8
-tests/Feature/UserRoleTest.php	User role	it defaults new users to member	pending		4
-tests/Feature/UserRoleTest.php	User role	it creates admins via the factory state	pending		4
-tests/Feature/UserRoleTest.php	manage app settings gate	it allows admins	pending		4
-tests/Feature/UserRoleTest.php	manage app settings gate	it denies members	pending		4
+tests/Feature/UserRoleTest.php	User role	it defaults new users to member	go	internal/store.TestUserRole_UserRole_DefaultsNewUsersToMember	
+tests/Feature/UserRoleTest.php	User role	it creates admins via the factory state	go	internal/store.TestUserRole_UserRole_CreatesAdminsViaTheFactoryState	
+tests/Feature/UserRoleTest.php	manage app settings gate	it allows admins	go	internal/web.TestUserRole_ManageAppSettingsGate_AllowsAdmins	
+tests/Feature/UserRoleTest.php	manage app settings gate	it denies members	go	internal/web.TestUserRole_ManageAppSettingsGate_DeniesMembers	
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it extracts title and content from a simple page	pending		8
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it fetches nothing from a private address	pending		8
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it stops at a redirect to a private address	pending		8

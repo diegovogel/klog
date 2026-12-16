@@ -152,3 +152,31 @@ type SearchRow struct {
 
 // NewText is a non-NULL Text.
 func NewText(s string) Text { return Text{V: s, Valid: true} }
+
+// Device is a two_factor_remembered_devices row.
+type Device struct {
+	ID         int64
+	UserID     int64
+	TokenHash  string // SHA-256 hex of the cookie value
+	ExpiresAt  string
+	LastUsedAt Text
+	CreatedAt  Text
+	UpdatedAt  Text
+}
+
+// NewUserRow is what User::create writes: the given columns plus both
+// timestamps. An empty Role leaves the column's default, 'member'.
+type NewUserRow struct {
+	Name     string
+	Email    string
+	Password string // a bcrypt hash
+	Role     UserRole
+}
+
+// RevokeRow is what a revocation writes beside the epoch, the time and
+// updated_at. A NULL field leaves its column unchanged.
+type RevokeRow struct {
+	Password      Text // a new bcrypt hash
+	RememberToken Text // a new 60-character token
+	DeactivatedAt Text // a stored timestamp
+}

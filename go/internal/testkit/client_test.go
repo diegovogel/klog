@@ -53,3 +53,17 @@ func TestClient_PostJSONAndMultipart(t *testing.T) {
 	cl.PostMultipart("/login", testkit.Part{Name: "email", Body: []byte("nobody")},
 		testkit.Part{Name: "f", Filename: "a.txt", Body: []byte("x")}).RedirectsTo("/").SessionHasErrors("default", "email")
 }
+
+// TestResponse_Cookie: a response's Set-Cookie for a name, with its
+// attributes; none for a name it did not set.
+func TestResponse_Cookie(t *testing.T) {
+	cl := testkit.New(t).Client(t)
+	res := cl.Get("/login")
+	ck, ok := res.Cookie(session.CookieName)
+	if v, _ := cl.Cookie(session.CookieName); !ok || ck.Value != v || !ck.HttpOnly || ck.MaxAge <= 0 {
+		t.Fatalf("Cookie(%q) = %+v, %v", session.CookieName, ck, ok)
+	}
+	if ck, ok := res.Cookie("klog_remember"); ok {
+		t.Errorf("a cookie the response did not set: %+v", ck)
+	}
+}

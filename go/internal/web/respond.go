@@ -35,7 +35,7 @@ func (s *Server) render(w http.ResponseWriter, _ *Request, status int, page stri
 // redirect is a 302 to a path. PHP sends absolute URLs from the request
 // host; the parity client compares paths (2.8).
 func (s *Server) redirect(w http.ResponseWriter, _ *Request, to string) error {
-	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, `/\`) {
+	if !isLocalPath(to) {
 		return fmt.Errorf("web: redirect target %q is not a path", to)
 	}
 	h := w.Header()
@@ -58,6 +58,26 @@ func (s *Server) redirect(w http.ResponseWriter, _ *Request, to string) error {
     </body>
 </html>`, e)
 	return err
+}
+
+// redirectIntended is redirect()->intended($default): it pulls url.intended
+// from the session and redirects there, else to def. Go stores the intended
+// URL as a path (stepAuth), so anything else falls back to def rather than
+// becoming a 500.
+func (s *Server) redirectIntended(w http.ResponseWriter, rq *Request, def string) error {
+	to := def
+	if rq.Session != nil {
+		if u := rq.Session.PullIntendedURL(); isLocalPath(u) {
+			to = u
+		}
+	}
+	return s.redirect(w, rq, to)
+}
+
+// isLocalPath is the targets redirect accepts: a path, never a
+// scheme-relative URL.
+func isLocalPath(to string) bool {
+	return strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "//") && !strings.HasPrefix(to, `/\`)
 }
 
 // back is back(): the same-origin Referer, else the session's previous

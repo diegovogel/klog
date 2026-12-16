@@ -853,3 +853,74 @@ func TestPackageNames(t *testing.T) {
 		}
 	}
 }
+
+// epochWriteRE matches a statement that writes users.session_epoch.
+var epochWriteRE = regexp.MustCompile(`(?is)^\s*(UPDATE|INSERT|REPLACE)\b.*\bsession_epoch\b`)
+
+// epochWriters are the only SQL constants that write users.session_epoch:
+// the revocation's UPDATE and the importer's copy of Laravel's users.
+var epochWriters = []string{"revokeUserSQL", "importUserSQL"}
+
+// TestArch_OneEpochWriter: the session epoch has one writer (architecture
+// 5.3). Only auth (auth.Revoke) and store itself name store.RevokeUser, and
+// the only statements that write session_epoch are epochWriters, so a
+// revocation can never move the epoch without session_invalidated_at, nor a
+// second path bump it on its own.
+func TestArch_OneEpochWriter(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range parseModule(t) {
+		storeName := ""
+		for _, imp := range f.ast.Imports {
+			if p, _ := strconv.Unquote(imp.Path.Value); p == module+"/internal/store" {
+				storeName = "store"
+				if imp.Name != nil {
+					storeName = imp.Name.Name
+				}
+			}
+		}
+		constName := map[*ast.BasicLit]string{}
+		for _, d := range f.ast.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range g.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for i, v := range vs.Values {
+					if lit, ok := v.(*ast.BasicLit); ok && i < len(vs.Names) {
+						constName[lit] = vs.Names[i].Name
+					}
+				}
+			}
+		}
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				x, ok := n.X.(*ast.Ident)
+				if ok && storeName != "" && x.Name == storeName && n.Sel.Name == "RevokeUser" && f.pkg != "auth" && f.pkg != "store" {
+					t.Errorf("%s: store.RevokeUser at %v; only auth.Revoke moves the session epoch", f.path, f.fset.Position(n.Pos()))
+				}
+			case *ast.BasicLit:
+				if n.Kind != token.STRING || f.test {
+					return true
+				}
+				s, err := strconv.Unquote(n.Value)
+				if err != nil || !epochWriteRE.MatchString(s) {
+					return true
+				}
+				name := constName[n]
+				if f.pkg != "store" || !slices.Contains(epochWriters, name) {
+					t.Errorf("%s: a statement writing session_epoch at %v (%q); only %v may", f.path, f.fset.Position(n.Pos()), name, epochWriters)
+					return true
+				}
+				seen[name] = true
+			}
+			return true
+		})
+	}
+	for _, name := range epochWriters {
+		if !seen[name] {
+			t.Errorf("store has no constant %s writing session_epoch: the check is out of date", name)
+		}
+	}
+}

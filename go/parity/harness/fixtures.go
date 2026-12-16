@@ -9,9 +9,9 @@ import (
 // the schema of its target, and reads rows back for assertions. Time-based
 // cases are set up by writing timestamps, never by moving a clock.
 //
-// The PHP writer (phpWriter) writes Laravel's schema. The Go writer arrives
-// with the Go schema in phase 3; until then it returns ErrGoFixtures, which
-// fails any Go-target test that needs fixtures.
+// The PHP writer (phpWriter) writes Laravel's schema, the Go writer
+// (goWriter) the Go app's. The domain tables have the same shape on both;
+// what differs is how the two-factor columns are sealed.
 type Fixtures interface {
 	CreateUser(u User) (int64, error)
 	CreateMemory(m Memory) (int64, error)
@@ -21,8 +21,9 @@ type Fixtures interface {
 	Rows(query string) ([]map[string]any, error)
 }
 
-// ErrGoFixtures is what every Go-target fixture call returns in phase 2.
-var ErrGoFixtures = errors.New("fixtures on the Go target: not implemented until phase 4")
+// ErrGoMemoryFixtures is what CreateMemory returns on the Go target until
+// phase 5 ports the memory create form whose stored values it must match.
+var ErrGoMemoryFixtures = errors.New("memory fixtures on the Go target: not implemented until phase 5")
 
 // User is a user fixture. Zero values give an active member without 2FA.
 type User struct {
@@ -31,7 +32,7 @@ type User struct {
 	Password      string   // plain text, stored as a $2y$ bcrypt hash; default "password"
 	Role          string   // "admin" or "member" (default)
 	TwoFactor     string   // "" or "email"
-	RecoveryCodes []string // plain codes, stored hashed and encrypted as Laravel does
+	RecoveryCodes []string // plain codes, stored hashed and sealed as the target app does
 	Deactivated   bool
 }
 
@@ -53,12 +54,3 @@ type Tag struct {
 	Name string
 	Slug string
 }
-
-// goWriter is the Go-schema writer. Phase 4, the first phase whose parity
-// tests need Go fixtures, implements it.
-type goWriter struct{}
-
-func (goWriter) CreateUser(User) (int64, error)        { return 0, ErrGoFixtures }
-func (goWriter) CreateMemory(Memory) (int64, error)    { return 0, ErrGoFixtures }
-func (goWriter) Exec(string) (string, error)           { return "", ErrGoFixtures }
-func (goWriter) Rows(string) ([]map[string]any, error) { return nil, ErrGoFixtures }

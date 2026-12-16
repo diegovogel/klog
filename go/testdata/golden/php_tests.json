@@ -12,7 +12,7 @@
       "tests/Feature/AppSettingModelTest.php": "92eae8fa55d6d503ff29d95c38d3bb2277c5c44d800c4612262085385d49de85",
       "tests/Feature/AssetManifestTest.php": "e74c10bd526a530e9da7924911de07476b7fab0a42dc38a82d169c86d63531bb",
       "tests/Feature/AssetRouteTest.php": "bed5464610fcd799016902f951339ed30eb9df2b3f229c922b2895e6f99ac2ae",
-      "tests/Feature/Auth/InviteControllerTest.php": "9d86963006628fec75dfff75ae4119ca70392f586c193c2b065f0a1afd0ea537",
+      "tests/Feature/Auth/InviteControllerTest.php": "57744a586b8c0ca605766bc6a131e7c4bd19cecb25efc5dbb915da6c46f9e0ff",
       "tests/Feature/Auth/LoginDeactivatedUserTest.php": "04dfedd6b1725a19c12ebc617e05a8defa2c01f61caf1b4b34e98476e252a18c",
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
@@ -345,6 +345,11 @@
       "file": "tests/Feature/Auth/InviteControllerTest.php",
       "describe": "accept",
       "it": "it sets password_marks invite accepted_and logs the user in"
+    },
+    {
+      "file": "tests/Feature/Auth/InviteControllerTest.php",
+      "describe": "accept",
+      "it": "it renders an empty name field when the old name is an array"
     },
     {
       "file": "tests/Feature/Auth/InviteControllerTest.php",

@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -23,6 +24,11 @@ var allowedCommands = map[string][]string{
 	"search:reindex": {"search", "reindex"},
 	// Updates one users row.
 	"user:change-role": {"user", "change-role"},
+	// Inserts one users row; asks its questions on stdin (CommandInput).
+	"user:create": {"user", "create"},
+	// Updates one users row and deletes its remembered devices; asks its
+	// questions on stdin (CommandInput).
+	"user:reset-password": {"user", "reset-password"},
 	// Soft-deletes memories in the instance database.
 	"memory:delete": {"memories", "delete"},
 	// Write storage/framework/down and maintenance.php under the instance's
@@ -97,4 +103,42 @@ func (i *Instance) command(t testing.TB, args ...string) string {
 		t.Fatalf("artisan %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return out
+}
+
+// CommandInput runs one allowlisted console command with stdin as the
+// answers to its questions, and returns its stdout, its stderr and its exit
+// status, so a test can compare a refusal's stream and status too. Artisan runs
+// without --no-interaction here: Symfony reads each answer as a line of the
+// pipe (a question for a password too, since stty finds no terminal), where
+// --no-interaction would answer every question with its default.
+func (i *Instance) CommandInput(stdin string, args ...string) (stdout, stderr string, code int) {
+	i.t.Helper()
+	if err := checkCommand(args); err != nil {
+		i.t.Fatal(err)
+	}
+	if _, fixed := fixedArgs[args[0]]; fixed {
+		i.t.Fatalf("CommandInput: %s takes fixed arguments; use Command", args[0])
+	}
+	var cmd *exec.Cmd
+	if i.Target == TargetGo {
+		cmd = exec.Command(i.tpl.binary, append(append([]string(nil), allowedCommands[args[0]]...), args[1:]...)...)
+		cmd.Dir = i.Root
+	} else {
+		cmd = exec.Command(PHPBin(), append(append(phpArgs(), "artisan"), args...)...)
+		cmd.Dir = i.tpl.repo
+	}
+	cmd.Env = EnvList(i.env)
+	cmd.Stdin = strings.NewReader(stdin)
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return out.String(), errOut.String(), 0
+	case errors.As(err, &exit):
+		return out.String(), errOut.String(), exit.ExitCode()
+	}
+	i.t.Fatalf("%s: %v\n%s%s", strings.Join(args, " "), err, out.String(), errOut.String())
+	return "", "", -1
 }

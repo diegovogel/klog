@@ -1,8 +1,10 @@
 // Package testkit builds a whole app for a test (architecture 13.2): a
 // temporary data folder, a migrated database, a fixed clock and a seeded
 // random source, so a test never depends on the wall clock or on luck.
-// Phase 3 has no HTTP layer yet; Client, Mail, Seed, DrainJobs and Tick
-// come with the phases that build what they drive.
+// Mail goes to a MailRecorder, the login timebox to a SleepRecorder, and
+// bcrypt runs at cost 4. At the end of each test the captured logs are
+// scanned for the test's secrets. Seed, DrainJobs and Tick come with the
+// phases that build what they drive.
 package testkit
 
 import (
@@ -10,12 +12,15 @@ import (
 	"context"
 	"encoding/base64"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/diegovogel/klog/internal/app"
+	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/store"
 )
 
 // Start is the time every test begins at.
@@ -54,16 +59,29 @@ func (c *Clock) Advance(d time.Duration) {
 // App is an app under test.
 type App struct {
 	*app.App
-	clock *Clock
-	log   *syncBuffer
+	clock  *Clock
+	log    *syncBuffer
+	mail   *MailRecorder
+	sleeps *SleepRecorder
+	scan   sensitive
+	// cost is the bcrypt cost of the app's auth service and of the
+	// password hashes CreateUser writes.
+	cost int
 }
+
+// DefaultBcryptCost is the bcrypt cost tests run at (architecture 5.6:
+// set through testkit, never through configuration, which refuses it).
+const DefaultBcryptCost = 4
 
 // Option changes how New builds the app.
 type Option func(*options)
 
 type options struct {
-	env    []string
-	config []func(*config.Config)
+	env      []string
+	config   []func(*config.Config)
+	cost     int
+	hasher   auth.Hasher
+	realMail bool
 }
 
 // WithDemo turns demo mode on.
@@ -77,11 +95,24 @@ func WithConfig(fn func(*config.Config)) Option {
 	return func(o *options) { o.config = append(o.config, fn) }
 }
 
+// WithBcryptCost sets the bcrypt cost of the auth service and of the
+// fixture password hashes (12 is production's default and the cost the
+// dummy hash was made at).
+func WithBcryptCost(n int) Option { return func(o *options) { o.cost = n } }
+
+// WithHasher replaces the auth service's bcrypt (a recorder that counts
+// compares). CreateUser's fixture hashes never go through it.
+func WithHasher(h auth.Hasher) Option { return func(o *options) { o.hasher = h } }
+
+// WithRealMail sends through the transport KLOG_MAIL_TRANSPORT names (the
+// log transport by default) instead of the MailRecorder.
+func WithRealMail() Option { return func(o *options) { o.realMail = true } }
+
 // New builds an app in a temporary data folder and closes it when the test
 // ends.
 func New(t testing.TB, opts ...Option) *App {
 	t.Helper()
-	o := &options{}
+	o := &options{cost: DefaultBcryptCost}
 	for _, opt := range opts {
 		opt(o)
 	}
@@ -100,19 +131,60 @@ func New(t testing.TB, opts ...Option) *App {
 		fn(cfg)
 	}
 	clock := &Clock{now: Start}
-	log := &syncBuffer{}
-	a, err := app.New(context.Background(), cfg, app.Options{
-		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: log, Migrate: true,
-	})
+	ta := &App{clock: clock, log: &syncBuffer{}, mail: &MailRecorder{}, sleeps: &SleepRecorder{}, cost: o.cost}
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "KLOG_SECRET="); ok {
+			ta.scan.add(v)
+		} else if v, ok := strings.CutPrefix(kv, "KLOG_PREVIOUS_SECRETS="); ok {
+			for p := range strings.SplitSeq(v, ",") {
+				ta.scan.add(strings.TrimSpace(p))
+			}
+		}
+	}
+	ao := app.Options{
+		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true,
+		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep,
+	}
+	if !o.realMail {
+		ao.Mail = ta.mail
+	}
+	a, err := app.New(context.Background(), cfg, ao)
 	if err != nil {
 		t.Fatalf("testkit: %v", err)
 	}
+	ta.App = a
+	// Registered first, so it runs last: after the test's own cleanups
+	// and the close.
+	t.Cleanup(func() { ta.scanLogs(t) })
 	t.Cleanup(func() {
 		if err := a.Close(context.Background()); err != nil {
 			t.Errorf("testkit: closing the app: %v", err)
 		}
 	})
-	return &App{App: a, clock: clock, log: log}
+	return ta
+}
+
+// Auth is the app's auth service.
+func (a *App) Auth() *auth.Service { return a.App.Auth }
+
+// Mail is the recorder the app sends mail through (unused with
+// WithRealMail).
+func (a *App) Mail() *MailRecorder { return a.mail }
+
+// Sleeps records the login timebox's waits.
+func (a *App) Sleeps() *SleepRecorder { return a.sleeps }
+
+// BcryptCost is the cost the app hashes at.
+func (a *App) BcryptCost() int { return a.cost }
+
+// User reads the users row id as stored now.
+func (a *App) User(t testing.TB, id int64) store.User {
+	t.Helper()
+	u, ok, err := store.UserByID(context.Background(), a.Store.Read(), id)
+	if err != nil || !ok {
+		t.Fatalf("testkit: user %d: %v (found %v)", id, err, ok)
+	}
+	return u
 }
 
 // Clock is the app's clock.

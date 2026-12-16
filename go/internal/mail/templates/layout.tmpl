@@ -1,0 +1,13 @@
+{{define "layout" -}}
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+{{template "content" .}}
+    <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;">
+    <p style="color: #6b7280; font-size: 12px;">
+        Sent from {{.AppName}} at {{.URL}}
+    </p>
+</body>
+</html>
+{{end}}

@@ -1,17 +1,25 @@
 package harness
 
 import (
+	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/smtp"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/diegovogel/klog/internal/secret"
+	"github.com/diegovogel/klog/internal/sqlite"
+	"github.com/diegovogel/klog/internal/store"
 )
 
 func TestCommand_Allowlist(t *testing.T) {
@@ -313,16 +321,142 @@ func TestGoFrom_DeclaresThePhaseForSubtests(t *testing.T) {
 	})
 }
 
-func TestGoWriter_NotImplementedUntilPhase3(t *testing.T) {
-	var f Fixtures = goWriter{}
-	if _, err := f.CreateUser(User{Email: "a@example.test"}); err != ErrGoFixtures {
-		t.Errorf("CreateUser: %v", err)
+// goTestWriter is a Go writer on a new database that the Go app's own store
+// created, sealing with the harness's KLOG_SECRET.
+func goTestWriter(t *testing.T) (*goWriter, *store.DB, *secret.Box) {
+	t.Helper()
+	if _, err := exec.LookPath("sqlite3"); err != nil && os.Getenv("KLOG_SQLITE3") == "" {
+		t.Skip("no sqlite3")
 	}
-	if _, err := f.CreateMemory(Memory{UserID: 1}); err != ErrGoFixtures {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "klog.sqlite")
+	db, err := store.Open(ctx, path, sqlite.Default, store.Options{Migrate: true, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	klogSecret := goEnv(goEnvSpec{dataDir: "/x", mailPort: 1})["KLOG_SECRET"]
+	w, err := newGoWriter(path, klogSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := secret.ParseKey(secret.New(klogSecret))
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := secret.NewBox(rand.Reader, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w, db, box
+}
+
+// phpVerifies is PHP's password_verify.
+func phpVerifies(t *testing.T, password, hash string) bool {
+	t.Helper()
+	cmd := exec.Command(PHPBin(), "-r", `echo password_verify($argv[1], $argv[2]) ? "yes" : "no";`, "--", password, hash)
+	cmd.Env = EnvList(InheritedEnv())
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("password_verify: %v", err)
+	}
+	return string(out) == "yes"
+}
+
+// The Go writer's rows are what the Go app reads: defaults, role, 2FA,
+// deactivation and timestamps, through the app's own store.
+func TestGoWriter_WritesUsers(t *testing.T) {
+	w, db, _ := goTestWriter(t)
+	ctx := context.Background()
+	from := time.Now().UTC().Truncate(time.Second)
+	plain, err := w.CreateUser(User{Email: "plain@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, err := w.CreateUser(User{Name: "Ana", Email: "ana@example.test", Password: "correct-horse", Role: "admin", TwoFactor: "email", Deactivated: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := time.Now().UTC()
+
+	u, ok, err := store.UserByID(ctx, db.Read(), plain)
+	if err != nil || !ok {
+		t.Fatalf("user %d: %v %v", plain, ok, err)
+	}
+	if u.Name != "Test User" || u.Email != "plain@example.test" || u.Role != store.RoleMember || u.SessionEpoch != 0 ||
+		u.TwoFactorMethod.Valid || u.TwoFactorConfirmedAt.Valid || u.TwoFactorRecoveryCodes.Valid || u.DeactivatedAt.Valid ||
+		u.SessionInvalidatedAt.Valid || u.RememberToken.Valid || u.EmailVerifiedAt.Valid {
+		t.Errorf("default user %+v", u)
+	}
+	if !strings.HasPrefix(u.Password, fmt.Sprintf("$2y$%02d$", BcryptCost)) || !phpVerifies(t, "password", u.Password) {
+		t.Errorf("default password hash %q", u.Password)
+	}
+
+	a, ok, err := store.UserByID(ctx, db.Read(), full)
+	if err != nil || !ok {
+		t.Fatalf("user %d: %v %v", full, ok, err)
+	}
+	if a.Name != "Ana" || a.Role != store.RoleAdmin || a.TwoFactorMethod.V != "email" || !phpVerifies(t, "correct-horse", a.Password) {
+		t.Errorf("full user %+v", a)
+	}
+	for name, v := range map[string]store.Text{"created_at": a.CreatedAt, "updated_at": a.UpdatedAt,
+		"two_factor_confirmed_at": a.TwoFactorConfirmedAt, "deactivated_at": a.DeactivatedAt, "session_invalidated_at": a.SessionInvalidatedAt} {
+		if !v.Valid {
+			t.Errorf("%s is NULL", name)
+		} else if err := stampWithin(v.V, from, to); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	if _, err := w.CreateUser(User{Email: "x@example.test", TwoFactor: "authenticator"}); err == nil {
+		t.Error("a TOTP user was written without a secret")
+	}
+	if _, err := w.CreateMemory(Memory{UserID: plain}); err != ErrGoMemoryFixtures {
 		t.Errorf("CreateMemory: %v", err)
 	}
-	if !strings.Contains(ErrGoFixtures.Error(), "not implemented until phase 4") {
-		t.Errorf("message %q", ErrGoFixtures)
+	if rows, err := w.Rows("SELECT email FROM users ORDER BY id"); err != nil || len(rows) != 2 || rows[1]["email"] != "ana@example.test" {
+		t.Errorf("Rows = %v, %v", rows, err)
+	}
+	if out, err := w.Exec("SELECT count(*) FROM users;"); err != nil || out != "2" {
+		t.Errorf("Exec = %q, %v", out, err)
+	}
+}
+
+// Recovery codes are sealed as the Go app seals them: k1: with the AAD of
+// the row's own id, holding the bcrypt hashes of the uppercased codes.
+func TestGoWriter_RecoveryCodesOpenInGo(t *testing.T) {
+	w, db, box := goTestWriter(t)
+	ctx := context.Background()
+	if _, err := w.CreateUser(User{Email: "first@example.test"}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := w.CreateUser(User{Email: "ana@example.test", TwoFactor: "email", RecoveryCodes: []string{"abcde-fghij", "KLMNO-PQRST"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, ok, err := store.UserByID(ctx, db.Read(), id)
+	if err != nil || !ok || !u.TwoFactorRecoveryCodes.Valid {
+		t.Fatalf("user %d: %v %v %+v", id, ok, err, u.TwoFactorRecoveryCodes)
+	}
+	sealed := u.TwoFactorRecoveryCodes.V
+	if !strings.HasPrefix(sealed, "k1:") {
+		t.Fatalf("recovery codes stored as %.20q", sealed)
+	}
+	plain, err := box.Open(sealed, "users.two_factor_recovery_codes:"+strconv.FormatInt(id, 10))
+	if err != nil {
+		t.Fatalf("the Go box cannot open the column: %v", err)
+	}
+	var hashes []string
+	if err := json.Unmarshal(plain, &hashes); err != nil || len(hashes) != 2 {
+		t.Fatalf("recovery codes %s: %v", plain, err)
+	}
+	for i, code := range []string{"ABCDE-FGHIJ", "KLMNO-PQRST"} {
+		if !phpVerifies(t, code, hashes[i]) {
+			t.Errorf("hash %d does not verify %s", i, code)
+		}
+	}
+	if _, err := box.Open(sealed, "users.two_factor_recovery_codes:"+strconv.FormatInt(id-1, 10)); err == nil {
+		t.Error("the column opens under another user's id")
 	}
 }
 

@@ -105,6 +105,7 @@ func startServer(a *app.App) (*web.Server, error) {
 		Assets:    assets.FS,
 		Public:    public.FS,
 		ModTime:   binaryModTime(a.Clock.Now()),
+		Auth:      a.Auth,
 	})
 }
 

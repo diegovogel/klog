@@ -9,6 +9,7 @@ package session
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -129,9 +130,12 @@ func (s *Store) newToken() (string, error) {
 // sets its cookie, as StartSession does for every response of a route with
 // a session. A loaded session is updated, never inserted again, and the
 // update writes neither user_id nor auth_epoch; a session created in this
-// request is inserted as a guest's (only Login attaches a user). Every
-// commit moves last_seen_at, as Laravel's database handler writes
-// last_activity on every save.
+// request is inserted as a guest's (only Login attaches a user). The update
+// never clears a stored TwoFactorOK, so a request that loaded the session
+// before the challenge passed cannot undo the pass by saving late (D58);
+// nothing clears it on the same row: Login makes a new row and Invalidate
+// deletes it. Every commit moves last_seen_at, as Laravel's database
+// handler writes last_activity on every save.
 func (s *Store) Commit(ctx context.Context, w http.ResponseWriter, sess *Session, https bool) error {
 	now := s.o.Now()
 	sess.data.age()
@@ -197,6 +201,28 @@ func (s *Store) Login(tx *store.Tx, sess *Session, userID, authEpoch int64) erro
 		return err
 	}
 	sess.loaded = true
+	return nil
+}
+
+// ErrEpochMoved is MoveEpoch's refusal: the session's row is not at the
+// epoch just before the revocation (an earlier revocation made it stale),
+// is not signed in as sess.UserID, or is gone.
+var ErrEpochMoved = errors.New("session: the session is not at the epoch before the revocation")
+
+// MoveEpoch moves the acting session to the epoch a revocation returned,
+// inside that revocation's Write (auth.Revoke's Keep), only from epoch-1:
+// a session an earlier revocation killed is ErrEpochMoved and stays dead.
+// Commit never writes auth_epoch, so this is the only way a signed-in
+// session's epoch changes.
+func (s *Store) MoveEpoch(tx *store.Tx, sess *Session, epoch int64) error {
+	moved, err := store.SetSessionAuthEpoch(tx.Context(), tx, sess.hash, sess.UserID, epoch)
+	if err != nil {
+		return err
+	}
+	if !moved {
+		return ErrEpochMoved
+	}
+	sess.AuthEpoch = epoch
 	return nil
 }
 

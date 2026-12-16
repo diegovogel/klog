@@ -32,6 +32,13 @@ func client(t *testing.T, a *testkit.App, rows ...web.Route) *testkit.Client {
 	return testkit.NewClient(t, a, server(t, a, rows...))
 }
 
+// probeClient is a client over a server with the /probe row, the
+// stand-in for GET / (web.ProbeRow).
+func probeClient(t *testing.T, a *testkit.App) *testkit.Client {
+	t.Helper()
+	return client(t, a, web.ProbeRow())
+}
+
 // golden reads data of testdata/golden/name into v.
 func golden(t *testing.T, name string, v any) {
 	t.Helper()

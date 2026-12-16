@@ -47,6 +47,15 @@ func TestSessions_InsertReadUpdateDelete(t *testing.T) {
 		t.Fatalf("after update %+v", got)
 	}
 
+	// A passed challenge stays passed: a late save of a copy loaded before
+	// the pass writes everything else but not two_factor_ok = 0 (D58).
+	stale := upd
+	stale.TwoFactorOK, stale.CSRFToken, stale.LastSeenAt = false, "token3", 300
+	writeTx(t, db, func(ctx context.Context, tx *store.Tx) error { return store.UpdateSession(ctx, tx, stale) })
+	if got, _ := sessionRow(t, db, row.IDHash); !got.TwoFactorOK || got.CSRFToken != "token3" || got.LastSeenAt != 300 {
+		t.Fatalf("after a stale update %+v", got)
+	}
+
 	// An update of a row that is gone does not bring it back.
 	writeTx(t, db, func(ctx context.Context, tx *store.Tx) error { return store.DeleteSession(ctx, tx, row.IDHash) })
 	writeTx(t, db, func(ctx context.Context, tx *store.Tx) error { return store.UpdateSession(ctx, tx, upd) })

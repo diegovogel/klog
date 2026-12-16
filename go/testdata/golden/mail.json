@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "generator": "go run ./tools/golden",
+    "script": "go/tools/golden/php/mail.php",
+    "php_version": "8.5.13",
+    "pcre_version": "10.44 2024-06-07",
+    "lc_ctype": "C",
+    "packages": {
+      "laravel/framework": "v12.77.0",
+      "nesbot/carbon": "3.15.2",
+      "symfony/mailer": "v7.4.24",
+      "symfony/mime": "v7.4.24"
+    },
+    "sources": {
+      "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
+      "app/Http/Controllers/Auth/TwoFactorChallengeController.php": "f2f9a140e37328d52d904cbe9098797fc2f3531def3000bd1f5389835cb332ed",
+      "app/Mail/TwoFactorCodeMail.php": "42f1df7d8269115ddb2416d110b1f9114b0d4a2cf8f55cc12a25a815f0c64f1e",
+      "app/Mail/UserInvited.php": "9e1624a2336681c751b6dab1d3251855155adb7a4a3ec780aa9200be4d1ebf49",
+      "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
+      "app/Models/UserInvite.php": "47846476cae0e780fa0356db37c251f3a591f9dd98112645f8bde9a838cb419a",
+      "app/Services/UserInviteService.php": "e62250b918590a6b2df2719deb4a56f9569630f3c2df8b5720b56faed443f1de",
+      "config/app.php": "78dcd36b226fd7b24057cb95f567cb6e96561c2406653892d8aef6dcea8461e4",
+      "config/klog.php": "6fc0bc7a3f57310f77566c2cef1a8e375dac6c747d7be34b0ff31fb61bbfd790",
+      "config/mail.php": "825c4b149f2fe412a2e37199794e7c05df7ed86fb51811777faf80238f748aae",
+      "database/migrations/0001_01_01_000000_create_users_table.php": "10d79883bc08ce46510f9ad8b1830b4d06d586dc56ae2c8bac3b3e491f69a90f",
+      "database/migrations/0001_01_01_000001_create_cache_table.php": "20f769d3c11748c1cc42c41cd3789b0b9b2cd0db44ee22d378addac3ff8aed4f",
+      "database/migrations/0001_01_01_000002_create_jobs_table.php": "7c9c712adf4091c87bf2612f4d0dccdfa1df4501553e4ac068b83d7bd5462fa5",
+      "database/migrations/2026_01_20_181957_create_media_table.php": "97a89c8d3c4b9cff5b22590868160a45a48e1005bb97df5610e9746f948dadfd",
+      "database/migrations/2026_01_22_021702_create_memories_table.php": "a9dcc17fa2615974a534507c1d3772f4461733d21aa21e18bd31946c4ebade2a",
+      "database/migrations/2026_01_22_195311_create_web_clippings_table.php": "90de3678292e34d5f9a9d63c0bac5f1f1e4d70cb584885fc523da695c5397f9d",
+      "database/migrations/2026_01_24_020934_create_tags_table.php": "f87d61ec32dfcbb13de95717aece3f1f261716d9f58d71e3104258eb1ec57120",
+      "database/migrations/2026_01_24_021810_create_memory_tag_table.php": "b1203d738eb42013e3437131e474f5b783d10a082b5fa208754cb62b57abd84e",
+      "database/migrations/2026_01_28_035600_drop_type_column_from_memories_table.php": "491e555d49d6505537da2b197033c4b8d837f6e31420f79da9cdfd87e9de20ef",
+      "database/migrations/2026_02_13_022708_add_captured_at_to_media.php": "c19d11e6a1eadee016ddb75df40c6d66f3b5330600c4ef1e26ff762b80841503",
+      "database/migrations/2026_02_13_023826_add_memory_date_to_memories.php": "1a571cfc26774b29ac669310a497505f26c00f9e662091e0d7fb397b29869276",
+      "database/migrations/2026_02_21_040311_add_content_columns_to_web_clippings_table.php": "0ee43fa842a8addd4b082324e0d61c2f39875196d6ff41fc4bf0d4e98d940d8b",
+      "database/migrations/2026_02_27_034008_create_app_settings_table.php": "284ddf8de68b472694e2119df5aa1b8f228370054924bef7deeb76b7fbce10df",
+      "database/migrations/2026_03_07_022824_add_two_factor_columns_to_users_table.php": "ae4df43e78cce8d8133d7dc45b9ace43515355a38dfe0a1aafff47b37c8570d1",
+      "database/migrations/2026_03_13_010000_create_upload_sessions_table.php": "a047a587c09b2cd2af6ef1718f87bc535bd9dddba850838337365e4954bb85ac",
+      "database/migrations/2026_03_14_051720_add_processing_status_to_media_table.php": "222fd25ccbcb23930df4a418a0b5ad39e47b06ecc9190acd76cef66a34ea644c",
+      "database/migrations/2026_03_28_162128_create_child_memory_table.php": "e46d076a093bb0b9b09d30716c013db01a2f221f7a1f44b27c919781d5b8d1ad",
+      "database/migrations/2026_03_28_162128_create_children_table.php": "292731677cc66267ec3493b78b95293bec76603ba43bf7bbe1da2d6f3a9d53a8",
+      "database/migrations/2026_04_12_020118_add_user_id_to_memories_table.php": "5325896e8bd88ab215a1bd8dfa258ff7729aba5b18fb31bfcc3ed80211da4d90",
+      "database/migrations/2026_04_12_025110_create_memories_fts_table.php": "eb79f4b8b59e51ade49ffc2d0f3d499e62a3bff5e931e81c077866f7cbf0de30",
+      "database/migrations/2026_04_17_023554_create_two_factor_remembered_devices_table.php": "7dbc5dab641093f9fc9098066ec67dc36ec6d8f585ed38f5baaf53d5a965c575",
+      "database/migrations/2026_04_17_025601_add_role_to_users_table.php": "ea4c6472989c0774fe972f31531fc77ad5e83bf8de5de669c7a51843567eae13",
+      "database/migrations/2026_04_25_000752_add_deactivated_at_to_users_table.php": "408c3f9e69ea4889715d3f75048051f166bef3193273734317759cce2395a3ee",
+      "database/migrations/2026_04_25_000752_create_user_invites_table.php": "2f6ff4c3bb7dc21e480513ad4fe3c6f103c18b6605da80380f11f8efcdb21536",
+      "database/migrations/2026_04_25_013217_add_session_invalidated_at_to_users_table.php": "c314036d843767285fd607ade9a686861070c43757ebbfa2f38ce7a9e2f7fdac",
+      "database/migrations/2026_12_14_234722_strip_attributes_from_web_clipping_content.php": "453a4fbfb5134449488b24784c43bc79f92b87b68b6e2b5450eecd542821efed",
+      "database/migrations/2026_12_16_110115_add_session_epoch_to_users_table.php": "c7a9c8c17a0ac8de9e5fd2963373ffa75b58566cda29082bbcf7c8773cb9ea64",
+      "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
+      "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
+      "go/tools/golden/php/mail.php": "63bc9d1beb5b833824806aaf946cf42d96fcd0b6b9b8566fc8880402d2f5feed",
+      "resources/views/emails/two-factor-code.blade.php": "3552db368764165b5edd7fe40c5625bfb2b65159116bb875dec923120fd381db",
+      "resources/views/emails/user-invited.blade.php": "4db66104d0009c6b24edac2ec183790eb331c711db077a877ff7f8a3549bbd04",
+      "routes/web.php": "b3d1c4437649ae147bef667fb496b647665132d867fff0ae801b4645b6a21cf3"
+    }
+  },
+  "data": {
+    "two_factor_code": [
+      {"name":"Ada Lovelace","code":"012345","to":[{"address":"ada@example.com","name":"Ada Lovelace"}],"cc":[],"bcc":[],"subject":"Klog — Your verification code","html":"<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n    <h2>Your verification code</h2>\n\n    <p style=\"font-size: 32px; font-weight: bold; letter-spacing: 8px; background: #f3f4f6; padding: 16px 24px; border-radius: 4px; display: inline-block;\">012345</p>\n\n    <p>This code expires in 10 minutes.</p>\n\n    <p style=\"color: #6b7280; font-size: 13px;\">If you did not request this code, you can safely ignore this email. Someone may have entered your email address by mistake.</p>\n\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"color: #6b7280; font-size: 12px;\">\n        Sent from Klog at http://localhost\n    </p>\n</body>\n</html>\n","has_text":false},
+      {"name":"Zoë O'Brien <b>","code":"987654","to":[{"address":"zoe@example.com","name":"Zoë O'Brien <b>"}],"cc":[],"bcc":[],"subject":"Klog — Your verification code","html":"<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n    <h2>Your verification code</h2>\n\n    <p style=\"font-size: 32px; font-weight: bold; letter-spacing: 8px; background: #f3f4f6; padding: 16px 24px; border-radius: 4px; display: inline-block;\">987654</p>\n\n    <p>This code expires in 10 minutes.</p>\n\n    <p style=\"color: #6b7280; font-size: 13px;\">If you did not request this code, you can safely ignore this email. Someone may have entered your email address by mistake.</p>\n\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"color: #6b7280; font-size: 12px;\">\n        Sent from Klog at http://localhost\n    </p>\n</body>\n</html>\n","has_text":false}
+    ],
+    "user_invited": [
+      {"case":"whole second","now":"2026-12-16 12:00:00.000000","name":"Grace Hopper","token":"17e1e9d467955a3d2be1e90a2cf87f24e6b0641cc77dde7d74c9593f3fe1cc02","expires_at":"2026-12-18 12:00:00","to":[{"address":"grace@example.com","name":""}],"cc":[],"bcc":[],"subject":"You've been invited to Klog","html":"<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n    <h2>You've been invited to Klog</h2>\n\n    <p>Hi Grace Hopper,</p>\n\n    <p>An admin has invited you to Klog. Click the link below to set your password and log in.</p>\n\n    <p>\n        <a href=\"http://localhost/invites/17e1e9d467955a3d2be1e90a2cf87f24e6b0641cc77dde7d74c9593f3fe1cc02\"\n           style=\"background: #b45a35; color: #fff; padding: 12px 20px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: 600;\">\n            Accept invitation\n        </a>\n    </p>\n\n    <p style=\"color: #6b7280; font-size: 13px;\">\n        Or copy this URL into your browser: <br>\n        <a href=\"http://localhost/invites/17e1e9d467955a3d2be1e90a2cf87f24e6b0641cc77dde7d74c9593f3fe1cc02\">http://localhost/invites/17e1e9d467955a3d2be1e90a2cf87f24e6b0641cc77dde7d74c9593f3fe1cc02</a>\n    </p>\n\n    <p>This invitation expires 2 days from now (Fri, Dec 18, 2026 12:00 PM).</p>\n\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"color: #6b7280; font-size: 12px;\">\n        Sent from Klog at http://localhost\n    </p>\n</body>\n</html>\n","has_text":false},
+      {"case":"sub-second","now":"2026-12-16 12:00:00.250000","name":"Grace Hopper","token":"b3c6728e5dbbe3a1019bc0896d358e483cab7ccfc82ed8f2365f43e0d1f793f2","expires_at":"2026-12-18 12:00:00","to":[{"address":"grace2@example.com","name":""}],"cc":[],"bcc":[],"subject":"You've been invited to Klog","html":"<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n    <h2>You've been invited to Klog</h2>\n\n    <p>Hi Grace Hopper,</p>\n\n    <p>An admin has invited you to Klog. Click the link below to set your password and log in.</p>\n\n    <p>\n        <a href=\"http://localhost/invites/b3c6728e5dbbe3a1019bc0896d358e483cab7ccfc82ed8f2365f43e0d1f793f2\"\n           style=\"background: #b45a35; color: #fff; padding: 12px 20px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: 600;\">\n            Accept invitation\n        </a>\n    </p>\n\n    <p style=\"color: #6b7280; font-size: 13px;\">\n        Or copy this URL into your browser: <br>\n        <a href=\"http://localhost/invites/b3c6728e5dbbe3a1019bc0896d358e483cab7ccfc82ed8f2365f43e0d1f793f2\">http://localhost/invites/b3c6728e5dbbe3a1019bc0896d358e483cab7ccfc82ed8f2365f43e0d1f793f2</a>\n    </p>\n\n    <p>This invitation expires 1 day from now (Fri, Dec 18, 2026 12:00 PM).</p>\n\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"color: #6b7280; font-size: 12px;\">\n        Sent from Klog at http://localhost\n    </p>\n</body>\n</html>\n","has_text":false},
+      {"case":"name to escape","now":"2026-12-16 23:30:00.500000","name":"Zoë O'Brien <b>&</b>","token":"288ed0206d4899a031cfd7eacad971ff4944838494f41c1bd37429e7ae48a6a7","expires_at":"2026-12-18 23:30:00","to":[{"address":"zoe.invite@example.com","name":""}],"cc":[],"bcc":[],"subject":"You've been invited to Klog","html":"<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"></head>\n<body style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;\">\n    <h2>You've been invited to Klog</h2>\n\n    <p>Hi Zoë O&#039;Brien &lt;b&gt;&amp;&lt;/b&gt;,</p>\n\n    <p>An admin has invited you to Klog. Click the link below to set your password and log in.</p>\n\n    <p>\n        <a href=\"http://localhost/invites/288ed0206d4899a031cfd7eacad971ff4944838494f41c1bd37429e7ae48a6a7\"\n           style=\"background: #b45a35; color: #fff; padding: 12px 20px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: 600;\">\n            Accept invitation\n        </a>\n    </p>\n\n    <p style=\"color: #6b7280; font-size: 13px;\">\n        Or copy this URL into your browser: <br>\n        <a href=\"http://localhost/invites/288ed0206d4899a031cfd7eacad971ff4944838494f41c1bd37429e7ae48a6a7\">http://localhost/invites/288ed0206d4899a031cfd7eacad971ff4944838494f41c1bd37429e7ae48a6a7</a>\n    </p>\n\n    <p>This invitation expires 1 day from now (Fri, Dec 18, 2026 11:30 PM).</p>\n\n    <hr style=\"border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;\">\n    <p style=\"color: #6b7280; font-size: 12px;\">\n        Sent from Klog at http://localhost\n    </p>\n</body>\n</html>\n","has_text":false}
+    ]
+  }
+}

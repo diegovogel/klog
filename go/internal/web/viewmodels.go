@@ -89,6 +89,23 @@ type LoginPage struct {
 	DemoEmail, DemoPassword string
 }
 
+// ChallengePage is auth/two-factor-challenge. Email is the email method
+// (the code was mailed, and the page offers a resend); otherwise the code
+// comes from an authenticator app. RememberDays is the remembered-device
+// duration the checkbox names.
+type ChallengePage struct {
+	Page
+	Email        bool
+	RememberDays int
+}
+
+// AcceptInvitePage is auth/accept-invite: the invite's token, and its
+// user's email and name (the name field's default).
+type AcceptInvitePage struct {
+	Page
+	Token, Email, Name string
+}
+
 // OfflinePage is offline.
 type OfflinePage struct{ Page }
 

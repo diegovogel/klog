@@ -1,0 +1,110 @@
+{{define "title"}}Two-Factor Authentication - {{.AppName}}{{end}}
+{{- define "content"}}
+    <div class="login-page">
+        <div class="login-card">
+            <div class="login-card__header">
+                <h1 class="login-card__logo">{{.AppName}}</h1>
+                <p class="login-card__tagline" id="instructions">
+                    {{if .Email}}
+                        A verification code has been sent to your email.
+                    {{else}}
+                        Enter the code from your authenticator app.
+                    {{end}}
+                </p>
+            </div>
+
+            {{if .Flash.Status}}
+                <div class="alert alert--success">{{.Flash.Status}}</div>
+            {{end}}
+
+            <form method="POST"
+                  action="{{route "two-factor.verify"}}"
+                  id="challenge-form">
+                <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+
+                <div class="form-group" id="code-fields">
+                    <label for="code" class="form-label" id="code-label">Verification code</label>
+                    <input
+                        id="code"
+                        name="code"
+                        type="text"
+                        class="form-input"
+                        inputmode="numeric"
+                        autocomplete="one-time-code"
+                        required
+                        autofocus
+                    >
+                    {{if .Errors.Has "code"}}
+                    <p class="form-error">{{.Errors.First "code"}}</p>
+                    {{end}}
+                </div>
+
+                <input type="hidden" name="recovery" id="recovery-input" value="0">
+
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="remember" value="1">
+                        Remember this device for {{.RememberDays}} days
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn--primary btn--block">Verify</button>
+            </form>
+
+            <div class="link-row">
+                {{if .Email}}
+                    <form method="POST" action="{{route "two-factor.resend"}}" style="display: inline;">
+                        <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+                        <button type="submit" class="btn btn--ghost btn--sm">Resend code</button>
+                    </form>
+                    &middot;
+                {{end}}
+                <a href="#" id="toggle-recovery" class="btn btn--ghost btn--sm">Use a recovery code</a>
+            </div>
+
+            <div class="link-row">
+                <form method="POST" action="{{route "logout"}}" style="display: inline;">
+                    <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+                    <button type="submit" class="btn btn--ghost btn--sm">Log out</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('toggle-recovery').addEventListener('click', function (e) {
+            e.preventDefault();
+            const recoveryInput = document.getElementById('recovery-input');
+            const codeLabel = document.getElementById('code-label');
+            const codeInput = document.getElementById('code');
+            const instructions = document.getElementById('instructions');
+
+            if (recoveryInput.value === '0') {
+                recoveryInput.value = '1';
+                codeLabel.textContent = 'Recovery code';
+                codeInput.placeholder = 'XXXXX-XXXXX';
+                codeInput.inputMode = 'text';
+                codeInput.autocomplete = 'off';
+                instructions.textContent = 'Enter one of your recovery codes.';
+                this.textContent = 'Use verification code';
+            } else {
+                recoveryInput.value = '0';
+                codeLabel.textContent = 'Verification code';
+                codeInput.placeholder = '';
+                codeInput.inputMode = 'numeric';
+                codeInput.autocomplete = 'one-time-code';
+                {{- /* The sentence is literal script text in each branch, never a value printed into the script. */}}
+                instructions.textContent = {{if .Email}}
+                    'A verification code has been sent to your email.';
+                {{else}}
+                    'Enter the code from your authenticator app.';
+                {{end}}
+                this.textContent = 'Use a recovery code';
+            }
+
+            codeInput.value = '';
+            codeInput.focus();
+        });
+    </script>
+{{end}}
+{{- template "components/layouts/public" .}}

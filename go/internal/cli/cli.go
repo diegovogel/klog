@@ -24,10 +24,11 @@ type IO struct {
 	Env        []string
 }
 
-// StdIO is the process's own streams and environment. IsTerminal answers
-// false until the password prompts add the ioctl check (architecture 12).
+// StdIO is the process's own streams and environment. IsTerminal is the
+// terminal get-ioctl on stdin (architecture 12): /dev/null, a pipe or a file
+// is not one.
 func StdIO() IO {
-	return IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, IsTerminal: func() bool { return false }, Env: os.Environ()}
+	return IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, IsTerminal: func() bool { return isTerminal(os.Stdin.Fd()) }, Env: os.Environ()}
 }
 
 // Version is set at build time with -ldflags "-X github.com/diegovogel/klog/internal/cli.Version=...".
@@ -40,7 +41,10 @@ commands:
   config check                           print the effective configuration, secrets redacted
   backup DEST                            write a consistent copy of the database to DEST
   maintenance on|off                     turn maintenance mode on or off
-  import-laravel --from=DIR --to=DIR     import a stopped Laravel Klog into a new data folder`
+  import-laravel --from=DIR --to=DIR     import a stopped Laravel Klog into a new data folder
+  user create                            create a user (asks for name, email, password and role)
+  user reset-password                    set a user's password and sign out every device
+  user change-role EMAIL admin|member    change a user's role`
 
 // errUsage is a usage error: exit 2 with the usage text.
 var errUsage = errors.New("usage")
@@ -57,6 +61,7 @@ var commands = []command{
 	{"backup", runBackup},
 	{"maintenance", runMaintenance},
 	{"import-laravel", runImport},
+	{"user", runUser},
 }
 
 // environment is what every command gets: the streams, and the
@@ -89,20 +94,31 @@ func Main(ctx context.Context, args []string, stdio IO) int {
 		if c.name != name {
 			continue
 		}
-		err := c.run(ctx, env, rest)
-		switch {
-		case err == nil:
-			return 0
-		case errors.Is(err, errUsage):
-			fmt.Fprintln(stdio.Err, usageText)
-			return 2
-		default:
-			fmt.Fprintf(stdio.Err, "klog %s: %v\n", name, err)
-			return 1
-		}
+		return exitCode(stdio, name, c.run(ctx, env, rest))
 	}
 	fmt.Fprintln(stdio.Err, usageText)
 	return 2
+}
+
+// exitCode reports a command's error and returns its exit code. A printed
+// error (a PHP command's own refusal, or what PHP ends with an exception)
+// goes as it is to stdio.Out, where artisan prints both; anything else to
+// stdio.Err after the command name.
+func exitCode(stdio IO, name string, err error) int {
+	var shown printed
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errUsage):
+		fmt.Fprintln(stdio.Err, usageText)
+		return 2
+	case errors.As(err, &shown):
+		fmt.Fprintln(stdio.Out, shown)
+		return 1
+	default:
+		fmt.Fprintf(stdio.Err, "klog %s: %v\n", name, err)
+		return 1
+	}
 }
 
 // parseFlags parses a subcommand's flags; any error or leftover argument

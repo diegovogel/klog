@@ -202,8 +202,8 @@ Schema decisions (phase 3):
 - `schema_versions` has one row per applied schema file. `0001_init.sql` may still change until the first Go
   deployment. After that, every change is a new numbered file.
 - Ids are copied unchanged, and each `sqlite_sequence` value is carried over, so an id Laravel used is never reused.
-- The 2FA columns are re-sealed as `k1:` values bound to their row (`users.<column>:<id>`). A value that does not
-  decrypt stops the import before anything is written.
+- The 2FA columns are re-sealed as `k1:` values bound to their row (`users.<column>:<id>`). Every value that does
+  not decrypt is reported by user and column, nothing is written, and the import exits 1.
 - `two_factor_remembered_devices` and Laravel's `sessions` are not copied. Every device signs in and passes 2FA
   once after cutover.
 - The importer refuses a database whose `migrations` table differs from the Laravel migrations Go knows
@@ -503,5 +503,8 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - The clipping content fetch and the screenshot browser reached internal addresses, the address check missed
   several non-public ranges, and pinning tried only one address:
   [PR 53](https://github.com/diegovogel/klog/pull/53).
+- Old input that is an array where a page prints a text field (`email[]=a` on the login form, `name[]=a` on the
+  invite form) made the next page a 500: fixed for login in phase 3 and for the invite page in phase 4 (register
+  D45); the settings forms follow in phase 9.
 - Still to fix before their phase: the media bugs above (phase 6), and the rows of the architecture's defects
   register marked "Fix in PHP".

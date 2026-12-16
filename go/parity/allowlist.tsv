@@ -1,7 +1,8 @@
 # What the parity suite tolerates between the PHP and Go apps (architecture
 # 0 and 13.7): normalizations of values that differ by nature, transport-level
 # cases a proxy answers in front of both apps, and races between parallel
-# requests (D18 to D20, D35, D37), where a case asserts the invariant only.
+# requests (D18 to D20, D35, D37, D56 to D58), where a case asserts the
+# invariant only.
 # A behavior difference never gets a row: it is a planned difference or
 # waits for its PHP fix. The harness reads this file (harness.Allowlisted and
 # harness.SkipAllowlisted); a skipped case names its row id.

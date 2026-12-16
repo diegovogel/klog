@@ -18,11 +18,17 @@ FROM sessions WHERE id_hash = ?`
 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	// Never user_id or auth_epoch: only a login sets them (a fresh row) and
 	// only a revocation moves the epoch, so a slow request saving late
-	// cannot put an old value back (5.2).
-	updateSessionSQL         = `UPDATE sessions SET csrf_token = ?, data = ?, two_factor_ok = ?, last_seen_at = ? WHERE id_hash = ?`
+	// cannot put an old value back (5.2). two_factor_ok only rises: a
+	// request that loaded the session before the challenge passed cannot
+	// clear the pass when it saves late (D58). Only a new row (login) or a
+	// deleted one (logout, kick) starts it over.
+	updateSessionSQL         = `UPDATE sessions SET csrf_token = ?, data = ?, two_factor_ok = MAX(two_factor_ok, ?), last_seen_at = ? WHERE id_hash = ?`
 	deleteSessionSQL         = `DELETE FROM sessions WHERE id_hash = ?`
 	deleteUserSessionsSQL    = `DELETE FROM sessions WHERE user_id = ?`
 	deleteExpiredSessionsSQL = `DELETE FROM sessions WHERE last_seen_at <= ?`
+	// A revocation moves the acting session to the new epoch (auth.Revoke),
+	// only from the epoch just before it.
+	setSessionAuthEpochSQL = `UPDATE sessions SET auth_epoch = ?1 WHERE id_hash = ?2 AND auth_epoch = ?1 - 1 AND user_id = ?3`
 )
 
 // SessionRow is a sessions row. UserID is NULL for a guest.
@@ -60,7 +66,8 @@ func InsertSession(ctx context.Context, tx *Tx, r SessionRow) error {
 }
 
 // UpdateSession saves csrf_token, data, two_factor_ok and last_seen_at of
-// the row with r.IDHash. A row that is gone (logged out or deactivated
+// the row with r.IDHash; a stored two_factor_ok that is set stays set
+// whatever r says (D58). A row that is gone (logged out or deactivated
 // meanwhile) stays gone.
 func UpdateSession(ctx context.Context, tx *Tx, r SessionRow) error {
 	if _, err := tx.ExecContext(ctx, updateSessionSQL, r.CSRFToken, r.Data, r.TwoFactorOK, r.LastSeenAt, r.IDHash); err != nil {
@@ -95,4 +102,19 @@ func DeleteExpiredSessions(ctx context.Context, tx *Tx, before int64) (int64, er
 		return 0, fmt.Errorf("store: delete expired sessions: %w", err)
 	}
 	return res.RowsAffected()
+}
+
+// SetSessionAuthEpoch moves one session to epoch, inside the revocation's
+// Write, and reports whether it did: only a row of userID at epoch-1
+// moves. Only session.Store.MoveEpoch calls it.
+func SetSessionAuthEpoch(ctx context.Context, tx *Tx, idHash []byte, userID, epoch int64) (bool, error) {
+	res, err := tx.ExecContext(ctx, setSessionAuthEpochSQL, epoch, idHash, userID)
+	if err != nil {
+		return false, fmt.Errorf("store: move session epoch: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: move session epoch: %w", err)
+	}
+	return n == 1, nil
 }

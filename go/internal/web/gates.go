@@ -13,8 +13,8 @@ import (
 )
 
 // stepSession is StartSession and ShareErrorsFromSession: load or start the
-// session and resolve its user. A user row that is gone is a guest.
-// Remember-me cookies are phase 4 (5.3).
+// session and resolve its user. A user row that is gone is a guest. A
+// remember cookie is not looked at here (resolveRemember).
 func (s *Server) stepSession(_ http.ResponseWriter, rq *Request) error {
 	sess, err := s.d.Sessions.Load(rq.R.Context(), rq.R)
 	if err != nil {
@@ -35,6 +35,9 @@ func (s *Server) stepSession(_ http.ResponseWriter, rq *Request) error {
 
 // stepGuest is RedirectIfAuthenticated: a signed-in user goes to "/".
 func (s *Server) stepGuest(w http.ResponseWriter, rq *Request) error {
+	if err := s.resolveRemember(w, rq); err != nil {
+		return err
+	}
 	if rq.User == nil {
 		return nil
 	}
@@ -48,6 +51,9 @@ func (s *Server) stepGuest(w http.ResponseWriter, rq *Request) error {
 // otherwise Redirector::guest stores the intended URL (the full URL of a
 // GET, else the previous URL) and redirects to the login page.
 func (s *Server) stepAuth(w http.ResponseWriter, rq *Request) error {
+	if err := s.resolveRemember(w, rq); err != nil {
+		return err
+	}
 	if rq.User != nil {
 		return nil
 	}
@@ -71,6 +77,11 @@ func (s *Server) stepAuth(w http.ResponseWriter, rq *Request) error {
 // limiters are keyed by md5 of their name and the IP, and exist only in
 // demo mode (Limit::none() otherwise, which sends no headers).
 func (s *Server) stepThrottle(w http.ResponseWriter, rq *Request) error {
+	// The key is the user's id when there is one, so a remember cookie is
+	// resolved first, as Laravel's $request->user() does.
+	if err := s.resolveRemember(w, rq); err != nil {
+		return err
+	}
 	key, maxAttempts, apply, err := s.throttleKey(rq)
 	if err != nil || !apply {
 		return err
