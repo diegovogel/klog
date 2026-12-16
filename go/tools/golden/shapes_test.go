@@ -493,8 +493,46 @@ func TestGoldenMimeTypes_Shape(t *testing.T) {
 			}
 			StoreError *string `json:"store_error"`
 		}
+		Sniff []struct {
+			Name  string
+			Bytes gstr
+			Finfo string
+		}
+		ID3Reach []struct {
+			TagSize int `json:"tag_size"`
+			Finfo   string
+		} `json:"id3_reach"`
+		ID3Nesting []struct {
+			N           int
+			Finfo       any
+			GetMimeType any `json:"get_mime_type"`
+		} `json:"id3_nesting"`
+		Realistic []struct {
+			Kind   string
+			Count  int
+			SHA256 string `json:"sha256"`
+			Finfo  string
+			Others [][2]any
+		}
 	}
 	goldenData(t, "mimetypes.json", &g)
+	if len(g.Realistic) != 12 {
+		t.Fatalf("%d realistic kinds, want 12", len(g.Realistic))
+	}
+	for _, k := range g.Realistic {
+		if k.Count != 2000 || len(k.SHA256) != 64 || k.Finfo == "" || len(k.Others) >= k.Count {
+			t.Errorf("realistic %s: count %d, sha256 %q, finfo %q, %d others", k.Kind, k.Count, k.SHA256, k.Finfo, len(k.Others))
+		}
+	}
+	if len(g.Sniff) < 100 || len(g.ID3Reach) != 3 || len(g.ID3Nesting) != 2 {
+		t.Fatalf("%d sniff rows, %d id3_reach rows, %d id3_nesting rows", len(g.Sniff), len(g.ID3Reach), len(g.ID3Nesting))
+	}
+	if g.ID3Reach[1].Finfo != "audio/mpeg" || g.ID3Reach[2].Finfo != "application/octet-stream" {
+		t.Errorf("id3_reach: want the last frame libmagic reads detected and the next one not, got %+v", g.ID3Reach)
+	}
+	if g.ID3Nesting[0].Finfo != "audio/mpeg" || fmt.Sprint(g.ID3Nesting[1].Finfo) == "audio/mpeg" {
+		t.Errorf("id3_nesting: want 49 tags detected and 50 an error, got %+v", g.ID3Nesting)
+	}
 	if len(g.Table) != 14 || len(g.AcceptedValues) != 21 || len(g.Resolve) != len(g.Probes)*len(g.Probes) {
 		t.Fatalf("%d cases, %d accepted values, %d resolve rows for %d probes", len(g.Table), len(g.AcceptedValues), len(g.Resolve), len(g.Probes))
 	}

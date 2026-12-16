@@ -71,6 +71,20 @@ func Token(r io.Reader, n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
+// UUID4 returns a random version 4 UUID, the kind Str::uuid() writes
+// (media file names): 122 random bits with the version and variant fields
+// set, lowercase and hyphenated.
+func UUID4(r io.Reader) (string, error) {
+	var u [16]byte
+	if _, err := io.ReadFull(r, u[:]); err != nil {
+		return "", fmt.Errorf("secret: reading random bytes: %w", err)
+	}
+	u[6] = u[6]&0x0f | 0x40
+	u[8] = u[8]&0x3f | 0x80
+	// uuid.NewV4 would read crypto/rand, not r.
+	return uuid.UUID(u).String(), nil
+}
+
 // UUID7 returns a version 7 UUID for time t, the kind Laravel's HasUuids
 // writes (Str::uuid7, upload session ids): 48 bits of Unix milliseconds, then
 // random bits, with the version and variant fields set.
