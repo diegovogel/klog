@@ -9,6 +9,7 @@
       "laravel/framework": "v12.77.0"
     },
     "sources": {
+      "app/Auth/TimingSafeUserProvider.php": "4c99cddc6a841656b56cf485d6695fd1784f65e0fc544dba5c7acdb8ecbfaee2",
       "config/app.php": "78dcd36b226fd7b24057cb95f567cb6e96561c2406653892d8aef6dcea8461e4",
       "config/auth.php": "59c296d07af53551935f493955d85ba6f4d25fb3d6d47ca0a832ade8c6846714",
       "config/cache.php": "b8bcf382283330b94c0a602ff06452de819041ea709e28eea5065d51d1d7d085",
@@ -20,7 +21,7 @@
       "config/queue.php": "537816e28ae64c164e506031ebe8a295ff93f5aa4efaf20a3685e30bfa4bde6e",
       "config/services.php": "8258c4487eb1d73a97e569eb0e411e3f25368044812df4cba807860432be1d92",
       "config/session.php": "f2e75e189021597e29940c0859c00c3088ec591e403768fff5143c5687a80f59",
-      "go/tools/golden/php/bcrypt.php": "778aca7ea5077c048755ff82cb8db6a8cbe16134396947b66b4a3558d5af0f93",
+      "go/tools/golden/php/bcrypt.php": "a412f022fae2f696ee6b34fcf98c788b6f2b2909f61e668bfc20c903f9ea38f5",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27"
     }
@@ -69,6 +70,8 @@
       {"name":"73 bytes","password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","hash":"$2y$04$rNBNh/TF8CiHdQUEVPwTvOUmtKcY.ngW6g47vjCgFHM.Ng5dS5Rnq","password_verify":true,"laravel_check":true,"info_algo_name":"bcrypt"},
       {"name":"200 bytes","password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","hash":"$2y$04$rNBNh/TF8CiHdQUEVPwTvOUmtKcY.ngW6g47vjCgFHM.Ng5dS5Rnq","password_verify":true,"laravel_check":true,"info_algo_name":"bcrypt"},
       {"name":"71 bytes","password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","hash":"$2y$04$rNBNh/TF8CiHdQUEVPwTvOUmtKcY.ngW6g47vjCgFHM.Ng5dS5Rnq","password_verify":false,"laravel_check":false,"info_algo_name":"bcrypt"},
+      {"name":"NUL at byte 71","password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0000","hash":"$2y$04$rNBNh/TF8CiHdQUEVPwTvOUmtKcY.ngW6g47vjCgFHM.Ng5dS5Rnq","password_verify":false,"laravel_check":false,"info_algo_name":"bcrypt"},
+      {"name":"NUL past byte 72","password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0000y","hash":"$2y$04$rNBNh/TF8CiHdQUEVPwTvOUmtKcY.ngW6g47vjCgFHM.Ng5dS5Rnq","password_verify":true,"laravel_check":true,"info_algo_name":"bcrypt"},
       {"name":"2a prefix","password":"abc","hash":"$2a$04$VoQMRgXHP8hcyJK3giTxe.uWOGWMXlBustWBJFkQIAKeOATrRN1yu","password_verify":true,"laravel_check":{"error":{"class":"RuntimeException","message":"This password does not use the Bcrypt algorithm."}},"info_algo_name":"unknown"},
       {"name":"2b prefix","password":"abc","hash":"$2b$04$VoQMRgXHP8hcyJK3giTxe.uWOGWMXlBustWBJFkQIAKeOATrRN1yu","password_verify":true,"laravel_check":{"error":{"class":"RuntimeException","message":"This password does not use the Bcrypt algorithm."}},"info_algo_name":"unknown"},
       {"name":"2x prefix","password":"abc","hash":"$2x$04$VoQMRgXHP8hcyJK3giTxe.uWOGWMXlBustWBJFkQIAKeOATrRN1yu","password_verify":true,"laravel_check":{"error":{"class":"RuntimeException","message":"This password does not use the Bcrypt algorithm."}},"info_algo_name":"unknown"},
@@ -117,6 +120,12 @@
           "message": "Bcrypt hashing not supported."
         }
       }
-    }
+    },
+    "nul_positions": [
+      {"password":"\u0000abc","bytes":4,"laravel_make":{"error":{"class":"RuntimeException","message":"Bcrypt hashing not supported."}}},
+      {"password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0000","bytes":72,"laravel_make":{"error":{"class":"RuntimeException","message":"Bcrypt hashing not supported."}}},
+      {"password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0000","bytes":73,"laravel_make":{"error":{"class":"RuntimeException","message":"Bcrypt hashing not supported."}}},
+      {"password":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0000y","bytes":102,"laravel_make":{"error":{"class":"RuntimeException","message":"Bcrypt hashing not supported."}}}
+    ]
   }
 }

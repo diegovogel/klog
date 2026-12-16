@@ -18,12 +18,15 @@
 // which with the default hashing config (verify on) refuses any hash that
 // password_get_info does not call bcrypt, $2a$ and $2b$ included, by throwing.
 // "needs_rehash" is password_needs_rehash at each cost. "nul" is what a NUL
-// byte in a password does to password_hash and to Hash::make.
+// byte in a password does to password_hash and to Hash::make, and
+// "nul_positions" shows that a NUL anywhere in the input is refused, past
+// byte 72 too: the check runs before the 72-byte cut.
 
 declare(strict_types=1);
 
 require_once __DIR__.'/lib.php';
 
+use App\Auth\TimingSafeUserProvider;
 use Illuminate\Support\Facades\Hash;
 
 /**
@@ -111,6 +114,8 @@ return golden_script(function (): array {
         }
     }
 
+    // TimingSafeUserProvider compares an unknown email against this hash.
+    $dummy = (new ReflectionClassConstant(TimingSafeUserProvider::class, 'DUMMY_HASH'))->getValue();
     $abc = bcrypt_crypt('abc', 4, 'verify abc');
     $a = bcrypt_crypt('a', 4, 'verify a');
     $empty = bcrypt_crypt('', 4, 'verify empty');
@@ -130,6 +135,8 @@ return golden_script(function (): array {
         ['name' => '73 bytes', 'password' => str_repeat('x', 73), 'hash' => $long],
         ['name' => '200 bytes', 'password' => str_repeat('x', 200), 'hash' => $long],
         ['name' => '71 bytes', 'password' => str_repeat('x', 71), 'hash' => $long],
+        ['name' => 'NUL at byte 71', 'password' => str_repeat('x', 71)."\0", 'hash' => $long],
+        ['name' => 'NUL past byte 72', 'password' => str_repeat('x', 72)."\0y", 'hash' => $long],
         ['name' => '2a prefix', 'password' => 'abc', 'hash' => $prefixed('$2a$', $abc)],
         ['name' => '2b prefix', 'password' => 'abc', 'hash' => $prefixed('$2b$', $abc)],
         ['name' => '2x prefix', 'password' => 'abc', 'hash' => $prefixed('$2x$', $abc)],
@@ -137,7 +144,7 @@ return golden_script(function (): array {
         ['name' => 'empty hash', 'password' => 'abc', 'hash' => ''],
         ['name' => 'not a hash', 'password' => 'abc', 'hash' => 'not a hash'],
         ['name' => 'truncated hash', 'password' => 'abc', 'hash' => substr($abc, 0, 59)],
-        ['name' => 'the dummy hash', 'password' => 'timing-safe-dummy-password', 'hash' => '$2y$12$VgFDhC3F6UNR3oaBrUaSzuGWYMny/nWn7mOSkNf8l7qEWDi3d1VyS'],
+        ['name' => 'the dummy hash', 'password' => 'timing-safe-dummy-password', 'hash' => $dummy],
     ];
     $verify = [];
     foreach ($cases as $c) {
@@ -157,7 +164,7 @@ return golden_script(function (): array {
         bcrypt_crypt('rehash', 12, 'rehash 12'),
         $prefixed('$2a$', bcrypt_crypt('rehash', 12, 'rehash 12')),
         $prefixed('$2b$', bcrypt_crypt('rehash', 12, 'rehash 12')),
-        '$2y$12$VgFDhC3F6UNR3oaBrUaSzuGWYMny/nWn7mOSkNf8l7qEWDi3d1VyS',
+        $dummy,
         '',
         'not a hash',
     ];
@@ -180,5 +187,10 @@ return golden_script(function (): array {
             'password_hash' => bcrypt_outcome(fn () => password_hash("a\0b", PASSWORD_BCRYPT, ['cost' => 4])),
             'laravel_make' => bcrypt_outcome(fn () => Hash::make("a\0b", ['rounds' => 4])),
         ],
+        'nul_positions' => array_map(fn (string $pw): array => [
+            'password' => golden_str($pw),
+            'bytes' => strlen($pw),
+            'laravel_make' => bcrypt_outcome(fn () => Hash::make($pw, ['rounds' => 4])),
+        ], ["\0abc", str_repeat('x', 71)."\0", str_repeat('x', 72)."\0", str_repeat('x', 100)."\0y"]),
     ];
 });

@@ -181,8 +181,9 @@ var generators = []generator{
 		script: "bcrypt.php",
 		// password_hash, password_verify and crypt are PHP's; the app has no
 		// config/hashing.php, so the framework's defaults and its
-		// BcryptHasher decide the rest.
-		sources:  globs("config/*.php", "go/tools/golden/php/lib.php"),
+		// BcryptHasher decide the rest. TimingSafeUserProvider holds the
+		// dummy hash an unknown email is compared against.
+		sources:  globs("config/*.php", "app/Auth/TimingSafeUserProvider.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework"},
 	},
 	{

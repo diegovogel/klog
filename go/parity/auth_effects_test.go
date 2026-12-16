@@ -285,6 +285,12 @@ func TestAuth_BadRememberCookieLeftAlone(t *testing.T) {
 	// Well formed, but remember_token is another one now.
 	app.SQL(fmt.Sprintf("UPDATE users SET remember_token = 'another-token-another-token-another-token-another-token-12' WHERE id = %d", id))
 	refused("token changed", cookie)
+
+	// Well formed, but no token is stored: refused before any comparison.
+	app.SQL(fmt.Sprintf("UPDATE users SET remember_token = NULL WHERE id = %d", id))
+	refused("token NULL", cookie)
+	app.SQL(fmt.Sprintf("UPDATE users SET remember_token = '' WHERE id = %d", id))
+	refused("token empty", cookie)
 }
 
 // /offline is outside every step that resolves the user: a request there with
@@ -314,6 +320,13 @@ func TestAuth_RememberCookieOnlyNeverReachesOffline(t *testing.T) {
 	r := getWithCookie(t, app, c, "/offline", cookie)
 	wantStatus(t, r, 200)
 	wantNoRememberCookie(t, "offline", r)
+	// /offline starts a session (klog-session on PHP, klog_session on Go), so
+	// the probe below reads that session and not a fresh one.
+	if !slices.ContainsFunc((&http.Response{Header: r.Header}).Cookies(), func(ck *http.Cookie) bool {
+		return (ck.Name == "klog-session" || ck.Name == "klog_session") && ck.Value != ""
+	}) {
+		t.Fatalf("/offline started no session: %q", r.Header.Values("Set-Cookie"))
+	}
 	wantRedirect(t, c.Get(signedInProbe), "/login") // the session /offline started holds no user
 	if got := app.SQL("SELECT count(*) FROM sessions WHERE user_id IS NOT NULL"); got != signedIn {
 		t.Errorf("signed-in sessions went from %s to %s", signedIn, got)
@@ -323,7 +336,8 @@ func TestAuth_RememberCookieOnlyNeverReachesOffline(t *testing.T) {
 
 // Accepting an invite writes the name, the password and updated_at, marks
 // the invite accepted, and signs in at the row's epoch; the revocation
-// columns and remember_token stay as they were.
+// columns and remember_token stay as they were. The epoch starts above 0, so
+// a login stamped with any other epoch is kicked by the probe.
 func TestAuth_InviteAccept(t *testing.T) {
 	harness.GoFrom(t, 4)
 	t.Parallel()
@@ -332,6 +346,7 @@ func TestAuth_InviteAccept(t *testing.T) {
 	token := strings.Repeat("k", 32) + strings.Repeat("7", 32)
 	app.SQL(fmt.Sprintf(`INSERT INTO user_invites (user_id, token, expires_at, created_at, updated_at)
 VALUES (%d, '%s', datetime('now', '+2 days'), '2020-01-01 00:00:00', '2020-01-01 00:00:00')`, id, token))
+	app.SQL(fmt.Sprintf("UPDATE users SET session_epoch = 2, session_invalidated_at = '2020-01-02 00:00:00' WHERE id = %d", id))
 	backdate(t, app, id)
 	before := snapshotUser(t, app, id)
 
