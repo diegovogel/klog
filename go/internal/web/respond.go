@@ -2,9 +2,11 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"html"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -349,7 +351,7 @@ func normalizeQuery(raw string) string {
 	if raw == "" {
 		return ""
 	}
-	in, _ := validate.ParseQuery(raw, validate.DefaultLimits)
+	in, _ := validate.ParseSymfonyQuery(raw, validate.DefaultLimits)
 	entries := in.Entries()
 	slices.SortStableFunc(entries, func(a, b validate.Entry) int { return phpKeyCompare(a.Key, b.Key) })
 	var parts []string
@@ -359,21 +361,101 @@ func normalizeQuery(raw string) string {
 	return strings.Join(parts, "&")
 }
 
-// phpKeyCompare is ksort's order of PHP array keys: integer keys compare
-// as numbers with each other, everything else as strings.
+// phpKeyCompare is ksort's order of PHP array keys
+// (php_array_key_compare_unstable_i): two integer keys compare as numbers,
+// two string keys as zendi_smart_strcmp (as numbers when both are numeric
+// strings), and an integer with a string as zend_compare (as numbers when the
+// string is numeric, else as strings).
 func phpKeyCompare(a, b string) int {
-	ai, aerr := strconv.ParseInt(a, 10, 64)
-	bi, berr := strconv.ParseInt(b, 10, 64)
-	if aerr == nil && berr == nil && strconv.FormatInt(ai, 10) == a && strconv.FormatInt(bi, 10) == b {
-		switch {
-		case ai < bi:
-			return -1
-		case ai > bi:
-			return 1
-		}
-		return 0
+	ai, aInt := arrayIntKey(a)
+	bi, bInt := arrayIntKey(b)
+	switch {
+	case aInt && bInt:
+		return cmp.Compare(ai, bi)
+	case aInt:
+		return compareLongToString(ai, b)
+	case bInt:
+		return -compareLongToString(bi, a)
 	}
-	return strings.Compare(a, b)
+	return smartStrcmp(a, b)
+}
+
+// arrayIntKey reports whether PHP stores s as an integer array key: a
+// canonical decimal integer in range.
+func arrayIntKey(s string) (int64, bool) {
+	n, err := strconv.ParseInt(s, 10, 64)
+	return n, err == nil && strconv.FormatInt(n, 10) == s
+}
+
+// compare_longs_to_string.
+func compareLongToString(l int64, s string) int {
+	switch n := phpNumeric(s); {
+	case n.isLong:
+		return cmp.Compare(l, n.l)
+	case n.ok:
+		return cmp.Compare(float64(l), n.d)
+	}
+	return strings.Compare(strconv.FormatInt(l, 10), s)
+}
+
+// zendi_smart_strcmp.
+func smartStrcmp(a, b string) int {
+	na, nb := phpNumeric(a), phpNumeric(b)
+	if !na.ok || !nb.ok || na.oflow != 0 && na.oflow == nb.oflow && na.d-nb.d == 0 {
+		return strings.Compare(a, b)
+	}
+	if na.isLong && nb.isLong {
+		return cmp.Compare(na.l, nb.l)
+	}
+	da, db := na.d, nb.d
+	switch {
+	case na.isLong:
+		if nb.oflow != 0 {
+			return -nb.oflow
+		}
+		da = float64(na.l)
+	case nb.isLong:
+		if na.oflow != 0 {
+			return na.oflow
+		}
+		db = float64(nb.l)
+	case da == db && math.IsInf(da, 0):
+		return strings.Compare(a, b)
+	}
+	return cmp.Compare(da, db)
+}
+
+// numeric is what is_numeric_string found in a string.
+type numeric struct {
+	ok, isLong bool
+	l          int64
+	d          float64
+	oflow      int // an integer past int64's range: its sign
+}
+
+// phpNumericRE is PHP 8's numeric string: optional leading and trailing
+// whitespace around a decimal integer or float, exponent allowed.
+var phpNumericRE = regexp.MustCompile(`^[ \t\n\r\v\f]*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[ \t\n\r\v\f]*$`)
+
+// phpNumeric is is_numeric_string without errors allowed.
+func phpNumeric(s string) numeric {
+	m := phpNumericRE.FindStringSubmatch(s)
+	if m == nil {
+		return numeric{}
+	}
+	num := m[1]
+	d, _ := strconv.ParseFloat(num, 64)
+	if !strings.ContainsAny(num, ".eE") {
+		if l, err := strconv.ParseInt(num, 10, 64); err == nil {
+			return numeric{ok: true, isLong: true, l: l}
+		}
+		oflow := 1
+		if num[0] == '-' {
+			oflow = -1
+		}
+		return numeric{ok: true, d: d, oflow: oflow}
+	}
+	return numeric{ok: true, d: d}
 }
 
 // buildQuery is http_build_query with PHP_QUERY_RFC3986.

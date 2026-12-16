@@ -118,6 +118,45 @@ func TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly(
 	wantRedirect(t, r, "/")
 }
 
+// The session's previous URL is fullUrl(), whose query string Symfony's
+// normalizeQueryString rebuilds: HeaderUtils::parseQuery keeps the
+// top-level names parse_str would mangle (a.b stays apart from a_b), ksort
+// orders the keys (numeric strings as numbers), and http_build_query writes
+// them RFC 3986. A failed form without a Referer goes back to it.
+func TestRedirectBack_PreviousURLKeepsQueryNames(t *testing.T) {
+	app, _ := redirectApp(t)
+	for _, tc := range []struct{ query, want string }{
+		{"a.b=1", "a.b=1"},
+		{"a+b=1", "a%20b=1"},
+		{"a.b[c]=1", "a.b%5Bc%5D=1"},
+		{"a.b[]=1&a.b[]=2", "a.b%5B0%5D=1&a.b%5B1%5D=2"},
+		{"a[b.c=1", "a%5Bb_c=1"},
+		{"a.[b=1", "a.%5Bb=1"},
+		{"a[b][c.d=1", "a%5Bb%5D=1"},
+		{"a_b=2&a.b=1", "a.b=1&a_b=2"},
+		{"+lead.x=1", "lead.x=1"},
+		{"%5Ba%5D=1&x=1", "x=1"},
+		{"a%00b.c=1&d=2", "a=1&d=2"},
+		{"%E2%82%AC.x=1", "%E2%82%AC.x=1"},
+		{"10.5=x&9=y", "9=y&10.5=x"},
+		{"b=1&1e3=x&a=2&5=y", "5=y&1e3=x&a=2&b=1"},
+		{"1=y&01=x", "1=y&01=x"},
+		{"1%0A=a&2=b", "1%0A=a&2=b"},
+		{"x=1&-5=2&3=4", "-5=2&3=4&x=1"},
+		{"9223372036854775808=a&1=b", "1=b&9223372036854775808=a"},
+		{"9223372036854775809=b&9223372036854775808=a&1e30=c", "9223372036854775808=a&9223372036854775809=b&1e30=c"},
+		{"1.=a&0=b&1e=c&0x1=d", "0=b&0x1=d&1.=a&1e=c"},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			c := app.NewClient(t)
+			page := c.Get("/login?" + tc.query)
+			wantStatus(t, page, 200)
+			r := send(t, app, c, call{method: "POST", path: "/login", form: failedLogin(page.Token(t))})
+			wantRedirect(t, r, "/login?"+tc.want)
+		})
+	}
+}
+
 // parse_url keeps an IPv6 literal's brackets in the host, and so does
 // Symfony's getHost, so a Referer naming a bracketed Host header is same
 // origin. The connection still goes to the instance; only the Host header

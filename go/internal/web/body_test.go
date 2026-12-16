@@ -109,6 +109,82 @@ func TestBody_ChunkedTransferOverLimit(t *testing.T) {
 	})
 }
 
+// TestBody_ChunkedOversizeOfAnyType: the bound holds for a body without
+// Content-Length whatever its type, method or route (2.5), as PHP-FPM's
+// ValidatePostSize answered every body nginx buffered by its length, before
+// routing, the session and the security headers: one no step reads (no
+// Content-Type, text/plain, octet-stream, a form type on a GET), and a
+// multipart body answered before its body step (a 404, a 405, a public
+// file, the cross-origin 419). Under the bound the answers are the usual.
+func TestBody_ChunkedOversizeOfAnyType(t *testing.T) {
+	a := testkit.New(t, smallLimits(2048, 1<<20, 1<<20, 1<<20))
+	var got validate.Input
+	cl := client(t, a, inputRow(&got, nil))
+	token := cl.Token()
+	mpBody, mpType := testkit.Multipart(testkit.Part{Name: "_token", Body: []byte(token)},
+		testkit.Part{Name: "f", Filename: "a.bin", Body: bytes.Repeat([]byte("y"), 4096)})
+	send := func(method, path, contentType string, body []byte, header ...string) *testkit.Response {
+		t.Helper()
+		r := cl.Request(method, path, bytes.NewReader(body))
+		r.ContentLength = -1
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		r.Header.Set("Accept", jsonAccept)
+		r.Header.Set("X-CSRF-TOKEN", token)
+		for i := 0; i+1 < len(header); i += 2 {
+			r.Header.Set(header[i], header[i+1])
+		}
+		return cl.Do(r)
+	}
+	expect := func(name string, res *testkit.Response, status int) {
+		t.Helper()
+		if res.Code != status {
+			t.Errorf("%s: status %d, want %d; body: %.200s", name, res.Code, status, res.Body)
+			return
+		}
+		if status != 413 {
+			return
+		}
+		if !bytes.Contains(res.Body, []byte(`"The POST data is too large."`)) {
+			t.Errorf("%s: body %.200s", name, res.Body)
+		}
+		for k := range res.Header {
+			if k != "Content-Type" && k != "Cache-Control" {
+				t.Errorf("%s: the 413 carries %s: %q", name, k, res.Header.Get(k))
+			}
+		}
+	}
+	rows := []struct {
+		method, path string
+		under        int // the status of the same request under the bound
+	}{
+		{"POST", "/in", 200},
+		{"GET", "/login", 200},
+		{"POST", "/no-such-page", 404},
+		{"GET", "/no-such-page", 404},
+		{"POST", "/offline", 405},
+		{"OPTIONS", "/login", 200},
+		{"POST", "/robots.txt", 200},
+	}
+	for _, ct := range []string{"", "text/plain", "application/octet-stream", "application/x-www-form-urlencoded"} {
+		for _, row := range rows {
+			if ct == "application/x-www-form-urlencoded" && row.method == "POST" {
+				continue // read before routing (TestBody_ChunkedTransferOverLimit)
+			}
+			name := fmt.Sprintf("%s %s %q", row.method, row.path, ct)
+			expect(name, send(row.method, row.path, ct, bytes.Repeat([]byte("x"), 4096)), 413)
+			expect(name+" under the bound", send(row.method, row.path, ct, bytes.Repeat([]byte("x"), 1000)), row.under)
+		}
+	}
+	for _, path := range []string{"/no-such-page", "/offline", "/robots.txt"} {
+		expect("multipart POST "+path, send("POST", path, mpType, mpBody), 413)
+	}
+	expect("multipart cross-origin", send("POST", "/in", mpType, mpBody, "Sec-Fetch-Site", "cross-site"), 413)
+	small, smallType := testkit.Multipart(testkit.Part{Name: "_token", Body: []byte(token)})
+	expect("multipart cross-origin under the bound", send("POST", "/in", smallType, small, "Sec-Fetch-Site", "cross-site"), 419)
+}
+
 func TestInput_QueryMergedUnderBody(t *testing.T) {
 	a := testkit.New(t)
 	var got validate.Input

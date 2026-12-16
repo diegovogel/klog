@@ -112,6 +112,40 @@ func TestRedirectBack_PreviousURLStoredOnEligibleGETOnly(t *testing.T) {
 			t.Errorf("previous URL %q", got)
 		}
 	})
+	// Symfony's normalizeQueryString keeps the top-level names parse_str
+	// mangles, and ksort compares numeric strings as numbers; the wanted
+	// URLs are PHP's (TestRedirectBack_PreviousURLKeepsQueryNames in the
+	// parity suite).
+	t.Run("query names kept and keys sorted as Symfony does", func(t *testing.T) {
+		for _, c := range []struct{ query, want string }{
+			{"a.b=1", "a.b=1"},
+			{"a+b=1", "a%20b=1"},
+			{"a.b[c]=1", "a.b%5Bc%5D=1"},
+			{"a.b[]=1&a.b[]=2", "a.b%5B0%5D=1&a.b%5B1%5D=2"},
+			{"a[b.c=1", "a%5Bb_c=1"},
+			{"a.[b=1", "a.%5Bb=1"},
+			{"a[b][c.d=1", "a%5Bb%5D=1"},
+			{"a_b=2&a.b=1", "a.b=1&a_b=2"},
+			{"+lead.x=1", "lead.x=1"},
+			{"%5Ba%5D=1&x=1", "x=1"},
+			{"a%00b.c=1&d=2", "a=1&d=2"},
+			{"%E2%82%AC.x=1", "%E2%82%AC.x=1"},
+			{"10.5=x&9=y", "9=y&10.5=x"},
+			{"b=1&1e3=x&a=2&5=y", "5=y&1e3=x&a=2&b=1"},
+			{"1=y&01=x", "1=y&01=x"},
+			{"1%0A=a&2=b", "1%0A=a&2=b"},
+			{"x=1&-5=2&3=4", "-5=2&3=4&x=1"},
+			{"9223372036854775808=a&1=b", "1=b&9223372036854775808=a"},
+			{"9223372036854775809=b&9223372036854775808=a&1e30=c", "9223372036854775808=a&9223372036854775809=b&1e30=c"},
+			{"1.=a&0=b&1e=c&0x1=d", "0=b&0x1=d&1.=a&1e=c"},
+		} {
+			cl := backClient(t)
+			cl.Get("/previous?" + c.query)
+			if got := cl.Session().PreviousURL(); got != "/previous?"+c.want {
+				t.Errorf("%s: previous URL %q, want %q", c.query, got, "/previous?"+c.want)
+			}
+		}
+	})
 	t.Run("not on a 404", func(t *testing.T) {
 		cl := backClient(t)
 		cl.Get("/previous")

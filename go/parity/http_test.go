@@ -76,6 +76,55 @@ func TestHTTP_OversizedBodyIs413(t *testing.T) {
 	}
 }
 
+// ValidatePostSize reads CONTENT_LENGTH alone, before routing: a body over
+// the limit is 413 whatever its type (one PHP never parses included), on
+// any method and route, before a 404, a 405, the OPTIONS list or the token
+// check. Under the limit the same requests get their usual answers.
+func TestHTTP_OversizedBodyOfAnyTypeIs413(t *testing.T) {
+	harness.GoFrom(t, 3)
+	t.Parallel()
+	app := harness.New(t, harness.Options{})
+	golden := errorGolden(t)
+	const limit = 64 << 20
+
+	for _, ct := range []string{"", "text/plain", "application/octet-stream"} {
+		for _, row := range []struct {
+			method, path string
+			under        int
+		}{
+			{"POST", "/login", 419},
+			{"GET", "/login", 200},
+			{"POST", "/no-such-page", 404},
+			{"GET", "/no-such-page", 404},
+			{"POST", "/offline", 405},
+			{"OPTIONS", "/login", 200},
+		} {
+			header := map[string]string{"Accept": acceptHTML}
+			if ct != "" {
+				header["Content-Type"] = ct
+			}
+			k := call{method: row.method, path: row.path, header: header}
+			k.body = io.LimitReader(zeros{}, limit+1)
+			wantGoldenError(t, golden, "413 content length over post_max_size (html)", send(t, app, app.NewClient(t), k))
+			k.body = io.LimitReader(zeros{}, 1000)
+			if r := send(t, app, app.NewClient(t), k); r.Status != row.under {
+				t.Errorf("%s %s %q under the limit: status %d, want %d", row.method, row.path, ct, r.Status, row.under)
+			}
+		}
+	}
+}
+
+// A body without Content-Length never reaches either app in production:
+// nginx buffers it and passes its length (2.7), so ValidatePostSize and Go
+// answer it as TestHTTP_OversizedBodyOfAnyTypeIs413 does. The parity
+// target's php -S passes no CONTENT_LENGTH for a chunked body, so PHP there
+// never answers 413; Go's handling is tested in internal/web
+// (TestBody_ChunkedTransferOverLimit, TestBody_ChunkedOversizeOfAnyType).
+func TestHTTP_ChunkedBodyIsTransportLevel(t *testing.T) {
+	harness.GoFrom(t, 3)
+	harness.SkipAllowlisted(t, "chunked-request-body")
+}
+
 // D36: a malformed percent escape is answered by Cloudflare in front of both
 // apps, so neither ever sees it.
 func TestHTTP_MalformedPercentEscapeIsTransportLevel(t *testing.T) {

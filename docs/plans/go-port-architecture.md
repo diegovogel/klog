@@ -286,7 +286,8 @@ unexported type `rowHandler`. `web.Server.ServeHTTP` does, for every request:
    paths and `OPTIONS` get the 503 too. The exceptions are matched as `Request::is()` matches them, against the
    decoded path (`decodedPath()`), so `/%61ssets/...` and `/%75p` are exempt too.
 5. Body size (`ValidatePostSize`, global): a `Content-Length` above `KLOG_MAX_REQUEST_SIZE` (PHP's `post_max_size`)
-   is 413, for any path and method, before anything reads the body.
+   is 413, for any path, method and body type, before anything reads the body. A body without one is held to the
+   same bound as it is read (2.5 step 4).
 6. Set the four security headers of `SecurityHeaders.php` on the response, except for the public files. PHP
    appends `SecurityHeaders`, so it is the innermost global middleware: the 400, 503 and 413 of steps 3 to 5 never
    pass through it and carry none of the headers, while 404, 405, `OPTIONS`, 419, 429, 500, assets and `/up` do.
@@ -451,7 +452,7 @@ there, as `$request->all()` merges files), so there is no `Files` field. Handler
 
 | Body | Limit |
 |---|---|
-| Any body, any route (forms, JSON, multipart, `uploads.chunk`) | `KLOG_MAX_REQUEST_SIZE` (default 64 MiB, production's `post_max_size`), the only size limit. A larger `Content-Length` is 413 before anything reads the body (2.2); a body without `Content-Length` (chunked transfer) is held to the same bound while it is read and gets the same 413 |
+| Any body, any route (forms, JSON, multipart, `uploads.chunk`, a type PHP never parses or no `Content-Type`) | `KLOG_MAX_REQUEST_SIZE` (default 64 MiB, production's `post_max_size`), the only size limit. A larger `Content-Length` is 413 before anything reads the body (2.2), whatever its type, method or route (`TestHTTP_OversizedBodyOfAnyTypeIs413`); a body without `Content-Length` (chunked transfer) is held to the same bound while it is read and gets the same 413 (step 4). nginx gives both apps the length of every body it buffers (2.7), as it gave PHP-FPM; the parity target's `php -S` passes no `CONTENT_LENGTH` for a chunked body, so its `ValidatePostSize` never answers one, and that case is transport-level (allowlist row `chunked-request-body`) |
 | Fields of a urlencoded body or multipart text parts | The first 1,000 are kept and later ones ignored, copying PHP's `max_input_vars=1000`; every `name[]` value counts as one. A urlencoded body keeps 1,001: PHP stores the field that crosses the limit before it stops (`add_post_var`), and `input_shape.json` pins it |
 | Query string | The first 1,000 fields are kept and later ones ignored, counted apart from the body, as PHP counts it. No length limit of its own beyond `MaxHeaderBytes` |
 | JSON (any unsafe row) | Read up to the body limit, as PHP reads it. A body that does not decode to an object is empty input (2.4) |
@@ -533,8 +534,16 @@ form, sent as a browser sends it, is never spooled before the gates:
 4. When the request had no `Content-Length`, the rest of the body (the parts no step read, and anything after the
    closing boundary) is read and discarded at the same bound before the response; when a gate or any later step
    answered before the body was read to its end, an overflow answers the 413 instead of that response, as 2.5's
-   table promises. With a `Content-Length` the global step already
-   decided. Test: `TestBody_ChunkedOversizeBeforeEarlyGate` (a signed-in POST to `/login`, and a throttled one).
+   table promises. A body no step reads (a type that is not urlencoded, JSON or multipart, a form type on a GET, or
+   a multipart body that goes to a 404, a 405, the `OPTIONS` list, a public file or an asset) is drained the same
+   way when the request is classified (2.2 step 9), before any of those answers, so its 413 comes first as
+   `ValidatePostSize` came before routing; a multipart body answered before its `body` step (the
+   cross-origin 419) is drained before that answer. A drain counts and discards, never keeps the bytes, and a body
+   no step started gets the 60 s idle timeout of the table above. With a `Content-Length` the global step already
+   decided. Tests: `TestBody_ChunkedOversizeBeforeEarlyGate` (a signed-in POST to `/login`, and a throttled one),
+   `TestBody_ChunkedOversizeOfAnyType` (no `Content-Type`, `text/plain`, `application/octet-stream` and a form
+   type on a GET, on a POST row, a GET row, an unknown path, a 405, `OPTIONS` and a public file, multipart on the
+   last four and cross-origin, each under the bound too).
 
 ### 2.6 Client IP
 
@@ -595,7 +604,11 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error)            
   matched row), the session stores the request's path and query string as the previous URL when the method is
   `GET` (not `HEAD`), a row with a session matched (an unknown path stores nothing), `X-Requested-With` is not
   `XMLHttpRequest`, and none of `X-Moz`, `Purpose` and `Sec-Purpose` is `prefetch` (case-insensitive), as
-  `StartSession::storeCurrentUrl` and `Request::prefetch` do. The app has no Precognition routes. `back` uses it
+  `StartSession::storeCurrentUrl` and `Request::prefetch` do. The query string is `fullUrl`'s, rebuilt as Symfony's
+  `normalizeQueryString` does (`validate.ParseSymfonyQuery`, then `ksort`, then `http_build_query` RFC 3986):
+  `HeaderUtils::parseQuery` hex-encodes each top-level name before `parse_str`, so `a.b` and `a b` stay apart
+  from `a_b` where `Input` mangles them (2.4), and `ksort` compares numeric string keys as numbers (`10.5` after
+  `9`, `1e3` after `5`). Test: `TestRedirectBack_PreviousURLKeepsQueryNames`. The app has no Precognition routes. `back` uses it
   when there is no same-origin `Referer` (D22). Same origin is `DropForeignReferer::isSameOrigin`: the
   `Referer`'s scheme, host and port against the request's, where both hosts keep an IPv6 literal's brackets
   (`parse_url` returns `[::1]` as the host, and so does Symfony's `getHost` for a `Host: [::1]:8000`), never

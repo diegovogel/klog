@@ -83,6 +83,7 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (validate.Input, error) {
 	}
 	st.memHeld += s.memory.acquire(ctx, n)
 	b, err := io.ReadAll(http.MaxBytesReader(st.raw, r.Body, limit))
+	st.unread = false
 	if err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return validate.Input{}, errTooLarge

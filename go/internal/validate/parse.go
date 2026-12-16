@@ -1,7 +1,9 @@
 package validate
 
 import (
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -178,6 +180,56 @@ func ParseQuery(raw string, l Limits) (Input, error) {
 		register(&in, urlDecode(name), StringValue(urlDecode(value)), l.MaxDepth)
 	}
 	return in, nil
+}
+
+// ParseSymfonyQuery is Symfony's HeaderUtils::parseQuery, the parse of
+// Request::normalizeQueryString (fullUrl, the session's previous URL). It
+// keeps the top-level names ParseQuery mangles as parse_str does, so a.b
+// and "a b" stay apart from a_b: each name up to its first '[' reaches
+// parse_str hex-encoded, where no '.' or ' ' is left to mangle, and is
+// decoded after. A first '[' that parse_str turned into '_' (no closing
+// bracket) is restored; what follows it is mangled as parse_str mangles it.
+func ParseSymfonyQuery(raw string, l Limits) (Input, error) {
+	segs := strings.Split(raw, "&")
+	for i, v := range segs {
+		if j := strings.IndexByte(v, 0); j >= 0 {
+			v = v[:j]
+		}
+		k, rest := v, ""
+		if j := strings.IndexByte(v, '='); j >= 0 {
+			k, rest = v[:j], v[j:]
+		}
+		k = urlDecode(k)
+		if j := strings.IndexByte(k, 0); j >= 0 {
+			k = k[:j]
+		}
+		k = strings.TrimLeft(k, " ")
+		top, brackets := k, ""
+		if j := strings.IndexByte(k, '['); j >= 0 {
+			top, brackets = k[:j], k[j:]
+		}
+		// Symfony rawurlencodes the brackets part; any escape that
+		// parse_str decodes back to the same bytes will do.
+		var b strings.Builder
+		b.WriteString(hex.EncodeToString([]byte(top)))
+		for _, c := range []byte(brackets) {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+		b.WriteString(rest)
+		segs[i] = b.String()
+	}
+	parsed, err := ParseQuery(strings.Join(segs, "&"), l)
+	var in Input
+	for _, e := range parsed.Entries() {
+		name, after, restored := strings.Cut(e.Key, "_")
+		top, _ := hex.DecodeString(name)
+		key := string(top)
+		if restored {
+			key += "[" + after
+		}
+		in.Set(key, e.Value)
+	}
+	return in, err
 }
 
 // ParseForm is PHP's reading of an application/x-www-form-urlencoded body

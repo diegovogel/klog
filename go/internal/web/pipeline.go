@@ -65,6 +65,9 @@ func (s *Server) serve(w http.ResponseWriter, rq *Request) {
 		s.tooLarge(w, rq, msgPostTooLarge)
 		return
 	}
+	// A body without Content-Length is held to the same bound as it is
+	// read (2.5): nginx gave PHP-FPM the length of every body it buffered.
+	st.unread = r.ContentLength < 0 && r.Body != nil && r.Body != http.NoBody
 	if !st.publicHit {
 		setSecurityHeaders(w.Header())
 	}
@@ -171,6 +174,15 @@ var verbs = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 // so they never match a missing file and never add to an Allow list.
 func (s *Server) dispatch(w http.ResponseWriter, rq *Request) {
 	r := rq.R
+	// Only a multipart body on a Laravel row is read by the row's steps,
+	// which drain what they leave before the response. Any other body
+	// without Content-Length is drained here, before a 404, a 405 or a
+	// row that reads no body answers, as ValidatePostSize answered it
+	// before routing (2.5 step 4).
+	if rq.st.unread && !s.rowReadsBody(rq) && s.drainUnread(rq.st) {
+		s.tooLarge(w, rq, msgPostTooLarge)
+		return
+	}
 	if rq.st.publicHit && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		if err := s.publicFile(w, rq); err != nil {
 			s.fail(w, rq, err)
@@ -215,6 +227,18 @@ func (s *Server) dispatch(w http.ResponseWriter, rq *Request) {
 			Header:  http.Header{"Allow": {list}},
 		})
 	}
+}
+
+// rowReadsBody reports whether dispatch hands the request to a Laravel
+// row whose body step reads a multipart body.
+func (s *Server) rowReadsBody(rq *Request) bool {
+	r := rq.R
+	if bodyKindOf(r) != multipartBody || rq.st.publicHit {
+		return false
+	}
+	h, _ := s.mux.Handler(r)
+	rh, ok := h.(*rowHandler)
+	return ok && rh.route.Access != Static
 }
 
 // step is one named stage of a row's pipeline (2.2). A step that answers

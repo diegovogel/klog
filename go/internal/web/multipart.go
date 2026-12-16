@@ -68,7 +68,6 @@ func (s *Server) readMultipartHead(rq *Request, q validate.Input) (validate.Inpu
 		// its end against the size limit.
 		st.mp.done = true
 	}
-	st.unread = r.ContentLength < 0
 	if err := s.readParts(rq, true); err != nil {
 		return validate.Input{}, err
 	}
@@ -298,17 +297,26 @@ func partError(err error) error {
 }
 
 // drainUnread is 2.5 step 4: before the response, the rest of a body
-// without Content-Length (the parts no step read, and anything after the
-// closing boundary) is read and discarded at the same bound, so a response
-// that comes before the body was read to its end is still the 413 of an
-// oversized body. It reports an overflow.
+// without Content-Length (the parts no step read, anything after the
+// closing boundary, or a whole body no step reads) is read and discarded
+// at the same bound, never kept, so a response that comes before the body
+// was read to its end is still the 413 of an oversized body. A body no
+// step started gets the multipart read's idle timeout. It reports an
+// overflow.
 func (s *Server) drainUnread(st *reqState) bool {
-	if !st.unread || st.mp == nil {
+	if !st.unread {
 		return false
 	}
 	st.unread = false
-	st.mp.done, st.mp.pending = true, nil
-	_, err := io.Copy(io.Discard, st.mp.limited)
+	var rest io.Reader
+	if st.mp != nil {
+		st.mp.done, st.mp.pending = true, nil
+		rest = st.mp.limited
+	} else {
+		body := &idleBody{ReadCloser: st.rq.R.Body, rc: http.NewResponseController(st.raw), timeout: s.idle}
+		rest = http.MaxBytesReader(st.raw, body, s.d.Config.Uploads.MaxRequestSize)
+	}
+	_, err := io.Copy(io.Discard, rest)
 	_, over := errors.AsType[*http.MaxBytesError](err)
 	return over
 }
