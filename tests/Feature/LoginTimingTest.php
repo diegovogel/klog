@@ -90,6 +90,18 @@ describe('login timing', function () {
         expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'make', 'failed']);
     });
 
+    it('answers an over-long password for an unknown email like one for a known email under BCRYPT_LIMIT', function () {
+        config(['hashing.bcrypt.limit' => 72]);
+        $user = User::factory()->create(['password' => 'secret123']);
+        $tooLong = str_repeat('a', 100);
+
+        $this->post('/login', ['email' => 'nobody@example.com', 'password' => $tooLong])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+        $this->post('/login', ['email' => $user->email, 'password' => $tooLong])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+        $this->assertGuest();
+    });
+
     it('logs in an active user with the right password after one comparison', function () {
         $user = User::factory()->create(['password' => 'secret123']);
         $recorder = loginTimingRecorder();

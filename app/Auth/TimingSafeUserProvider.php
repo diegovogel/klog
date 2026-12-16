@@ -31,13 +31,15 @@ class TimingSafeUserProvider extends EloquentUserProvider
     /**
      * Costs what one real comparison does. When the hashing config matches the
      * constant (bcrypt at cost 12), that is a comparison against it. Otherwise
-     * hashing the submitted password once at the configured cost takes the same
-     * time, with nothing to keep between requests (an FPM worker keeps no state).
+     * hashing a fixed value once at the configured cost takes the same time, with
+     * nothing to keep between requests (an FPM worker keeps no state). The value is
+     * fixed, not the submitted password: make() enforces BCRYPT_LIMIT and check()
+     * does not, so hashing an over-long password would fail only for unknown emails.
      */
     private function spendOneHash(string $password): void
     {
         if ($this->hasher->needsRehash(self::DUMMY_HASH)) {
-            $this->hasher->make($password);
+            $this->hasher->make('timing-safe-dummy-password');
 
             return;
         }
