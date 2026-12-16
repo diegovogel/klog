@@ -1,0 +1,104 @@
+package web
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+)
+
+// logWriter records what the request answered, for the request log.
+type logWriter struct {
+	inner  http.ResponseWriter
+	status int
+	bytes  int64
+	wrote  bool
+}
+
+func (l *logWriter) Header() http.Header         { return l.inner.Header() }
+func (l *logWriter) Unwrap() http.ResponseWriter { return l.inner }
+
+func (l *logWriter) WriteHeader(code int) {
+	if !l.wrote {
+		l.wrote, l.status = true, code
+	}
+	l.inner.WriteHeader(code)
+}
+
+func (l *logWriter) Write(p []byte) (int, error) {
+	if !l.wrote {
+		l.WriteHeader(http.StatusOK)
+	}
+	n, err := l.inner.Write(p)
+	l.bytes += int64(n)
+	return n, err
+}
+
+func (l *logWriter) ReadFrom(r io.Reader) (int64, error) {
+	if !l.wrote {
+		l.WriteHeader(http.StatusOK)
+	}
+	var n int64
+	var err error
+	if rf, ok := l.inner.(io.ReaderFrom); ok {
+		n, err = rf.ReadFrom(r)
+	} else {
+		n, err = io.Copy(struct{ io.Writer }{l.inner}, r)
+	}
+	l.bytes += n
+	return n, err
+}
+
+// FlushError records the implied 200, then flushes.
+func (l *logWriter) FlushError() error {
+	if !l.wrote {
+		l.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(l.inner).Flush()
+}
+
+// logRequest writes the one INFO record of a request (section 10). Errors
+// were logged where they happened; expected outcomes such as 404, 419 or a
+// failed form are not errors.
+func (s *Server) logRequest(l *logWriter, rq *Request, start time.Time) {
+	status := l.status
+	if !l.wrote {
+		status = http.StatusOK
+	}
+	attrs := []slog.Attr{
+		slog.String("method", rq.R.Method),
+		slog.Int("status", status),
+		slog.Int64("bytes", l.bytes),
+		slog.Duration("duration", s.d.Now().Sub(start)),
+	}
+	// A path a row matches logs the row's pattern, never the path: a path
+	// value can be a secret (the invite token of /invites/{token}).
+	if pattern, ok := s.logPattern(rq); ok {
+		attrs = append(attrs, slog.String("route", pattern))
+	} else {
+		attrs = append(attrs, slog.String("path", rq.R.URL.Path))
+	}
+	if rq.User != nil {
+		attrs = append(attrs, slog.Int64("user", rq.User.ID))
+	}
+	s.d.Logger.LogAttrs(rq.R.Context(), slog.LevelInfo, "request", attrs...)
+}
+
+// logPattern is the pattern of the row that ran, or else of a row the path
+// matches with any method: the 503 of maintenance, a 405, OPTIONS, a 413
+// and the other answers that come before a row runs leave rq.Route nil,
+// and their path can still hold a row's secret path value.
+func (s *Server) logPattern(rq *Request) (string, bool) {
+	if rq.Route != nil {
+		return rq.Route.Pattern, true
+	}
+	r := trimTrailingSlashes(rq.R)
+	for _, v := range verbs {
+		probe := *r
+		probe.Method = v
+		if h, _ := s.mux.Handler(&probe); isRow(h) {
+			return h.(*rowHandler).route.Pattern, true
+		}
+	}
+	return "", false
+}

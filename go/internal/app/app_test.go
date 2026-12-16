@@ -18,15 +18,15 @@ type fixedClock struct{ t time.Time }
 
 func (c fixedClock) Now() time.Time { return c.t }
 
-func testConfig(t *testing.T) *config.Config {
+func testConfig(t *testing.T, extra ...string) *config.Config {
 	t.Helper()
-	cfg, err := config.Load([]string{
+	cfg, err := config.Load(append([]string{
 		"KLOG_URL=http://127.0.0.1",
 		"KLOG_DATA_DIR=" + t.TempDir(),
 		"KLOG_SECRET=" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)),
 		"KLOG_PREVIOUS_SECRETS=" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32)),
 		"KLOG_MAIL_TRANSPORT=log",
-	}, "")
+	}, extra...), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +61,45 @@ func TestNew_OpensMigratedStore(t *testing.T) {
 func TestNew_RefusesUnmigratedWithoutMigrate(t *testing.T) {
 	if _, err := New(context.Background(), testConfig(t), Options{}); err == nil {
 		t.Fatal("opened a missing database without Migrate")
+	}
+}
+
+// TestNew_UploadCapResolvesOnlyAnUnsetValue: an unset
+// KLOG_UPLOAD_MAX_FILE_SIZE becomes config/klog.php's default, 500 MB, or
+// 25 MB in demo mode; a set value is kept in demo mode too. The caller's
+// config is not changed.
+func TestNew_UploadCapResolvesOnlyAnUnsetValue(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		env  []string
+		want int64
+	}{
+		{"unset, normal", nil, 524288000},
+		{"unset, demo", []string{"KLOG_DEMO=true"}, 26214400},
+		{"set, normal", []string{"KLOG_UPLOAD_MAX_FILE_SIZE=1048576"}, 1048576},
+		{"set, demo", []string{"KLOG_DEMO=true", "KLOG_UPLOAD_MAX_FILE_SIZE=104857600"}, 104857600},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := testConfig(t, c.env...)
+			before := cfg.Uploads.MaxFileSize
+			a, err := New(context.Background(), cfg, Options{Migrate: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer a.Close(context.Background())
+			if got := a.Config.Uploads.MaxFileSize; got != c.want {
+				t.Errorf("app's MaxFileSize = %d, want %d", got, c.want)
+			}
+			if cfg.Uploads.MaxFileSize != before {
+				t.Errorf("New changed the caller's MaxFileSize to %d, was %d", cfg.Uploads.MaxFileSize, before)
+			}
+			if a.Config == cfg {
+				t.Error("the app shares the caller's *config.Config")
+			}
+			if got := Resolve(cfg).Uploads.MaxFileSize; got != c.want {
+				t.Errorf("Resolve: %d, want %d", got, c.want)
+			}
+		})
 	}
 }
 

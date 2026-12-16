@@ -3,7 +3,9 @@ package harness
 import (
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
+	"testing"
 )
 
 // allowedCommands are the console commands a test may run against an
@@ -23,6 +25,22 @@ var allowedCommands = map[string][]string{
 	"user:change-role": {"user", "change-role"},
 	// Soft-deletes memories in the instance database.
 	"memory:delete": {"memories", "delete"},
+	// Write storage/framework/down and maintenance.php under the instance's
+	// storage folder (LARAVEL_STORAGE_PATH, never the checkout's; index.php
+	// requires the checkout's maintenance.php, which these never write), with
+	// the file driver phpEnv pins. On Go they write and remove the data
+	// folder's "maintenance" marker. Use Instance.Maintenance.
+	"down": {"maintenance", "on"},
+	"up":   {"maintenance", "off"},
+}
+
+// fixedArgs are the only arguments the commands listed here accept. The Go
+// app's maintenance mode always answers Retry-After 5 (architecture 8.4), so
+// PHP's down is given --retry=5 and the Go subcommand takes none: the PHP
+// arguments are not passed on to Go.
+var fixedArgs = map[string][]string{
+	"down": {"--retry=5"},
+	"up":   {},
 }
 
 // checkCommand refuses a command outside the allowlist, and options that
@@ -33,6 +51,9 @@ func checkCommand(args []string) error {
 	}
 	if _, ok := allowedCommands[args[0]]; !ok {
 		return fmt.Errorf("Command %q is not in the harness allowlist (see allowedCommands)", args[0])
+	}
+	if fixed, ok := fixedArgs[args[0]]; ok && !slices.Equal(args[1:], fixed) {
+		return fmt.Errorf("Command %s takes exactly %q", args[0], fixed)
 	}
 	for _, a := range args[1:] {
 		// --env=NAME makes Laravel load .env.NAME from the checkout.
@@ -48,24 +69,32 @@ func checkCommand(args []string) error {
 // tasks are tested: the test runs the task instead of waiting for the clock.
 func (i *Instance) Command(args ...string) string {
 	i.t.Helper()
+	return i.command(i.t, args...)
+}
+
+func (i *Instance) command(t testing.TB, args ...string) string {
+	t.Helper()
 	if err := checkCommand(args); err != nil {
-		i.t.Fatal(err)
+		t.Fatal(err)
 	}
 	var cmd *exec.Cmd
 	if i.Target == TargetGo {
-		argv := append(append([]string(nil), allowedCommands[args[0]]...), args[1:]...)
+		argv := append([]string(nil), allowedCommands[args[0]]...)
+		if _, fixed := fixedArgs[args[0]]; !fixed {
+			argv = append(argv, args[1:]...)
+		}
 		cmd = exec.Command(i.tpl.binary, argv...)
 		cmd.Dir = i.Root
 		cmd.Env = EnvList(i.env)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			i.t.Fatalf("klog %s: %v\n%s", strings.Join(argv, " "), err, out)
+			t.Fatalf("klog %s: %v\n%s", strings.Join(argv, " "), err, out)
 		}
 		return string(out)
 	}
 	out, err := i.tpl.artisan(i.env, args...)
 	if err != nil {
-		i.t.Fatalf("artisan %s: %v\n%s", strings.Join(args, " "), err, out)
+		t.Fatalf("artisan %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return out
 }

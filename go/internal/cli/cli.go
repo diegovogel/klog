@@ -39,6 +39,7 @@ commands:
   version                                print versions
   config check                           print the effective configuration, secrets redacted
   backup DEST                            write a consistent copy of the database to DEST
+  maintenance on|off                     turn maintenance mode on or off
   import-laravel --from=DIR --to=DIR     import a stopped Laravel Klog into a new data folder`
 
 // errUsage is a usage error: exit 2 with the usage text.
@@ -54,6 +55,7 @@ var commands = []command{
 	{"version", runVersion},
 	{"config", runConfig},
 	{"backup", runBackup},
+	{"maintenance", runMaintenance},
 	{"import-laravel", runImport},
 }
 

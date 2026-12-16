@@ -321,7 +321,7 @@ func TestGoWriter_NotImplementedUntilPhase3(t *testing.T) {
 	if _, err := f.CreateMemory(Memory{UserID: 1}); err != ErrGoFixtures {
 		t.Errorf("CreateMemory: %v", err)
 	}
-	if !strings.Contains(ErrGoFixtures.Error(), "not implemented until phase 3") {
+	if !strings.Contains(ErrGoFixtures.Error(), "not implemented until phase 4") {
 		t.Errorf("message %q", ErrGoFixtures)
 	}
 }
@@ -426,5 +426,20 @@ func TestGoBuildArgs_FollowRaceMode(t *testing.T) {
 	}
 	if got != want {
 		t.Errorf("goBuildArgs = %q, want %q", got, want)
+	}
+}
+
+// php -S sees the process environment only through $_ENV, so the harness's
+// settings must fill it even where php.ini says GPCS, as in CI.
+func TestPHPArgs_FillEnvUnderGPCS(t *testing.T) {
+	args := append([]string{"-d", "variables_order=GPCS"}, phpArgs()...)
+	cmd := exec.Command(PHPBin(), append(args, "-r", `echo isset($_ENV["KLOG_HARNESS_PROBE"]) ? "yes" : "no";`)...)
+	cmd.Env = append(os.Environ(), "KLOG_HARNESS_PROBE=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if string(out) != "yes" {
+		t.Fatalf("$_ENV under the harness's settings: %s, want it filled", out)
 	}
 }

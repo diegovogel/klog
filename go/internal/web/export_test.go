@@ -1,0 +1,74 @@
+package web
+
+import (
+	"html/template"
+	"net/http"
+	"net/netip"
+	"time"
+
+	"github.com/diegovogel/klog/internal/validate"
+)
+
+// NewServerForTest is New with test-only rows appended to the table.
+func NewServerForTest(d Deps, rows ...Route) (*Server, error) { return newServer(d, rows) }
+
+// Back is back() for a test row.
+func (s *Server) Back(w http.ResponseWriter, rq *Request) error { return s.back(w, rq) }
+
+// Redirect is redirect() for a test row.
+func (s *Server) Redirect(w http.ResponseWriter, rq *Request, to string) error {
+	return s.redirect(w, rq, to)
+}
+
+// Render executes a page or a base-set template through the server's views.
+func (s *Server) Render(name string, data any) ([]byte, error) { return s.views.Bytes(name, data) }
+
+// PageFor is the Page a handler would build for rq.
+func (s *Server) PageFor(rq *Request) Page { return s.page(rq, "") }
+
+// Routes is the server's table.
+func (s *Server) Routes() []Route { return s.routes }
+
+// StepNames lists the steps of a row in order.
+func (s *Server) StepNames(r *Route) []string {
+	var out []string
+	for _, st := range s.steps(r) {
+		out = append(out, st.name)
+	}
+	return out
+}
+
+// FuncMap is the real template FuncMap.
+func (s *Server) FuncMap() template.FuncMap { return s.funcs() }
+
+// Budgets is what is free in the memory and spool budgets.
+func (s *Server) Budgets() (memory, spool int64) { return s.memory.available(), s.spool.available() }
+
+// ParseLogin is parseLogin's error for in.
+func ParseLogin(in validate.Input) error {
+	_, err := parseLogin(in)
+	return err
+}
+
+// ParseLoginRemember is the remember flag parseLogin reads from in.
+func ParseLoginRemember(in validate.Input) (bool, error) {
+	f, err := parseLogin(in)
+	return f.Remember, err
+}
+
+// NewErrorsView wraps an error bag as the views see it.
+func NewErrorsView(e validate.Errors) ErrorsView { return ErrorsView{e: e} }
+
+// NewOldView wraps old input as the views see it.
+func NewOldView(in validate.Input) OldView { return OldView{in: in} }
+
+// WantsJSON is Laravel's wantsJson().
+func WantsJSON(r *http.Request) bool {
+	return wantsJSON(acceptableContentTypes(r.Header.Get("Accept")))
+}
+
+// SetIdleTimeout shortens how long a multipart body may stall.
+func (s *Server) SetIdleTimeout(d time.Duration) { s.idle = d }
+
+// ClientIP is the client IP and HTTPS flag 2.6 derives for r.
+func (s *Server) ClientIP(r *http.Request) (netip.Addr, bool) { return s.clientIP(r) }

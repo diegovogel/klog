@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,6 +84,97 @@ var generators = []generator{
 		packages: []string{"laravel/framework"},
 		generate: "./internal/sanitize", // tables.go
 	},
+	// The goldens of internal/validate.
+	{
+		file:   "trim.json",
+		script: "trim.php",
+		// Str::trim and the two input middleware are the framework's;
+		// bootstrap/app.php decides that both run.
+		sources:  globs("bootstrap/app.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	{
+		file:   "filter_bool.json",
+		script: "filter_bool.php",
+		// filter_var is PHP's; Request::boolean and the two input
+		// middleware are the framework's, and bootstrap/app.php decides
+		// that both middleware run.
+		sources:  globs("bootstrap/app.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	{
+		file:   "input_shape.json",
+		script: "input_shape.php",
+		// PHP itself parses the query and body (php -S runs the
+		// script's router); Symfony builds the request from what PHP
+		// filled, and Laravel merges files into all() after the two
+		// input middleware.
+		sources:  globs("bootstrap/app.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	{
+		file:   "validation.json",
+		script: "validation.php",
+		// Every form request and controller whose rules the cases run,
+		// the enums and services their rules read, the upload config
+		// and the migrations the seeded rows go through; the framework
+		// decides the rules and messages, egulias the email rule,
+		// brick/math the size comparisons.
+		sources: globs("app/Http/Requests/*.php", "app/Http/Requests/Auth/*.php",
+			"app/Http/Requests/Settings/*.php", "app/Http/Controllers/TwoFactorSettingsController.php",
+			"app/Enums/*.php", "app/Services/TwoFactorConfigService.php", "config/klog.php",
+			"database/migrations/*.php", "bootstrap/app.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "egulias/email-validator", "doctrine/lexer", "brick/math",
+			"symfony/http-foundation", "symfony/mime", "nesbot/carbon"},
+	},
+	// The golden of internal/web/static.
+	{
+		file:   "assets.json",
+		script: "assets.php",
+		// The asset files decide the version and the bodies; the manifest,
+		// its binding (AppServiceProvider), the controller, the route and
+		// the middleware decide the headers; routes/web.php also holds the
+		// PWA manifest. Symfony decides the file response, Laravel the rest.
+		sources: staticAssetSources(globs(
+			"app/Services/AssetManifest.php", "app/Http/Controllers/AssetController.php",
+			"app/Providers/AppServiceProvider.php", "app/Http/Middleware/SecurityHeaders.php",
+			"routes/web.php", "bootstrap/app.php", "go/tools/golden/php/lib.php",
+		)),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	// The goldens of the HTTP layer (internal/web).
+	{
+		file:   "routes.json",
+		script: "routes.php",
+		// The route files and the middleware configuration decide the
+		// table; the middleware classes and the provider decide aliases,
+		// groups and priority; the Laravel version decides how the router
+		// gathers and sorts them. config/filesystems.php decides whether
+		// Laravel registers the local disk's storage routes (D42).
+		sources: globs("routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php",
+			"app/Http/Controllers/*.php", "app/Http/Controllers/Auth/*.php",
+			"app/Providers/AppServiceProvider.php", "config/filesystems.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+	},
+	{
+		file:   "http_errors.json",
+		script: "http_errors.php",
+		// The error responses come from the framework (its exception
+		// handler and error views) and Symfony's fallback page; the app
+		// decides the global middleware (security headers, method
+		// override, maintenance) and the routes the cases request.
+		sources: globs("routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php",
+			"app/Providers/AppServiceProvider.php", "app/Models/Memory.php", "config/app.php",
+			"go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/error-handler", "symfony/http-foundation",
+			"symfony/http-kernel"},
+	},
+	{
+		file:     "expects_json.json",
+		script:   "expects_json.php",
+		sources:  globs("go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
 }
 
 // The helpers the sanitize scripts require.
@@ -90,6 +183,37 @@ const (
 	htmlCorpus = "go/tools/golden/php/html_corpus.php"
 	htmlFuzz   = "go/tools/golden/php/html_fuzz.php"
 )
+
+// staticAssetSources adds every .css and .js file under resources/css and
+// resources/js, at any depth, to the files of more.
+func staticAssetSources(more func(repo string) ([]string, error)) func(repo string) ([]string, error) {
+	return func(repo string) ([]string, error) {
+		out, err := more(repo)
+		if err != nil {
+			return nil, err
+		}
+		for _, dir := range []string{"resources/css", "resources/js"} {
+			err := filepath.WalkDir(filepath.Join(repo, filepath.FromSlash(dir)), func(p string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return err
+				}
+				if ext := path.Ext(d.Name()); d.Type().IsRegular() && (ext == ".css" || ext == ".js") {
+					rel, err := filepath.Rel(repo, p)
+					if err != nil {
+						return err
+					}
+					out = append(out, filepath.ToSlash(rel))
+				}
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
+		slices.Sort(out)
+		return slices.Compact(out), nil
+	}
+}
 
 // phpTestsFile is the golden written from `pest --list-tests`.
 const phpTestsFile = "php_tests.json"

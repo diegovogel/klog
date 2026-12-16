@@ -83,6 +83,18 @@ describe('login', function () {
             ->assertSessionHasErrors(['email', 'password']);
     });
 
+    it('should render an empty email field when the old email is an array', function () {
+        $this->from('/login')->post('/login', [
+            'email' => ['a'],
+            'password' => 'secret',
+        ])->assertRedirect('/login');
+
+        $this->get('/login')
+            ->assertStatus(200)
+            ->assertSee('The email field must be a string.')
+            ->assertSee('value=""', false);
+    });
+
     it('should throttle after 5 failed attempts', function () {
         $user = User::factory()->create();
 

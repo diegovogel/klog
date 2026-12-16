@@ -25,6 +25,16 @@ var phpINI = []string{
 	"post_max_size=64M",
 	"upload_max_filesize=64M",
 	"max_input_vars=1000",
+	// php.ini-production's value. php -S otherwise prints the warning PHP
+	// raises while starting a request whose body is over post_max_size
+	// before Laravel's 413, which sends a 200 with the warning on top.
+	"display_startup_errors=0",
+	// php.ini-production (setup-php's default in CI) says GPCS, and under it
+	// php -S puts the process environment in neither $_ENV nor $_SERVER.
+	// Laravel reads LARAVEL_STORAGE_PATH from those two only, so the server
+	// would fall back to the checkout's storage folder while artisan, a CLI
+	// process that always has it in $_SERVER, used the instance's.
+	"variables_order=EGPCS",
 }
 
 // appURL is APP_URL and KLOG_URL for every instance. The port is unknown

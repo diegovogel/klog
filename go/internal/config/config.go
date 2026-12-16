@@ -87,8 +87,8 @@ type Mail struct {
 // Uploads is the request and upload size settings (architecture 2.5, 9.3).
 type Uploads struct {
 	ChunkSize int64
-	// MaxFileSize is 0 when KLOG_UPLOAD_MAX_FILE_SIZE is unset: app then uses
-	// demo.Policy.MaxUploadSize, as PHP's config falls back.
+	// MaxFileSize is 0 when KLOG_UPLOAD_MAX_FILE_SIZE is unset: app.Resolve
+	// then uses demo.Policy.MaxUploadSize, as PHP's config falls back.
 	MaxFileSize      int64
 	SessionTTL       time.Duration
 	MaxRequestSize   int64

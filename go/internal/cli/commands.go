@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"time"
@@ -15,14 +16,20 @@ import (
 	"github.com/diegovogel/klog/internal/importer"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/web"
+	"github.com/diegovogel/klog/internal/web/assets"
+	"github.com/diegovogel/klog/internal/web/public"
+	"github.com/diegovogel/klog/internal/web/templates"
 )
 
-// runServe opens and migrates the database, then serves. Nothing is ported
-// yet, so every request is an empty 404: the parity harness starts this
-// binary and proves every unported test fails against it. It binds first and
-// only then prints the address, so a caller that asked for port 0 learns
-// the port this process holds (the harness's readiness protocol), and it
-// logs nothing at start, since the harness fails on any other output.
+// runServe takes the data folder's lock, opens and migrates the database,
+// then serves the web app. The lock comes first, so a second server on the
+// same folder (an overlapping restart) refuses before it migrates or sweeps
+// anything, and it is released last (app.Close). It binds first and only
+// then prints the address, so a caller that asked for port 0 learns the
+// port this process holds (the harness's readiness protocol), and it logs
+// nothing at start but the request records, since the harness fails on any
+// other output.
 func runServe(ctx context.Context, env *environment, args []string) error {
 	if _, err := parseFlags(flag.NewFlagSet("serve", flag.ContinueOnError), args, 0); err != nil {
 		return err
@@ -31,46 +38,161 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Migrate: true, LogOut: env.io.Err})
+	a, err := app.New(ctx, cfg, app.Options{Migrate: true, Lock: true, LogOut: env.io.Err})
 	if err != nil {
 		return err
 	}
 	for _, w := range cfg.Warnings {
 		a.Logger.Warn(w)
 	}
+	srv, err := startServer(a)
+	if err != nil {
+		_ = a.Close(context.Background())
+		return err
+	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		_ = a.Close(context.Background())
 		return err
 	}
-	srv := &http.Server{
-		Handler:           http.HandlerFunc(notFound),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	base, cancelBase := context.WithCancel(context.Background())
+	defer cancelBase()
+	hs := srv.HTTPServer(cfg.Listen)
+	hs.BaseContext = func(net.Listener) context.Context { return base }
 	fmt.Fprintf(env.io.Out, "listening on http://%s\n", ln.Addr())
 
 	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ln) }()
+	go func() { done <- hs.Serve(ln) }()
+	running := false
 	select {
 	case err = <-done:
 	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		err = srv.Shutdown(shutdown)
-		if serveErr := <-done; err == nil && !errors.Is(serveErr, http.ErrServerClosed) {
+		running = shutdown(hs, srv, cancelBase)
+		if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
 			err = serveErr
 		}
 	}
-	if closeErr := a.Close(context.Background()); err == nil {
+	var closeErr error
+	if running {
+		a.Logger.Warn("requests were still running at shutdown; the WAL is left for the next open")
+		closeErr = a.CloseRunning()
+	} else {
+		closeErr = a.Close(context.Background())
+	}
+	if err == nil {
 		err = closeErr
 	}
 	return err
 }
 
-// notFound answers every request: nothing is ported yet.
-func notFound(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Length", "0")
-	w.WriteHeader(http.StatusNotFound)
+// startServer clears the spool a previous run left and builds the web
+// server from the app. The caller holds the data folder's lock, so the
+// spool is no other server's.
+func startServer(a *app.App) (*web.Server, error) {
+	if err := a.SweepSpool(); err != nil {
+		return nil, err
+	}
+	return web.New(web.Deps{
+		Config:    a.Config,
+		DB:        a.Store,
+		Now:       a.Clock.Now,
+		Rand:      a.Rand,
+		Logger:    a.Logger,
+		Data:      a.Data,
+		Sessions:  a.Sessions,
+		Demo:      a.Demo,
+		Templates: templates.FS,
+		Assets:    assets.FS,
+		Public:    public.FS,
+		ModTime:   binaryModTime(a.Clock.Now()),
+	})
+}
+
+// binaryModTime is the Last-Modified of the embedded assets and public
+// files: the binary's own modification time, as PHP sends each file's. A
+// binary that cannot be found uses the start time.
+func binaryModTime(fallback time.Time) time.Time {
+	exe, err := os.Executable()
+	if err != nil {
+		return fallback
+	}
+	info, err := os.Stat(exe)
+	if err != nil {
+		return fallback
+	}
+	return info.ModTime().UTC()
+}
+
+// Shutdown deadlines (architecture 8.3).
+var (
+	shutdownGrace = 20 * time.Second
+	shutdownCut   = 5 * time.Second
+)
+
+// shutdown stops the HTTP server in the order of architecture 8.3 step 2:
+// no new connections, then up to shutdownGrace for running requests; past
+// that the connections are closed, the requests' context cancelled, and
+// the in-flight group waited on for shutdownCut more. It reports whether
+// requests were still running at the end.
+func shutdown(hs *http.Server, srv *web.Server, cancelBase context.CancelFunc) bool {
+	grace, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	defer cancel()
+	if hs.Shutdown(grace) != nil {
+		_ = hs.Close()
+		cancelBase()
+	}
+	cut, cancelCut := context.WithTimeout(context.Background(), shutdownCut)
+	defer cancelCut()
+	return srv.Shutdown(cut) != nil
+}
+
+// maintenanceMarker is the file web checks on every request (8.4).
+const maintenanceMarker = "maintenance"
+
+// runMaintenance is `klog maintenance on|off` (architecture 8.4), in
+// place of artisan down and up, with their messages (DownCommand.php,
+// UpCommand.php). It needs no database, so it works while one is being
+// replaced.
+func runMaintenance(_ context.Context, env *environment, args []string) error {
+	rest, err := parseFlags(flag.NewFlagSet("maintenance", flag.ContinueOnError), args, 1)
+	if err != nil || (rest[0] != "on" && rest[0] != "off") {
+		return errUsage
+	}
+	cfg, err := env.config()
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	_, statErr := root.Stat(maintenanceMarker)
+	wasDown := statErr == nil
+	if rest[0] == "on" {
+		f, err := root.OpenFile(maintenanceMarker, os.O_WRONLY|os.O_CREATE, 0o600)
+		if err != nil {
+			return err
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		if wasDown {
+			fmt.Fprintln(env.io.Out, "Maintenance mode options updated.")
+		} else {
+			fmt.Fprintln(env.io.Out, "Application is now in maintenance mode.")
+		}
+		return nil
+	}
+	if !wasDown {
+		fmt.Fprintln(env.io.Out, "Application is already up.")
+		return nil
+	}
+	if err := root.Remove(maintenanceMarker); err != nil {
+		return err
+	}
+	fmt.Fprintln(env.io.Out, "Application is now live.")
+	return nil
 }
 
 // runVersion prints the version, the Go version, the module versions and,
@@ -103,7 +225,8 @@ func runVersion(ctx context.Context, env *environment, args []string) error {
 	return nil
 }
 
-// runConfig is `klog config check`.
+// runConfig is `klog config check`. It prints the configuration app runs
+// with (app.Resolve), so a default app fills in shows as its value.
 func runConfig(_ context.Context, env *environment, args []string) error {
 	rest, err := parseFlags(flag.NewFlagSet("config", flag.ContinueOnError), args, 1)
 	if err != nil || rest[0] != "check" {
@@ -113,7 +236,7 @@ func runConfig(_ context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, kv := range cfg.Describe() {
+	for _, kv := range app.Resolve(cfg).Describe() {
 		fmt.Fprintf(env.io.Out, "%s=%s\n", kv[0], kv[1])
 	}
 	for _, w := range cfg.Warnings {
