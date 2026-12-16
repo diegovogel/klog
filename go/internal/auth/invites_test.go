@@ -628,3 +628,63 @@ func TestInvite_PurgeExpired(t *testing.T) {
 		}
 	}
 }
+
+// TestInvite_UndoSurvivesCancelledRequest: a send that fails because the
+// request was cancelled (the admin closed the tab) is still undone, so no
+// stub user or invite is left behind.
+func TestInvite_UndoSurvivesCancelledRequest(t *testing.T) {
+	a, svc := setup(t)
+	a.CreateUser(t, "admin@example.test", store.RoleAdmin)
+	before := inviteState(t, a)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.Mail().OnSend(func(mail.Message) error {
+		cancel()
+		return ctx.Err()
+	})
+	if _, err := svc.Invite(ctx, auth.NewInvite{Name: "N", Email: "new@example.test"}, inviteURL); !errors.Is(err, context.Canceled) {
+		t.Fatalf("invite: %v, want the cancellation", err)
+	}
+	if after := inviteState(t, a); after != before {
+		t.Fatalf("state changed:\nbefore\n%s\nafter\n%s", before, after)
+	}
+}
+
+// inviteHookHasher is bcrypt that runs onHash first. AcceptInvite hashes
+// before its Write, so the hook lands between the token lookup and the
+// claim.
+type inviteHookHasher struct {
+	auth.Bcrypt
+	onHash func()
+}
+
+func (h inviteHookHasher) Hash(pw []byte, cost int) (string, error) {
+	h.onHash()
+	return h.Bcrypt.Hash(pw, cost)
+}
+
+// TestInvite_AcceptRevokedMeanwhileUsesRowEpoch: a revocation that commits
+// after the token lookup but before the accept's Write (PHP's fresh() sees
+// it) moves the epoch the session is signed in at, so the new session is
+// not stale on its next request.
+func TestInvite_AcceptRevokedMeanwhileUsesRowEpoch(t *testing.T) {
+	var a *testkit.App
+	var userID int64
+	a = testkit.New(t, testkit.WithHasher(inviteHookHasher{onHash: func() { revoke(t, a, userID, auth.Revocation{}) }}))
+	svc := a.Auth()
+	u := inviteMember(t, a, "invited@example.test")
+	userID = u.ID
+	inv := inviteInsert(t, a, u.ID, inviteToken('u'), a.Clock().Now().Add(48*time.Hour))
+	a.Sensitive("brand-new-pass")
+	sess := guestSession(t, a)
+	got, err := svc.AcceptInvite(context.Background(), sess, inv, "N", "brand-new-pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SessionEpoch != 1 || sess.AuthEpoch != 1 {
+		t.Fatalf("row epoch %d, session epoch %d; want 1 and 1", got.SessionEpoch, sess.AuthEpoch)
+	}
+	if reloaded, ok := reload(t, a, sess); !ok || auth.Stale(reloaded, a.User(t, u.ID)) {
+		t.Fatal("the accepted session is gone or stale")
+	}
+}

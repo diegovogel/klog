@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 )
@@ -184,5 +186,67 @@ func TestInvite_SignedInUserSentHome(t *testing.T) {
 	c.Post("/invites/"+inv.Token, inviteForm("X")).RedirectsTo("/")
 	if got, _, _ := store.InviteByUser(context.Background(), a.Store.Read(), u.ID); got.AcceptedAt.Valid {
 		t.Error("a signed-in user's post spent the invite")
+	}
+}
+
+// inviteClaimingHasher is bcrypt that runs onHash first: the accept hashes
+// the new password between the token lookup and its Write, so a hook here
+// lands in that window.
+type inviteClaimingHasher struct {
+	auth.Bcrypt
+	onHash func()
+}
+
+func (h inviteClaimingHasher) Hash(pw []byte, cost int) (string, error) {
+	h.onHash()
+	return h.Bcrypt.Hash(pw, cost)
+}
+
+// TestInvite_AcceptRacedClaimIs404: an accept that passed the token lookup
+// but lost the claim to another accept is a 404 (PHP's catch of
+// InviteAlreadyConsumedException), signs nobody in and leaves the winner's
+// user row alone.
+func TestInvite_AcceptRacedClaimIs404(t *testing.T) {
+	var a *testkit.App
+	var inv store.UserInvite
+	a = testkit.New(t, testkit.WithHasher(inviteClaimingHasher{onHash: func() { inviteAccepted(t, a, inv) }}))
+	u := a.CreateUser(t, "invited@example.test", store.RoleMember)
+	inv = inviteCreate(t, a, u, 'j')
+	c := a.Client(t)
+	c.Post("/invites/"+inv.Token, inviteForm("X")).Status(404)
+	if got := a.User(t, u.ID); got.Name != u.Name || got.Password != u.Password {
+		t.Error("the accept that lost the claim changed the user")
+	}
+	if sess := c.Session(); sess.UserID != 0 {
+		t.Errorf("signed in as %d after losing the claim", sess.UserID)
+	}
+}
+
+// TestInvite_AcceptRotatesSessionAndToken: the accept signs in on a new
+// session id with a new CSRF token (Auth::login and regenerate), so a
+// session id or token planted before the accept is worthless after it.
+func TestInvite_AcceptRotatesSessionAndToken(t *testing.T) {
+	a := testkit.New(t)
+	a.Sensitive("super-secret-12")
+	u := a.CreateUser(t, "invited@example.test", store.RoleMember)
+	inv := inviteCreate(t, a, u, 'k')
+	c := a.Client(t)
+	c.Get("/invites/" + inv.Token).Status(200)
+	oldID, _ := c.Cookie(session.CookieName)
+	oldToken := c.Token()
+
+	c.Post("/invites/"+inv.Token, inviteForm("Renamed")).RedirectsTo("/")
+
+	newID, _ := c.Cookie(session.CookieName)
+	if newID == "" || newID == oldID {
+		t.Fatal("the accept kept the session id")
+	}
+	if sess := c.Session(); sess.UserID != u.ID || sess.Token() == oldToken {
+		t.Fatalf("signed in as %d, token rotated %v", sess.UserID, sess.Token() != oldToken)
+	}
+	planted := a.Client(t)
+	planted.SetCookie(session.CookieName, oldID)
+	if sess := planted.Session(); sess.UserID != 0 {
+		t.Fatalf("the pre-accept session id is signed in as %d", sess.UserID)
 	}
 }
