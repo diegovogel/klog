@@ -1,0 +1,22 @@
+{{/* resources/views/emails/user-invited.blade.php */}}
+{{- define "content" -}}
+{{"    "}}<h2>You've been invited to {{.AppName}}</h2>
+
+    <p>Hi {{.Name}},</p>
+
+    <p>An admin has invited you to {{.AppName}}. Click the link below to set your password and log in.</p>
+
+    <p>
+        <a href="{{.AcceptURL}}"
+           style="background: #b45a35; color: #fff; padding: 12px 20px; text-decoration: none; border-radius: 4px; display: inline-block; font-weight: 600;">
+            Accept invitation
+        </a>
+    </p>
+
+    <p style="color: #6b7280; font-size: 13px;">
+        Or copy this URL into your browser: <br>
+        <a href="{{.AcceptURL}}">{{.AcceptURL}}</a>
+    </p>
+
+    <p>This invitation expires {{.ExpiresIn}} ({{.ExpiresAt}}).</p>
+{{end}}
