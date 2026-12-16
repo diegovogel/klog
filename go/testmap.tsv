@@ -42,6 +42,7 @@ tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an already accepted
 tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an unknown token	pending		4
 tests/Feature/Auth/InviteControllerTest.php	accept	it sets password_marks invite accepted_and logs the user in	pending		4
 tests/Feature/Auth/InviteControllerTest.php	accept	it rejects accept for an expired invite	pending		4
+tests/Feature/Auth/InviteControllerTest.php	accept	it renders an empty name field when the old name is an array	pending		4
 tests/Feature/Auth/LoginDeactivatedUserTest.php		it rejects login for deactivated users with generic invalid credentials	pending		4
 tests/Feature/Auth/LoginDeactivatedUserTest.php		it accepts login again after reactivation	pending		4
 tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php		it stamps auth created_at on fresh credential login	pending		4

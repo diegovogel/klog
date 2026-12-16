@@ -54,6 +54,24 @@ describe('accept', function () {
         expect($invite->fresh()->isAccepted())->toBeTrue();
     });
 
+    it('renders an empty name field when the old name is an array', function () {
+        $user = User::factory()->create(['name' => 'Invited Name']);
+        $invite = UserInvite::factory()->for($user)->create();
+        $page = route('invites.show', ['token' => $invite->token]);
+
+        $this->from($page)->post(route('invites.accept', ['token' => $invite->token]), [
+            'name' => ['a'],
+            'password' => 'super-secret-12',
+            'password_confirmation' => 'super-secret-12',
+        ])->assertRedirect($page);
+
+        $this->get($page)
+            ->assertStatus(200)
+            ->assertSee('The name field must be a string.')
+            ->assertSee('value=""', false)
+            ->assertDontSee('Invited Name', false);
+    });
+
     it('rejects accept for an expired invite', function () {
         $user = User::factory()->create();
         $invite = UserInvite::factory()->for($user)->expired()->create();
