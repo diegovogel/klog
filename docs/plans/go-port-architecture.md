@@ -67,15 +67,21 @@ added then.
 | D37 | Overlapping chunk requests for one upload session (a retry overlapping a slow request) can lose an index or assemble twice: the controller reads `received_chunk_indices`, appends and writes it back without a lock, then assembles whenever the refreshed row looks complete | `UploadController.php` lines 49 to 63 | Go records the index atomically and marks the assembly in `kv` (9.3, 4.4), so no index is lost and one request assembles. A race between parallel requests (ground rule above): parity asserts the invariants only, one assembled file and every index recorded. Once D6's PHP fix lands, its per-session lock closes this race in PHP too, and the parity cases assert exact outcomes | n/a | n/a |
 | D38 | Laravel's global `HandleCors` answers CORS preflights and adds CORS headers on the paths of the framework's default `config/cors.php` (`api/*`, `sanctum/csrf-cookie`), though the app has no API and no such routes: `OPTIONS /api/x` with `Access-Control-Request-Method` gets a 204 with CORS headers, even during maintenance (it runs before that check), where any other unknown path gets the 404 page | `Foundation/Configuration/Middleware.php` `getGlobalMiddleware`, `Http/Middleware/HandleCors.php` | Fix in PHP: remove `HandleCors` from the global middleware in `bootstrap/app.php`, with a PHP test that `OPTIONS /api/x` with `Access-Control-Request-Method` gets what any unknown path gets. Go has no CORS step | 3 | Copy (a CORS step on those paths, as `HandleCors`) |
 | D39 | A captured screenshot has no size limit: a full-page PNG of any size is stored as media | `ScreenshotService.php`, `MediaStorageService::storeScreenshotForClipping` | Fix in PHP: delete a captured PNG over 50 MiB and count the attempt as failed, with a PHP test. Go ports it (9.7) | 8 | Copy (no cap) |
-| D40 | A device that signs in during the second of a revocation by another session survives it: `StampAuthCreatedAt` stamps `auth.created_at` = now + 1, `EnsureUserActive` treats a session as stale when `auth.created_at <= session_invalidated_at`, and a revocation (password change, log out other devices, deactivate) during second S stores S, so S + 1 <= S is false. The + 1 is there to keep the acting session, but it keeps every session created in that second | `StampAuthCreatedAt.php`, `EnsureUserActive::sessionPredatesInvalidation`, `AccountSettingsController.php` (`addSecond()`), `User::deactivate`; `LoginController`, `DemoLoginController` and `InviteController` re-stamp `now + 1` after `regenerate()` | Fixed in PHP (phase 4a). Was: an integer epoch. A migration adds `users.session_epoch` (unsigned integer, not null, default 0). The `Login` listener (every path, the recaller included) stores as `auth.epoch` the `session_epoch` of `$event->user`, the row whose password hash or remember token was just checked (loaded by `retrieveByCredentials` or `retrieveByToken`), never a later read: a revocation that commits between the check and a later read would hand a session authenticated by the old password or remember cookie the new epoch; with the checked row's value that session dies at its next request. Each revocation (and `user:reset-password` once D7 lands) increments `session_epoch` in the same update that writes `session_invalidated_at` (still written, now informational), in a transaction, and stores the new value, read back in that transaction, as the acting session's `auth.epoch`. `EnsureUserActive` treats a session as stale when its `auth.epoch` is below `session_epoch`; a session without `auth.epoch` (created before the deploy) is judged by the old timestamp rule, so the deploy revives no revoked session. PHP tests: a session created in the same second as another session's revocation dies, the acting session survives, a login racing a revocation keeps the checked row's epoch and dies at its next request, a pre-fix session is judged by the old rule. The fallback is removed in a later PHP release once `SESSION_LIFETIME` has passed since the deploy. Go ports it (5.3) with no fallback, since Laravel's sessions are not imported (section 14). A stale session is ended with `logoutCurrentDevice()`, never `logout()`, so the remember token the acting device keeps is not cycled by the next request of a device it logged out; Go ends it the same way | done | n/a |
+| D40 | A device that signs in during the second of a revocation by another session survives it: `StampAuthCreatedAt` stamps `auth.created_at` = now + 1, `EnsureUserActive` treats a session as stale when `auth.created_at <= session_invalidated_at`, and a revocation (password change, log out other devices, deactivate) during second S stores S, so S + 1 <= S is false. The + 1 is there to keep the acting session, but it keeps every session created in that second | `StampAuthCreatedAt.php`, `EnsureUserActive::sessionPredatesInvalidation`, `AccountSettingsController.php` (`addSecond()`), `User::deactivate`; `LoginController`, `DemoLoginController` and `InviteController` re-stamp `now + 1` after `regenerate()` | Fixed in PHP (phase 4a). Was: an integer epoch. A migration adds `users.session_epoch` (unsigned integer, not null, default 0). The `Login` listener (every path, the recaller included) stores as `auth.epoch` the `session_epoch` of `$event->user`, the row whose password hash or remember token was just checked (loaded by `retrieveByCredentials` or `retrieveByToken`), never a later read: a revocation that commits between the check and a later read would hand a session authenticated by the old password or remember cookie the new epoch; with the checked row's value that session dies at its next request. Each revocation (and `user:reset-password`, D7) increments `session_epoch` in the same update that writes `session_invalidated_at` (still written, now informational), in a transaction, and stores the new value, read back in that transaction, as the acting session's `auth.epoch`. `EnsureUserActive` treats a session as stale when its `auth.epoch` is below `session_epoch`; a session without `auth.epoch` (created before the deploy) is judged by the old timestamp rule, so the deploy revives no revoked session. PHP tests: a session created in the same second as another session's revocation dies, the acting session survives, a login racing a revocation keeps the checked row's epoch and dies at its next request, a pre-fix session is judged by the old rule. The fallback is removed in a later PHP release once `SESSION_LIFETIME` has passed since the deploy. Go ports it (5.3) with no fallback, since Laravel's sessions are not imported (section 14). A stale session is ended with `logoutCurrentDevice()`, never `logout()`, so the remember token the acting device keeps is not cycled by the next request of a device it logged out; Go ends it the same way | done | n/a |
 | D41 | Under production's default `pcre.backtrack_limit` (1,000,000), the clipping extractor's regular expressions give up on some pathological pages: `preg_replace` returns null, PHP raises a deprecation, and the clipping keeps no text, where Go's RE2 port extracts it. The goldens are written with the limit raised, so they show the intended output | `WebClippingContentService.php` (`extractContent`), phase 3 sanitizer check (three corpus pages, 12 cases) | Fix in PHP: `extractContent` runs its expressions with `pcre.backtrack_limit` raised to 1,000,000,000 (set and restored around the call), with a PHP test on one of the pathological pages. Go ports the extractor as it is (no limit to copy) | 8 | Cannot be copied (RE2 has no backtracking): a no reopens this row |
 | D42 | Laravel 12's default `local` disk has `'serve' => true`, so the framework registers `storage.local` (`GET /storage/{path}`) and `storage.local.upload` (`PUT /storage/{path}`) for signed temporary URLs the app never makes: `GET /storage/x` answers a JSON 404 with an empty message, `POST` a 405 (`Allow: GET, HEAD, PUT`), `OPTIONS` a 200, where any other unknown path gets the 404 page | `config/filesystems.php` (`disks.local.serve`), `FilesystemServiceProvider::serveFiles`, `php artisan route:list` | Fixed in PHP (phase 4a). Was: `'serve' => false` on the `local` disk, with a PHP test that `/storage/x` gets what any unknown path gets. Go has no such routes (`TestRoutes_Golden` skips the two rows until then) | done | n/a |
 | D43 | A `Range` request that cannot be satisfied (an asset or, later, a media file) answers 416 with an empty body but `Content-Length` equal to the whole file's size, as Symfony's `BinaryFileResponse::prepare` leaves it | `BinaryFileResponse.php` (`prepare`, `setStatusCode(416)` without resetting the length) | Copy: `web/static` sends the same headers. Clients end the response at the 416 status, so nothing hangs. Candidate after cutover | n/a | n/a |
 | D44 | Fields that a rule assumes are strings reach PHP code typed `string` when sent as arrays: `current_password[]=x` on the account, password, log-out-other-devices and two-factor forms, and array-shaped `clippings`, `uploads` and `media` entries on `POST /memories`, end in a `TypeError` (500 and an error mail) instead of a 422 | `UpdateAccountRequest.php`, `UpdatePasswordRequest.php`, `LogOutOtherDevicesRequest.php`, the two-factor requests (`current_password` rule, `Hash::check`), `StoreMemoryRequest.php` | Fix in PHP: add `string` (or `array` with element rules) ahead of each rule, so the request gets the validation message, each with a PHP test. Go ports the fixed forms | 5 and 9 (the memory form; the settings forms) | Copy (500 and the error mail) |
-| D45 | Old input that is an array where a template prints a string field ends in a `TypeError` in `htmlspecialchars` (500 and an error mail) on the next page: `email[]=a` on `POST /login` fails the string rule, and the following `GET /login` is a 500. `old('name')` on the invite page and the `old()` fields of the settings forms have the same shape | `resources/views/auth/login.blade.php` line 39 (`old('email', ...)`), `accept-invite.blade.php`, `settings/partials/*.blade.php` | Fix in PHP: print `old()` of a string field only when it is a string. Login fixed in phase 3 (`AuthTest`, "should render an empty email field when the old email is an array"); Go's `OldView.Get` prints "" for an array, and "Stay logged in" follows PHP's truthiness of `old('remember')` (a non-empty array is checked). The invite page and the settings forms get the same fix in their phases, each with a PHP test | 3 (login), 4 (invite), 9 (settings) | Copy (500 and the error mail) |
+| D45 | Old input that is an array where a template prints a string field ends in a `TypeError` in `htmlspecialchars` (500 and an error mail) on the next page: `email[]=a` on `POST /login` fails the string rule, and the following `GET /login` is a 500. `old('name')` on the invite page and the `old()` fields of the settings forms have the same shape | `resources/views/auth/login.blade.php` line 39 (`old('email', ...)`), `accept-invite.blade.php`, `settings/partials/*.blade.php` | Fix in PHP: print `old()` of a string field only when it is a string. Login fixed in phase 3 (`AuthTest`, "should render an empty email field when the old email is an array"); Go's `OldView.Get` prints "" for an array, and "Stay logged in" follows PHP's truthiness of `old('remember')` (a non-empty array is checked). The invite page fixed in phase 4 (`InviteControllerTest`, "renders an empty name field when the old name is an array"). The settings forms get the same fix in phase 9, with a PHP test | 3 (login), 4 (invite), 9 (settings) | Copy (500 and the error mail) |
 | D46 | PHP parses a whole multipart body before Laravel runs, so the CSRF decision reads the last `_token` text part and `TransformsRequest` counts every text part's key before routing. Go reads a multipart body in two stages (2.5) so a gate that refuses the request never makes it spool the files sent after `_token`: it re-checks a `_token` text part met after the gates, and counts the keys as the parts are read. The outcomes differ only for bodies a browser never sends: a `_token` text part after a file part that follows an earlier passing `_token`, when a gate answers first (Go answers the gate's 302, 401, 403, 404 or 429; PHP answers 419), and multipart text keys over 20 MiB (PHP answers 413 before routing; Go answers the 413 once those parts are read, so a 404, a 405 or the cross-origin 419 comes first, and so does a gate's answer when the keys follow a file part after `_token`) | `rfc1867.c`, `VerifyCsrfToken::getTokenFromRequest`, `TransformsRequest::cleanArray`; 2.5 | Owner to decide (phase 3, open in section 19): keep the two-stage read, which no form submit can tell apart, or read the whole multipart body before routing, which is exact and spools files before the gates | 3 | Read the whole multipart body before routing |
 | D47 | `rfc1867.c` accepts an empty multipart boundary (`Content-Type: multipart/form-data; boundary=`): the delimiter is a bare `--` line, and any `\n--` in a part's data ends that part. RFC 2046 needs 1 to 70 characters, and Go's `mime/multipart` refuses an empty boundary ("boundary is empty"), so Go reads no part and the input is the query alone, as for a missing boundary (2.5). No browser sends one | `rfc1867.c` (`multipart_buffer_new`, `find_boundary`), `mime/multipart` `NextPart`; `TestInput_MalformedMultipartKeepsTheQuery` ("an empty boundary", skipped on Go) | Owner to decide (phase 3, open in section 19): keep Go's refusal, or write a part reader of its own for this one shape | 3 | Copy (a part reader of its own for this one shape) |
-| D48 | `updateRole` and `deactivate` catch `\RuntimeException` inside their transaction and show its message under `role` or `deactivate`, unreported. A `QueryException` (a `RuntimeException`) such as SQLite's "database is locked" therefore shows SQL text to the admin and is never logged; D34 fixed the same pattern in `resendInvite` only | `UserManagementController::updateRole`, `::deactivate` | Fix in PHP: the last-admin refusals throw a dedicated refusal exception (as `InviteRefusedException`), caught for its message; anything else is reported and shows a fixed text, with a PHP test. Go ports it | 9 | Copy (the exception's own message, not logged) |
+| D48 | `updateRole` and `deactivate` catch `\RuntimeException` inside their transaction and show its message under `role` or `deactivate`, unreported. A `QueryException` (a `RuntimeException`) such as SQLite's "database is locked" therefore shows SQL text to the admin and is never logged; D34 fixed the same pattern in `resendInvite` only. `user:change-role` does the same: it prints any `RuntimeException`'s message as its refusal (exit 1) | `UserManagementController::updateRole`, `::deactivate`, `ChangeUserRoleCommand.php` | Fix in PHP: the last-admin refusals throw a dedicated refusal exception (as `InviteRefusedException`), caught for its message; anything else is reported and shows a fixed text, with a PHP test. Go ports it. `klog user change-role` (phase 4) already prints only the last-admin refusal as PHP's line and reports any other error as an error of its own | 9 | Copy (the exception's own message, not logged) |
+| D49 | The 04:00 purge keeps a stub user only when it has memories, counted with `withCount('memories')`, which applies `SoftDeletingScope`: a stub user whose only memories are trashed counts 0, and `$user->delete()` then hits the `ON DELETE RESTRICT` foreign key of `memories.user_id`. `purgeExpired` has no transaction or catch, so that invite is already deleted, the user stays, and the exception ends the loop: later expired invites wait for the next day | `UserInviteService::purgeExpired`, `add_user_id_to_memories_table` migration (`restrictOnDelete`) | Go counts every memory row, trashed included (`store.UserMemoryCount`), so it keeps that user without an error and goes on with the loop; the users and invites left for that invite are PHP's. Why: PHP's exception is an accident of the foreign key, and copying it would stop the purge of every later invite for a day. Owner to decide (open in section 19); suggested PHP fix: `withCount(['memories' => fn ($q) => $q->withTrashed()])` | 4 | Copy |
+| D50 | The invite mail's link is `route('invites.show', $token)`, not a signed URL, so in a web request it takes the current request's root (the scheme and `Host` Laravel sees after trusted proxies), and `APP_URL` only in the console. A request that reaches the app under another `Host` mails a link to that host | `UserInviteService.php` (`route()`), `Mail/UserInvited.php` | Go builds the link from `KLOG_URL` + `/invites/{token}` always. Why: a forged `Host` header can then never point an invite at another site; the two agree whenever the site is reached at its configured address, which is how both are deployed. The mail footer uses `config('app.url')` in both. Owner to decide (open in section 19) | 4 | Copy |
+| D51 | Login's `rehashPasswordIfRequired` saves the new hash unguarded (`UPDATE users SET password = ? WHERE id = ?`), so a password change that commits between the login's check and the rehash is overwritten with a rehash of the old password | `SessionGuard::rehashPasswordIfRequired`, `EloquentUserProvider::rehashPasswordIfRequired` | Go's rehash UPDATE also matches the hash that was verified (`WHERE password = <old hash>`), so a password changed meanwhile is never overwritten (5.3). Why: the outcome differs only under a concurrent password change, and PHP's undoes that change. Owner to decide (open in section 19) | 4 | Copy |
+| D52 | `Hash::check` throws (a 500) on a stored hash that `password_get_info` does not report as bcrypt (`$2a$`, `$2b$`, or anything that is not a bcrypt hash: "This password does not use the Bcrypt algorithm."), on login and on recovery codes; D23 covers the writes | `BcryptHasher::check` (`verify` on, the framework's default `hashing.php`), `TimingSafeUserProvider`, `TwoFactorService::verifyRecoveryCode` | Go compares as `password_verify` does: any bcrypt prefix verifies, any other value is a mismatch, and the request answers as for a wrong password or code. Why: only hand-edited or foreign rows hold such a value (Go and PHP write `$2y$` only), and a 500 with an error mail tells the user nothing. Owner to decide (open in section 19) | 4 | Copy |
+| D53 | A login or two-factor attempt that ends in an exception (a 500) is not counted by the throttle: PHP counts after the check fails (`RateLimiter::hit` after `Auth::attempt` returns false; the challenge hits after `verify` returns false) | `LoginRequest::authenticate`, `TwoFactorChallengeController::verify` | Go reserves the attempt before the check (D18), so an attempt that ends in a 500 is counted too. Why: the reservation is what keeps parallel requests under the limit, and only a server fault (or D52's hashes in PHP, or an authenticator user without a secret) ends in a 500. Owner to decide (open in section 19) | 4 | Copy |
+| D54 | A request that never resolves the user (a `Public` row such as `/offline`, or a 419 before the `auth` middleware) but carries a valid remember cookie still stores that user's id in `sessions.user_id`: the database session handler asks the guard for the id when it saves, and the guard then reads the recaller cookie. The session holds no `login_web_*` key, so the next request is a guest's | `DatabaseSessionHandler::addUserInformation`, `SessionGuard::user` | Go writes `sessions.user_id` only in `Store.Login`, so such a session row has no user. Why: storage only, nothing reads `user_id` to authenticate, and the row is a guest's on both sides (`TestAuth_RememberCookieOnlyNeverReachesOffline`, `TestAuth_RememberCookieNotReadBeforeCSRF`). Owner to decide (open in section 19) | 4 | Copy |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -340,7 +346,7 @@ every row, with the golden from 2.1, and checks that `multipart` follows every g
 | # | Step | Laravel equivalent | What it does |
 |---|---|---|---|
 | 1 | `clientIP` | `trustProxies` | Section 2.6 |
-| 2 | `session` | `StartSession`, `ShareErrorsFromSession`, recaller | Load or start the session; remember-cookie login only where PHP resolves the user (5.3). Skipped for `Static` |
+| 2 | `session` | `StartSession`, `ShareErrorsFromSession` | Load or start the session. Skipped for `Static`. The remember cookie is read later, in `guest` / `auth` and `throttle` (5.3) |
 | 3 | `crossOrigin` | `ValidateCsrfToken` (Go's header layer, section 6) | Unsafe methods: `http.CrossOriginProtection`, from the headers only, before any multipart part is read. 419 on failure |
 | 4 | `body` | `TrimStrings`, `ConvertEmptyStringsToNull` | `Input` from the urlencoded or JSON body read before routing (2.2 step 8), the query string merged under the body (2.4). Multipart: the parts up to the first file part after a `_token` text part (2.5) |
 | 5 | `csrf` | `ValidateCsrfToken` | Unsafe methods: the token (section 6). 419 on failure, after removing any file already spooled |
@@ -932,7 +938,7 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
 | Rule | Where | How |
 |---|---|---|
 | Last active admin cannot be demoted or deactivated; no self-demotion or self-deactivation | `auth.ChangeRole`, `auth.Deactivate`, shared by settings and `klog user change-role` | One `Write`: load target, count active admins, refuse with the PHP messages (`UserManagementController.php`, `ChangeUserRoleCommand.php`), update. The single writer serializes; PHP's `lockForUpdate` is a no-op on SQLite (D20) |
-| Invite accepted once, never after expiry | `auth.AcceptInvite` | `UPDATE user_invites SET accepted_at = ?1, updated_at = ?1 WHERE id = ?2 AND accepted_at IS NULL AND expires_at > ?1`; 0 rows is 404 |
+| Invite accepted once, never after expiry | `auth.AcceptInvite` | `UPDATE user_invites SET accepted_at = ?1, updated_at = ?1 WHERE id = ?2 AND accepted_at IS NULL` (expiry is checked before, in the lookup, as PHP's `findUsable`); 0 rows is 404 |
 | Recovery code spent once | `auth.VerifyChallenge` | Find the matching hash outside any `Write` (up to 8 bcrypt compares, `TwoFactorService.php` lines 89 to 105), then in one `Write` re-read the column and remove that exact hash string; if it is already gone, the attempt fails as an invalid code (D19) |
 | Upload attached once | `memories.Create` | Claim deletes the `upload_sessions` row in the memory transaction (D9) |
 | Chunk index recorded once, assembly started once | `media.StoreChunk` | One short `Write` adds the index to `received_chunk_indices` when absent and, when that completes the set, inserts the assembly marker in `kv` (keyed by the session id, 10 minutes) unless one is there; only the request that inserted it assembles. Overlapping requests for one session lose no index and assemble once (D37) |
@@ -1049,12 +1055,13 @@ type Session struct {
     /* id hash, isNew, lastSeen */
 }
 func (s *Store) Load(ctx context.Context, r *http.Request) (*Session, error) // never nil
-// Called inside the login's Write with u, the users row the credential was checked against: new id and CSRF,
-// old row gone, AuthEpoch = u.SessionEpoch (the checked row's value, never a later read, 5.3, D40),
-// TwoFactorOK = false.
-func (s *Store) Login(tx *store.Tx, sess *Session, u *store.User) error
-func (s *Store) Invalidate(sess *Session)           // logout and kick: delete row, new id, empty data, new CSRF
-func (s *Store) Commit(w http.ResponseWriter, sess *Session) http.ResponseWriter
+// Called inside the login's Write with the id and session_epoch of the users row the credential was checked
+// against: new id and CSRF, old row gone, AuthEpoch = authEpoch (the checked row's value, never a later read,
+// 5.3, D40), TwoFactorOK = false.
+func (s *Store) Login(tx *store.Tx, sess *Session, userID, authEpoch int64) error
+func (s *Store) Invalidate(ctx context.Context, sess *Session) error // logout and kick: delete row, new id, empty data, new CSRF
+// Saves the session and sets its cookie; the pipeline calls it before the first byte of the response.
+func (s *Store) Commit(ctx context.Context, w http.ResponseWriter, sess *Session, https bool) error
 ```
 
 There is no id rotation on 2FA success: `TwoFactorChallengeController::verify` only puts `two_factor_confirmed` in
@@ -1093,12 +1100,13 @@ the session, and the id was already regenerated at login.
 Login (`LoginRequest.php`, `LoginController.php`): validate (`email` required, string, email; `password` required,
 string); reserve a throttle attempt on the `LoginRequest::throttleKey()` key (5 per 60 s); throttled is the
 `auth.throttle` message on `email`, not a 429; load the user by email; missing, deactivated or wrong password all
-run one bcrypt comparison (against a fixed dummy hash when there is no user), take at least 200 ms (the timebox of
-`SessionGuard::attempt`, which covers all three in PHP once D31 lands) and fail with the one `auth.failed` message
-on `email`. If D31 is declined, Go copies PHP: a deactivated user is answered at once with no bcrypt, and a missing
-user gets the timebox without one. Success clears the throttle, rehashes when the stored cost
+run one bcrypt comparison, take at least 200 ms (the timebox of `SessionGuard::attempt`, which covers all three in
+PHP since D31) and fail with the one `auth.failed` message on `email`. With no user, the comparison is against
+PHP's `DUMMY_HASH` when `KLOG_BCRYPT_COST` is 12; at any other cost the login instead hashes a fixed value at the
+configured cost (`TimingSafeUserProvider`'s rule), never the submitted password. Success clears the
+throttle, rehashes when the stored cost
 differs from `KLOG_BCRYPT_COST` (Laravel's `rehash_on_login`; the UPDATE matches the hash that was verified, so a
-password changed meanwhile is never overwritten), calls `Store.Login`, sets the remember cookie when
+password changed meanwhile is never overwritten, D51), calls `Store.Login`, sets the remember cookie when
 asked, and redirects to the intended URL or `/`. Before setting the remember cookie it writes a fresh 60-character
 `remember_token` when the stored one is empty, in the same `Write` as the login (`ensureRememberTokenIsSet`), so
 the cookie's HMAC never covers an empty token.
@@ -1110,14 +1118,22 @@ func Stale(u *store.User, s *session.Session) bool {
     return s.AuthEpoch < u.SessionEpoch
 }
 
+type Revocation struct {
+    Password      store.Text // the new hash, written in the same UPDATE, when Valid
+    Deactivate    bool       // sets deactivated_at and deletes the user's sessions rows; Keep must be zero
+    CycleToken    bool       // a new 60-character remember_token
+    DeleteDevices bool       // remembered 2FA devices, except Keep.DeviceHash
+}
+
 type Keep struct {
     Session    *session.Session // moved to the new epoch; nil for deactivation and the CLI
     DeviceHash string           // remembered 2FA device to keep
 }
 
 // The only writer of users.session_epoch and users.session_invalidated_at: one UPDATE increments the epoch and
-// sets session_invalidated_at to now, in the caller's Write; keep.Session takes the epoch that UPDATE returns.
-func (a *Service) Revoke(ctx context.Context, tx *store.Tx, userID int64, keep Keep) error
+// sets session_invalidated_at and updated_at to now, with what r changes, in the caller's Write; keep.Session
+// takes the epoch that UPDATE returns, which Revoke also returns.
+func (s *Service) Revoke(ctx context.Context, tx *store.Tx, userID int64, r Revocation, keep Keep) (int64, error)
 ```
 
 The epoch is an integer column, never NULL (default 0), so nothing is parsed and nothing fails closed.
@@ -1132,24 +1148,26 @@ PHP. The rehash on login matches only the hash that was verified (below), so it 
 changed meanwhile. A revocation that commits before the row is read is seen by the check itself.
 Go never sees a session from before D40 (Laravel's sessions are not imported, section 14), so it has no fallback to
 the timestamp rule PHP keeps for those. Tests: `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept`,
-`TestLogin_RacingRevokeDiesNextRequest`. If D40 is declined, Go copies PHP: `sessions.auth_at` instead of
-`auth_epoch`, `Store.Login` and Revoke's kept session stamp now + 1, a session is stale when `auth_at` is at or
-before `session_invalidated_at` (NULL never stale), and a value that does not parse counts as stale and is logged at
-error (fail closed, as Laravel's datetime cast throws on it).
+`TestLogin_RacingRevokeDiesNextRequest`. The PHP tests of that fallback (`RememberMeStampsAuthCreatedAtTest`,
+`SameSecondInvalidationTest`, `SessionEpochInvalidationTest`) are `dropped` rows in `testmap.tsv`, citing D40 and
+section 14.
 
 Effects on the user's row and devices, per event. Each column is compared on both targets by a parity case
 (`users` row before and after, `sessions` rows, device rows, cookies), including one that presents only a remember
-cookie afterwards, and one where logout on device A makes device B's remember cookie fail (logout cycles
-`remember_token`).
+cookie afterwards, one where logout on device A makes device B's remember cookie fail (logout cycles
+`remember_token`), and one where the acting device's remember cookie keeps working after a device it logged out
+makes a request (`TestAuth_ActingDeviceRememberCookieSurvives`: the kick does not cycle the token). `updated_at`
+moves with the login rehash and with every `Revoke`; filling an empty `remember_token` at login does not (Laravel
+saves the token with timestamps off), nor does logout's cycle.
 
 | Event | `password` | `remember_token` | `session_epoch`, `session_invalidated_at` | Session rows | Remembered devices | Cookies on the acting device |
 |---|---|---|---|---|---|---|
-| Logout | unchanged | cycled if not empty | unchanged | current deleted | unchanged | session replaced, remember cleared when the request carried one (`clearUserDataFromStorage`), `two_factor_remember` cleared, 302 `/login` |
-| Kick by `user-active` | unchanged | cycled if not empty | unchanged | current deleted | unchanged | as logout, plus `auth.failed` on `email` (`EnsureUserActive.php`) |
-| Password change | new hash | cycled | incremented, now | kept (others die by the epoch and see `auth.failed`) | all deleted | session moved to the new epoch, `two_factor_remember` cleared |
-| Log out other devices | rehashed (same password, new salt), so other remember cookies stop matching | unchanged | incremented, now | kept | all but the current device deleted | session moved to the new epoch; remember cookie re-issued (new HMAC) only if the request carried a valid `klog_remember` cookie (`logoutOtherDevices`) |
+| Logout | unchanged | cycled if not empty | unchanged | current deleted | unchanged | session replaced, remember cleared when the request carried one that parses (`clearUserDataFromStorage`; PHP: one that decrypts), `two_factor_remember` cleared, 302 `/login` |
+| Kick by `user-active` | unchanged | unchanged (`logoutCurrentDevice` since PR 59, so the acting device's remember cookie survives a device it logged out) | unchanged | current deleted | unchanged | a new session carrying `auth.failed` on `email` (`EnsureUserActive.php`), `two_factor_remember` cleared, `klog_remember` cleared only when the request sent one that parses (PHP: one that decrypts), 302 `/login` |
+| Password change | new hash | cycled | incremented, now | kept (others die by the epoch and see `auth.failed`) | all deleted | session moved to the new epoch, `two_factor_remember` cleared; the remember cookie is not re-issued (`updatePassword` queues none), so it stops matching |
+| Log out other devices | rehashed (same password, new salt), so other remember cookies stop matching | unchanged | incremented, now | kept | all but the current device deleted | session moved to the new epoch; remember cookie re-issued (new HMAC) when the request carried a `klog_remember` cookie that parses, valid or not (`logoutOtherDevices` re-queues any recaller that decrypts) |
 | Deactivate (admin) | unchanged | cycled | incremented, now | all of the user's deleted | all deleted | n/a |
-| `klog user reset-password` | new hash | cycled if D7 is accepted | incremented, now if D7 is accepted | kept | as the web change if D7 is accepted | n/a |
+| `klog user reset-password` | new hash | cycled | incremented, now | kept (others die by the epoch) | all deleted | n/a |
 
 Session rows of other devices are kept on password change and log-out-others so that their next request is kicked
 with the `auth.failed` message, as in PHP; only deactivation deletes them (as `User::deactivate()` does on the
@@ -1161,10 +1179,12 @@ something asks the guard for the user: rows with `guest`, `auth` or `user-active
 cookie is never read and logs nobody in. A phase 4 task lists the `Public` rows whose PHP template (layout,
 components and view composers included) calls `auth()` and gives them the same check; on `main` today no Blade
 view calls `auth()`, `@auth` or `Auth::`, so the list for `manifest` and `offline` is expected to be empty. Where
-it applies, the check runs in the `session` step when there is no signed-in session: parse the id,
-load the user (a deactivated one too: the `user-active` step then kicks it, as in PHP), reject a user whose stored
-`remember_token` is empty before computing anything (`EloquentUserProvider::retrieveByToken`), recompute the HMAC
-over id, `remember_token` and password hash, compare in constant time. A match calls `Store.Login` (new id and CSRF
+it applies, the check runs, at most once a request, in the `auth`, `throttle` and `guest` steps (Laravel resolves
+the recaller lazily in those middleware, all after `ValidateCsrfToken`), never in the `session` step, so a request
+refused by CSRF never reads the cookie. With no signed-in session: parse the id, load the user (a deactivated one
+too: the recaller does not check `deactivated_at`, and the `user-active` step then kicks it, as in PHP), reject a
+user whose stored `remember_token` is empty before computing anything (`EloquentUserProvider::retrieveByToken`),
+recompute the HMAC over id, `remember_token` and password hash, compare in constant time. A match calls `Store.Login` (new id and CSRF
 token as `SessionGuard::updateSession`, inside a `Write`, with the row the HMAC was checked against, so
 `AuthEpoch` is that row's `session_epoch` as D40's `Login` listener stores it on the recaller path, and an epoch
 moved since logs nobody in) and never carries `two_factor_ok`. A mismatch leaves the cookie alone and
@@ -1179,7 +1199,7 @@ null.
 |---|---|---|
 | Not signed in | 302 `/login` | 302 `/login` |
 | Signed in, no 2FA | 302 `/` | pass |
-| Signed in, 2FA, not passed | Email method: issue a new 6-digit code (replacing the previous), mail it, render. Authenticator: render | a valid `two_factor_remember` cookie for this user sets `two_factor_ok` and `last_used_at`; otherwise 302 `/two-factor/challenge` |
+| Signed in, 2FA, not passed | Email method: issue a new 6-digit code (replacing the previous), mail it, render. Authenticator: render | a valid `two_factor_remember` cookie for this user sets `two_factor_ok` and `last_used_at`; otherwise 302 `/two-factor/challenge`, storing no intended URL (`redirect()->route()`) |
 | Passed | 302 `/` | pass |
 
 `POST /two-factor/challenge`, in `TwoFactorChallengeController::verify` order: first the rules of
@@ -1191,8 +1211,10 @@ replay tracking, D13). Failure: count it (`store.Hit` in its own short `Write`),
 `code`. Success: clear the counter, set `two_factor_ok` (no id rotation, 5.2), create a device row and cookie when
 `remember` is set (`TwoFactorConfigService`: `app_settings.two_factor_remember_days`, else
 `KLOG_TWO_FACTOR_REMEMBER_DAYS`), redirect to the intended URL or `/`. Bcrypt compares for recovery codes run
-before any `Write` (4.1). `POST /two-factor/resend` sends only for the
-email method and flashes `status`. Logout is `Auth` level, so a user stuck at the challenge can leave.
+before any `Write` (4.1). An email code is compared up to its first NUL byte, as `Hash::check` of PHP's stored
+bcrypt hash reads it; an authenticator user without a secret is a 500, as PHP's `verify(string $secret)` throws on
+null. `POST /two-factor/resend` sends only for a user with 2FA enabled whose method is email, and flashes `status`.
+Logout is `Auth` level, so a user stuck at the challenge can leave.
 
 Settings: enable, disable and regenerate check the current password (inline rules in
 `TwoFactorSettingsController.php`, included in the validation goldens). Email method: confirmed at once, 8 recovery
@@ -1224,28 +1246,30 @@ writes after.
   invitation. Check the mail configuration and try again.") and the failure is logged at error
   (`InviteHandlesMailFailureTest.php`). While the mail is sending, other requests can see the stub user; PHP holds
   the write lock instead. Both are races between parallel requests (D35): parity asserts the invariants only, one
-  user per email and the loser's invite never usable, and `TestInvite_ParallelSameEmail` checks them natively. A
-  crash between the first `Write` and the send leaves an invite that was never mailed; resend covers it.
+  user per email and the loser's invite never usable, and `TestInvite_ParallelSameEmail` checks them natively. The
+  loser of two invites for one email gets the invite failure text, not "The email has already been taken." (that
+  message needs the winner to have committed before validation runs). A crash between the first `Write` and the
+  send leaves an invite that was never mailed; resend covers it. The link in the mail is `KLOG_URL` +
+  `/invites/{token}`, never the request's host (D50).
 - `auth.ResendInvite`: refuse with the PHP messages ("Reactivate the user before resending their invite.", "This
   user was not invited; cannot resend an invite.", "User has already accepted their invite."); generate the new
   token and expiry and send the mail; then in one `Write` re-check those three conditions, delete the old invite
   and insert the new one (`user_invites.user_id` is unique, so the delete comes first). A send failure writes
   nothing and the old link stays valid (`InviteResendKeepsOldOnFailureTest.php`). The admin gets the invite
-  failure text above under `invite`, and the send error is logged at error, as PHP after D34 (today PHP's
-  `resendInvite` shows Symfony Mailer's own message and logs nothing). If D34 is declined, Go copies PHP: the send
-  error's own text under `invite`, not logged (the parity case compares the field, since Symfony's wording cannot
-  be reproduced). `TestInvite_ResendTwiceInARow` resends twice and expects exactly one invite row, holding the
-  second token.
+  failure text above under `invite`, and the send error is logged at error, as PHP since D34.
+  `TestInvite_ResendTwiceInARow` resends twice and expects exactly one invite row, holding the second token.
 - Accept: the FormRequest order is kept: validation first (redirect back with errors even for a bad token), then
   the token lookup (404 when missing, expired, accepted or the user is deactivated), then the claim UPDATE (4.4),
   name, password, `email_verified_at`, `Store.Login`, flash "Welcome to <app>.", redirect `/`.
-- `PurgeExpiredInvites` (04:00): delete expired unaccepted invites, and the stub user when it has no non-trashed
-  memories.
+- `PurgeExpiredInvites` (04:00): delete expired unaccepted invites, and the stub user when it has no memories,
+  trashed ones included (D49).
 
 ### 5.6 Passwords
 
-- `auth.hashInput(pw string) []byte` reproduces PHP's bcrypt input: cut to 72 bytes (and whatever PHP does with
-  NUL bytes, pinned by the golden). `golang.org/x/crypto/bcrypt` verifies `$2y$` hashes as they are; new hashes are
+- `auth.hashInput(pw string) []byte` reproduces PHP's bcrypt input: `Hash` cuts it to 72 bytes before
+  `GenerateFromPassword` (PHP truncates silently, `x/crypto` refuses longer input), and a NUL byte is an error, a
+  500 on the web and exit 1 on the CLI, as Laravel's "Bcrypt hashing not supported.". Checks compare as
+  `password_verify` does (D52). `golang.org/x/crypto/bcrypt` verifies `$2y$` hashes as they are; new hashes are
   written with the `$2y$` prefix (D23). Golden `bcrypt.json`: PHP hashes for ASCII, multibyte, empty, 71 to 100
   bytes and NUL cases.
 - Cost: `KLOG_BCRYPT_COST`, 10 to 15 in configuration. Tests set cost 4 through a `testkit` option, never through
@@ -1293,9 +1317,9 @@ Decision: both mechanisms, with the header check landing in PHP first (D33). The
   app uses either after PR 50, and D33 turns both off in PHP. If D33 is declined, Go copies both. `SameSite=Lax`
   is a third layer.
 - Safe methods never change domain state: `TestMatrix_GETHasNoSideEffects` snapshots the domain tables around every
-  GET row. Its exceptions, each as in PHP and named in the test: `GET /two-factor/challenge` issuing and mailing a
-  code (D16), a valid `two_factor_remember` cookie updating its device's `last_used_at` (5.4), and the kick of a
-  stale or deactivated session cycling `users.remember_token` (5.3).
+  GET row. Its two exceptions, each as in PHP and named in the test: `GET /two-factor/challenge` issuing and
+  mailing a code (D16), and a valid `two_factor_remember` cookie updating its device's `last_used_at` (5.4). The
+  kick changes no domain row (5.3).
 
 ---
 
@@ -1809,8 +1833,8 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
 
 | Mail | Subject | PHP source |
 |---|---|---|
-| Two-factor code | `<app>`, space, the character U+2014 (written `\u2014` in Go source), space, `Your verification code` | `Mail/TwoFactorCodeMail.php` |
-| Invite | `You've been invited to <app>`; body with `/invites/<token>` as an absolute URL on `KLOG_URL`, `diffForHumans` and `toDayDateTimeString` of the expiry | `Mail/UserInvited.php` |
+| Two-factor code | `<app>`, space, the character U+2014 (written `\u2014` in Go source), space, `Your verification code`; to the user's name and address | `Mail/TwoFactorCodeMail.php` |
+| Invite | `You've been invited to <app>`; body with `/invites/<token>` as an absolute URL on `KLOG_URL` (D50), `diffForHumans` and `toDayDateTimeString` of the expiry; to the bare address | `Mail/UserInvited.php` |
 | Error | `[<app>] Error: ` plus `Str::limit(message, 80)`: when `mb_strwidth` exceeds 80, cut to display width 80 with `mb_strimwidth` (East Asian wide and fullwidth characters count 2), right-trim PHP's `rtrim` characters, append `...` | `Mail/ErrorOccurred.php` line 24 |
 
 `mail.limitWidth` ports `Str::limit` with a width table that `tools/golden` generates from PHP's `mb_strwidth` over
@@ -1895,8 +1919,8 @@ restart sees them and nothing is cached in memory.
 // Reserve-before-work: a blocked key is not incremented, an allowed one is.
 func Attempt(ctx context.Context, tx *Tx, key string, max int, decay time.Duration, now time.Time) (Decision, error)
 // Check-then-count, for limiters PHP checks first and hits only on failure (2FA challenge).
-func TooManyAttempts(ctx context.Context, q Querier, key string, max int, now time.Time) (bool, error)
-func Hit(ctx context.Context, tx *Tx, key string, decay time.Duration, now time.Time) error
+func TooManyAttempts(ctx context.Context, q Querier, key string, max int, now time.Time) (bool, time.Duration, error)
+func Hit(ctx context.Context, tx *Tx, key string, decay time.Duration, now time.Time) (int, error)
 func ClearAttempts(ctx context.Context, tx *Tx, key string) error
 type Decision struct {
     Allowed    bool
@@ -1914,7 +1938,8 @@ type Decision struct {
 | 2FA challenge | `two_factor_challenge:<user id>` | 5 per 10 minutes | `auth.VerifyChallenge` | "Too many attempts. Please wait before trying again." on `code` |
 
 Client IP comes from 2.6; IPv6 keys hold the full address (D17). Throttle keys are golden-tested
-(`throttle_keys.json`). The bcrypt semaphore (5.6) bounds CPU regardless of limits.
+(`throttle_keys.json`: PHP's transliteration of every code point alone, which `go generate ./internal/auth` turns
+into Go's table, plus whole strings for voku's string-level rules). The bcrypt semaphore (5.6) bounds CPU regardless of limits.
 
 ---
 
@@ -1955,9 +1980,9 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 | Command | Replaces | Notes |
 |---|---|---|
 | `klog serve` | php-fpm, `queue:work`, `schedule:work` | Flock, open and migrate, sweep `data/tmp`, requeue stale jobs, demo reset at start when `KLOG_DEMO`, worker, scheduler, HTTP. Signals per 8.3 |
-| `klog user create` | `user:create` (`CreateUserCommand.php`) | Same questions, order, validation and messages. Password read with echo off (see above) |
-| `klog user reset-password` | `user:reset-password` (`ResetPasswordCommand.php`) | Revocation per D7 |
-| `klog user change-role EMAIL ROLE` | `user:change-role` (`ChangeUserRoleCommand.php`) | Shares `auth.ChangeRole` (last-admin guard) |
+| `klog user create` | `user:create` (`CreateUserCommand.php`) | Same questions, order, validation and messages. Password read with echo off (see above). Answers are read as Symfony's `QuestionHelper` reads them: one line each, trimmed with PHP's `trim`, an empty line the default (null for a free question, so an empty name fails on `NOT NULL` as in PHP), the role by value or index with "Value "x" is invalid" and the question again otherwise, and input that ends early is "Aborted.". The prompts are plain `Label: ` lines, not SymfonyStyle's blocks. Messages and refusals go to stdout, as Laravel's `info` and `error` write them; what PHP ends with an exception ("Aborted.", the `NOT NULL` failure, "Bcrypt hashing not supported.") goes to stderr. Exit 0 or 1 as PHP |
+| `klog user reset-password` | `user:reset-password` (`ResetPasswordCommand.php`) | Revocation per D7 (5.3 table). Same streams and answers as `user create` |
+| `klog user change-role EMAIL ROLE` | `user:change-role` (`ChangeUserRoleCommand.php`) | Shares `auth.ChangeRole` (last-admin guard). A user who already has the role exits 0 with PHP's line and writes nothing (D48 for other errors) |
 | `klog memories delete [--before=DATE] [--force]` | `memory:delete` (`DeleteMemoriesCommand.php`) | Exactly PHP's two options, confirmation text and output. When stdin is not a terminal the question gets its default answer, no, and the command prints "Cancelled.", as artisan does without a TTY |
 | `klog clippings fetch-content [--limit=10]` | `clippings:fetch-content` | 0 = no limit |
 | `klog clippings screenshot [--limit=10] [--force]` | `clippings:screenshot` | |
@@ -2085,7 +2110,11 @@ generator inside `seed`, never random per run.
   `pending` for a phase at or below `GO_PHASE`, so no phase can close with tests unported.
 - PHP tests that become `dropped`: the authenticator and screenshot install and uninstall tests (planned
   differences 1 and 2), `media:migrate-to-private`, `tests/Unit/ExampleTest.php` ("no behavior": it asserts
-  `true`), and the Vite-era leftovers if any remain. `tests/Feature/ExampleTest.php`'s two tests (a guest on `/`
+  `true`), the Vite-era leftovers if any remain, and the PHP tests of the `auth.created_at` fallback that D40
+  keeps for sessions from before the epoch (Go never has one: section 14). Phase 4 moved the rows of the
+  settings routes (password change, log out other devices, the invite form and resend) to phase 9, where those
+  routes are built; and until phase 5 builds the feed, a `GET /` in a PHP test is `GET /probe` (a test-only signed-in
+  route) in its Go test, noted on the row. `tests/Feature/ExampleTest.php`'s two tests (a guest on `/`
   is sent to `/login`; a signed-in user gets 200) are `parity` rows that point to those route-matrix cases.
 
 ### 13.5 Goldens
@@ -2106,7 +2135,8 @@ regenerating (skipped when the PHP tree is gone after cutover; the goldens stay 
 | `trim.json`, `expects_json.json` | `TrimStrings` and `ConvertEmptyStringsToNull`; `expectsJson` per header set |
 | `sanitizer.json`, `extractor.json`, `entities.json`, `strip_tags.json`, `index_text.json` | From the HTML spike's corpus and generator, after PR 49 |
 | `search_match.json` | `buildMatchQuery` over the SQLite spike's `queries.json`, including NBSP, final sigma and dotted capital I |
-| `bcrypt.json`, `laravel_crypt.json`, `totp.json` | From the Laravel-compat spike |
+| `bcrypt.json`, `laravel_crypt.json` | From the Laravel-compat spike |
+| `totp.json` | google2fa's codes for fixed secrets and times; written in phase 9, when the authenticator add-on is installed on the PHP side (phase 4 checks TOTP against RFC 6238's vectors) |
 | `pagination.json`, `dates.json`, `mail.json` | Paginator grid; `diffForHumans`, `toDayDateTimeString`, formats; rendered mails |
 | `slugs.json`, `ascii_en.json` | `Str::slug` over every tag name in the PHP tests plus a Unicode corpus (CJK, Greek, Cyrillic, German, Nordic, Turkish, symbols, `@`, `_`, emoji, empty and whitespace-only); the `en` transliteration map (4.5) |
 | `strwidth.json`, `str_limit.json` | `mb_strwidth` per code point (as width ranges); `Str::limit(s, 80)` examples |
@@ -2207,7 +2237,7 @@ cutover; the last version with it is tagged).
      value stops the import.
    - `users.two_factor_secret` and `two_factor_recovery_codes`: decrypt with the Laravel-compat spike's
      `laravelcrypt` (current key, then previous keys), re-seal as `k1:` with AAD `users.<column>:<id>`; every
-     failure is reported by row and the import exits 1.
+     value that does not decrypt is reported by user and column, nothing is written, and the import exits 1.
    - Passwords (`$2y$`), `remember_token` and invites copied as they are, and `users.session_epoch` like any domain
      column (D40).
    - Laravel's `sessions` table: not copied (plan, "Data import": framework tables are not imported). Every device
@@ -2270,7 +2300,7 @@ As built in phase 3: no `Banner` (the banner needs only `On()`, so `web.Page.Dem
 | Behavior | PHP source | Go place |
 |---|---|---|
 | Banner on every page | `components/demo-banner.blade.php` | `web.Page.Demo` |
-| One-click login, offered only when the account exists | `Auth/DemoLoginController.php`, login view | `web.demoLogin`, `web.showLogin` |
+| One-click login, offered only when the account exists | `Auth/DemoLoginController.php`, login view | `web.demoLogin` (`redirect()->intended('/')`; a missing or deactivated account is a 503 "Demo account is not available."), `web.showLogin` |
 | Settings changes blocked | `BlockInDemo.php` | Pipeline step from `Route.Demo`; startup check that every unsafe `/settings/` row is `DemoBlock` |
 | Write and chunk throttles | `AppServiceProvider.php` | Throttle step, active only when `On()` |
 | Smaller upload cap | `config/klog.php` line 89 | `MaxUploadSize`, used only by `app` when resolving the default: an unset `KLOG_UPLOAD_MAX_FILE_SIZE` becomes `policy.MaxUploadSize(524288000)`, a set value passes through unchanged in demo too (section 7). `config` never reads demo state; validation and the upload form get the resolved value |
@@ -2355,7 +2385,7 @@ file copies it into `go/` and gives it tests there:
 |---|---|---|
 | 2 Harness | `go/` module, `cmd/klog` (an empty server: binds, reports its port, 404 to everything), `parity/harness`, sample parity tests, `tools/golden` (`php_tests.json`), `tools/testmap`, `testmap.tsv` with every row, CI job | Every parity test starts with `harness.GoFrom(t, phase)`; on `-target=go` a test whose phase is above `parity/GO_PHASE` is skipped unless `-force` is given. Each phase's PR raises `GO_PHASE` to its own number. The harness refuses an instance whose effective environment has a setting it neither pins nor allows (from `.env`, `.env.production` or any `env()` in `config/`), refuses `artisan` commands outside a short allowlist and the screenshot install routes, and cleans its folders even when the test binary is killed |
 | 3 Foundation | `config`, `secret`, `sqlite`, `store` schema and migrations, `sanitize` ports, `validate`, `session`, `web` router, pipeline, CSRF, errors, layouts, assets, public files, security headers, `/up`, PWA routes, maintenance, client IP; `app`; `cli serve, version, config check, maintenance, backup`; importer skeleton; `testkit`, `archtest`, `storetest`; goldens for routes, errors, validation of every form, trim, assets, schema; `deploy/` files | Validation goldens for all forms now, so phases 5 and 9 start from data (risk 3). Request limits copy PHP's (2.5): the one body limit, 1,000 fields per source, 1,100 multipart parts, query merged under the body, JSON that is not an object as empty input. Body kinds and PHP's bracket parsing (2.4, `input_shape.json`, `FuzzInputShape`); the fixed `_method` rule on every POST, before routing (2.2 step 8). No CORS step (D38). `last_seen_at` on every request and cookie `Secure` from `KLOG_SESSION_SECURE_COOKIE` (5.1). Check what `deploy/nginx-klog.conf` does with `/%zz` in front of both apps (D36). D22, D33, D36, D38 decided before |
-| 4 Auth | Login, logout, remember cookie, throttles, epoch and `Revoke`, `user-active`, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invite accept, invite and resend services, user subcommands | First: the users-row effects parity cases and the matrix (risk 1). List the `Public` rows whose PHP template calls `auth()` and give them the remember-cookie check (5.3). `TestInvite_ParallelSameEmail` (D35). The session epoch as D40 (5.3), with `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept` and `TestLogin_RacingRevokeDiesNextRequest`. D7, D31, D34, D40 decided before |
+| 4 Auth | Login, logout, remember cookie, throttles, epoch and `Revoke`, `user-active`, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invite accept, invite and resend services, user subcommands | First: the users-row effects parity cases and the matrix (risk 1). List the `Public` rows whose PHP template calls `auth()` and give them the remember-cookie check (5.3). `TestInvite_ParallelSameEmail` (D35). The session epoch as D40 (5.3), with `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept` and `TestLogin_RacingRevokeDiesNextRequest`. D7, D31, D34, D40 decided before. Handlers in `web/login.go`, `auth_challenge.go`, `auth_invite.go`, `user_active.go`, `two_factor_step.go` and `remember.go`. The settings routes' rows move to phase 9 and `GET /probe` stands in for `GET /` until phase 5 (13.4) |
 | 5 Memories | Feed, create form (no-JS path included), store in one transaction, delete, tags, children, cards, paginator, `memories delete` | Feed tie order confirmed against PHP with `feed_order.json` and compared exactly (4.2). File parts as D32 (no 413). D10, D21, D26, D32 decided before |
 | 6 Media | Media roots, serving, uploads, chunk assembly, cleanup, job worker, converter, processing states | `TestUploads_OverlappingChunks` (D37). D2, D6, D9, D29 decided before; the server's OS and media packages checked. Converter runs on the Linux server in CI before the phase closes (risk 2) |
 | 7 Search | MATCH builder, filters, search page, reindex | Set comparison within near-equal score groups |
@@ -2431,6 +2461,7 @@ Riskiest three, in order:
 | D47: keep Go's refusal of an empty multipart boundary (no part read, the query alone), or write a part reader that parses it as `rfc1867.c` does. No browser sends one, and `mime/multipart` cannot read it | Refuse, as built; the parity case is skipped on Go citing D47 | Phase 3 |
 | `/index.php` and `/index.php/<route>`: Laravel routes them (a guest gets the redirect to `/login`, or the login page), Go answers its 404; `/.htaccess` gets Go's 404 where Forge's nginx answered 403. Nothing links to either | Accept the 404s; the alternative is a 301 that strips `/index.php` | Cutover |
 | Public files without `Last-Modified`, `ETag` or `Range` (2.1), as the parity target's `php -S` serves them, where nginx sent validators and honored `Range` | Accept (a few KiB each); the alternative is `web/static`'s `ServeContent` with the binary's time, as assets are served | Phase 3 |
+| D49 to D54: keep Go's behavior (each row's "Decision"), or copy PHP's. Each differs only for hand-edited rows, a forged `Host`, a concurrent password change, a server fault or storage nobody reads | Go's behavior, as built in phase 4 | Cutover |
 | Fix-first answers for D2, D4 (body cap), D5, D6, D9, D10, D21, D22, D26, D29, D30, D32, D33, D38, D39, D41, D48 (D7, D31, D34, D40 and D42: fixed in phase 4a) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |
 | PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Read 2026-12-15 (PHP 8.5 FPM): `post_max_size` 64M and `upload_max_filesize` 64M, now the defaults of `KLOG_MAX_REQUEST_SIZE` and `KLOG_UPLOAD_PART_MAX_SIZE`; `max_input_vars` unset, so 1,000 (2.5 unchanged); `max_file_uploads` 20 (D32 raises it in phase 5); nginx `client_max_body_size` 64M. The parity target's `php -S` gets the same values with `-d` | Done |
