@@ -41,6 +41,7 @@ func pageModels(s *web.Server) map[string][2]any {
 	out["auth/two-factor-challenge"] = [2]any{web.ChallengePage{}, web.ChallengePage{Page: page, Email: true, RememberDays: 30}}
 	out["auth/accept-invite"] = [2]any{web.AcceptInvitePage{}, web.AcceptInvitePage{Page: page, Token: "tok", Email: "a@example.test", Name: "Ana"}}
 	out["memory-feed"] = [2]any{web.FeedPage{}, feedModel(page, "Title", "<strong>kept</strong>", "https://example.test/a")}
+	out["memories/create"] = [2]any{web.CreatePage{}, createModel(page, "Value")}
 	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503", "minimal"} {
 		out["errors/"+code] = [2]any{web.ErrorPage{}, web.ErrorPage{Code: 500, Title: "Title", Message: "message"}}
 	}
@@ -117,11 +118,30 @@ func feedModel(page web.Page, text, content, url string) web.FeedPage {
 	return web.FeedPage{Page: page, Cards: []web.CardView{card}, Pagination: pagination}
 }
 
+// createModel is a create page that sets every field to text.
+func createModel(page web.Page, text string) web.CreatePage {
+	return web.CreatePage{
+		Page: page, TitleValue: text, DateValue: text, ContentValue: text, LatestDate: text,
+		Children:    []web.ChildOption{{ID: 1, Name: text, Checked: true}, {ID: 2, Name: text}},
+		NewChildren: []string{text},
+		Tags:        []web.TagOption{{ID: 1, Name: text}},
+		TagPills:    []web.TagOption{{ID: 1, Name: text}},
+		NewTags:     []string{text},
+		Upload: web.UploadView{
+			Max: 20, MaxFileSize: 1024, ImageMaxDimension: 2048, ImageQuality: 85,
+			InitURL: text, ChunkURL: text, CancelURL: text, URLCheckURL: text, Accept: text,
+			Formats: []web.FormatGroup{{Type: text, Labels: text}, {Type: text, Labels: text, Last: true}},
+		},
+	}
+}
+
 func TestTemplates_EscapeEveryField(t *testing.T) {
 	s := server(t, testkit.New(t))
 	var e validate.Errors
-	e.Add("email", hostile)
-	e.Add("password", hostile)
+	for _, k := range []string{"email", "password", "title", "memory_date", "content", "media", "media.0", "clippings", "clippings.0",
+		"children", "children.0", "new_children.0", "tags", "tags.0", "new_tags.0"} {
+		e.Add(k, hostile)
+	}
 	var old validate.Input
 	old.Set("email", validate.StringValue(hostile))
 	page := web.Page{
@@ -147,6 +167,11 @@ func TestTemplates_EscapeEveryField(t *testing.T) {
 	renders["memory-feed"] = feed
 	renders["components/memory-card"] = feed.Cards[0]
 	renders["vendor/pagination/tailwind"] = feed.Pagination
+	create := createModel(page, hostile)
+	for _, name := range []string{"memories/create", "components/rich-editor", "components/media-upload", "components/media-capture",
+		"components/web-clippings", "components/child-selector", "components/tag-input"} {
+		renders[name] = create
+	}
 	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503"} {
 		renders["errors/"+code] = web.ErrorPage{Code: 500, Title: hostile, Message: hostile}
 	}
@@ -261,7 +286,7 @@ func TestViewModels_NoRawHTMLFields(t *testing.T) {
 		}
 	}
 	for _, v := range []any{web.Page{}, web.LoginPage{}, web.ChallengePage{}, web.AcceptInvitePage{}, web.OfflinePage{}, web.ErrorPage{}, web.HealthPage{},
-		web.FeedPage{}, web.CardView{}, web.ClippingView{}, web.MediaView{}, web.PaginationView{}} {
+		web.FeedPage{}, web.CardView{}, web.ClippingView{}, web.MediaView{}, web.PaginationView{}, web.CreatePage{}} {
 		ty := reflect.TypeOf(v)
 		walk(ty.Name(), ty)
 	}

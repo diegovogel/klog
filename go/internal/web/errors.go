@@ -49,6 +49,13 @@ func modelNotFound(binding, key string) *HTTPError {
 	return &HTTPError{Status: http.StatusNotFound, Message: "No query results for model [" + modelClasses[binding] + "] " + key}
 }
 
+// modelNotFoundNoKey is the 404 of a firstOrFail on a query: "No query
+// results for model [App\Models\UploadSession]." (no ids, so a period
+// ends it).
+func modelNotFoundNoKey(binding string) *HTTPError {
+	return &HTTPError{Status: http.StatusNotFound, Message: "No query results for model [" + modelClasses[binding] + "]."}
+}
+
 // dontFlash is the Handler's $dontFlash: never flashed as old input.
 var dontFlash = []string{"current_password", "password", "password_confirmation"}
 

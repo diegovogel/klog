@@ -1,0 +1,47 @@
+{{- /* x-tag-input: the live tags, a pill per old tags[] value naming one, then the old new_tags (CreatePage). */ -}}
+<div class="form-group">
+    <label for="tag-input" class="form-label">Tags</label>
+    <div data-tag-input class="tag-input">
+        <input
+            id="tag-input"
+            type="text"
+            list="tag-suggestions"
+            class="form-input"
+            placeholder="Add a tag…"
+            maxlength="100"
+            autocomplete="off"
+            data-tag-input-field
+        >
+        <datalist id="tag-suggestions">
+            {{- range .Tags}}
+                <option value="{{.Name}}" data-tag-id="{{.ID}}">
+            {{- end}}
+        </datalist>
+
+        <div data-tag-input-pills class="tag-input__pills">
+            {{- range .TagPills}}
+                    <span class="tag-input__pill">
+                        {{.Name}}
+                        <input type="hidden" name="tags[]" value="{{.ID}}">
+                        <button type="button" class="tag-input__remove" aria-label="Remove {{.Name}}">&times;</button>
+                    </span>
+            {{- end}}
+            {{- range .NewTags}}
+                <span class="tag-input__pill">
+                    {{.}}
+                    <input type="hidden" name="new_tags[]" value="{{.}}">
+                    <button type="button" class="tag-input__remove" aria-label="Remove {{.}}">&times;</button>
+                </span>
+            {{- end}}
+        </div>
+    </div>
+    {{- if .Errors.Has "tags"}}
+    <p class="form-error">{{.Errors.First "tags"}}</p>
+    {{- end}}
+    {{- if .Errors.Has "tags.*"}}
+    <p class="form-error">{{.Errors.First "tags.*"}}</p>
+    {{- end}}
+    {{- if .Errors.Has "new_tags.*"}}
+    <p class="form-error">{{.Errors.First "new_tags.*"}}</p>
+    {{- end}}
+</div>

@@ -1,0 +1,60 @@
+{{- /* x-child-selector: the live children, then the old new_children (CreatePage). */ -}}
+<div class="form-group">
+    <label class="form-label">Children</label>
+    <div data-child-selector class="child-selector">
+        <div data-child-selector-list class="child-selector__list">
+            {{- range .Children}}
+                <label class="child-selector__btn{{if .Checked}} child-selector__btn--active{{end}}">
+                    <input
+                        type="checkbox"
+                        name="children[]"
+                        value="{{.ID}}"
+                        class="child-selector__checkbox"
+                        {{if .Checked}}checked{{end}}
+                    >
+                    {{.Name}}
+                </label>
+            {{- end}}
+            {{- range .NewChildren}}
+                <label class="child-selector__btn child-selector__btn--active">
+                    <input
+                        type="checkbox"
+                        name="new_children[]"
+                        value="{{.}}"
+                        class="child-selector__checkbox"
+                        checked
+                    >
+                    {{.}}
+                </label>
+            {{- end}}
+        </div>
+
+        <button type="button" data-child-selector-add class="child-selector__add-btn">+ Add New</button>
+
+        <dialog data-child-selector-dialog class="child-selector__dialog">
+            <div class="child-selector__dialog-form">
+                <label for="new-child-name" class="form-label">Name</label>
+                <input
+                    id="new-child-name"
+                    type="text"
+                    data-child-selector-name
+                    class="form-input"
+                    maxlength="100"
+                >
+                <div class="child-selector__dialog-actions">
+                    <button type="button" class="btn btn--primary btn--sm" data-child-selector-confirm>Add</button>
+                    <button type="button" class="btn btn--sm" data-child-selector-cancel>Cancel</button>
+                </div>
+            </div>
+        </dialog>
+    </div>
+    {{- if .Errors.Has "children"}}
+    <p class="form-error">{{.Errors.First "children"}}</p>
+    {{- end}}
+    {{- if .Errors.Has "children.*"}}
+    <p class="form-error">{{.Errors.First "children.*"}}</p>
+    {{- end}}
+    {{- if .Errors.Has "new_children.*"}}
+    <p class="form-error">{{.Errors.First "new_children.*"}}</p>
+    {{- end}}
+</div>

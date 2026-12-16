@@ -3,6 +3,8 @@ package web
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/diegovogel/klog/internal/validate"
 )
@@ -32,9 +34,55 @@ type FlashView struct{ Status, Success, Error string }
 // ErrorsView is the default error bag ($errors in Blade).
 type ErrorsView struct{ e validate.Errors }
 
-func (v ErrorsView) Has(key string) bool     { return v.e.Has(key) }
-func (v ErrorsView) First(key string) string { return v.e.First(key) }
-func (v ErrorsView) Any() bool               { return !v.e.Empty() }
+// Has is MessageBag::has: whether First finds a message.
+func (v ErrorsView) Has(key string) bool { return v.First(key) != "" }
+
+// First is MessageBag::first: the first message under key, or, when key
+// is no key of the bag and holds a "*", the first message of the first key
+// it matches (Str::is), keys in the order they were added. @error('tags.*')
+// prints it.
+func (v ErrorsView) First(key string) string {
+	if !strings.Contains(key, "*") || v.e.Has(key) {
+		return v.e.First(key)
+	}
+	for _, k := range v.e.Keys() {
+		if strIs(key, k) {
+			return v.e.First(k)
+		}
+	}
+	return ""
+}
+
+func (v ErrorsView) Any() bool { return !v.e.Empty() }
+
+// strIs is Str::is for one pattern: value matches when each "*" of the
+// pattern stands for any run of bytes, newlines included. Its regex has
+// the /u flag, so a value that is not valid UTF-8 matches no wildcard.
+func strIs(pattern, value string) bool {
+	if pattern == "*" || pattern == value {
+		return true
+	}
+	if !utf8.ValidString(value) {
+		return false
+	}
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return false
+	}
+	if !strings.HasPrefix(value, parts[0]) {
+		return false
+	}
+	value = value[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, p := range parts[1 : len(parts)-1] {
+		i := strings.Index(value, p)
+		if i < 0 {
+			return false
+		}
+		value = value[i+len(p):]
+	}
+	return len(value) >= len(last) && strings.HasSuffix(value, last)
+}
 
 // OldView is the flashed old input (old() in Blade).
 type OldView struct{ in validate.Input }

@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/validate"
 )
 
@@ -78,3 +79,14 @@ func (s *Server) SetIdleTimeout(d time.Duration) { s.idle = d }
 
 // ClientIP is the client IP and HTTPS flag 2.6 derives for r.
 func (s *Server) ClientIP(r *http.Request) (netip.Addr, bool) { return s.clientIP(r) }
+
+// StoreLookups are the exists queries ParseStoreMemory runs: a child id
+// (trashed children count) and a live tag id, each given the value as
+// Laravel binds it.
+type StoreLookups struct{ Child, Tag func(raw any) (bool, error) }
+
+// ParseStoreMemory is StoreMemoryRequest over the cleaned input, with the
+// upload size cap in bytes and the clock of before_or_equal:today.
+func ParseStoreMemory(in validate.Input, l StoreLookups, maxFileSize int64, now time.Time) (memories.CreateInput, error) {
+	return parseStoreMemory(in, storeLookups{child: l.Child, tag: l.Tag}, maxFileSize, now)
+}

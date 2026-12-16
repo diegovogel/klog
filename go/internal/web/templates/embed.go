@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-//go:embed *.tmpl all:components all:auth all:errors all:vendor
+//go:embed *.tmpl all:components all:auth all:errors all:vendor all:memories
 var FS embed.FS
 
 // Funcs is the closed list of template functions (architecture 3.2, plus
