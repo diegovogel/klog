@@ -1,0 +1,37 @@
+{{- if .Show}}
+    <nav class="pagination" role="navigation" aria-label="Pagination Navigation">
+        <div class="pagination__summary">
+            {{- if .HasSummary}}
+                {{.First}}–{{.Last}} of {{.Total}}
+            {{- end}}
+        </div>
+
+        <div class="pagination__links">
+            {{- if .OnFirst}}
+                <span class="pagination__item pagination__item--disabled" aria-disabled="true">&lsaquo;</span>
+            {{- else}}
+                <a href="{{.PrevURL}}" class="pagination__item" rel="prev" aria-label="&amp;laquo; Previous">&lsaquo;</a>
+            {{- end}}
+
+            {{- range .Elements}}
+                {{- if .Dots}}
+                    <span class="pagination__item pagination__item--dots">...</span>
+                {{- else}}
+                    {{- range .Pages}}
+                        {{- if .Current}}
+                            <span class="pagination__item pagination__item--active" aria-current="page">{{.N}}</span>
+                        {{- else}}
+                            <a href="{{.URL}}" class="pagination__item" aria-label="Go to page {{.N}}">{{.N}}</a>
+                        {{- end}}
+                    {{- end}}
+                {{- end}}
+            {{- end}}
+
+            {{- if .HasMore}}
+                <a href="{{.NextURL}}" class="pagination__item" rel="next" aria-label="Next &amp;raquo;">&rsaquo;</a>
+            {{- else}}
+                <span class="pagination__item pagination__item--disabled" aria-disabled="true">&rsaquo;</span>
+            {{- end}}
+        </div>
+    </nav>
+{{end -}}

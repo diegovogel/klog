@@ -118,6 +118,12 @@ func phpFloatString(f float64) string {
 	return out
 }
 
+// PHPString is (string) $value for a scalar Value, as filter_var and
+// other PHP code outside the rules cast it: a JSON number as PHP decoded
+// it (a float at precision 14, so 2.0 is "2" and 1e14 is "1.0E+14"), true
+// as "1", anything else as "".
+func PHPString(v Value) string { return phpString(v) }
+
 // phpString is (string) $value for a scalar Value: what in(), max on a
 // string and the other string-taking rules see.
 func phpString(v Value) string {

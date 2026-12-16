@@ -13,8 +13,8 @@ import (
 )
 
 // load parses FS as internal/web's loader does: the files under components/
-// into one base set, every other file into its own clone of it, each named
-// by its path without ".tmpl".
+// and vendor/ into one base set, every other file into its own clone of it,
+// each named by its path without ".tmpl".
 func load(t *testing.T) map[string]*template.Template {
 	t.Helper()
 	base := template.New("").Funcs(Funcs())
@@ -27,7 +27,7 @@ func load(t *testing.T) map[string]*template.Template {
 			t.Errorf("%s: only .tmpl files belong in templates", p)
 			return nil
 		}
-		if strings.HasPrefix(p, "components/") {
+		if strings.HasPrefix(p, "components/") || strings.HasPrefix(p, "vendor/") {
 			parse(t, base, p)
 		} else {
 			pages = append(pages, p)

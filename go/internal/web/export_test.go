@@ -20,6 +20,12 @@ func (s *Server) Redirect(w http.ResponseWriter, rq *Request, to string) error {
 	return s.redirect(w, rq, to)
 }
 
+// DestroyMemory is the memories.destroy handler, for a test row that
+// changes the memory between the binding and the handler.
+func (s *Server) DestroyMemory(w http.ResponseWriter, rq *Request) error {
+	return s.destroyMemory(w, rq)
+}
+
 // Render executes a page or a base-set template through the server's views.
 func (s *Server) Render(name string, data any) ([]byte, error) { return s.views.Bytes(name, data) }
 
