@@ -493,6 +493,13 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - Transparent areas of HEIC and AVIF photos turn black.
 - A `Range` request past the end of a file answers 416 with an empty body but a `Content-Length` of the whole
   file (Symfony's `BinaryFileResponse`).
+- A memory with no date (only a hand edit or an old row can have one) makes the feed a 500, and `memory:delete`
+  deletes it and then fails on its output line (register D63).
+- A web clipping's address goes into its link as it is stored, so a hand-edited or imported `javascript:` address
+  stays clickable (register D64).
+- `memory:delete --before=2024`, or any other value SQLite reads as a number, deletes nothing: the date column
+  compares a number-like value as a number (register D65).
+- A feed page number from 922337203685477582 up is a 500 when any memory exists (register D66).
 
 ### Found in PHP, fixed there first
 
@@ -504,7 +511,7 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
   several non-public ranges, and pinning tried only one address:
   [PR 53](https://github.com/diegovogel/klog/pull/53).
 - Old input that is an array where a page prints a text field (`email[]=a` on the login form, `name[]=a` on the
-  invite form) made the next page a 500: fixed for login in phase 3 and for the invite page in phase 4 (register
-  D45); the settings forms follow in phase 9.
+  invite form) made the next page a 500: fixed for login in phase 3, for the invite page in phase 4 (register
+  D45) and for the memory form in phase 5 (D59); the settings forms follow in phase 9.
 - Still to fix before their phase: the media bugs above (phase 6), and the rows of the architecture's defects
   register marked "Fix in PHP".

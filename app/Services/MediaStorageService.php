@@ -29,7 +29,7 @@ class MediaStorageService
     {
         $mediaRecords = [];
 
-        foreach ($files as $order => $file) {
+        foreach (array_values($files) as $order => $file) {
             $mediaRecords[] = $this->storeFile($memory, $file, $order);
         }
 
@@ -73,7 +73,7 @@ class MediaStorageService
     {
         $mediaRecords = [];
 
-        foreach ($uploadIds as $order => $uploadId) {
+        foreach (array_values($uploadIds) as $order => $uploadId) {
             $session = UploadSession::where('id', $uploadId)
                 ->where('user_id', auth()->id())
                 ->whereNotNull('completed_at')

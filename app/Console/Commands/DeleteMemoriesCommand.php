@@ -41,7 +41,7 @@ class DeleteMemoriesCommand extends Command
 
         $deleted = 0;
 
-        $query->each(function (Memory $memory) use (&$deleted) {
+        $query->lazyById()->each(function (Memory $memory) use (&$deleted) {
             if ($this->option('force')) {
                 $memory->forceDeleteWithRelations();
             } else {

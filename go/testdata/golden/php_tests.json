@@ -18,7 +18,7 @@
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "ca5835e1016f8b3cf03264af310f8fcc08443f51b22997077c7ba905e04defc7",
-      "tests/Feature/Commands/DeleteMemoriesTest.php": "1fa5e104cc4f4904c145b379091d41a8c7e4270e9520f0a738e0fc3bd67bcb9e",
+      "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
       "tests/Feature/Commands/FetchClippingContentTest.php": "dfa184266ca2a63aed305b10b67d79d31f9ecb646c75a2aec6719a743d2cbc7a",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
@@ -29,7 +29,7 @@
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
       "tests/Feature/Commands/VerifyScreenshotPipelineTest.php": "d7b1b7862f2d598d71b7fac4671cc72d0f9bfd9b5351b5e34ba34ae9adf421a3",
       "tests/Feature/CorsTest.php": "5e65b66fa76b2e16c141a9d8717068249b3f0c3ee0e6a3bfb458655dbdd62910",
-      "tests/Feature/CreateMemoryTest.php": "37e0752e8b4e350e4e883a05ceb01074099306610fa0fde78f149797f1634018",
+      "tests/Feature/CreateMemoryTest.php": "e3740c5f59e0e3eddee38897e87784fc802edba526c7a0e0303920897b1778c7",
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
@@ -106,7 +106,7 @@
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
       "tests/Feature/StorageRoutesTest.php": "f7be04d1de9f207df44290a0b627e86efdd28869c9fb3268ff000145922c1949",
-      "tests/Feature/StoreMemoryRequestTest.php": "4118306406487b8430ac817c08f678e3e0162d36522855f9d16a9ac9ac5b954c",
+      "tests/Feature/StoreMemoryRequestTest.php": "29c9ed18e491e18168e52a7aa268d716d4f206cfe59e6c39293fc2f420cd7eec",
       "tests/Feature/StoredContentCheckTest.php": "85a3c0a618831e5ad9bec4bf447c69faabf4c9d952b1c9112d2196424ec6c3bc",
       "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
       "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
@@ -635,6 +635,11 @@
       "it": "it proceeds when confirmation is accepted"
     },
     {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it deletes every matching memory when more than a thousand match"
+    },
+    {
       "file": "tests/Feature/Commands/FetchClippingContentTest.php",
       "describe": "clippings fetch content",
       "it": "it reports when all clippings already have content"
@@ -977,6 +982,17 @@
     {
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
+      "it": "it accepts only a Y m d memory_date",
+      "datasets": [
+        "no leading zeros",
+        "compact",
+        "month name",
+        "unix timestamp"
+      ]
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
       "it": "it stores a memory with content"
     },
     {
@@ -1123,6 +1139,31 @@
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
       "it": "it stores a memory with clippings and media together"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it renders the create form when old input has the wrong shape",
+      "datasets": [
+        "title array",
+        "memory_date array",
+        "content array",
+        "children string",
+        "children empty",
+        "tags string",
+        "tags empty",
+        "new_children string",
+        "new_children empty",
+        "new_children nested",
+        "new_tags string",
+        "new_tags empty",
+        "new_tags nested"
+      ]
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it numbers media from zero whatever the field keys"
     },
     {
       "file": "tests/Feature/CsrfTest.php",
@@ -3557,6 +3598,16 @@
       "file": "tests/Feature/StoreMemoryRequestTest.php",
       "describe": "StoreMemoryRequest validation",
       "it": "it rejects data_clipping URLs"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it rejects scalar clippings and uploads with a validation message"
+    },
+    {
+      "file": "tests/Feature/StoreMemoryRequestTest.php",
+      "describe": "StoreMemoryRequest validation",
+      "it": "it stores the memory when list fields are sent empty"
     },
     {
       "file": "tests/Feature/StoredContentCheckTest.php",

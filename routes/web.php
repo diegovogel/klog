@@ -135,20 +135,23 @@ Route::middleware(['auth', 'user-active'])->group(function () {
                     'memory_date' => $request->validated('memory_date'),
                 ]));
 
-                if ($request->has('uploads')) {
-                    $mediaStorage->attachUploadSessions($memory, $request->validated('uploads'));
+                // A list field sent empty is null (ConvertEmptyStringsToNull)
+                // and means none.
+                $uploads = $request->validated('uploads');
+                if (is_array($uploads)) {
+                    $mediaStorage->attachUploadSessions($memory, $uploads);
                 }
 
                 if ($request->hasFile('media')) {
                     $mediaStorage->storeForMemory($memory, $request->file('media'));
                 }
 
-                foreach ($request->validated('clippings', []) as $url) {
+                foreach ($request->validated('clippings') ?? [] as $url) {
                     $memory->webClippings()->create(['url' => $url]);
                 }
 
                 $childIds = collect($request->validated('children', []))->map(fn ($id) => (int) $id);
-                foreach ($request->validated('new_children', []) as $name) {
+                foreach ($request->validated('new_children') ?? [] as $name) {
                     $childIds->push(Child::findOrCreateByName($name)->id);
                 }
                 if ($childIds->isNotEmpty()) {
@@ -156,7 +159,7 @@ Route::middleware(['auth', 'user-active'])->group(function () {
                 }
 
                 $tagIds = collect($request->validated('tags', []))->map(fn ($id) => (int) $id);
-                foreach ($request->validated('new_tags', []) as $name) {
+                foreach ($request->validated('new_tags') ?? [] as $name) {
                     $tagIds->push(Tag::findOrCreateByName($name)->id);
                 }
                 if ($tagIds->isNotEmpty()) {

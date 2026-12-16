@@ -1,5 +1,11 @@
 @props(['tags', 'selected' => []])
 
+@php
+    $scalars = fn ($list) => is_array($list) ? array_filter($list, fn ($item) => is_string($item) || is_int($item)) : [];
+    $selectedIds = $scalars(old('tags', $selected));
+    $newTags = $scalars(old('new_tags', []));
+@endphp
+
 <div class="form-group">
     <label for="tag-input" class="form-label">Tags</label>
     <div data-tag-input class="tag-input">
@@ -20,7 +26,7 @@
         </datalist>
 
         <div data-tag-input-pills class="tag-input__pills">
-            @foreach(old('tags', $selected) as $tagId)
+            @foreach($selectedIds as $tagId)
                 @php $tag = $tags->firstWhere('id', $tagId) @endphp
                 @if($tag)
                     <span class="tag-input__pill">
@@ -30,7 +36,7 @@
                     </span>
                 @endif
             @endforeach
-            @foreach(old('new_tags', []) as $newTag)
+            @foreach($newTags as $newTag)
                 <span class="tag-input__pill">
                     {{ $newTag }}
                     <input type="hidden" name="new_tags[]" value="{{ $newTag }}">

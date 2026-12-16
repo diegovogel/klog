@@ -101,7 +101,7 @@ var forms = map[string]form{
 	"memories.store": {
 		build: func(v *Validator, _ Input) {
 			v.Field("title", Nullable, String, Max(255))
-			v.Field("memory_date", Required, Date, BeforeOrEqual("today"))
+			v.Field("memory_date", Bail, Required, DateFormat("Y-m-d"), BeforeOrEqual("today"))
 			v.Field("content", Nullable, String, Max(65535))
 			v.Field("clippings", Nullable, Array)
 			v.Field("clippings.*", Required, URL("http", "https"), Max(2048))
@@ -126,11 +126,24 @@ var forms = map[string]form{
 				"media.*.max":          "Each file must be 100 MB or smaller.",
 			})
 		},
+		// PHP counts count($this->file('media')) and
+		// count($this->input('uploads')), each only when it is an array:
+		// the entries of media that hold a file, and the entries of
+		// uploads that hold anything but files.
 		after: func(in Input, errs *Errors) {
 			count := 0
-			for _, key := range []string{"media", "uploads"} {
-				if v, ok := in.Get(key); ok && v.Kind == KindMap {
-					count += v.Map.Len()
+			if v, ok := in.Get("media"); ok && v.Kind == KindMap {
+				for _, e := range v.Map.Entries() {
+					if holdsFile(e.Value) {
+						count++
+					}
+				}
+			}
+			if v, ok := in.Get("uploads"); ok && v.Kind == KindMap {
+				for _, e := range v.Map.Entries() {
+					if !onlyFiles(e.Value) {
+						count++
+					}
 				}
 			}
 			if count > 20 {
@@ -180,6 +193,41 @@ var forms = map[string]form{
 	"settings.users.role.update": {build: func(v *Validator, _ Input) {
 		v.Field("role", Required, In("admin", "member"))
 	}},
+}
+
+// holdsFile reports whether v is a file or an array with a file in it.
+func holdsFile(v Value) bool {
+	switch v.Kind {
+	case KindFile:
+		return true
+	case KindMap:
+		for _, e := range v.Map.Entries() {
+			if holdsFile(e.Value) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// onlyFiles reports whether v is a file or a non-empty array of files only,
+// so that $request->input() does not see it.
+func onlyFiles(v Value) bool {
+	switch v.Kind {
+	case KindFile:
+		return true
+	case KindMap:
+		if v.Map.Len() == 0 {
+			return false
+		}
+		for _, e := range v.Map.Entries() {
+			if !onlyFiles(e.Value) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // The forms whose prepareForValidation changes the input, so the golden's

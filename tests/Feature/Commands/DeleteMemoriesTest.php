@@ -2,6 +2,7 @@
 
 use App\Models\Media;
 use App\Models\Memory;
+use App\Models\User;
 use App\Models\WebClipping;
 use Illuminate\Support\Facades\Storage;
 
@@ -87,5 +88,17 @@ describe('memory:delete', function () {
             ->assertSuccessful();
 
         expect(Memory::count())->toBe(0);
+    });
+
+    it('deletes every matching memory when more than a thousand match', function () {
+        $user = User::factory()->create();
+        Memory::factory()->count(1001)->create(['user_id' => $user->id]);
+
+        $this->artisan('memory:delete --no-interaction')
+            ->expectsOutputToContain('Done. 1001 memories deleted.')
+            ->assertSuccessful();
+
+        expect(Memory::count())->toBe(0)
+            ->and(Memory::withTrashed()->count())->toBe(1001);
     });
 });
