@@ -22,11 +22,14 @@ import (
 	"github.com/diegovogel/klog/internal/web/templates"
 )
 
-// runServe opens and migrates the database, then serves the web app. It
-// binds first and only then prints the address, so a caller that asked for
-// port 0 learns the port this process holds (the harness's readiness
-// protocol), and it logs nothing at start but the request records, since
-// the harness fails on any other output.
+// runServe takes the data folder's lock, opens and migrates the database,
+// then serves the web app. The lock comes first, so a second server on the
+// same folder (an overlapping restart) refuses before it migrates or sweeps
+// anything, and it is released last (app.Close). It binds first and only
+// then prints the address, so a caller that asked for port 0 learns the
+// port this process holds (the harness's readiness protocol), and it logs
+// nothing at start but the request records, since the harness fails on any
+// other output.
 func runServe(ctx context.Context, env *environment, args []string) error {
 	if _, err := parseFlags(flag.NewFlagSet("serve", flag.ContinueOnError), args, 0); err != nil {
 		return err
@@ -35,7 +38,7 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Migrate: true, LogOut: env.io.Err})
+	a, err := app.New(ctx, cfg, app.Options{Migrate: true, Lock: true, LogOut: env.io.Err})
 	if err != nil {
 		return err
 	}
@@ -83,7 +86,8 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 }
 
 // startServer clears the spool a previous run left and builds the web
-// server from the app.
+// server from the app. The caller holds the data folder's lock, so the
+// spool is no other server's.
 func startServer(a *app.App) (*web.Server, error) {
 	if err := a.SweepSpool(); err != nil {
 		return nil, err
@@ -221,7 +225,8 @@ func runVersion(ctx context.Context, env *environment, args []string) error {
 	return nil
 }
 
-// runConfig is `klog config check`.
+// runConfig is `klog config check`. It prints the configuration app runs
+// with (app.Resolve), so a default app fills in shows as its value.
 func runConfig(_ context.Context, env *environment, args []string) error {
 	rest, err := parseFlags(flag.NewFlagSet("config", flag.ContinueOnError), args, 1)
 	if err != nil || rest[0] != "check" {
@@ -231,7 +236,7 @@ func runConfig(_ context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	for _, kv := range cfg.Describe() {
+	for _, kv := range app.Resolve(cfg).Describe() {
 		fmt.Fprintf(env.io.Out, "%s=%s\n", kv[0], kv[1])
 	}
 	for _, w := range cfg.Warnings {

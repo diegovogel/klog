@@ -1569,7 +1569,8 @@ data/
 ```
 
 Phase 3 departs from this for request spools only: they live in `data/tmp/http/<request id>/`, and `serve`
-removes `data/tmp/http/` at start, since only the server writes there and nothing else ran in phase 3. The per-pid
+removes `data/tmp/http/` at start, after taking `klog.lock` (8.1), since only the server writes there, nothing else
+ran in phase 3, and the lock means no other server is running. The per-pid
 folders and `owner.lock` arrive with the first other writer (conversion, phase 6), which moves the spool under
 `tmp/<pid>/` as below.
 

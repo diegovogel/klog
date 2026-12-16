@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -108,6 +110,23 @@ func TestConfigCheck_EnvFile(t *testing.T) {
 	code, out, errOut := run(t, env, "--env-file="+file, "config", "check")
 	if code != 0 || !strings.Contains(out, "KLOG_APP_NAME=From File\n") {
 		t.Fatalf("exit %d, out %q, err %q", code, out, errOut)
+	}
+}
+
+// TestConfigCheck_PrintsTheUploadCapAppUses: an unset
+// KLOG_UPLOAD_MAX_FILE_SIZE prints the value app resolves it to (500 MB, or
+// 25 MB in demo mode), a set one prints as set.
+func TestConfigCheck_PrintsTheUploadCapAppUses(t *testing.T) {
+	for extra, want := range map[string]string{
+		"KLOG_DEMO=false":                   "524288000",
+		"KLOG_DEMO=true":                    "26214400",
+		"KLOG_UPLOAD_MAX_FILE_SIZE=2097152": "2097152",
+	} {
+		env, _ := testEnv(t, extra)
+		code, out, errOut := run(t, env, "config", "check")
+		if code != 0 || !strings.Contains(out, "\nKLOG_UPLOAD_MAX_FILE_SIZE="+want+"\n") {
+			t.Errorf("%s: exit %d, stderr %q, out:\n%s", extra, code, errOut, out)
+		}
 	}
 }
 
@@ -357,5 +376,118 @@ func migrate(t *testing.T, path string) {
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// startServe runs serve with env until the returned stop is called, and
+// returns the address it listens on. stop cancels it and returns its exit
+// code and stderr.
+func startServe(t *testing.T, env []string) (string, func() (int, string)) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	pr, pw := io.Pipe()
+	errOut := &syncBuffer{}
+	exit := make(chan int, 1)
+	go func() {
+		exit <- Main(ctx, []string{"serve"}, IO{Out: pw, Err: errOut, Env: env})
+		pw.Close()
+	}()
+	stop := func() (int, string) {
+		cancel()
+		select {
+		case code := <-exit:
+			return code, errOut.String()
+		case <-time.After(10 * time.Second):
+			t.Fatal("serve did not stop after its context was cancelled")
+			return 0, ""
+		}
+	}
+	line, err := bufio.NewReader(pr).ReadString('\n')
+	m := listeningRE.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
+	if err != nil || m == nil {
+		code, stderr := stop()
+		t.Fatalf("serve did not start: line %q, %v, exit %d, stderr %q", line, err, code, stderr)
+	}
+	go func() { _, _ = io.Copy(io.Discard, pr) }()
+	return strings.TrimPrefix(m[1], "http://"), stop
+}
+
+// fileSum is a file's SHA-256, or "missing".
+func fileSum(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "missing"
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+// TestServe_SecondServeOnTheSameDataFolderIsRefused is an overlapping
+// restart: a second serve on the running server's data folder and address
+// must refuse on data/klog.lock before it sweeps the running server's
+// request spool or touches the database (architecture 8.1).
+func TestServe_SecondServeOnTheSameDataFolderIsRefused(t *testing.T) {
+	env, dir := testEnv(t)
+	addr, stop := startServe(t, env)
+	part := filepath.Join(dir, "tmp", "http", "in-flight", "part-1")
+	if err := os.MkdirAll(filepath.Dir(part), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(part, []byte("an upload in progress"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dbFiles := []string{"klog.sqlite", "klog.sqlite-wal"}
+	before := map[string]string{}
+	for _, name := range dbFiles {
+		before[name] = fileSum(t, filepath.Join(dir, name))
+	}
+
+	second := append([]string{}, env...)
+	for i, kv := range second {
+		if strings.HasPrefix(kv, "KLOG_LISTEN=") {
+			second[i] = "KLOG_LISTEN=" + addr
+		}
+	}
+	code, _, errOut := run(t, second, "serve")
+	if code != 1 || !strings.Contains(errOut, "another klog server is running") || !strings.Contains(errOut, "klog.lock") {
+		t.Errorf("second serve: exit %d, stderr %q", code, errOut)
+	}
+	if b, err := os.ReadFile(part); err != nil || string(b) != "an upload in progress" {
+		t.Errorf("the running server's spool file: %q, %v", b, err)
+	}
+	for _, name := range dbFiles {
+		if got := fileSum(t, filepath.Join(dir, name)); got != before[name] {
+			t.Errorf("%s changed", name)
+		}
+	}
+
+	resp, err := (&http.Client{}).Get("http://" + addr + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("the first server after the refusal: GET /login %d", resp.StatusCode)
+	}
+	if code, stderr := stop(); code != 0 {
+		t.Errorf("first serve exited %d: %s", code, stderr)
+	}
+}
+
+// TestServe_ReleasesTheLockAtShutdown: after a clean stop the next serve
+// on the same data folder starts (architecture 8.3 step 6).
+func TestServe_ReleasesTheLockAtShutdown(t *testing.T) {
+	env, _ := testEnv(t)
+	_, stop := startServe(t, env)
+	if code, stderr := stop(); code != 0 {
+		t.Fatalf("first serve exited %d: %s", code, stderr)
+	}
+	_, stop = startServe(t, env)
+	if code, stderr := stop(); code != 0 {
+		t.Errorf("second serve exited %d: %s", code, stderr)
 	}
 }
