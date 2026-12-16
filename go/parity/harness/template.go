@@ -262,13 +262,14 @@ echo json_encode([
     'session_conn'   => config('session.connection'),
     'cache'          => config('cache.default'),
     'env_file'       => $app->environmentFile(),
+    'server_env'     => isset($_ENV['LARAVEL_STORAGE_PATH']),
 ]);`
 
 // verifyIsolation fails unless every path PHP reports is inside the template
 // folder, nothing cached overrides the environment, and mail, queue, session
 // and cache point where the harness wants them.
 func (t *template) verifyIsolation(env map[string]string) error {
-	cmd := exec.Command(PHPBin(), "-r", isolationProbe)
+	cmd := exec.Command(PHPBin(), append(phpArgs(), "-r", isolationProbe)...)
 	cmd.Dir = t.repo
 	cmd.Env = EnvList(env)
 	out, err := cmd.Output()
@@ -285,6 +286,12 @@ func (t *template) verifyIsolation(env map[string]string) error {
 		if !within(strings.TrimRight(p, "/"), t.dir) {
 			return fmt.Errorf("%s = %q is outside %s", k, p, t.dir)
 		}
+	}
+	// The probe runs in the CLI, which always has the environment in
+	// $_SERVER. php -S has it in $_ENV only, and only when variables_order
+	// includes E; without it the server's storage_path() is the checkout's.
+	if got["server_env"] != true {
+		return fmt.Errorf("$_ENV has no LARAVEL_STORAGE_PATH: php -S would use the checkout's storage folder (variables_order)")
 	}
 	for _, k := range []string{"config_cached", "routes_cached"} {
 		if got[k] != false {
