@@ -28,6 +28,7 @@
 
                 <div class="form-group">
                     <label for="email" class="form-label">Email</label>
+                    @php($oldEmail = old('email', $demoLoginAvailable ? config('klog.demo_email') : ''))
                     <input
                         id="email"
                         name="email"
@@ -36,7 +37,7 @@
                         autocomplete="email"
                         required
                         autofocus
-                        value="{{ old('email', $demoLoginAvailable ? config('klog.demo_email') : '') }}"
+                        value="{{ is_string($oldEmail) ? $oldEmail : '' }}"
                     >
                     @error('email')
                     <span class="form-error">{{ $message }}</span>
