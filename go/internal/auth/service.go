@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
@@ -43,6 +44,12 @@ type Options struct {
 	CodeTTL        time.Duration // 0 means 10 minutes
 	ChallengeMax   int           // 0 means 5
 	ChallengeDecay time.Duration // 0 means 10 minutes
+	// Mail sends the 2FA code and invite mails, always after the Write
+	// that stored what they carry.
+	Mail mail.Sender
+	// Site is what those mails print about the app (KLOG_APP_NAME,
+	// KLOG_URL, KLOG_MAIL_FROM and KLOG_MAIL_FROM_NAME).
+	Site mail.Site
 }
 
 // Service is the auth API the web handlers and the CLI call.

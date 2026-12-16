@@ -16,6 +16,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/web"
@@ -41,6 +42,8 @@ func (a *App) Deps(t testing.TB) web.Deps {
 		Assets:    assets.FS,
 		Public:    public.FS,
 		ModTime:   Start,
+		Auth:      a.App.Auth,
+		Mail:      a.App.Mail,
 	}
 }
 
@@ -118,13 +121,20 @@ func (c *Client) Do(r *http.Request) *Response {
 }
 
 func (c *Client) setCookie(ck *http.Cookie) {
+	kept := ck.MaxAge >= 0 && ck.Value != ""
+	if kept && scannedCookies[ck.Name] {
+		c.a.Sensitive(ck.Value)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.cookies = slices.DeleteFunc(c.cookies, func(x *http.Cookie) bool { return x.Name == ck.Name })
-	if ck.MaxAge >= 0 && ck.Value != "" {
+	if kept {
 		c.cookies = append(c.cookies, ck)
 	}
 }
+
+// scannedCookies are the cookies whose values the log scan looks for.
+var scannedCookies = map[string]bool{session.CookieName: true, auth.RememberCookie: true, "two_factor_remember": true}
 
 // Cookie is the value of a cookie the client holds.
 func (c *Client) Cookie(name string) (string, bool) {
@@ -268,21 +278,48 @@ func (c *Client) Session() *session.Session {
 // Token is the session's CSRF token.
 func (c *Client) Token() string {
 	c.t.Helper()
-	return c.Session().Token()
+	token := c.Session().Token()
+	c.a.Sensitive(token)
+	return token
 }
 
-// ActingAs signs the client in as u with two-factor passed, as
-// session.Store.Login does at the end of a login (epoch 0).
-func (c *Client) ActingAs(u store.User) *Client {
+// Acting changes how ActingAs signs a client in.
+type Acting func(*acting)
+
+type acting struct {
+	epoch        int64
+	twoFactorDue bool
+}
+
+// AuthEpoch stores n as the session's auth epoch instead of the row's.
+func AuthEpoch(n int64) Acting { return func(a *acting) { a.epoch = n } }
+
+// PendingTwoFactor leaves the session at the two-factor challenge.
+func PendingTwoFactor() Acting { return func(a *acting) { a.twoFactorDue = true } }
+
+// ActingAs signs the client in as u, as session.Store.Login does at the end
+// of a login, with two-factor passed. The session's epoch is the users
+// row's session_epoch as stored now (u's own when the row is gone), so a
+// revocation the test made after reading u still counts.
+func (c *Client) ActingAs(u store.User, opts ...Acting) *Client {
 	c.t.Helper()
+	o := acting{epoch: u.SessionEpoch}
+	if row, ok, err := store.UserByID(context.Background(), c.a.Store.Read(), u.ID); err != nil {
+		c.t.Fatalf("testkit: ActingAs: %v", err)
+	} else if ok {
+		o.epoch = row.SessionEpoch
+	}
+	for _, opt := range opts {
+		opt(&o)
+	}
 	sess := c.Session()
 	err := c.a.Store.Write(context.Background(), func(tx *store.Tx) error {
-		return c.sessions.Login(tx, sess, u.ID, 0)
+		return c.sessions.Login(tx, sess, u.ID, o.epoch)
 	})
 	if err != nil {
 		c.t.Fatalf("testkit: ActingAs: %v", err)
 	}
-	sess.TwoFactorOK = true
+	sess.TwoFactorOK = !o.twoFactorDue
 	w := httptest.NewRecorder()
 	if err := c.sessions.Commit(context.Background(), w, sess, false); err != nil {
 		c.t.Fatalf("testkit: ActingAs: %v", err)
@@ -293,30 +330,10 @@ func (c *Client) ActingAs(u store.User) *Client {
 	return c
 }
 
-// CreateUser inserts an active user with the given role and returns it.
-func (a *App) CreateUser(t testing.TB, email string, role store.UserRole) store.User {
-	t.Helper()
-	ctx := context.Background()
-	now := store.FormatTime(a.clock.Now())
-	var id int64
-	err := a.Store.Write(ctx, func(tx *store.Tx) error {
-		res, err := tx.ExecContext(tx.Context(),
-			`INSERT INTO users (name, email, password, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-			"Test User", email, "$2y$04$notARealHashUsedOnlyInTests000000000000000000000000000", string(role), now, now)
-		if err != nil {
-			return err
-		}
-		id, err = res.LastInsertId()
-		return err
-	})
-	if err != nil {
-		t.Fatalf("testkit: CreateUser: %v", err)
-	}
-	u, ok, err := store.UserByID(ctx, a.Store.Read(), id)
-	if err != nil || !ok {
-		t.Fatalf("testkit: CreateUser: %v (found %v)", err, ok)
-	}
-	return u
+// SetCookie gives the client a cookie, as if a response had set it (a
+// remember cookie made with auth.Service.RememberValue).
+func (c *Client) SetCookie(name, value string) {
+	c.setCookie(&http.Cookie{Name: name, Value: value})
 }
 
 // Response is what the handler answered.

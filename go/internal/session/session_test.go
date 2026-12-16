@@ -418,9 +418,11 @@ func TestSession_RegenerateToken(t *testing.T) {
 	}
 }
 
-// TestSession_SecureCookieFollowsSetting: the session cookie's part of the
-// architecture's test (the remember and two_factor_remember cookies come
-// in phase 4).
+// TestSession_SecureCookieFollowsSetting: klog_session, klog_remember and
+// two_factor_remember are Secure by KLOG_SESSION_SECURE_COOKIE (unset
+// follows the request's scheme), and all three are HttpOnly, SameSite=Lax,
+// Path=/ and carry no Domain, as Laravel's CookieJar defaults from
+// config/session.php.
 func TestSession_SecureCookieFollowsSetting(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -437,10 +439,109 @@ func TestSession_SecureCookieFollowsSetting(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t, c.secure)
-			if _, ck := f.request("", c.https, nil); ck.Secure != c.want {
-				t.Fatalf("Secure = %v, want %v", ck.Secure, c.want)
+			_, sessionCookie := f.request("", c.https, nil)
+			for _, ck := range []*http.Cookie{
+				sessionCookie,
+				f.st.NewCookie("klog_remember", "1|mac", 400*24*time.Hour, c.https),
+				f.st.NewCookie("two_factor_remember", "token", 30*24*time.Hour, c.https),
+				f.st.ForgetCookie("klog_remember", c.https),
+				f.st.ForgetCookie("two_factor_remember", c.https),
+			} {
+				if ck.Secure != c.want {
+					t.Errorf("%s: Secure = %v, want %v", ck.Name, ck.Secure, c.want)
+				}
+				if !ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.Path != "/" || ck.Domain != "" {
+					t.Errorf("%s: attributes %+v", ck.Name, ck)
+				}
 			}
 		})
+	}
+}
+
+// TestSession_NewCookieExpiresAfterMaxAge: a cookie set for maxAge carries
+// it as Max-Age and as an Expires that far from now, as Symfony writes it.
+func TestSession_NewCookieExpiresAfterMaxAge(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	const days = 30
+	ck := f.st.NewCookie("two_factor_remember", "abc", days*24*time.Hour, false)
+	if ck.Name != "two_factor_remember" || ck.Value != "abc" || ck.MaxAge != days*86400 || !ck.Expires.Equal(start.Add(days*24*time.Hour)) {
+		t.Fatalf("cookie %+v", ck)
+	}
+	line := ck.String()
+	for _, want := range []string{"Max-Age=2592000", "Expires=Sat, 14 Feb 2026 12:00:00 GMT", "HttpOnly", "SameSite=Lax", "Path=/"} {
+		if !regexp.MustCompile(regexp.QuoteMeta(want)).MatchString(line) {
+			t.Errorf("Set-Cookie %q lacks %q", line, want)
+		}
+	}
+}
+
+// TestSession_ForgetCookieExpires: cookie()->forget is Symfony's cleared
+// cookie, "name=deleted" with an Expires a year and a second ago and
+// Max-Age=0, and a client that held the cookie drops it.
+func TestSession_ForgetCookieExpires(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	ck := f.st.ForgetCookie("klog_remember", false)
+	if ck.Value != "deleted" || !ck.Expires.Equal(start.Add(-31536001*time.Second)) {
+		t.Fatalf("cookie %+v", ck)
+	}
+	line := ck.String()
+	for _, want := range []string{"klog_remember=deleted", "Max-Age=0", "Expires=Wed, 15 Jan 2025 11:59:59 GMT"} {
+		if !regexp.MustCompile(regexp.QuoteMeta(want)).MatchString(line) {
+			t.Errorf("Set-Cookie %q lacks %q", line, want)
+		}
+	}
+	w := httptest.NewRecorder()
+	http.SetCookie(w, ck)
+	got := w.Result().Cookies()
+	if len(got) != 1 || got[0].MaxAge >= 0 {
+		t.Fatalf("a client reads %+v; want a cookie to delete (MaxAge < 0)", got)
+	}
+}
+
+// TestSession_MoveEpoch: MoveEpoch writes the new auth_epoch inside the
+// caller's Write, at once (no Commit), and only on this session's row; a
+// failed Write leaves the row as it was.
+func TestSession_MoveEpoch(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	seedUser(t, f.db, 1)
+	s, _ := f.request("", false, nil)
+	other, _ := f.request("", false, nil)
+	login := func(sess *session.Session) {
+		if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.Login(tx, sess, 1, 0) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login(s)
+	login(other)
+
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.MoveEpoch(tx, s, 3) }); err != nil {
+		t.Fatal(err)
+	}
+	if s.AuthEpoch != 3 {
+		t.Fatalf("in-memory epoch %d, want 3", s.AuthEpoch)
+	}
+	if row, ok := f.row(s.ID()); !ok || row.AuthEpoch != 3 || row.UserID.V != 1 {
+		t.Fatalf("moved row %+v, %v", row, ok)
+	}
+	if row, ok := f.row(other.ID()); !ok || row.AuthEpoch != 0 {
+		t.Fatalf("another session moved too: %+v, %v", row, ok)
+	}
+	reloaded, err := f.st.Load(context.Background(), cookieRequest(s.ID()))
+	if err != nil || reloaded.AuthEpoch != 3 {
+		t.Fatalf("reloaded epoch %d, %v", reloaded.AuthEpoch, err)
+	}
+
+	boom := errors.New("rolled back")
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error {
+		if err := f.st.MoveEpoch(tx, s, 4); err != nil {
+			return err
+		}
+		return boom
+	}); !errors.Is(err, boom) {
+		t.Fatalf("Write: %v", err)
+	}
+	if row, _ := f.row(s.ID()); row.AuthEpoch != 3 {
+		t.Fatalf("a rolled-back move left epoch %d", row.AuthEpoch)
 	}
 }
 

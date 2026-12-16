@@ -1,15 +1,20 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
 	"log/slog"
+	"net"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -120,5 +125,157 @@ func TestLogger_Redacts(t *testing.T) {
 	}
 	if !strings.Contains(out, `"user":5`) {
 		t.Errorf("ordinary attributes lost:\n%s", out)
+	}
+}
+
+// TestApp_BuildsAuth: the auth service gets the app's store, sessions,
+// box and mail sender, the remember subkeys of KLOG_SECRET and then of each
+// KLOG_PREVIOUS_SECRETS value, the email-code subkey of KLOG_SECRET, a
+// bcrypt semaphore of at least 2 and the configured cost unless
+// Options.BcryptCost replaces it.
+func TestApp_BuildsAuth(t *testing.T) {
+	third := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	cfg := testConfig(t, "KLOG_PREVIOUS_SECRETS="+base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32))+","+third)
+	ctx := context.Background()
+	a, err := New(ctx, cfg, Options{Migrate: true, Clock: fixedClock{time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close(ctx)
+	if a.Auth == nil || a.Mail == nil {
+		t.Fatalf("Auth %v, Mail %v", a.Auth, a.Mail)
+	}
+	if _, ok := a.Mail.(*mail.Log); !ok {
+		t.Errorf("KLOG_MAIL_TRANSPORT=log built %T", a.Mail)
+	}
+
+	o, err := a.authOptions(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := func(b byte) secret.Key {
+		k, err := secret.ParseKey(secret.New(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	want := [][]byte{key(7).Subkey(secret.LabelRemember), key(8).Subkey(secret.LabelRemember), key(9).Subkey(secret.LabelRemember)}
+	if len(o.RememberKeys) != len(want) {
+		t.Fatalf("%d remember keys, want %d", len(o.RememberKeys), len(want))
+	}
+	for i := range want {
+		if !bytes.Equal(o.RememberKeys[i], want[i]) {
+			t.Errorf("remember key %d is not the right secret's subkey", i)
+		}
+	}
+	if !bytes.Equal(o.EmailCodeKey, key(7).Subkey(secret.LabelEmailCode)) {
+		t.Error("the email-code key is not KLOG_SECRET's subkey")
+	}
+	if o.BcryptSlots < 2 || o.BcryptSlots != BcryptSlots() {
+		t.Errorf("BcryptSlots = %d", o.BcryptSlots)
+	}
+	if o.Cost != 12 || o.Box != a.Box || o.DB != a.Store || o.Sessions != a.Sessions || o.Mail != a.Mail || o.Sleep == nil {
+		t.Errorf("options %+v", o)
+	}
+	if o.Site.AppName != "Klog" || o.Site.URL.String() != "http://127.0.0.1" {
+		t.Errorf("site %+v", o.Site)
+	}
+	if o, _ := a.authOptions(Options{BcryptCost: 4}); o.Cost != 4 {
+		t.Errorf("Options.BcryptCost 4 gave cost %d", o.Cost)
+	}
+
+	// A cookie issued under the second previous secret is accepted, and
+	// reported as needing a re-issue under the current one.
+	u := store.User{ID: 3, Password: "$2y$04$hash", RememberToken: store.NewText("tok")}
+	old := auth.New(auth.Options{Now: a.Clock.Now, Rand: a.Rand, RememberKeys: [][]byte{want[2]}})
+	id, mac, ok := a.Auth.ParseRemember(old.RememberValue(u))
+	if !ok || id != 3 {
+		t.Fatalf("ParseRemember: %d, %v", id, ok)
+	}
+	if ok, previous := a.Auth.RememberMatches(u, mac); !ok || !previous {
+		t.Errorf("a previous secret's cookie: ok %v, previous %v", ok, previous)
+	}
+	if _, mac, _ := a.Auth.ParseRemember(a.Auth.RememberValue(u)); mac == nil {
+		t.Error("the current cookie does not parse")
+	} else if ok, previous := a.Auth.RememberMatches(u, mac); !ok || previous {
+		t.Errorf("a current cookie: ok %v, previous %v", ok, previous)
+	}
+}
+
+// TestApp_SMTPSenderNamesItselfAfterKLOG_URL: with KLOG_MAIL_TRANSPORT=smtp
+// the app sends through KLOG_SMTP_HOST and KLOG_SMTP_PORT as KLOG_MAIL_FROM,
+// and names itself after KLOG_URL's host in EHLO and in the Message-ID.
+func TestApp_SMTPSenderNamesItselfAfterKLOG_URL(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	got := make(chan []string, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			got <- nil
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		got <- smtpSink(conn)
+	}()
+	cfg := testConfig(t, "KLOG_URL=https://klog.example.test", "KLOG_MAIL_TRANSPORT=smtp", "KLOG_SMTP_HOST=127.0.0.1",
+		"KLOG_SMTP_PORT="+strconv.Itoa(ln.Addr().(*net.TCPAddr).Port), "KLOG_SMTP_TLS=none",
+		"KLOG_MAIL_FROM=noreply@example.test", "KLOG_MAIL_FROM_NAME=Klog Mail")
+	ctx := context.Background()
+	a, err := New(ctx, cfg, Options{Migrate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close(ctx)
+	if _, ok := a.Mail.(*mail.SMTP); !ok {
+		t.Fatalf("KLOG_MAIL_TRANSPORT=smtp built %T", a.Mail)
+	}
+	if err := a.Mail.Send(ctx, mail.Message{To: mail.Address{Email: "to@example.test"}, Subject: "s", HTML: "<p>x</p>"}); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Join(<-got, "\n")
+	for _, want := range []string{"EHLO klog.example.test", "MAIL FROM:<noreply@example.test>", "RCPT TO:<to@example.test>",
+		`From: "Klog Mail" <noreply@example.test>`, "@klog.example.test>"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the conversation lacks %q:\n%s", want, lines)
+		}
+	}
+}
+
+// smtpSink answers one SMTP conversation and returns the lines it read.
+func smtpSink(conn net.Conn) []string {
+	r := bufio.NewReader(conn)
+	say := func(s string) { _, _ = conn.Write([]byte(s + "\r\n")) }
+	var lines []string
+	say("220 sink")
+	inData := false
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return lines
+		}
+		line = strings.TrimRight(line, "\r\n")
+		lines = append(lines, line)
+		switch {
+		case inData && line == ".":
+			inData = false
+			say("250 queued")
+		case inData:
+		case strings.HasPrefix(line, "EHLO"):
+			say("250 sink")
+		case line == "DATA":
+			inData = true
+			say("354 go on")
+		case line == "QUIT":
+			say("221 bye")
+			return lines
+		default:
+			say("250 ok")
+		}
 	}
 }
