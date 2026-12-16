@@ -266,7 +266,9 @@ tests/Feature/HttpHelperTest.php		it passes the fetch helper tests under Node	go
 tests/Feature/LoginTimingTest.php	login timing	it logs in an active user with the right password after one comparison	pending		4
 tests/Feature/LoginTimingTest.php	login timing	it still rehashes an outdated password hash on login	pending		4
 tests/Feature/LoginTimingTest.php	login timing	it throttles unknown emails like known ones	pending		4
-tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for every failure	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it compares against the dummy hash for an unknown email when it matches the hashing config	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for every known email	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it hashes once at the configured cost for an unknown email when the dummy hash does not match it	pending		4
 tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	pending		10

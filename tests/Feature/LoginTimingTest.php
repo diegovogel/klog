@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Records the order of auth events and password hash comparisons, and the hash
- * each comparison used. The Attempting, Failed and Login events all fire inside
- * SessionGuard's timebox, so a comparison logged between them ran inside it too.
+ * Records the order of auth events and expensive hash operations: a comparison
+ * ('check', with the hash it used) or a new hash ('make'). The Attempting, Failed
+ * and Login events all fire inside SessionGuard's timebox, so an operation
+ * logged between them ran inside it too.
  *
  * @return object{steps: ArrayObject, hashes: ArrayObject}
  */
@@ -34,6 +35,13 @@ function loginTimingRecorder(): object
 
             return parent::check($value, $hashedValue, $options);
         }
+
+        public function make(#[SensitiveParameter] $value, array $options = [])
+        {
+            $this->recorder->steps[] = 'make';
+
+            return parent::make($value, $options);
+        }
     });
     Auth::forgetGuards();
 
@@ -45,23 +53,42 @@ function loginTimingRecorder(): object
 }
 
 describe('login timing', function () {
-    it('compares one password hash inside the timebox for every failure', function (Closure $credentials) {
+    it('compares one password hash inside the timebox for every known email', function (Closure $credentials) {
         [$email, $password] = $credentials();
         $recorder = loginTimingRecorder();
 
         $this->post('/login', ['email' => $email, 'password' => $password])
             ->assertSessionHasErrors(['email' => __('auth.failed')]);
 
-        expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'check', 'failed'])
-            // The dummy hash for an unknown email must cost what a real one does.
-            ->and(Hash::needsRehash($recorder->hashes[0]))->toBeFalse();
+        expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'check', 'failed']);
         $this->assertGuest();
     })->with([
-        'an unknown email' => [fn () => ['nobody@example.com', 'secret123']],
         'a deactivated user with the right password' => [fn () => [User::factory()->deactivated()->create(['password' => 'secret123'])->email, 'secret123']],
         'a deactivated user with a wrong password' => [fn () => [User::factory()->deactivated()->create(['password' => 'secret123'])->email, 'wrong-password']],
         'a wrong password' => [fn () => [User::factory()->create(['password' => 'secret123'])->email, 'wrong-password']],
     ]);
+
+    it('compares against the dummy hash for an unknown email when it matches the hashing config', function () {
+        config(['hashing.bcrypt.rounds' => 12]);
+        $recorder = loginTimingRecorder();
+
+        $this->post('/login', ['email' => 'nobody@example.com', 'password' => 'secret123'])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+
+        expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'check', 'failed'])
+            ->and(Hash::needsRehash($recorder->hashes[0]))->toBeFalse();
+    });
+
+    it('hashes once at the configured cost for an unknown email when the dummy hash does not match it', function () {
+        expect(Hash::needsRehash(password_hash('x', PASSWORD_BCRYPT, ['cost' => 12])))->toBeTrue();
+        $recorder = loginTimingRecorder();
+
+        $this->post('/login', ['email' => 'nobody@example.com', 'password' => 'secret123'])
+            ->assertSessionHasErrors(['email' => __('auth.failed')]);
+
+        // One operation, as for a known email: never a new hash plus a comparison.
+        expect($recorder->steps->getArrayCopy())->toBe(['attempting', 'make', 'failed']);
+    });
 
     it('logs in an active user with the right password after one comparison', function () {
         $user = User::factory()->create(['password' => 'secret123']);

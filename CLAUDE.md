@@ -100,7 +100,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   A session is stale when `auth.epoch` is below `session_epoch`. A session without `auth.epoch` (from before the
   epoch existed) is judged by the old rule, `auth.created_at <= session_invalidated_at`, so both columns are still
   written: remove that fallback, and the `auth.created_at` stamp, once `SESSION_LIFETIME` has passed since the
-  deploy. Every failed login (unknown email, deactivated user, wrong password) runs one bcrypt comparison inside
+  deploy. Every failed login (unknown email, deactivated user, wrong password) costs one password hash inside
   `SessionGuard`'s timebox: the users provider is `App\Auth\TimingSafeUserProvider`, and the active check runs
   after the password check, so timing tells nothing.
   `User::deactivate()` also cycles `remember_token`, deletes `two_factor_remembered_devices` rows, and (on the

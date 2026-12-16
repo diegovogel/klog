@@ -22,20 +22,26 @@ class TimingSafeUserProvider extends EloquentUserProvider
         $user = parent::retrieveByCredentials($credentials);
 
         if ($user === null && is_string($credentials['password'] ?? null)) {
-            $this->hasher->check($credentials['password'], $this->dummyHash());
+            $this->spendOneHash($credentials['password']);
         }
 
         return $user;
     }
 
     /**
-     * The comparison must cost what a real one does, so when the hashing config
-     * differs from the constant's (another cost or driver), a matching hash is made.
+     * Costs what one real comparison does. When the hashing config matches the
+     * constant (bcrypt at cost 12), that is a comparison against it. Otherwise
+     * hashing the submitted password once at the configured cost takes the same
+     * time, with nothing to keep between requests (an FPM worker keeps no state).
      */
-    private function dummyHash(): string
+    private function spendOneHash(string $password): void
     {
-        return $this->hasher->needsRehash(self::DUMMY_HASH)
-            ? $this->hasher->make(bin2hex(random_bytes(20)))
-            : self::DUMMY_HASH;
+        if ($this->hasher->needsRehash(self::DUMMY_HASH)) {
+            $this->hasher->make($password);
+
+            return;
+        }
+
+        $this->hasher->check($password, self::DUMMY_HASH);
     }
 }

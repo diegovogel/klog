@@ -39,7 +39,7 @@
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
       "tests/Feature/HealthCheckTest.php": "fca43c77ed5fbef17776c9644a2f557b53abe30cedad0eaf1743f8581eec16d0",
       "tests/Feature/HttpHelperTest.php": "46482b263bdd86df6eb45f97d80c88b9d56834269ed06dff0719d182e0a9e2f4",
-      "tests/Feature/LoginTimingTest.php": "2930b6d975af4d8eabea6c67fda88d1fe90bf84a04283c634c081bed6b2ec3f5",
+      "tests/Feature/LoginTimingTest.php": "0a4324ae5e08edf2a06bc7e2154f606f54b059408200c94b007050fdc5a4499c",
       "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
       "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
@@ -1527,13 +1527,22 @@
     {
       "file": "tests/Feature/LoginTimingTest.php",
       "describe": "login timing",
-      "it": "it compares one password hash inside the timebox for every failure",
+      "it": "it compares one password hash inside the timebox for every known email",
       "datasets": [
-        "an unknown email",
         "a deactivated user with the right password",
         "a deactivated user with a wrong password",
         "a wrong password"
       ]
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it compares against the dummy hash for an unknown email when it matches the hashing config"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it hashes once at the configured cost for an unknown email when the dummy hash does not match it"
     },
     {
       "file": "tests/Feature/LoginTimingTest.php",
