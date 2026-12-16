@@ -924,3 +924,142 @@ func TestArch_OneEpochWriter(t *testing.T) {
 		}
 	}
 }
+
+// memoryWriteRE finds the statements that write a table the search index
+// depends on: the verb, the table written (with any schema prefix and any
+// quoting), then the rest of the statement (for the SET list of an UPDATE).
+var memoryWriteRE = regexp.MustCompile("(?is)\\b(INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|REPLACE\\s+INTO|DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?)" +
+	"\\s+(?:[\"`\\[]?\\w+[\"`\\]]?\\.)?[\"`\\[]?(memories_fts|memories|memory_tag|child_memory|web_clippings|tags)\\b[\"`\\]]?([^;]*)")
+
+// indexColumns are, per table written by an UPDATE, the columns whose
+// change moves the index; an UPDATE of any other column of web_clippings
+// (the content fetch) or tags is free. Every write to the other tables
+// counts.
+var indexColumns = map[string]*regexp.Regexp{
+	"web_clippings": regexp.MustCompile("(?is)\\bSET\\b.*[\"`\\[]?\\b(url|deleted_at|memory_id)\\b[\"`\\]]?\\s*="),
+	"tags":          regexp.MustCompile("(?is)\\bSET\\b.*[\"`\\[]?\\b(name|deleted_at)\\b[\"`\\]]?\\s*="),
+}
+
+// upsertRE marks an INSERT that may overwrite an existing row.
+var upsertRE = regexp.MustCompile(`(?i)\bOR\s+REPLACE\b|\bON\s+CONFLICT\b`)
+
+// memoryWrite is one statement of a string literal that moves the index.
+type memoryWrite struct{ verb, table string }
+
+// memoryWrites lists the statements in s that write what the search index
+// depends on. A plain INSERT into tags is free (a new tag is pivoted to
+// nothing), and so is an UPDATE of tags or web_clippings that sets none of
+// the indexed columns.
+func memoryWrites(s string) []memoryWrite {
+	var out []memoryWrite
+	for _, m := range memoryWriteRE.FindAllStringSubmatch(s, -1) {
+		verb, table, rest := strings.ToUpper(strings.Fields(m[1])[0]), strings.ToLower(m[2]), m[3]
+		if verb == "INSERT" && table == "tags" && !upsertRE.MatchString(m[0]) {
+			continue
+		}
+		if re, ok := indexColumns[table]; ok && verb == "UPDATE" && !re.MatchString(rest) {
+			continue
+		}
+		out = append(out, memoryWrite{verb, table})
+	}
+	return out
+}
+
+func TestArch_MemoryWritesClassifier(t *testing.T) {
+	for _, c := range []struct {
+		sql   string
+		table string // "" when the statement is free
+	}{
+		{`UPDATE memories SET title = ? WHERE id = ?`, "memories"},
+		{`UPDATE web_clippings SET url = ?`, "web_clippings"},
+		{`UPDATE web_clippings SET "url" = ?`, "web_clippings"},
+		{"UPDATE web_clippings SET `memory_id` = ?", "web_clippings"},
+		{`UPDATE web_clippings SET title = ?, fetch_attempts = ? WHERE id = ?`, ""},
+		{`UPDATE tags SET "deleted_at" = ?`, "tags"},
+		{`UPDATE tags SET [name] = ?`, "tags"},
+		{`UPDATE tags SET updated_at = ? WHERE id = ?`, ""},
+		{`INSERT INTO tags (name, slug) VALUES (?, ?)`, ""},
+		{`INSERT OR REPLACE INTO tags (id, name, slug) VALUES (?, ?, ?)`, "tags"},
+		{`INSERT INTO tags (name, slug) VALUES (?, ?) ON CONFLICT (slug) DO UPDATE SET name = excluded.name`, "tags"},
+		{`REPLACE INTO tags (id, name) VALUES (?, ?)`, "tags"},
+		{`DELETE FROM main.memories WHERE id = ?`, "memories"},
+		{`DELETE FROM "main"."memories" WHERE id = ?`, "memories"},
+		{"DELETE FROM `memory_tag` WHERE memory_id = ?", "memory_tag"},
+		{`INSERT INTO [child_memory] (child_id, memory_id) VALUES (?, ?)`, "child_memory"},
+		{`DELETE FROM memories_fts`, "memories_fts"},
+		{`SELECT id FROM memories`, ""},
+		{`UPDATE media SET deleted_at = ?`, ""},
+	} {
+		got := memoryWrites(c.sql)
+		switch {
+		case c.table == "" && len(got) != 0:
+			t.Errorf("%s: counted as a write of %s, want free", c.sql, got[0].table)
+		case c.table != "" && (len(got) != 1 || got[0].table != c.table):
+			t.Errorf("%s: %v, want one write of %s", c.sql, got, c.table)
+		}
+	}
+}
+
+// memoryWritersFile is the one file that may write them (architecture 4.5).
+const memoryWritersFile = "internal/store/memories.go"
+
+// TestArch_MemoryWritesOnlyInStoreMemories: only store/memories.go holds
+// SQL that writes memories, memory_tag, child_memory, memories_fts,
+// web_clippings (a new row, a delete, or an update of url, deleted_at or
+// memory_id) or tags (a delete, or an update of name or deleted_at), so
+// every change the search index depends on goes through a mutator that
+// reindexes in the same transaction. The importer's import*SQL constants
+// in store/imports.go are the one exception (architecture 4.5). An INSERT
+// into tags is free: a new tag is pivoted to nothing. Test files may write
+// anything, to build drift on purpose.
+func TestArch_MemoryWritesOnlyInStoreMemories(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range parseModule(t) {
+		if f.test {
+			continue
+		}
+		constName := map[*ast.BasicLit]string{}
+		for _, d := range f.ast.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.CONST {
+				continue
+			}
+			for _, spec := range g.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for i, v := range vs.Values {
+					if lit, ok := v.(*ast.BasicLit); ok && i < len(vs.Names) {
+						constName[lit] = vs.Names[i].Name
+					}
+				}
+			}
+		}
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				return true
+			}
+			for _, w := range memoryWrites(s) {
+				verb, table := w.verb, w.table
+				name := constName[lit]
+				switch {
+				case f.path == memoryWritersFile:
+					seen[table] = true
+				case f.path == "internal/store/imports.go" && strings.HasPrefix(name, "import"):
+				default:
+					t.Errorf("%s: %s %s at %v (%q); only %s may write it, so the search index stays in step",
+						f.path, verb, table, f.fset.Position(lit.Pos()), name, memoryWritersFile)
+				}
+			}
+			return true
+		})
+	}
+	for _, table := range []string{"memories", "memory_tag", "child_memory", "memories_fts", "web_clippings", "tags"} {
+		if !seen[table] {
+			t.Errorf("%s writes no %s: the check is out of date", memoryWritersFile, table)
+		}
+	}
+}

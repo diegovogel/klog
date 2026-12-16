@@ -37,15 +37,37 @@ type Tx struct {
 func (t *Tx) Context() context.Context { return t.ctx }
 
 func (t *Tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	observe(ctx, query)
 	return t.tx.ExecContext(ctx, query, args...)
 }
 
 func (t *Tx) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	observe(ctx, query)
 	return t.tx.QueryContext(ctx, query, args...)
 }
 
 func (t *Tx) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	observe(ctx, query)
 	return t.tx.QueryRowContext(ctx, query, args...)
+}
+
+// readPool is the Querier DB.Read returns: the read pool, with each
+// statement reported to the context's observer (ObserveStatements).
+type readPool struct{ db *sql.DB }
+
+func (r readPool) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	observe(ctx, query)
+	return r.db.ExecContext(ctx, query, args...)
+}
+
+func (r readPool) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	observe(ctx, query)
+	return r.db.QueryContext(ctx, query, args...)
+}
+
+func (r readPool) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	observe(ctx, query)
+	return r.db.QueryRowContext(ctx, query, args...)
 }
 
 // DB is the app database: one write connection and a pool of readers.
@@ -78,7 +100,7 @@ func (db *DB) Path() string { return db.path }
 func (db *DB) Driver() sqlite.Driver { return db.drv }
 
 // Read is the read pool. Its connections refuse writes.
-func (db *DB) Read() Querier { return db.r }
+func (db *DB) Read() Querier { return readPool{db.r} }
 
 // Write runs fn in one BEGIN IMMEDIATE transaction on the write connection,
 // committing when fn returns nil. Callbacks must be short: no bcrypt, SMTP,
