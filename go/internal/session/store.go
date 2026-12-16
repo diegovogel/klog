@@ -9,6 +9,7 @@ package session
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -200,12 +201,23 @@ func (s *Store) Login(tx *store.Tx, sess *Session, userID, authEpoch int64) erro
 	return nil
 }
 
+// ErrEpochMoved is MoveEpoch's refusal: the session's row is not at the
+// epoch just before the revocation (an earlier revocation made it stale, or
+// it is gone).
+var ErrEpochMoved = errors.New("session: the session is not at the epoch before the revocation")
+
 // MoveEpoch moves the acting session to the epoch a revocation returned,
-// inside that revocation's Write (auth.Revoke's Keep). Commit never writes
-// auth_epoch, so this is the only way a signed-in session's epoch changes.
+// inside that revocation's Write (auth.Revoke's Keep), only from epoch-1:
+// a session an earlier revocation killed is ErrEpochMoved and stays dead.
+// Commit never writes auth_epoch, so this is the only way a signed-in
+// session's epoch changes.
 func (s *Store) MoveEpoch(tx *store.Tx, sess *Session, epoch int64) error {
-	if err := store.SetSessionAuthEpoch(tx.Context(), tx, sess.hash, epoch); err != nil {
+	moved, err := store.SetSessionAuthEpoch(tx.Context(), tx, sess.hash, epoch)
+	if err != nil {
 		return err
+	}
+	if !moved {
+		return ErrEpochMoved
 	}
 	sess.AuthEpoch = epoch
 	return nil

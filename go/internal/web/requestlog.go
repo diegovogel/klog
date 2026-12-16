@@ -4,6 +4,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"path"
+	"strings"
 	"time"
 )
 
@@ -76,7 +79,7 @@ func (s *Server) logRequest(l *logWriter, rq *Request, start time.Time) {
 	if pattern, ok := s.logPattern(rq); ok {
 		attrs = append(attrs, slog.String("route", pattern))
 	} else {
-		attrs = append(attrs, slog.String("path", rq.R.URL.Path))
+		attrs = append(attrs, slog.String("path", unmatchedPath(rq.R.URL.Path)))
 	}
 	if rq.User != nil {
 		attrs = append(attrs, slog.Int64("user", rq.User.ID))
@@ -93,12 +96,29 @@ func (s *Server) logPattern(rq *Request) (string, bool) {
 		return rq.Route.Pattern, true
 	}
 	r := trimTrailingSlashes(rq.R)
-	for _, v := range verbs {
-		probe := *r
-		probe.Method = v
-		if h, _ := s.mux.Handler(&probe); isRow(h) {
-			return h.(*rowHandler).route.Pattern, true
+	// The cleaned path too: /invites//{token} or /x/../invites/{token} is
+	// a 404, but it still holds the token.
+	cleanURL := *r.URL
+	cleanURL.Path, cleanURL.RawPath = path.Clean("/"+r.URL.Path), ""
+	for _, u := range []*url.URL{r.URL, &cleanURL} {
+		for _, v := range verbs {
+			probe := *r
+			probe.Method, probe.URL = v, u
+			if h, _ := s.mux.Handler(&probe); isRow(h) {
+				return h.(*rowHandler).route.Pattern, true
+			}
 		}
 	}
 	return "", false
+}
+
+// unmatchedPath is what the log keeps of a path that no row matches even
+// cleaned: its first segment, and "/..." when more follow, so a secret in a
+// later segment (/invites/{token}/.., /invites/{token}/x) is never logged.
+func unmatchedPath(p string) string {
+	first, rest, _ := strings.Cut(path.Clean("/" + p)[1:], "/")
+	if rest == "" {
+		return "/" + first
+	}
+	return "/" + first + "/..."
 }

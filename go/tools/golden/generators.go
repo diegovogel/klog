@@ -194,6 +194,7 @@ var generators = []generator{
 		// (voku/portable-ascii); Symfony gives the client address.
 		sources:  globs("app/Http/Requests/Auth/LoginRequest.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "voku/portable-ascii", "symfony/http-foundation"},
+		generate: "./internal/auth", // translit_table.go
 	},
 	{
 		file:   "mail.json",

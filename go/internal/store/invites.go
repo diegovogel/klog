@@ -27,6 +27,9 @@ FROM user_invites WHERE user_id = ? LIMIT 1`
 	// still unaccepted, and only the stub user it wrote, still unchanged.
 	undoInviteSQL     = `DELETE FROM user_invites WHERE id = ?1 AND token = ?2 AND accepted_at IS NULL`
 	undoInviteUserSQL = `DELETE FROM users WHERE id = ?1 AND password = ?2`
+	// Checked before the invite goes: deleting the user first would take the
+	// invite with it (ON DELETE CASCADE) whatever its state.
+	undoInviteStubSQL = `SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND password = ?2)`
 	// The sequence goes back to what it was only when no row took a higher
 	// id meanwhile (D35); a table that had no sequence row loses it again.
 	restoreUsersSequenceSQL = `UPDATE sqlite_sequence SET seq = ?1
@@ -100,10 +103,17 @@ func InviteSequences(ctx context.Context, q Querier) (users, invites int64, err 
 	return u.V, i.V, nil
 }
 
-// UndoInvite deletes the invite only while it still has token and is
-// unaccepted, then the user only while it still has the stub password
-// hash, and reports whether both went.
+// UndoInvite deletes the invite and its user only while the user still has
+// the stub password hash and the invite still has token and is unaccepted,
+// and reports whether both went. When either changed, nothing is deleted.
 func UndoInvite(ctx context.Context, tx *Tx, inviteID int64, token string, userID int64, stubHash string) (bool, error) {
+	var stub bool
+	if err := tx.QueryRowContext(ctx, undoInviteStubSQL, userID, stubHash).Scan(&stub); err != nil {
+		return false, fmt.Errorf("store: undo invited user %d: %w", userID, err)
+	}
+	if !stub {
+		return false, nil
+	}
 	res, err := tx.ExecContext(ctx, undoInviteSQL, inviteID, token)
 	if err != nil {
 		return false, fmt.Errorf("store: undo invite %d: %w", inviteID, err)

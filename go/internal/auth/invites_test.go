@@ -432,6 +432,37 @@ func TestInvite_CompensationSparesConcurrentResend(t *testing.T) {
 	}
 }
 
+// TestInvite_CompensationSparesChangedStub: a password reset of the stub
+// during the failing send keeps both the user and its invite (PHP's
+// transaction would block the reset until its rollback removed both; the
+// compensation never removes only one of them).
+func TestInvite_CompensationSparesChangedStub(t *testing.T) {
+	a, svc := setup(t)
+	var resetErr error
+	a.Mail().OnSend(func(m mail.Message) error {
+		u, ok, err := store.UserByEmail(context.Background(), a.Store.Read(), m.To.Email)
+		if err != nil || !ok {
+			t.Errorf("the invited user is not stored during the send: %v", err)
+			return errors.New("no user")
+		}
+		resetErr = svc.ResetPassword(context.Background(), u.ID, "a-new-password")
+		return errors.New("SMTP outage")
+	})
+	if _, err := svc.Invite(context.Background(), auth.NewInvite{Name: "N", Email: "new@example.test"}, inviteURL); err == nil {
+		t.Fatal("the invite succeeded although its send failed")
+	}
+	if resetErr != nil {
+		t.Fatal(resetErr)
+	}
+	u, ok, err := store.UserByEmail(context.Background(), a.Store.Read(), "new@example.test")
+	if err != nil || !ok {
+		t.Fatalf("the reset user was deleted: %v", err)
+	}
+	if _, ok := inviteOf(t, a, u.ID); !ok {
+		t.Fatal("the invite was deleted while its user stayed")
+	}
+}
+
 // TestInvite_ParallelSameEmail: two invites of one email at once make one
 // user and one invite; the loser fails on users_email_unique before any
 // mail, which is not a validation error (D35).

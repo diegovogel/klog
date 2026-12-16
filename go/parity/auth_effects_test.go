@@ -200,6 +200,38 @@ func TestAuth_ActingDeviceRememberCookieSurvives(t *testing.T) {
 	wantEffects(t, "remember login", afterKick, snapshotUser(t, app, id), fSessions)
 }
 
+// Logout cycles remember_token (SessionGuard::logout), so device B's
+// remember cookie stops working when device A logs out; only the token and
+// the signed-in sessions change (architecture 5.3, the Logout row). The
+// user has email 2FA so the challenge page carries the logout form's token.
+func TestAuth_LogoutCyclesRememberToken(t *testing.T) {
+	harness.GoFrom(t, 4)
+	t.Parallel()
+	app := harness.New(t, harness.Options{})
+	id := app.CreateUser(harness.User{Email: "ana@example.test", Password: "correct-horse", TwoFactor: "email"})
+	backdate(t, app, id)
+
+	b := app.NewClient(t)
+	wantRedirect(t, loginRemembered(t, b, "ana@example.test", "correct-horse"), "/")
+	cookie := rememberCookie(t, b)
+	wantRedirect(t, getWithCookie(t, app, app.NewClient(t), "/login", cookie), "/") // it works before
+	a := app.NewClient(t)
+	wantRedirect(t, a.Login("ana@example.test", "correct-horse"), "/")
+	before := snapshotUser(t, app, id)
+
+	wantRedirect(t, a.Submit(signedInProbe, http.MethodPost, "/logout", nil), "/login")
+	after := snapshotUser(t, app, id)
+	wantEffects(t, "logout", before, after, fToken, fSessions)
+	if after[fToken] == "NULL" {
+		t.Error("logout left no remember_token")
+	}
+
+	r := getWithCookie(t, app, app.NewClient(t), "/login", cookie)
+	wantStatus(t, r, http.StatusOK)
+	wantNoRememberCookie(t, "B's cookie after A's logout", r)
+	wantEffects(t, "B's cookie after A's logout", after, snapshotUser(t, app, id))
+}
+
 // A valid remember cookie of a deactivated user signs it in (the recaller
 // does not look at deactivated_at), and user-active kicks it at once: the
 // remember cookie is forgotten, remember_token is kept.

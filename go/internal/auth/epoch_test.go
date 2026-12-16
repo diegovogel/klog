@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/diegovogel/klog/internal/auth"
@@ -197,6 +198,35 @@ func TestRevoke_KeepsOnlyTheUsersOwnSession(t *testing.T) {
 	}
 	if reloaded, ok := coreReload(t, e, bSession); !ok || reloaded.AuthEpoch != 0 || !auth.Stale(reloaded, coreRead(t, e, b.ID)) {
 		t.Fatal("the other user's revoked session was revived")
+	}
+}
+
+// TestRevoke_StaleKeptSessionStaysDead: a request that passed the
+// user-active check before another revocation committed asks to keep its
+// session. That session is stale, so the revocation is refused and writes
+// nothing, and the session stays dead (D55).
+func TestRevoke_StaleKeptSessionStaysDead(t *testing.T) {
+	e := coreSetup(t)
+	u := coreUser(t, e, "a@example.com", store.RoleMember)
+	acting := coreSignIn(t, e, u)
+	coreRevoke(t, e, u.ID, everyDevice, auth.Keep{})
+	hash, err := e.svc.HashPassword("attacker-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = e.db.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := e.svc.Revoke(tx.Context(), tx, u.ID, auth.Revocation{Password: store.NewText(hash), CycleToken: true, DeleteDevices: true}, auth.Keep{Session: acting})
+		return err
+	})
+	if !errors.Is(err, session.ErrEpochMoved) {
+		t.Fatalf("keeping a stale session: %v, want ErrEpochMoved", err)
+	}
+	row := coreRead(t, e, u.ID)
+	if row.SessionEpoch != 1 || row.Password != u.Password {
+		t.Fatalf("a refused revocation wrote: epoch %d, password changed %v", row.SessionEpoch, row.Password != u.Password)
+	}
+	if reloaded, ok := coreReload(t, e, acting); !ok || reloaded.AuthEpoch != 0 || !auth.Stale(reloaded, row) {
+		t.Fatal("the stale session was revived")
 	}
 }
 

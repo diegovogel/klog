@@ -23,8 +23,9 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	deleteSessionSQL         = `DELETE FROM sessions WHERE id_hash = ?`
 	deleteUserSessionsSQL    = `DELETE FROM sessions WHERE user_id = ?`
 	deleteExpiredSessionsSQL = `DELETE FROM sessions WHERE last_seen_at <= ?`
-	// A revocation moves the acting session to the new epoch (auth.Revoke).
-	setSessionAuthEpochSQL = `UPDATE sessions SET auth_epoch = ? WHERE id_hash = ?`
+	// A revocation moves the acting session to the new epoch (auth.Revoke),
+	// only from the epoch just before it.
+	setSessionAuthEpochSQL = `UPDATE sessions SET auth_epoch = ?1 WHERE id_hash = ?2 AND auth_epoch = ?1 - 1`
 )
 
 // SessionRow is a sessions row. UserID is NULL for a guest.
@@ -100,10 +101,16 @@ func DeleteExpiredSessions(ctx context.Context, tx *Tx, before int64) (int64, er
 }
 
 // SetSessionAuthEpoch moves one session to epoch, inside the revocation's
-// Write. Only session.Store.MoveEpoch calls it.
-func SetSessionAuthEpoch(ctx context.Context, tx *Tx, idHash []byte, epoch int64) error {
-	if _, err := tx.ExecContext(ctx, setSessionAuthEpochSQL, epoch, idHash); err != nil {
-		return fmt.Errorf("store: move session epoch: %w", err)
+// Write, and reports whether it did: only a row at epoch-1 moves. Only
+// session.Store.MoveEpoch calls it.
+func SetSessionAuthEpoch(ctx context.Context, tx *Tx, idHash []byte, epoch int64) (bool, error) {
+	res, err := tx.ExecContext(ctx, setSessionAuthEpochSQL, epoch, idHash)
+	if err != nil {
+		return false, fmt.Errorf("store: move session epoch: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: move session epoch: %w", err)
+	}
+	return n == 1, nil
 }

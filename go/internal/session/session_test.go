@@ -515,7 +515,8 @@ func TestSession_ForgetCookieExpires(t *testing.T) {
 
 // TestSession_MoveEpoch: MoveEpoch writes the new auth_epoch inside the
 // caller's Write, at once (no Commit), and only on this session's row; a
-// failed Write leaves the row as it was.
+// failed Write leaves the row as it was, and a row not at epoch-1 is
+// ErrEpochMoved and does not move.
 func TestSession_MoveEpoch(t *testing.T) {
 	f := newFixture(t, session.SecureAuto)
 	seedUser(t, f.db, 1)
@@ -529,34 +530,43 @@ func TestSession_MoveEpoch(t *testing.T) {
 	login(s)
 	login(other)
 
-	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.MoveEpoch(tx, s, 3) }); err != nil {
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.MoveEpoch(tx, s, 1) }); err != nil {
 		t.Fatal(err)
 	}
-	if s.AuthEpoch != 3 {
-		t.Fatalf("in-memory epoch %d, want 3", s.AuthEpoch)
+	if s.AuthEpoch != 1 {
+		t.Fatalf("in-memory epoch %d, want 1", s.AuthEpoch)
 	}
-	if row, ok := f.row(s.ID()); !ok || row.AuthEpoch != 3 || row.UserID.V != 1 {
+	if row, ok := f.row(s.ID()); !ok || row.AuthEpoch != 1 || row.UserID.V != 1 {
 		t.Fatalf("moved row %+v, %v", row, ok)
 	}
 	if row, ok := f.row(other.ID()); !ok || row.AuthEpoch != 0 {
 		t.Fatalf("another session moved too: %+v, %v", row, ok)
 	}
 	reloaded, err := f.st.Load(context.Background(), cookieRequest(s.ID()))
-	if err != nil || reloaded.AuthEpoch != 3 {
+	if err != nil || reloaded.AuthEpoch != 1 {
 		t.Fatalf("reloaded epoch %d, %v", reloaded.AuthEpoch, err)
 	}
 
 	boom := errors.New("rolled back")
 	if err := f.db.Write(context.Background(), func(tx *store.Tx) error {
-		if err := f.st.MoveEpoch(tx, s, 4); err != nil {
+		if err := f.st.MoveEpoch(tx, s, 2); err != nil {
 			return err
 		}
 		return boom
 	}); !errors.Is(err, boom) {
 		t.Fatalf("Write: %v", err)
 	}
-	if row, _ := f.row(s.ID()); row.AuthEpoch != 3 {
+	if row, _ := f.row(s.ID()); row.AuthEpoch != 1 {
 		t.Fatalf("a rolled-back move left epoch %d", row.AuthEpoch)
+	}
+
+	// other is at 0: a move to 2 skips an epoch, so a revocation it never
+	// survived made it stale.
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.MoveEpoch(tx, other, 2) }); !errors.Is(err, session.ErrEpochMoved) {
+		t.Fatalf("a move from two epochs back: %v, want ErrEpochMoved", err)
+	}
+	if row, _ := f.row(other.ID()); row.AuthEpoch != 0 || other.AuthEpoch != 0 {
+		t.Fatalf("a refused move left epoch %d (in memory %d)", row.AuthEpoch, other.AuthEpoch)
 	}
 }
 

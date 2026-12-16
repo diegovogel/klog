@@ -265,7 +265,8 @@ func (s *Service) InviteByToken(ctx context.Context, token string) (store.UserIn
 	}
 	if !ok {
 		// user_invites.user_id cascades on delete, so this cannot happen;
-		// PHP would fail rendering $invite->user->email.
+		// PHP would fail rendering $invite->user->email on GET (a 500), and
+		// answer the POST with a 404 (accept's firstOrFail rolls back).
 		return store.UserInvite{}, store.User{}, false, fmt.Errorf("auth: invite %d: %w", inv.ID, store.ErrNoUser)
 	}
 	if u.DeactivatedAt.Valid {

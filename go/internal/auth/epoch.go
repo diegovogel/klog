@@ -44,7 +44,10 @@ type Keep struct {
 // session_invalidated_at, updated_at and what r changes, inside the
 // caller's Write. Every session signed in before it carries a lower epoch
 // and dies at its next request, even within the same second; k.Session is
-// moved to the returned epoch and lives on.
+// moved to the returned epoch and lives on. A k.Session that an earlier
+// revocation already made stale (its request passed the user-active check
+// before that one committed) is session.ErrEpochMoved and the caller's
+// Write rolls back, so it is never revived (D55).
 func (s *Service) Revoke(ctx context.Context, tx *store.Tx, userID int64, r Revocation, k Keep) (int64, error) {
 	if r.Deactivate && (k.Session != nil || k.DeviceHash != "") {
 		return 0, errors.New("auth: a deactivation keeps no session or device")
@@ -82,7 +85,7 @@ func (s *Service) Revoke(ctx context.Context, tx *store.Tx, userID int64, r Revo
 	}
 	if k.Session != nil {
 		if err := s.o.Sessions.MoveEpoch(tx, k.Session, epoch); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("auth: keep the session of user %d: %w", userID, err)
 		}
 	}
 	return epoch, nil

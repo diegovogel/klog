@@ -147,6 +147,35 @@ func TestRequestLog_NoPathValueOfAMatchedRow(t *testing.T) {
 	}
 }
 
+// TestRequestLog_NoTokenInAnUnmatchedPath: a path that is not in canonical
+// form, or that adds to /invites/{token}, matches no row and is a 404, but
+// the token is still not logged: the cleaned path logs the row's pattern,
+// and a path nothing matches logs its first segment only.
+func TestRequestLog_NoTokenInAnUnmatchedPath(t *testing.T) {
+	token := strings.Repeat("Ab3", 21) + "x"
+	for _, c := range []struct{ path, want string }{
+		{"/invites//" + token, `"route":"/invites/{token}"`},
+		{"//invites/" + token, `"route":"/invites/{token}"`},
+		{"/invites/./" + token, `"route":"/invites/{token}"`},
+		{"/x/../invites/" + token, `"route":"/invites/{token}"`},
+		{"/invites/" + token + "/..", `"path":"/invites"`},
+		{"/invites/" + token + "/extra", `"path":"/invites/..."`},
+		{"/nothing-here", `"path":"/nothing-here"`},
+	} {
+		t.Run(c.path, func(t *testing.T) {
+			a := testkit.New(t)
+			a.Client(t).Get(c.path).Status(404)
+			logs := a.Logs()
+			if strings.Contains(logs, token) {
+				t.Errorf("the invite token is in the log:\n%s", logs)
+			}
+			if !strings.Contains(logs, c.want) {
+				t.Errorf("no record has %s:\n%s", c.want, logs)
+			}
+		})
+	}
+}
+
 func TestValidation_LoginForm(t *testing.T) {
 	path := filepath.Join("..", "..", "testdata", "golden", "validation.json")
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {

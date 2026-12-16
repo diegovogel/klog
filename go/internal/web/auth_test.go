@@ -196,16 +196,21 @@ func signedInSessions(t *testing.T, a *testkit.App) int {
 }
 
 // The remember cookie is read only by the auth, throttle and guest steps:
-// /offline and /manifest.webmanifest (Public) and the asset rows (Static)
-// sign nobody in; /login (Guest) and a Member row do.
+// /offline and /manifest.webmanifest (Public), an asset and a public file
+// (Static) sign nobody in; /login (Guest) and a Member row do.
 func TestRemember_OnlyWherePHPResolvesUser(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember)
 	cl, _ := rememberClient(t, a, u)
 	cl.Get("/offline").Status(200)
 	cl.Get("/manifest.webmanifest").Status(200)
+	for _, path := range []string{server(t, a).Assets().URL("css/app.css"), "/robots.txt"} {
+		if res := cl.Get(path).Status(200); res.Header.Get("Set-Cookie") != "" {
+			t.Errorf("%s sets a cookie", path)
+		}
+	}
 	if n := signedInSessions(t, a); n != 0 {
-		t.Fatalf("%d signed-in sessions after the Public rows", n)
+		t.Fatalf("%d signed-in sessions after the Public and Static rows", n)
 	}
 	loginSignedInAs(t, cl, 0)
 

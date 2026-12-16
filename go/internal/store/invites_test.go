@@ -126,7 +126,7 @@ func TestStore_UndoInviteOnlyWhileUnchanged(t *testing.T) {
 		{"password changed meanwhile", func(ctx context.Context, tx *store.Tx, u store.User, inv store.UserInvite) error {
 			_, err := store.RehashPassword(ctx, tx, u.ID, u.Password, "$2y$04$other", writeNow)
 			return err
-		}, state{inviteGone: true}},
+		}, state{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
