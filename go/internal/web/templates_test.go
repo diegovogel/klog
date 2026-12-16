@@ -177,7 +177,7 @@ func TestTemplates_AcceptInviteNameField(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := string(b)
-		if !strings.Contains(got, `action="/invites/a%2Fb%20c"`) || !strings.Contains(got, `value="ana@example.test" disabled readonly`) {
+		if !strings.Contains(got, `action="/invites/a/b%20c"`) || !strings.Contains(got, `value="ana@example.test" disabled readonly`) {
 			t.Errorf("form action or email missing:\n%s", got)
 		}
 		_, rest, _ := strings.Cut(got, `id="invite-name"`)
@@ -260,6 +260,11 @@ func TestTemplateFuncs_Behavior(t *testing.T) {
 	route := f["route"].(func(string, ...any) (string, error))
 	if p, err := route("settings.users.role.update", 7); err != nil || p != "/settings/users/7/role" {
 		t.Errorf("route: %q %v", p, err)
+	}
+	// Parameters are encoded as Laravel's route() leaves them (checked
+	// against route('invites.show', ..., false) in PHP).
+	if p, err := route("invites.show", "a b/c$&+:=@~é%?#!*|;,\"'<"); err != nil || p != "/invites/a%20b/c%24&+:=@~%C3%A9%25%3F%23!*|;,%22%27%3C" {
+		t.Errorf("route with an encoded parameter: %q %v", p, err)
 	}
 	if _, err := route("nope"); err == nil {
 		t.Error("an unknown route name renders")

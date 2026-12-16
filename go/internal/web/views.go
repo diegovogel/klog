@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -111,6 +110,10 @@ func (s *Server) funcs() template.FuncMap {
 
 // routePath is route() as a path: the row's pattern with each wildcard
 // replaced, in order, by a parameter encoded as Laravel encodes it.
+// RouteUrlGenerator::encodeParameter escapes only % ? # in a parameter,
+// then the whole URI is rawurlencoded and its dontEncode list decoded back,
+// so a parameter keeps / @ : ; , = + ! * | & as they are and has every
+// other byte but A-Z a-z 0-9 - _ . ~ as %XX.
 func (s *Server) routePath(name string, params ...any) (string, error) {
 	r, ok := s.byName[name]
 	if !ok {
@@ -126,7 +129,7 @@ func (s *Server) routePath(name string, params ...any) (string, error) {
 		if len(params) == 0 {
 			return "", fmt.Errorf("web: route [%s] is missing a parameter for %s", name, p[i:i+j+1])
 		}
-		v := url.PathEscape(fmt.Sprint(params[0]))
+		v := routeEncode(fmt.Sprint(params[0]))
 		params = params[1:]
 		p = p[:i] + v + p[i+j+1:]
 	}
@@ -199,4 +202,22 @@ func tmplUcfirst(s string) string {
 		return s
 	}
 	return string(unicode.ToUpper(rune(s[0]))) + s[1:]
+}
+
+// routeEncode is what RouteUrlGenerator makes of one string parameter:
+// encodeParameter, then strtr(rawurlencode($uri), $dontEncode).
+func routeEncode(v string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	for i := 0; i < len(v); i++ {
+		c := v[i]
+		if 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || strings.IndexByte("-_.~/@:;,=+!*|&", c) >= 0 {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&15])
+	}
+	return b.String()
 }
