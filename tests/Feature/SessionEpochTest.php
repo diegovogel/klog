@@ -156,6 +156,23 @@ describe('revocation', function () {
         requestAsDevice($this, $user, $otherDevice)->assertRedirect(route('login'));
     });
 
+    it('keeps the acting device remember cookie working after a logged-out device makes a request', function () {
+        $user = User::factory()->create(['password' => 'password', 'remember_token' => 'acting-token']);
+        $otherDevice = signInAndKeepSession($this, $user, 'password');
+        $actingDevice = signInAndKeepSession($this, $user, 'password');
+
+        requestAsDevice($this, $user, $actingDevice, 'post', route('settings.log-out-other-devices'), ['password' => 'password'])
+            ->assertRedirect(route('settings'));
+
+        requestAsDevice($this, $user, $otherDevice)->assertRedirect(route('login'));
+
+        $this->flushSession();
+        Auth::forgetGuards();
+        $this->withCookie(Auth::guard('web')->getRecallerName(), recallerCookie($user, 'acting-token'))
+            ->get('/')
+            ->assertSuccessful();
+    });
+
     it('increments the epoch in the same update that writes session_invalidated_at', function () {
         $user = User::factory()->create();
 

@@ -526,6 +526,7 @@ tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive 
 tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after logging out other devices_and kills the others	pending		4
 tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	pending		4
 tests/Feature/SessionEpochTest.php	revocation	it kills every session of a deactivated user_even one created in the same second	pending		4
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting device remember cookie working after a logged out device makes a request	pending		4
 tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	pending		4
 tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	pending		4
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	pending		9

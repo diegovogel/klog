@@ -71,7 +71,7 @@
       "tests/Feature/Seeders/MemorySeederTest.php": "4266d5b8a8f17e48eb38cca64f52b93416ab4af112696654865763f4144dcdf4",
       "tests/Feature/Seeders/TagSeederTest.php": "610f58bc5ed618fb62ede340b518f8ac2328285a431210456533fa3882f9d4a2",
       "tests/Feature/Seeders/WebClippingSeederTest.php": "cab1a97f25d1a6f5d89ad2fbbe43a27da6a9731600999ddb3f1546b9e110b656",
-      "tests/Feature/SessionEpochTest.php": "2253766e5940a897ed81e075eef4298560c6022f4cff7474a8571066677fd775",
+      "tests/Feature/SessionEpochTest.php": "149ab7a9a04b78ee6c14f006a5a1f61456a2c2c6d9c83f93a34ab47f28c3d913",
       "tests/Feature/Settings/AccountSettingsTest.php": "2912f7ffbb73ae5dd7fe30f5c990f306eba160036077f23e3d2e3af8fc6fae38",
       "tests/Feature/Settings/AppSettingsTest.php": "4f69c7e5c20d8a2daa75dd8fc334c8b4315363a9e547f82d07ed08feb84934d7",
       "tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php": "eb5c0efb0d7303448fad6bf515f8e16567cca5c8956f1937a14af118645f643f",
@@ -2916,6 +2916,11 @@
       "file": "tests/Feature/SessionEpochTest.php",
       "describe": "revocation",
       "it": "it keeps the acting session alive after logging out other devices_and kills the others"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "revocation",
+      "it": "it keeps the acting device remember cookie working after a logged out device makes a request"
     },
     {
       "file": "tests/Feature/SessionEpochTest.php",

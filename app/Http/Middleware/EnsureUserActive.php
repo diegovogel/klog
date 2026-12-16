@@ -19,7 +19,11 @@ class EnsureUserActive
         }
 
         if ($user->isDeactivated() || $this->sessionPredatesInvalidation($user, $request)) {
-            Auth::guard('web')->logout();
+            // Not logout(): that cycles the user's remember token, which would void
+            // the remember cookie "log out other devices" keeps for the acting
+            // device. Every revocation already voids the other remember cookies
+            // (a new token, or a rehashed password the cookie no longer matches).
+            Auth::guard('web')->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
