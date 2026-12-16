@@ -23,6 +23,7 @@ type userSpec struct {
 	name          string
 	password      string
 	passwordSet   bool
+	hash          string
 	rememberToken store.Text
 	tokenSet      bool
 	deactivated   bool
@@ -42,6 +43,11 @@ type device struct {
 func Password(pw string) UserOption {
 	return func(u *userSpec) { u.password, u.passwordSet = pw, true }
 }
+
+// PasswordHash stores hash as the password column exactly, instead of a
+// bcrypt of the password at the app's cost (an outdated cost or a $2a$
+// prefix for the rehash cases).
+func PasswordHash(hash string) UserOption { return func(u *userSpec) { u.hash = hash } }
 
 // Name sets the user's name (default "Test User").
 func Name(n string) UserOption { return func(u *userSpec) { u.name = n } }
@@ -146,7 +152,10 @@ func (a *App) CreateUser(t testing.TB, email string, role store.UserRole, opts .
 	a.Sensitive(spec.rememberToken.V, spec.totpSecret)
 	a.Sensitive(spec.recoveryCodes...)
 
-	hash := fixtureHash(t, spec.password, a.cost)
+	hash := spec.hash
+	if hash == "" {
+		hash = fixtureHash(t, spec.password, a.cost)
+	}
 	var codes []byte
 	if spec.codesSet {
 		hashes := make([]string, len(spec.recoveryCodes))
@@ -218,4 +227,60 @@ func (a *App) CreateUser(t testing.TB, email string, role store.UserRole, opts .
 func DeviceHash(token string) string {
 	h := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(h[:])
+}
+
+// InviteOption changes the invite CreateInvite writes.
+type InviteOption func(*inviteSpec)
+
+type inviteSpec struct {
+	token    string
+	expires  time.Duration
+	accepted bool
+}
+
+// InviteToken sets the invite's token (default a random 64 characters).
+func InviteToken(tok string) InviteOption { return func(i *inviteSpec) { i.token = tok } }
+
+// InviteExpired dates expires_at a day ago (UserInviteFactory::expired).
+func InviteExpired() InviteOption { return func(i *inviteSpec) { i.expires = -24 * time.Hour } }
+
+// InviteAccepted sets accepted_at to now (UserInviteFactory::accepted).
+func InviteAccepted() InviteOption { return func(i *inviteSpec) { i.accepted = true } }
+
+// CreateInvite inserts an invite for userID as
+// UserInvite::factory()->for($user) does: a random 64-character token,
+// expiring two days from now, unaccepted. The token is added to the log
+// scan.
+func (a *App) CreateInvite(t testing.TB, userID int64, opts ...InviteOption) store.UserInvite {
+	t.Helper()
+	spec := inviteSpec{expires: 2 * 24 * time.Hour}
+	for _, opt := range opts {
+		opt(&spec)
+	}
+	if spec.token == "" {
+		tok, err := secret.Alphanumeric(a.Rand, 64)
+		if err != nil {
+			t.Fatalf("testkit: CreateInvite: %v", err)
+		}
+		spec.token = tok
+	}
+	a.Sensitive(spec.token)
+	now := a.clock.Now()
+	var inv store.UserInvite
+	err := a.Store.Write(context.Background(), func(tx *store.Tx) (err error) {
+		if inv, err = store.InsertInvite(tx.Context(), tx, userID, spec.token, now.Add(spec.expires), now); err != nil {
+			return err
+		}
+		if spec.accepted {
+			if _, err = store.ClaimInvite(tx.Context(), tx, inv.ID, now); err != nil {
+				return err
+			}
+			inv.AcceptedAt = store.NewText(store.FormatTime(now))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("testkit: CreateInvite: %v", err)
+	}
+	return inv
 }

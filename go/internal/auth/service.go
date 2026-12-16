@@ -50,6 +50,10 @@ type Options struct {
 	// Site is what those mails print about the app (KLOG_APP_NAME,
 	// KLOG_URL, KLOG_MAIL_FROM and KLOG_MAIL_FROM_NAME).
 	Site mail.Site
+	// DefaultRememberDays is KLOG_TWO_FACTOR_REMEMBER_DAYS, the remembered
+	// device lifetime when app_settings.two_factor_remember_days is unset
+	// or empty (TwoFactorConfigService::rememberDays).
+	DefaultRememberDays int
 }
 
 // Service is the auth API the web handlers and the CLI call.

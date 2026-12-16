@@ -205,8 +205,9 @@ func BcryptSlots() int { return max(2, runtime.GOMAXPROCS(0)/2) }
 // authOptions are the auth service's options: the app's store, sessions,
 // clock, random source, box and mail sender, the remember-cookie subkeys of
 // KLOG_SECRET and then of each KLOG_PREVIOUS_SECRETS value (cookies are
-// issued under the first and accepted under any), and the email-code subkey
-// of KLOG_SECRET alone (a code lives ten minutes).
+// issued under the first and accepted under any), the email-code subkey
+// of KLOG_SECRET alone (a code lives ten minutes), and
+// KLOG_TWO_FACTOR_REMEMBER_DAYS.
 func (a *App) authOptions(o Options) (auth.Options, error) {
 	current, previous, err := parseKeys(a.Config)
 	if err != nil {
@@ -239,6 +240,8 @@ func (a *App) authOptions(o Options) (auth.Options, error) {
 		EmailCodeKey: current.Subkey(secret.LabelEmailCode),
 		Mail:         a.Mail,
 		Site:         mail.Site{AppName: a.Config.AppName, URL: a.Config.URL, From: mailFrom(a.Config)},
+
+		DefaultRememberDays: a.Config.TwoFactorRememberDays,
 	}, nil
 }
 

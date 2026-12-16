@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"log/slog"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -178,6 +179,9 @@ func TestApp_BuildsAuth(t *testing.T) {
 	if o.Cost != 12 || o.Box != a.Box || o.DB != a.Store || o.Sessions != a.Sessions || o.Mail != a.Mail || o.Sleep == nil {
 		t.Errorf("options %+v", o)
 	}
+	if o.DefaultRememberDays != 30 || o.DefaultRememberDays != cfg.TwoFactorRememberDays {
+		t.Errorf("DefaultRememberDays %d, want KLOG_TWO_FACTOR_REMEMBER_DAYS (30)", o.DefaultRememberDays)
+	}
 	if o.Site.AppName != "Klog" || o.Site.URL.String() != "http://127.0.0.1" {
 		t.Errorf("site %+v", o.Site)
 	}
@@ -205,7 +209,8 @@ func TestApp_BuildsAuth(t *testing.T) {
 
 // TestApp_SMTPSenderNamesItselfAfterKLOG_URL: with KLOG_MAIL_TRANSPORT=smtp
 // the app sends through KLOG_SMTP_HOST and KLOG_SMTP_PORT as KLOG_MAIL_FROM,
-// and names itself after KLOG_URL's host in EHLO and in the Message-ID.
+// and names itself after KLOG_URL's host in EHLO (Laravel's local_domain).
+// The Message-ID takes KLOG_MAIL_FROM's domain, as Symfony's does.
 func TestApp_SMTPSenderNamesItselfAfterKLOG_URL(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -240,10 +245,13 @@ func TestApp_SMTPSenderNamesItselfAfterKLOG_URL(t *testing.T) {
 	}
 	lines := strings.Join(<-got, "\n")
 	for _, want := range []string{"EHLO klog.example.test", "MAIL FROM:<noreply@example.test>", "RCPT TO:<to@example.test>",
-		`From: "Klog Mail" <noreply@example.test>`, "@klog.example.test>"} {
+		`From: "Klog Mail" <noreply@example.test>`} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("the conversation lacks %q:\n%s", want, lines)
 		}
+	}
+	if !regexp.MustCompile(`(?m)^Message-ID: <[0-9a-f]{32}@example\.test>$`).MatchString(lines) {
+		t.Errorf("the Message-ID is not on KLOG_MAIL_FROM's domain:\n%s", lines)
 	}
 }
 

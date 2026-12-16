@@ -195,3 +195,34 @@ func TestTestkit_MailAndSleepRecorders(t *testing.T) {
 		t.Error("WithRealMail did not use the log transport")
 	}
 }
+
+// TestTestkit_PasswordHashAndInvites: PasswordHash stores the hash as
+// given, and CreateInvite writes UserInviteFactory's invite, expired or
+// accepted on request.
+func TestTestkit_PasswordHashAndInvites(t *testing.T) {
+	a := testkit.New(t)
+	old, err := auth.Bcrypt{}.Hash([]byte("secret123"), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := a.CreateUser(t, "u@example.test", store.RoleMember, testkit.PasswordHash(old))
+	if u.Password != old {
+		t.Errorf("password %q, want %q", u.Password, old)
+	}
+
+	now := a.Clock().Now()
+	inv := a.CreateInvite(t, u.ID)
+	got, ok, err := store.InviteByToken(context.Background(), a.Store.Read(), inv.Token)
+	if err != nil || !ok || got.ID != inv.ID || got.UserID != u.ID || len(got.Token) != 64 || got.AcceptedAt.Valid ||
+		got.ExpiresAt != store.FormatTime(now.Add(48*time.Hour)) {
+		t.Fatalf("invite %+v, %v, %v", got, ok, err)
+	}
+
+	other := a.CreateUser(t, "o@example.test", store.RoleMember)
+	inv = a.CreateInvite(t, other.ID, testkit.InviteToken("tok"), testkit.InviteExpired(), testkit.InviteAccepted())
+	got, ok, err = store.InviteByToken(context.Background(), a.Store.Read(), "tok")
+	if err != nil || !ok || got.ExpiresAt != store.FormatTime(now.Add(-24*time.Hour)) ||
+		got.AcceptedAt != store.NewText(store.FormatTime(now)) || inv.AcceptedAt != got.AcceptedAt {
+		t.Fatalf("invite %+v, %v, %v", got, ok, err)
+	}
+}

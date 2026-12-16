@@ -283,7 +283,8 @@ func TestSMTP_AgainstSink(t *testing.T) {
 	if date, err := msg.Header.Date(); err != nil || !date.Equal(testNow) {
 		t.Errorf("Date %q: %v", msg.Header.Get("Date"), err)
 	}
-	if id := msg.Header.Get("Message-ID"); !regexp.MustCompile(`^<[0-9a-f]{32}@klog\.example\.com>$`).MatchString(id) {
+	// The sender's domain, as Symfony's generateMessageId, not the EHLO host.
+	if id := msg.Header.Get("Message-ID"); !regexp.MustCompile(`^<[0-9a-f]{32}@example\.com>$`).MatchString(id) {
 		t.Errorf("Message-ID %q", id)
 	}
 	if msg.Header.Get("MIME-Version") != "1.0" || msg.Header.Get("Content-Type") != "text/html; charset=utf-8" ||

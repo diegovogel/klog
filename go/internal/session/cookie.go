@@ -16,22 +16,27 @@ func (s *Store) cookie(value string, now time.Time, https bool) *http.Cookie {
 // two_factor_remember): Laravel's CookieJar takes its defaults from
 // config/session.php, so it has the session cookie's attributes. Path /,
 // HttpOnly, SameSite Lax, no Domain, Secure by KLOG_SESSION_SECURE_COOKIE,
-// and an expiry maxAge ahead, sent as Expires and Max-Age.
+// and an expiry maxAge ahead, sent as Expires and Max-Age. A maxAge of 0
+// is a cookie that lasts until the browser closes, with neither, as
+// CookieJar::make writes for 0 minutes (two_factor_remember when the
+// remember days read as 0).
 func (s *Store) NewCookie(name, value string, maxAge time.Duration, https bool) *http.Cookie {
 	return s.newCookie(name, value, maxAge, s.o.Now(), https)
 }
 
 func (s *Store) newCookie(name, value string, maxAge time.Duration, now time.Time, https bool) *http.Cookie {
-	return &http.Cookie{
+	c := &http.Cookie{
 		Name:     name,
 		Value:    value,
 		Path:     "/",
-		Expires:  now.Add(maxAge).UTC(),
-		MaxAge:   int(maxAge / time.Second),
 		Secure:   s.secure(https),
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	}
+	if maxAge != 0 {
+		c.Expires, c.MaxAge = now.Add(maxAge).UTC(), int(maxAge/time.Second)
+	}
+	return c
 }
 
 // forgottenAge is how far in the past Symfony dates a cleared cookie's

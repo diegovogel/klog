@@ -26,8 +26,11 @@ type SMTPOptions struct {
 	Password secret.Value
 	// From is the sender when a message has none.
 	From Address
-	// Hostname is the right side of Message-ID and the EHLO name: the host
-	// of KLOG_URL. Empty: the domain of the sender's address.
+	// Hostname is the EHLO name: the host of KLOG_URL, as Laravel's
+	// mail.mailers.smtp.local_domain. Empty: the domain of the sender's
+	// address. The Message-ID takes the sender's domain, as Symfony's
+	// Message::generateMessageId, and this host only when the sender has
+	// none.
 	Hostname string
 	Now      func() time.Time // the Date header
 	Rand     io.Reader        // the Message-ID
@@ -93,7 +96,7 @@ func (s *SMTP) compose(m Message) (envelope, error) {
 	if err != nil {
 		return envelope{}, err
 	}
-	id := "<" + hex.EncodeToString(raw) + "@" + idRight(s.hostname(from)) + ">"
+	id := "<" + hex.EncodeToString(raw) + "@" + idRight(s.idDomain(from)) + ">"
 	return buildEnvelope(m, from, headerOptions{date: s.o.Now(), messageID: id})
 }
 
@@ -102,10 +105,28 @@ func (s *SMTP) hostname(from Address) string {
 	if h := clean(s.o.Hostname); h != "" {
 		return h
 	}
-	if _, domain, ok := strings.Cut(clean(from.Email), "@"); ok && domain != "" {
-		return domain
+	if d := senderDomain(from); d != "" {
+		return d
 	}
 	return "localhost"
+}
+
+// idDomain is the right side of a Message-ID: the sender's domain, as
+// Symfony appends strstr($sender, '@'), else the configured host.
+func (s *SMTP) idDomain(from Address) string {
+	if d := senderDomain(from); d != "" {
+		return d
+	}
+	return s.hostname(from)
+}
+
+// senderDomain is what follows the last @ of the sender's address, or "".
+func senderDomain(from Address) string {
+	e := clean(from.Email)
+	if i := strings.LastIndexByte(e, '@'); i >= 0 {
+		return e[i+1:]
+	}
+	return ""
 }
 
 // idRight is a host as the right side of a Message-ID: an IP address as a

@@ -19,6 +19,12 @@ const RememberCookie = "klog_remember"
 // RememberMaxAge is Laravel's recaller lifetime, 576000 minutes.
 const RememberMaxAge = 400 * 24 * time.Hour
 
+// DeviceCookie is the remembered-device cookie of two-factor: a random
+// token whose sha256 hex is a two_factor_remembered_devices row. The
+// challenge sets it, and logout, the user-active kick and the password
+// change forget it, so the name lives here rather than in one of them.
+const DeviceCookie = "two_factor_remember"
+
 // macSize is the length of an HMAC-SHA256.
 const macSize = 32
 

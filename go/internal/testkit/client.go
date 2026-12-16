@@ -134,7 +134,7 @@ func (c *Client) setCookie(ck *http.Cookie) {
 }
 
 // scannedCookies are the cookies whose values the log scan looks for.
-var scannedCookies = map[string]bool{session.CookieName: true, auth.RememberCookie: true, "two_factor_remember": true}
+var scannedCookies = map[string]bool{session.CookieName: true, auth.RememberCookie: true, auth.DeviceCookie: true}
 
 // Cookie is the value of a cookie the client holds.
 func (c *Client) Cookie(name string) (string, bool) {
@@ -331,7 +331,8 @@ func (c *Client) ActingAs(u store.User, opts ...Acting) *Client {
 }
 
 // SetCookie gives the client a cookie, as if a response had set it (a
-// remember cookie made with auth.Service.RememberValue).
+// remember cookie made with auth.Service.RememberValue). An empty value
+// drops the cookie; to send an empty value, add the header to a Request.
 func (c *Client) SetCookie(name, value string) {
 	c.setCookie(&http.Cookie{Name: name, Value: value})
 }
@@ -347,6 +348,18 @@ type Response struct {
 
 // Text is the body as a string.
 func (r *Response) Text() string { return string(r.Body) }
+
+// Cookie is the last Set-Cookie the response sent for name, with its
+// attributes; a forgotten cookie has MaxAge < 0 (Max-Age=0).
+func (r *Response) Cookie(name string) (*http.Cookie, bool) {
+	var found *http.Cookie
+	for _, ck := range (&http.Response{Header: r.Header}).Cookies() {
+		if ck.Name == name {
+			found = ck
+		}
+	}
+	return found, found != nil
+}
 
 // Status fails the test unless the status is code.
 func (r *Response) Status(code int) *Response {

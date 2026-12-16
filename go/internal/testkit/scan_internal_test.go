@@ -62,16 +62,18 @@ func TestScan_FindsSecretsInLogValues(t *testing.T) {
 }
 
 // TestScan_ClientCookiesAndTokensAreSensitive: the client marks the
-// session cookie and CSRF token it receives.
+// session cookie, the two remember cookies and the CSRF token it holds.
 func TestScan_ClientCookiesAndTokensAreSensitive(t *testing.T) {
 	a := New(t)
 	cl := a.Client(t)
 	token := cl.Token()
 	id, _ := cl.Cookie("klog_session")
-	a.Logger.Info("x", "v", token+" "+id)
+	cl.SetCookie("klog_remember", "1|remember-mac")
+	cl.SetCookie("two_factor_remember", "device-token")
+	a.Logger.Info("x", "v", token+" "+id, "w", "1|remember-mac device-token")
 	rec := &errorsTB{TB: t}
 	a.scanLogs(rec)
-	if len(rec.errs) != 2 {
+	if len(rec.errs) != 4 {
 		t.Errorf("%d findings, want one for each value: %q", len(rec.errs), rec.errs)
 	}
 	clearScan(a)

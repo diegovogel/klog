@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -472,6 +473,20 @@ func TestSession_NewCookieExpiresAfterMaxAge(t *testing.T) {
 		if !regexp.MustCompile(regexp.QuoteMeta(want)).MatchString(line) {
 			t.Errorf("Set-Cookie %q lacks %q", line, want)
 		}
+	}
+}
+
+// TestSession_NewCookieZeroMaxAgeLastsTheBrowserSession: CookieJar::make
+// with 0 minutes writes no expiry at all, so the browser keeps the cookie
+// until it closes; an Expires of now would delete it at once.
+func TestSession_NewCookieZeroMaxAgeLastsTheBrowserSession(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	line := f.st.NewCookie("two_factor_remember", "abc", 0, false).String()
+	if strings.Contains(line, "Expires=") || strings.Contains(line, "Max-Age=") {
+		t.Fatalf("Set-Cookie %q has an expiry", line)
+	}
+	if line = f.st.NewCookie("two_factor_remember", "abc", -24*time.Hour, false).String(); !strings.Contains(line, "Max-Age=0") {
+		t.Errorf("a negative maxAge: Set-Cookie %q lacks Max-Age=0", line)
 	}
 }
 
