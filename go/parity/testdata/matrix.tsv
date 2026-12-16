@@ -3,6 +3,7 @@
 # A line whose phase is above parity/GO_PHASE reaches a handler a later phase ports: Go skips it.
 # Cookies are by role (session, remember, device), each set or forget.
 # route	path	state	phase	status	location	cookies
+GET /manifest.webmanifest	/manifest.webmanifest	anonymous	4	200	-	session=set
 GET /manifest.webmanifest	/manifest.webmanifest	guest	4	200	-	session=set
 GET /manifest.webmanifest	/manifest.webmanifest	member	4	200	-	session=set
 GET /manifest.webmanifest	/manifest.webmanifest	admin	4	200	-	session=set
@@ -10,6 +11,7 @@ GET /manifest.webmanifest	/manifest.webmanifest	pending	4	200	-	session=set
 GET /manifest.webmanifest	/manifest.webmanifest	deactivated	4	200	-	session=set
 GET /manifest.webmanifest	/manifest.webmanifest	stale	4	200	-	session=set
 GET /manifest.webmanifest	/manifest.webmanifest	remember	4	200	-	session=set
+GET /offline	/offline	anonymous	4	200	-	session=set
 GET /offline	/offline	guest	4	200	-	session=set
 GET /offline	/offline	member	4	200	-	session=set
 GET /offline	/offline	admin	4	200	-	session=set
@@ -17,6 +19,7 @@ GET /offline	/offline	pending	4	200	-	session=set
 GET /offline	/offline	deactivated	4	200	-	session=set
 GET /offline	/offline	stale	4	200	-	session=set
 GET /offline	/offline	remember	4	200	-	session=set
+GET /login	/login	anonymous	4	200	-	session=set
 GET /login	/login	guest	4	200	-	session=set
 GET /login	/login	member	4	302	/	session=set
 GET /login	/login	admin	4	302	/	session=set
@@ -24,6 +27,7 @@ GET /login	/login	pending	4	302	/	session=set
 GET /login	/login	deactivated	4	302	/	session=set
 GET /login	/login	stale	4	302	/	session=set
 GET /login	/login	remember	4	302	/	session=set
+POST /login	/login	anonymous	4	419	-	session=set
 POST /login	/login	guest	4	302	/login	session=set
 POST /login	/login	member	4	302	/	session=set
 POST /login	/login	admin	4	302	/	session=set
@@ -31,6 +35,7 @@ POST /login	/login	pending	4	302	/	session=set
 POST /login	/login	deactivated	4	302	/	session=set
 POST /login	/login	stale	4	302	/	session=set
 POST /login	/login	remember	4	302	/	session=set
+POST /demo/login	/demo/login	anonymous	4	419	-	session=set
 POST /demo/login	/demo/login	guest	4	404	-	session=set
 POST /demo/login	/demo/login	member	4	302	/	session=set
 POST /demo/login	/demo/login	admin	4	302	/	session=set
@@ -38,6 +43,7 @@ POST /demo/login	/demo/login	pending	4	302	/	session=set
 POST /demo/login	/demo/login	deactivated	4	302	/	session=set
 POST /demo/login	/demo/login	stale	4	302	/	session=set
 POST /demo/login	/demo/login	remember	4	302	/	session=set
+GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	anonymous	4	404	-	session=set
 GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	guest	4	404	-	session=set
 GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	member	4	302	/	session=set
 GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	admin	4	302	/	session=set
@@ -45,6 +51,7 @@ GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	deactivated	4	302	/	session=set
 GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	stale	4	302	/	session=set
 GET /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	remember	4	302	/	session=set
+POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	anonymous	4	419	-	session=set
 POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	guest	4	302	/login	session=set
 POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	member	4	302	/	session=set
 POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	admin	4	302	/	session=set
@@ -52,6 +59,7 @@ POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	deactivated	4	302	/	session=set
 POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	stale	4	302	/	session=set
 POST /invites/{token}	/invites/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	remember	4	302	/	session=set
+POST /logout	/logout	anonymous	4	419	-	session=set
 POST /logout	/logout	guest	4	302	/login	session=set
 POST /logout	/logout	member	4	302	/login	device=forget,session=set
 POST /logout	/logout	admin	4	302	/login	device=forget,session=set
@@ -59,6 +67,7 @@ POST /logout	/logout	pending	4	302	/login	device=forget,session=set
 POST /logout	/logout	deactivated	4	302	/login	device=forget,session=set
 POST /logout	/logout	stale	4	302	/login	device=forget,session=set
 POST /logout	/logout	remember	4	302	/login	device=forget,remember=forget,session=set
+GET /two-factor/challenge	/two-factor/challenge	anonymous	4	302	/login	session=set
 GET /two-factor/challenge	/two-factor/challenge	guest	4	302	/login	session=set
 GET /two-factor/challenge	/two-factor/challenge	member	4	302	/	session=set
 GET /two-factor/challenge	/two-factor/challenge	admin	4	302	/	session=set
@@ -66,6 +75,7 @@ GET /two-factor/challenge	/two-factor/challenge	pending	4	200	-	session=set
 GET /two-factor/challenge	/two-factor/challenge	deactivated	4	302	/login	device=forget,session=set
 GET /two-factor/challenge	/two-factor/challenge	stale	4	302	/login	device=forget,session=set
 GET /two-factor/challenge	/two-factor/challenge	remember	4	302	/	session=set
+POST /two-factor/challenge	/two-factor/challenge	anonymous	4	419	-	session=set
 POST /two-factor/challenge	/two-factor/challenge	guest	4	302	/login	session=set
 POST /two-factor/challenge	/two-factor/challenge	member	4	302	/two-factor/challenge	session=set
 POST /two-factor/challenge	/two-factor/challenge	admin	4	302	/two-factor/challenge	session=set
@@ -73,6 +83,7 @@ POST /two-factor/challenge	/two-factor/challenge	pending	4	302	/two-factor/chall
 POST /two-factor/challenge	/two-factor/challenge	deactivated	4	302	/login	device=forget,session=set
 POST /two-factor/challenge	/two-factor/challenge	stale	4	302	/login	device=forget,session=set
 POST /two-factor/challenge	/two-factor/challenge	remember	4	302	/login	session=set
+POST /two-factor/resend	/two-factor/resend	anonymous	4	419	-	session=set
 POST /two-factor/resend	/two-factor/resend	guest	4	302	/login	session=set
 POST /two-factor/resend	/two-factor/resend	member	4	302	/two-factor/challenge	session=set
 POST /two-factor/resend	/two-factor/resend	admin	4	302	/two-factor/challenge	session=set
@@ -80,6 +91,7 @@ POST /two-factor/resend	/two-factor/resend	pending	4	302	/two-factor/challenge	s
 POST /two-factor/resend	/two-factor/resend	deactivated	4	302	/login	device=forget,session=set
 POST /two-factor/resend	/two-factor/resend	stale	4	302	/login	device=forget,session=set
 POST /two-factor/resend	/two-factor/resend	remember	4	302	/login	session=set
+GET /media/{filename}	/media/missing.jpg	anonymous	4	302	/login	session=set
 GET /media/{filename}	/media/missing.jpg	guest	4	302	/login	session=set
 GET /media/{filename}	/media/missing.jpg	member	6	404	-	session=set
 GET /media/{filename}	/media/missing.jpg	admin	6	404	-	session=set
@@ -87,6 +99,7 @@ GET /media/{filename}	/media/missing.jpg	pending	4	302	/two-factor/challenge	ses
 GET /media/{filename}	/media/missing.jpg	deactivated	4	302	/login	device=forget,session=set
 GET /media/{filename}	/media/missing.jpg	stale	4	302	/login	device=forget,session=set
 GET /media/{filename}	/media/missing.jpg	remember	6	404	-	session=set
+GET /url-check	/url-check	anonymous	4	302	/login	session=set
 GET /url-check	/url-check	guest	4	302	/login	session=set
 GET /url-check	/url-check	member	8	302	/two-factor/challenge	session=set
 GET /url-check	/url-check	admin	8	302	/two-factor/challenge	session=set
@@ -94,6 +107,7 @@ GET /url-check	/url-check	pending	4	302	/two-factor/challenge	session=set
 GET /url-check	/url-check	deactivated	4	302	/login	device=forget,session=set
 GET /url-check	/url-check	stale	4	302	/login	device=forget,session=set
 GET /url-check	/url-check	remember	8	302	/	session=set
+POST /uploads/init	/uploads/init	anonymous	4	419	-	session=set
 POST /uploads/init	/uploads/init	guest	4	302	/login	session=set
 POST /uploads/init	/uploads/init	member	6	302	/two-factor/challenge	session=set
 POST /uploads/init	/uploads/init	admin	6	302	/two-factor/challenge	session=set
@@ -101,6 +115,7 @@ POST /uploads/init	/uploads/init	pending	4	302	/two-factor/challenge	session=set
 POST /uploads/init	/uploads/init	deactivated	4	302	/login	device=forget,session=set
 POST /uploads/init	/uploads/init	stale	4	302	/login	device=forget,session=set
 POST /uploads/init	/uploads/init	remember	6	302	/login	session=set
+POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	anonymous	4	419	-	session=set
 POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	guest	4	302	/login	session=set
 POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	member	4	404	-	session=set
 POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	admin	4	404	-	session=set
@@ -108,6 +123,7 @@ POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-00000000000
 POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	deactivated	4	404	-	session=set
 POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	stale	4	404	-	session=set
 POST /uploads/{uploadSession}/chunk	/uploads/00000000-0000-4000-8000-000000000000/chunk	remember	4	404	-	session=set
+DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	anonymous	4	419	-	session=set
 DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	guest	4	302	/login	session=set
 DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	member	4	404	-	session=set
 DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	admin	4	404	-	session=set
@@ -115,6 +131,7 @@ DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	pe
 DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	deactivated	4	404	-	session=set
 DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	stale	4	404	-	session=set
 DELETE /uploads/{uploadSession}	/uploads/00000000-0000-4000-8000-000000000000	remember	4	404	-	session=set
+GET /	/	anonymous	4	302	/login	session=set
 GET /	/	guest	4	302	/login	session=set
 GET /	/	member	5	200	-	session=set
 GET /	/	admin	5	200	-	session=set
@@ -122,6 +139,7 @@ GET /	/	pending	4	302	/two-factor/challenge	session=set
 GET /	/	deactivated	4	302	/login	device=forget,session=set
 GET /	/	stale	4	302	/login	device=forget,session=set
 GET /	/	remember	5	200	-	session=set
+GET /search	/search	anonymous	4	302	/login	session=set
 GET /search	/search	guest	4	302	/login	session=set
 GET /search	/search	member	7	200	-	session=set
 GET /search	/search	admin	7	200	-	session=set
@@ -129,6 +147,7 @@ GET /search	/search	pending	4	302	/two-factor/challenge	session=set
 GET /search	/search	deactivated	4	302	/login	device=forget,session=set
 GET /search	/search	stale	4	302	/login	device=forget,session=set
 GET /search	/search	remember	7	200	-	session=set
+GET /memories/create	/memories/create	anonymous	4	302	/login	session=set
 GET /memories/create	/memories/create	guest	4	302	/login	session=set
 GET /memories/create	/memories/create	member	5	200	-	session=set
 GET /memories/create	/memories/create	admin	5	200	-	session=set
@@ -136,6 +155,7 @@ GET /memories/create	/memories/create	pending	4	302	/two-factor/challenge	sessio
 GET /memories/create	/memories/create	deactivated	4	302	/login	device=forget,session=set
 GET /memories/create	/memories/create	stale	4	302	/login	device=forget,session=set
 GET /memories/create	/memories/create	remember	5	200	-	session=set
+POST /memories	/memories	anonymous	4	419	-	session=set
 POST /memories	/memories	guest	4	302	/login	session=set
 POST /memories	/memories	member	5	302	/two-factor/challenge	session=set
 POST /memories	/memories	admin	5	302	/two-factor/challenge	session=set
@@ -143,6 +163,7 @@ POST /memories	/memories	pending	4	302	/two-factor/challenge	session=set
 POST /memories	/memories	deactivated	4	302	/login	device=forget,session=set
 POST /memories	/memories	stale	4	302	/login	device=forget,session=set
 POST /memories	/memories	remember	5	302	/login	session=set
+DELETE /memories/{memory}	/memories/999999	anonymous	4	419	-	session=set
 DELETE /memories/{memory}	/memories/999999	guest	4	302	/login	session=set
 DELETE /memories/{memory}	/memories/999999	member	4	404	-	session=set
 DELETE /memories/{memory}	/memories/999999	admin	4	404	-	session=set
@@ -150,6 +171,7 @@ DELETE /memories/{memory}	/memories/999999	pending	4	404	-	session=set
 DELETE /memories/{memory}	/memories/999999	deactivated	4	404	-	session=set
 DELETE /memories/{memory}	/memories/999999	stale	4	404	-	session=set
 DELETE /memories/{memory}	/memories/999999	remember	4	404	-	session=set
+GET /settings	/settings	anonymous	4	302	/login	session=set
 GET /settings	/settings	guest	4	302	/login	session=set
 GET /settings	/settings	member	9	200	-	session=set
 GET /settings	/settings	admin	9	200	-	session=set
@@ -157,6 +179,7 @@ GET /settings	/settings	pending	4	302	/two-factor/challenge	session=set
 GET /settings	/settings	deactivated	4	302	/login	device=forget,session=set
 GET /settings	/settings	stale	4	302	/login	device=forget,session=set
 GET /settings	/settings	remember	9	200	-	session=set
+GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	anonymous	4	302	/login	session=set
 GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	guest	4	302	/login	session=set
 GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	member	9	404	-	session=set
 GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	admin	9	404	-	session=set
@@ -164,6 +187,7 @@ GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/
 GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	deactivated	4	302	/login	device=forget,session=set
 GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	stale	4	302	/login	device=forget,session=set
 GET /settings/two-factor/authenticator/setup	/settings/two-factor/authenticator/setup	remember	9	404	-	session=set
+PATCH /settings/account	/settings/account	anonymous	4	419	-	session=set
 PATCH /settings/account	/settings/account	guest	4	302	/login	session=set
 PATCH /settings/account	/settings/account	member	9	302	/two-factor/challenge	session=set
 PATCH /settings/account	/settings/account	admin	9	302	/two-factor/challenge	session=set
@@ -171,6 +195,7 @@ PATCH /settings/account	/settings/account	pending	4	302	/two-factor/challenge	se
 PATCH /settings/account	/settings/account	deactivated	4	302	/login	device=forget,session=set
 PATCH /settings/account	/settings/account	stale	4	302	/login	device=forget,session=set
 PATCH /settings/account	/settings/account	remember	9	302	/login	session=set
+PATCH /settings/password	/settings/password	anonymous	4	419	-	session=set
 PATCH /settings/password	/settings/password	guest	4	302	/login	session=set
 PATCH /settings/password	/settings/password	member	9	302	/two-factor/challenge	session=set
 PATCH /settings/password	/settings/password	admin	9	302	/two-factor/challenge	session=set
@@ -178,6 +203,7 @@ PATCH /settings/password	/settings/password	pending	4	302	/two-factor/challenge	
 PATCH /settings/password	/settings/password	deactivated	4	302	/login	device=forget,session=set
 PATCH /settings/password	/settings/password	stale	4	302	/login	device=forget,session=set
 PATCH /settings/password	/settings/password	remember	9	302	/login	session=set
+POST /settings/log-out-other-devices	/settings/log-out-other-devices	anonymous	4	419	-	session=set
 POST /settings/log-out-other-devices	/settings/log-out-other-devices	guest	4	302	/login	session=set
 POST /settings/log-out-other-devices	/settings/log-out-other-devices	member	9	302	/two-factor/challenge	session=set
 POST /settings/log-out-other-devices	/settings/log-out-other-devices	admin	9	302	/two-factor/challenge	session=set
@@ -185,6 +211,7 @@ POST /settings/log-out-other-devices	/settings/log-out-other-devices	pending	4	3
 POST /settings/log-out-other-devices	/settings/log-out-other-devices	deactivated	4	302	/login	device=forget,session=set
 POST /settings/log-out-other-devices	/settings/log-out-other-devices	stale	4	302	/login	device=forget,session=set
 POST /settings/log-out-other-devices	/settings/log-out-other-devices	remember	9	302	/login	session=set
+POST /settings/two-factor/enable	/settings/two-factor/enable	anonymous	4	419	-	session=set
 POST /settings/two-factor/enable	/settings/two-factor/enable	guest	4	302	/login	session=set
 POST /settings/two-factor/enable	/settings/two-factor/enable	member	9	302	/two-factor/challenge	session=set
 POST /settings/two-factor/enable	/settings/two-factor/enable	admin	9	302	/two-factor/challenge	session=set
@@ -192,6 +219,7 @@ POST /settings/two-factor/enable	/settings/two-factor/enable	pending	4	302	/two-
 POST /settings/two-factor/enable	/settings/two-factor/enable	deactivated	4	302	/login	device=forget,session=set
 POST /settings/two-factor/enable	/settings/two-factor/enable	stale	4	302	/login	device=forget,session=set
 POST /settings/two-factor/enable	/settings/two-factor/enable	remember	9	302	/login	session=set
+POST /settings/two-factor/disable	/settings/two-factor/disable	anonymous	4	419	-	session=set
 POST /settings/two-factor/disable	/settings/two-factor/disable	guest	4	302	/login	session=set
 POST /settings/two-factor/disable	/settings/two-factor/disable	member	9	302	/two-factor/challenge	session=set
 POST /settings/two-factor/disable	/settings/two-factor/disable	admin	9	302	/two-factor/challenge	session=set
@@ -199,6 +227,7 @@ POST /settings/two-factor/disable	/settings/two-factor/disable	pending	4	302	/tw
 POST /settings/two-factor/disable	/settings/two-factor/disable	deactivated	4	302	/login	device=forget,session=set
 POST /settings/two-factor/disable	/settings/two-factor/disable	stale	4	302	/login	device=forget,session=set
 POST /settings/two-factor/disable	/settings/two-factor/disable	remember	9	302	/login	session=set
+POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	anonymous	4	419	-	session=set
 POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	guest	4	302	/login	session=set
 POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	member	9	302	/two-factor/challenge	session=set
 POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	admin	9	302	/two-factor/challenge	session=set
@@ -206,6 +235,7 @@ POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	pen
 POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	deactivated	4	302	/login	device=forget,session=set
 POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	stale	4	302	/login	device=forget,session=set
 POST /settings/two-factor/recovery-codes	/settings/two-factor/recovery-codes	remember	9	302	/login	session=set
+POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	anonymous	4	419	-	session=set
 POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	guest	4	302	/login	session=set
 POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	member	9	302	/two-factor/challenge	session=set
 POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	admin	9	302	/two-factor/challenge	session=set
@@ -213,6 +243,7 @@ POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticat
 POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	deactivated	4	302	/login	device=forget,session=set
 POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	stale	4	302	/login	device=forget,session=set
 POST /settings/two-factor/authenticator/confirm	/settings/two-factor/authenticator/confirm	remember	9	302	/login	session=set
+GET /settings/screenshots/status	/settings/screenshots/status	anonymous	4	302	/login	session=set
 GET /settings/screenshots/status	/settings/screenshots/status	guest	4	302	/login	session=set
 GET /settings/screenshots/status	/settings/screenshots/status	member	4	403	-	session=set
 GET /settings/screenshots/status	/settings/screenshots/status	admin	8	200	-	session=set
@@ -220,6 +251,7 @@ GET /settings/screenshots/status	/settings/screenshots/status	pending	4	302	/two
 GET /settings/screenshots/status	/settings/screenshots/status	deactivated	4	302	/login	device=forget,session=set
 GET /settings/screenshots/status	/settings/screenshots/status	stale	4	302	/login	device=forget,session=set
 GET /settings/screenshots/status	/settings/screenshots/status	remember	4	403	-	session=set
+PATCH /settings/maintainer-email	/settings/maintainer-email	anonymous	4	419	-	session=set
 PATCH /settings/maintainer-email	/settings/maintainer-email	guest	4	302	/login	session=set
 PATCH /settings/maintainer-email	/settings/maintainer-email	member	4	403	-	session=set
 PATCH /settings/maintainer-email	/settings/maintainer-email	admin	9	302	/settings	session=set
@@ -227,6 +259,7 @@ PATCH /settings/maintainer-email	/settings/maintainer-email	pending	4	302	/two-f
 PATCH /settings/maintainer-email	/settings/maintainer-email	deactivated	4	302	/login	device=forget,session=set
 PATCH /settings/maintainer-email	/settings/maintainer-email	stale	4	302	/login	device=forget,session=set
 PATCH /settings/maintainer-email	/settings/maintainer-email	remember	4	403	-	session=set
+PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	anonymous	4	419	-	session=set
 PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	guest	4	302	/login	session=set
 PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	member	4	403	-	session=set
 PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	admin	9	302	/two-factor/challenge	session=set
@@ -234,6 +267,7 @@ PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	pending	4	
 PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	deactivated	4	302	/login	device=forget,session=set
 PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	stale	4	302	/login	device=forget,session=set
 PATCH /settings/two-factor-expiration	/settings/two-factor-expiration	remember	4	403	-	session=set
+PATCH /settings/screenshots	/settings/screenshots	anonymous	4	419	-	session=set
 PATCH /settings/screenshots	/settings/screenshots	guest	4	302	/login	session=set
 PATCH /settings/screenshots	/settings/screenshots	member	4	403	-	session=set
 PATCH /settings/screenshots	/settings/screenshots	admin	9	302	/settings	session=set
@@ -241,6 +275,7 @@ PATCH /settings/screenshots	/settings/screenshots	pending	4	302	/two-factor/chal
 PATCH /settings/screenshots	/settings/screenshots	deactivated	4	302	/login	device=forget,session=set
 PATCH /settings/screenshots	/settings/screenshots	stale	4	302	/login	device=forget,session=set
 PATCH /settings/screenshots	/settings/screenshots	remember	4	403	-	session=set
+POST /settings/screenshots/install	/settings/screenshots/install	anonymous	4	419	-	session=set
 POST /settings/screenshots/install	/settings/screenshots/install	guest	4	302	/login	session=set
 POST /settings/screenshots/install	/settings/screenshots/install	member	4	403	-	session=set
 POST /settings/screenshots/install	/settings/screenshots/install	admin	9	302	/settings	session=set
@@ -248,6 +283,7 @@ POST /settings/screenshots/install	/settings/screenshots/install	pending	4	302	/
 POST /settings/screenshots/install	/settings/screenshots/install	deactivated	4	302	/login	device=forget,session=set
 POST /settings/screenshots/install	/settings/screenshots/install	stale	4	302	/login	device=forget,session=set
 POST /settings/screenshots/install	/settings/screenshots/install	remember	4	403	-	session=set
+POST /settings/users/invite	/settings/users/invite	anonymous	4	419	-	session=set
 POST /settings/users/invite	/settings/users/invite	guest	4	302	/login	session=set
 POST /settings/users/invite	/settings/users/invite	member	4	403	-	session=set
 POST /settings/users/invite	/settings/users/invite	admin	9	302	/two-factor/challenge	session=set
@@ -255,6 +291,7 @@ POST /settings/users/invite	/settings/users/invite	pending	4	302	/two-factor/cha
 POST /settings/users/invite	/settings/users/invite	deactivated	4	302	/login	device=forget,session=set
 POST /settings/users/invite	/settings/users/invite	stale	4	302	/login	device=forget,session=set
 POST /settings/users/invite	/settings/users/invite	remember	4	403	-	session=set
+POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	anonymous	4	419	-	session=set
 POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	guest	4	302	/login	session=set
 POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	member	4	404	-	session=set
 POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	admin	4	404	-	session=set
@@ -262,6 +299,7 @@ POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	p
 POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	deactivated	4	404	-	session=set
 POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	stale	4	404	-	session=set
 POST /settings/users/{user}/resend-invite	/settings/users/999999/resend-invite	remember	4	404	-	session=set
+PATCH /settings/users/{user}/role	/settings/users/999999/role	anonymous	4	419	-	session=set
 PATCH /settings/users/{user}/role	/settings/users/999999/role	guest	4	302	/login	session=set
 PATCH /settings/users/{user}/role	/settings/users/999999/role	member	4	404	-	session=set
 PATCH /settings/users/{user}/role	/settings/users/999999/role	admin	4	404	-	session=set
@@ -269,6 +307,7 @@ PATCH /settings/users/{user}/role	/settings/users/999999/role	pending	4	404	-	se
 PATCH /settings/users/{user}/role	/settings/users/999999/role	deactivated	4	404	-	session=set
 PATCH /settings/users/{user}/role	/settings/users/999999/role	stale	4	404	-	session=set
 PATCH /settings/users/{user}/role	/settings/users/999999/role	remember	4	404	-	session=set
+POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	anonymous	4	419	-	session=set
 POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	guest	4	302	/login	session=set
 POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	member	4	404	-	session=set
 POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	admin	4	404	-	session=set
@@ -276,6 +315,7 @@ POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	pending
 POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	deactivated	4	404	-	session=set
 POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	stale	4	404	-	session=set
 POST /settings/users/{user}/deactivate	/settings/users/999999/deactivate	remember	4	404	-	session=set
+POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	anonymous	4	419	-	session=set
 POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	guest	4	302	/login	session=set
 POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	member	4	404	-	session=set
 POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	admin	4	404	-	session=set
@@ -283,6 +323,7 @@ POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	pending
 POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	deactivated	4	404	-	session=set
 POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	stale	4	404	-	session=set
 POST /settings/users/{user}/reactivate	/settings/users/999999/reactivate	remember	4	404	-	session=set
+GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	anonymous	4	404	-	-
 GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	guest	4	404	-	-
 GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	member	4	404	-	-
 GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	admin	4	404	-	-
@@ -290,6 +331,7 @@ GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	pending	4	404	
 GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	deactivated	4	404	-	-
 GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	stale	4	404	-	-
 GET /assets/{version}/{path}	/assets/0000000000000000/css/app.css	remember	4	404	-	-
+GET /sw.js	/sw.js	anonymous	4	200	-	-
 GET /sw.js	/sw.js	guest	4	200	-	-
 GET /sw.js	/sw.js	member	4	200	-	-
 GET /sw.js	/sw.js	admin	4	200	-	-
@@ -297,6 +339,7 @@ GET /sw.js	/sw.js	pending	4	200	-	-
 GET /sw.js	/sw.js	deactivated	4	200	-	-
 GET /sw.js	/sw.js	stale	4	200	-	-
 GET /sw.js	/sw.js	remember	4	200	-	-
+GET /robots.txt	/robots.txt	anonymous	4	200	-	-
 GET /robots.txt	/robots.txt	guest	4	200	-	-
 GET /robots.txt	/robots.txt	member	4	200	-	-
 GET /robots.txt	/robots.txt	admin	4	200	-	-
@@ -304,6 +347,7 @@ GET /robots.txt	/robots.txt	pending	4	200	-	-
 GET /robots.txt	/robots.txt	deactivated	4	200	-	-
 GET /robots.txt	/robots.txt	stale	4	200	-	-
 GET /robots.txt	/robots.txt	remember	4	200	-	-
+GET /favicon.ico	/favicon.ico	anonymous	4	200	-	-
 GET /favicon.ico	/favicon.ico	guest	4	200	-	-
 GET /favicon.ico	/favicon.ico	member	4	200	-	-
 GET /favicon.ico	/favicon.ico	admin	4	200	-	-
@@ -311,6 +355,7 @@ GET /favicon.ico	/favicon.ico	pending	4	200	-	-
 GET /favicon.ico	/favicon.ico	deactivated	4	200	-	-
 GET /favicon.ico	/favicon.ico	stale	4	200	-	-
 GET /favicon.ico	/favicon.ico	remember	4	200	-	-
+GET /favicon.svg	/favicon.svg	anonymous	4	200	-	-
 GET /favicon.svg	/favicon.svg	guest	4	200	-	-
 GET /favicon.svg	/favicon.svg	member	4	200	-	-
 GET /favicon.svg	/favicon.svg	admin	4	200	-	-
@@ -318,6 +363,7 @@ GET /favicon.svg	/favicon.svg	pending	4	200	-	-
 GET /favicon.svg	/favicon.svg	deactivated	4	200	-	-
 GET /favicon.svg	/favicon.svg	stale	4	200	-	-
 GET /favicon.svg	/favicon.svg	remember	4	200	-	-
+GET /favicon-96x96.png	/favicon-96x96.png	anonymous	4	200	-	-
 GET /favicon-96x96.png	/favicon-96x96.png	guest	4	200	-	-
 GET /favicon-96x96.png	/favicon-96x96.png	member	4	200	-	-
 GET /favicon-96x96.png	/favicon-96x96.png	admin	4	200	-	-
@@ -325,6 +371,7 @@ GET /favicon-96x96.png	/favicon-96x96.png	pending	4	200	-	-
 GET /favicon-96x96.png	/favicon-96x96.png	deactivated	4	200	-	-
 GET /favicon-96x96.png	/favicon-96x96.png	stale	4	200	-	-
 GET /favicon-96x96.png	/favicon-96x96.png	remember	4	200	-	-
+GET /apple-touch-icon.png	/apple-touch-icon.png	anonymous	4	200	-	-
 GET /apple-touch-icon.png	/apple-touch-icon.png	guest	4	200	-	-
 GET /apple-touch-icon.png	/apple-touch-icon.png	member	4	200	-	-
 GET /apple-touch-icon.png	/apple-touch-icon.png	admin	4	200	-	-
@@ -332,6 +379,7 @@ GET /apple-touch-icon.png	/apple-touch-icon.png	pending	4	200	-	-
 GET /apple-touch-icon.png	/apple-touch-icon.png	deactivated	4	200	-	-
 GET /apple-touch-icon.png	/apple-touch-icon.png	stale	4	200	-	-
 GET /apple-touch-icon.png	/apple-touch-icon.png	remember	4	200	-	-
+GET /icons/{name}	/icons/icon-192.png	anonymous	4	200	-	-
 GET /icons/{name}	/icons/icon-192.png	guest	4	200	-	-
 GET /icons/{name}	/icons/icon-192.png	member	4	200	-	-
 GET /icons/{name}	/icons/icon-192.png	admin	4	200	-	-

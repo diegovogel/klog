@@ -674,10 +674,12 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error)            
 ### 2.9 How a forgotten gate is caught
 
 1. Startup checks on the table (2.1).
-2. Generated tests over the table, in `web/matrix_test.go`: every row against every principal state (anonymous,
-   guest session, signed in with 2FA pending, member, admin, deactivated, stale epoch, demo on), asserting status
-   and `Location`. The same generator writes `parity/testdata/matrix.tsv`, which the parity suite runs against both
-   targets.
+2. A generated matrix: every row of `routes.json` (plus the public files), per method, against every principal
+   state (anonymous with no token, guest session, signed in with 2FA pending, member, admin, deactivated, stale
+   epoch, remember cookie only), asserting status, `Location` and the cookies set or forgotten. The parity test
+   `TestMatrix_TargetMatchesTable` writes `parity/testdata/matrix.tsv` from the PHP app (`-update`) and runs it
+   against both targets; `web/matrix_test.go` runs it against the Go server in process. Demo on is
+   `TestDemo_Matrix` (phase 10).
 3. `TestRoutes_Golden` and `TestPipeline_Order` against PHP.
 4. `archtest`: `ServeMux.Handle*` and `http.Handle*` only in `web/router.go`; `Route` literals only in
    `web/routes.go`.

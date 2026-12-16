@@ -37,7 +37,11 @@ const matrixFile = "testdata/matrix.tsv"
 
 // matrixStates are the session states a request is sent in:
 //
-//   - guest: no cookie (a token-bearing request first loads /login);
+//   - anonymous: no cookie and no CSRF token, so every unsafe request on a
+//     row with a session answers the 419 of the CSRF step: a row that
+//     forgot that step fails here;
+//   - guest: a guest session (the client first loads /login), an unsafe
+//     request sending its token;
 //   - member, admin: signed in through the login form and an email
 //     two-factor challenge passed with a recovery code (the challenge page
 //     is where the CSRF token comes from: no other page a signed-in user
@@ -48,7 +52,7 @@ const matrixFile = "testdata/matrix.tsv"
 //   - remember: a member without two-factor whose only credential is the
 //     remember-me cookie (a token-bearing request first loads /login as a
 //     guest, then sends the cookie along).
-var matrixStates = []string{"guest", "member", "admin", "pending", "deactivated", "stale", "remember"}
+var matrixStates = []string{"anonymous", "guest", "member", "admin", "pending", "deactivated", "stale", "remember"}
 
 // matrixPublicFiles are the patterns of the files nginx serves from public/
 // (Go's publicFiles).
@@ -293,10 +297,9 @@ func matrixRequest(t *testing.T, app *harness.Instance, r matrixRoute, state str
 	header := map[string]string{}
 	var token string
 	switch state {
+	case "anonymous":
 	case "guest":
-		if unsafe {
-			token = c.Token("/login")
-		}
+		token = c.Token("/login")
 	case "member", "admin", "deactivated", "stale":
 		role := "member"
 		if state == "admin" {
@@ -334,7 +337,10 @@ func matrixRequest(t *testing.T, app *harness.Instance, r matrixRoute, state str
 	}
 	k := call{method: r.method, path: r.path, header: header}
 	if unsafe {
-		k.form = url.Values{"_token": {token}}
+		k.form = url.Values{}
+		if state != "anonymous" {
+			k.form.Set("_token", token)
+		}
 	}
 	return send(t, app, c, k)
 }

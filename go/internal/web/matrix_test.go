@@ -38,7 +38,7 @@ const (
 // matrixNotPortedLog is the error line a not-ported handler logs.
 var matrixNotPortedLog = `"msg":"` + web.ErrNotPorted.Error() + `"`
 
-var matrixStates = []string{"guest", "member", "admin", "pending", "deactivated", "stale", "remember"}
+var matrixStates = []string{"anonymous", "guest", "member", "admin", "pending", "deactivated", "stale", "remember"}
 
 // matrixLine is one line of the table.
 type matrixLine struct {
@@ -211,11 +211,10 @@ func (m *matrixState) prepare(state string, unsafe bool) (*testkit.Client, strin
 	email := fmt.Sprintf("%s-%d@example.test", state, m.n)
 	var token string
 	switch state {
+	case "anonymous":
 	case "guest":
-		if unsafe {
-			cl.Get("/login")
-			token = cl.Token()
-		}
+		cl.Get("/login")
+		token = cl.Token()
 	case "member", "admin", "deactivated", "stale":
 		role := store.RoleMember
 		if state == "admin" {
@@ -270,13 +269,18 @@ func (m *matrixState) prepare(state string, unsafe bool) (*testkit.Client, strin
 	return cl, token
 }
 
-// send is the line's request: a GET as it is, any other method with a
-// urlencoded body carrying the token.
+// matrixSend is the line's request: a GET as it is, any other method with
+// a urlencoded body carrying the token, if there is one (the anonymous
+// state has none).
 func matrixSend(cl *testkit.Client, method, path, token string) *testkit.Response {
 	if method == http.MethodGet || method == http.MethodHead {
 		return cl.Do(cl.Request(method, path, nil))
 	}
-	r := cl.Request(method, path, strings.NewReader(url.Values{"_token": {token}}.Encode()))
+	form := url.Values{}
+	if token != "" {
+		form.Set("_token", token)
+	}
+	r := cl.Request(method, path, strings.NewReader(form.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	return cl.Do(r)
 }
@@ -340,18 +344,48 @@ func TestMatrix_RoutesMatchTable(t *testing.T) {
 	}
 }
 
-// matrixDomainTables are the tables a safe request must not write: every
-// table but sessions, kv (the cache and the throttles) and schema_versions.
-var matrixDomainTables = []string{"users", "two_factor_remembered_devices", "user_invites", "memories", "media",
-	"tags", "memory_tag", "children", "child_memory", "web_clippings", "upload_sessions", "app_settings", "jobs"}
+// matrixDomainTables are the tables a safe request must not write, read
+// from the schema so a table added later is covered: every table but
+// sessions, kv (the cache and the throttles) and schema_versions, with the
+// search index's tables and sqlite_sequence (an insert later deleted still
+// moves it).
+func matrixDomainTables(t *testing.T, a *testkit.App) []string {
+	t.Helper()
+	rows, err := a.Store.Read().QueryContext(context.Background(),
+		`SELECT name FROM sqlite_master WHERE type = 'table'
+		   AND name NOT IN ('sessions', 'kv', 'schema_versions')
+		   AND (name NOT LIKE 'sqlite\_%' ESCAPE '\' OR name = 'sqlite_sequence')
+		 ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"users", "two_factor_remembered_devices", "user_invites", "memories", "sqlite_sequence"} {
+		if !slices.Contains(out, want) {
+			t.Fatalf("the domain tables %q lack %s", out, want)
+		}
+	}
+	return out
+}
 
-// matrixSnapshot is every domain row, as text, sorted per table; the
+// matrixSnapshot is every row of tables, as text, sorted per table; the
 // columns named in skip (table.column) are left out.
-func matrixSnapshot(t *testing.T, a *testkit.App, skip ...string) map[string][]string {
+func matrixSnapshot(t *testing.T, a *testkit.App, tables []string, skip ...string) map[string][]string {
 	t.Helper()
 	ctx := context.Background()
 	out := map[string][]string{}
-	for _, table := range matrixDomainTables {
+	for _, table := range tables {
 		rows, err := a.Store.Read().QueryContext(ctx, "SELECT * FROM "+table)
 		if err != nil {
 			t.Fatal(err)
@@ -414,6 +448,7 @@ func TestMatrix_GETHasNoSideEffects(t *testing.T) {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			m := newMatrixState(t)
+			tables := matrixDomainTables(t, m.a)
 			for _, path := range gets {
 				for _, method := range []string{http.MethodGet, http.MethodHead} {
 					cl, _ := m.prepare(state, false)
@@ -421,10 +456,10 @@ func TestMatrix_GETHasNoSideEffects(t *testing.T) {
 					if state == "device" {
 						skip = []string{"two_factor_remembered_devices.last_used_at", "two_factor_remembered_devices.updated_at"}
 					}
-					before, mails := matrixSnapshot(t, m.a, skip...), len(m.a.Mail().Sent())
+					before, mails := matrixSnapshot(t, m.a, tables, skip...), len(m.a.Mail().Sent())
 					matrixSend(cl, method, path, "")
-					after := matrixSnapshot(t, m.a, skip...)
-					for _, table := range matrixDomainTables {
+					after := matrixSnapshot(t, m.a, tables, skip...)
+					for _, table := range tables {
 						if !slices.Equal(before[table], after[table]) {
 							t.Errorf("%s %s %s wrote %s:\nbefore %q\n after %q", state, method, path, table, before[table], after[table])
 						}
