@@ -1009,7 +1009,9 @@ const memoryWritersFile = "internal/store/memories.go"
 // memory_id) or tags (a delete, or an update of name or deleted_at), so
 // every change the search index depends on goes through a mutator that
 // reindexes in the same transaction. The importer's import*SQL constants
-// in store/imports.go are the one exception (architecture 4.5). An INSERT
+// in store/imports.go are the one exception (architecture 4.5), and they
+// may not write memories_fts: the importer rebuilds the index with
+// store.RebuildSearchIndex, never copies Laravel's rows. An INSERT
 // into tags is free: a new tag is pivoted to nothing. Test files may write
 // anything, to build drift on purpose.
 func TestArch_MemoryWritesOnlyInStoreMemories(t *testing.T) {
@@ -1048,7 +1050,7 @@ func TestArch_MemoryWritesOnlyInStoreMemories(t *testing.T) {
 				switch {
 				case f.path == memoryWritersFile:
 					seen[table] = true
-				case f.path == "internal/store/imports.go" && strings.HasPrefix(name, "import"):
+				case f.path == "internal/store/imports.go" && strings.HasPrefix(name, "import") && table != "memories_fts":
 				default:
 					t.Errorf("%s: %s %s at %v (%q); only %s may write it, so the search index stays in step",
 						f.path, verb, table, f.fset.Position(lit.Pos()), name, memoryWritersFile)

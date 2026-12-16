@@ -198,9 +198,7 @@ func signInOnTheWeb(t *testing.T, a *testkit.App, email, pw string) *testkit.Cli
 	t.Helper()
 	cl := a.Client(t)
 	cl.Post("/login", url.Values{"email": {email}, "password": {pw}}).RedirectsTo("/")
-	// A signed-in user without 2FA is sent home from the challenge page; a
-	// guest or a killed session goes to /login.
-	cl.Get("/two-factor/challenge").RedirectsTo("/")
+	cl.Get("/").Status(200)
 	return cl
 }
 
@@ -225,8 +223,8 @@ func TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndR
 		`SELECT count(*) FROM two_factor_remembered_devices WHERE user_id = ?`, u.ID).Scan(&devices); err != nil || devices != 0 {
 		t.Errorf("%d remembered devices (%v)", devices, err)
 	}
-	device.Get("/two-factor/challenge").RedirectsTo("/login")
-	device.Get("/two-factor/challenge").RedirectsTo("/login") // a guest now
+	device.Get("/").RedirectsTo("/login")
+	device.Get("/").RedirectsTo("/login") // a guest now
 }
 
 func TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset(t *testing.T) {
@@ -236,14 +234,14 @@ func TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset
 
 	before := a.Client(t)
 	before.SetCookie(auth.RememberCookie, recaller)
-	before.Get("/two-factor/challenge").RedirectsTo("/") // the cookie signs in
+	before.Get("/").Status(200) // the cookie signs in
 
 	code, out, errOut := userRun(t, a, answers("jane@example.com", "new-secret-1234", "new-secret-1234"), "reset-password")
 	wantRun(t, code, out, errOut, 0, "Password updated for jane@example.com.")
 
 	after := a.Client(t)
 	after.SetCookie(auth.RememberCookie, recaller)
-	after.Get("/two-factor/challenge").RedirectsTo("/login")
+	after.Get("/").RedirectsTo("/login")
 }
 
 // The answers are lines trimmed as PHP's trim() trims; a role is also

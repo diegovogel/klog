@@ -176,11 +176,11 @@ func TestLogout_ForgetsTheRememberCookieItWasSent(t *testing.T) {
 }
 
 // rememberClient is a fresh browser holding only a valid klog_remember for
-// u, over a server with the /probe row.
+// u.
 func rememberClient(t *testing.T, a *testkit.App, u store.User) (*testkit.Client, string) {
 	t.Helper()
 	value := a.Auth().RememberValue(a.User(t, u.ID))
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.SetCookie(auth.RememberCookie, value)
 	return cl, value
 }
@@ -221,7 +221,7 @@ func TestRemember_OnlyWherePHPResolvesUser(t *testing.T) {
 	loginSignedInAs(t, cl, u.ID)
 
 	other, _ := rememberClient(t, a, u)
-	other.Get("/probe").Status(200).Contains("probe ok")
+	other.Get("/").Status(200).Contains("No memories yet")
 	if n := signedInSessions(t, a); n != 2 {
 		t.Errorf("%d signed-in sessions, want 2", n)
 	}
@@ -256,7 +256,7 @@ func TestRemember_BadCookieLeftAlone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := a.User(t, u.ID)
-			cl := probeClient(t, a)
+			cl := client(t, a)
 			cl.SetCookie(auth.RememberCookie, value)
 			res := cl.Get("/login").Status(200)
 			if ck, ok := res.Cookie(auth.RememberCookie); ok {
@@ -265,7 +265,7 @@ func TestRemember_BadCookieLeftAlone(t *testing.T) {
 			if got, ok := cl.Cookie(auth.RememberCookie); !ok || got != value {
 				t.Error("the browser lost the cookie")
 			}
-			cl.Get("/probe").RedirectsTo("/login")
+			cl.Get("/").RedirectsTo("/login")
 			if after := a.User(t, u.ID); after != before {
 				t.Errorf("users row changed: %+v", after)
 			}
@@ -280,7 +280,7 @@ func TestRemember_DeactivatedUserKicked(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Deactivated())
 	cl, _ := rememberClient(t, a, u)
-	res := cl.Get("/probe").RedirectsTo("/login")
+	res := cl.Get("/").RedirectsTo("/login")
 	if ck, ok := res.Cookie(auth.RememberCookie); !ok || ck.MaxAge >= 0 {
 		t.Errorf("klog_remember not forgotten: %v", ck)
 	}
@@ -300,10 +300,10 @@ func TestRemember_DeactivatedUserKicked(t *testing.T) {
 func TestUserActive_KickLeavesRememberToken(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.RememberToken("recaller-token"))
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.ActingAs(u)
 	revokeVia(t, a, u.ID)
-	res := cl.Get("/probe").RedirectsTo("/login")
+	res := cl.Get("/").RedirectsTo("/login")
 	if tok := a.User(t, u.ID).RememberToken.V; tok != "recaller-token" {
 		t.Errorf("remember_token became %q", tok)
 	}
@@ -322,15 +322,15 @@ func TestUserActive_KickFlashesAuthFailed(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember)
 	for _, json := range []bool{false, true} {
-		cl := probeClient(t, a)
+		cl := client(t, a)
 		cl.ActingAs(u)
 		before := cl.Session()
 		revokeVia(t, a, u.ID)
 		var res *testkit.Response
 		if json {
-			res = cl.Get("/probe", "Accept", "application/json")
+			res = cl.Get("/", "Accept", "application/json")
 		} else {
-			res = cl.Get("/probe")
+			res = cl.Get("/")
 		}
 		res.RedirectsTo("/login")
 		after := cl.Session()
@@ -378,10 +378,10 @@ func TestLogin_RotatesTheSession(t *testing.T) {
 func TestLogin_RedirectsToTheIntendedURL(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember)
-	cl := probeClient(t, a)
-	cl.Get("/probe?x=1").RedirectsTo("/login")
-	loginPost(cl, u.Email, "password").RedirectsTo("/probe?x=1")
-	cl.Get("/probe").Status(http.StatusOK)
+	cl := client(t, a)
+	cl.Get("/?x=1").RedirectsTo("/login")
+	loginPost(cl, u.Email, "password").RedirectsTo("/?x=1")
+	cl.Get("/").Status(http.StatusOK)
 }
 
 // rememberPreviousKeyApp is an app with a previous secret, and the
@@ -403,9 +403,9 @@ func rememberPreviousKeyApp(t *testing.T, userOpts ...testkit.UserOption) (*test
 // re-issued under the current one, with the same attributes as at login.
 func TestRemember_PreviousKeyReissued(t *testing.T) {
 	a, u, issued := rememberPreviousKeyApp(t)
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.SetCookie(auth.RememberCookie, issued)
-	res := cl.Get("/probe").Status(200)
+	res := cl.Get("/").Status(200)
 	loginSignedInAs(t, cl, u.ID)
 	ck, ok := res.Cookie(auth.RememberCookie)
 	if !ok || ck.Value != a.Auth().RememberValue(a.User(t, u.ID)) || ck.MaxAge != int(auth.RememberMaxAge.Seconds()) || !ck.HttpOnly || ck.Path != "/" {
@@ -418,9 +418,9 @@ func TestRemember_PreviousKeyReissued(t *testing.T) {
 // re-issued gets only the forget, never the new value as well.
 func TestUserActive_KickUnqueuesTheReissuedRememberCookie(t *testing.T) {
 	a, _, issued := rememberPreviousKeyApp(t, testkit.Deactivated())
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.SetCookie(auth.RememberCookie, issued)
-	res := cl.Get("/probe").RedirectsTo("/login")
+	res := cl.Get("/").RedirectsTo("/login")
 	var lines []string
 	for _, l := range res.Header.Values("Set-Cookie") {
 		if strings.HasPrefix(l, auth.RememberCookie+"=") {

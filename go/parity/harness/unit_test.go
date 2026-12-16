@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -336,7 +337,11 @@ func goTestWriter(t *testing.T) (*goWriter, *store.DB, *secret.Box) {
 	}
 	t.Cleanup(func() { db.Close() })
 	klogSecret := goEnv(goEnvSpec{dataDir: "/x", mailPort: 1})["KLOG_SECRET"]
-	w, err := newGoWriter(path, klogSecret)
+	repo, err := RepoDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := newGoWriter(path, klogSecret, repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,14 +416,116 @@ func TestGoWriter_WritesUsers(t *testing.T) {
 	if _, err := w.CreateUser(User{Email: "x@example.test", TwoFactor: "authenticator"}); err == nil {
 		t.Error("a TOTP user was written without a secret")
 	}
-	if _, err := w.CreateMemory(Memory{UserID: plain}); err != ErrGoMemoryFixtures {
-		t.Errorf("CreateMemory: %v", err)
-	}
 	if rows, err := w.Rows("SELECT email FROM users ORDER BY id"); err != nil || len(rows) != 2 || rows[1]["email"] != "ana@example.test" {
 		t.Errorf("Rows = %v, %v", rows, err)
 	}
 	if out, err := w.Exec("SELECT count(*) FROM users;"); err != nil || out != "2" {
 		t.Errorf("Exec = %q, %v", out, err)
+	}
+}
+
+// A memory fixture on the Go target is a memory the Go app reads as its own:
+// the row, the tags (a trashed one restored, as the form restores it) and a
+// search index row equal to the one the Go app computes. A value the form
+// would change is refused.
+func TestGoWriter_WritesMemories(t *testing.T) {
+	w, db, _ := goTestWriter(t)
+	ctx := context.Background()
+	uid, err := w.CreateUser(User{Email: "ana@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Exec("INSERT INTO tags (name, slug, created_at, updated_at, deleted_at) VALUES ('Sun', 'sun', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '2026-01-02 00:00:00');"); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Now().UTC().Truncate(time.Second)
+	day := time.Date(2026, 3, 4, 15, 0, 0, 0, time.UTC)
+	id, err := w.CreateMemory(Memory{UserID: uid, Title: "Picnic", Content: "Sandwiches &amp; <strong>sun</strong>", Date: day,
+		Tags: []Tag{{Name: "Outdoors", Slug: "outdoors"}, {Name: "Sun", Slug: "sun"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	untitled, err := w.CreateMemory(Memory{UserID: uid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := time.Now().UTC()
+
+	m, ok, err := store.MemoryByIDWithTrashed(ctx, db.Read(), id)
+	if err != nil || !ok {
+		t.Fatalf("memory %d: %v %v", id, ok, err)
+	}
+	if m.UserID != uid || m.Title != store.NewText("Picnic") || m.Content != store.NewText("Sandwiches &amp; <strong>sun</strong>") ||
+		m.MemoryDate != store.NewText("2026-03-04 00:00:00") || m.DeletedAt.Valid {
+		t.Errorf("memory %+v", m)
+	}
+	for name, v := range map[string]store.Text{"created_at": m.CreatedAt, "updated_at": m.UpdatedAt} {
+		if err := stampWithin(v.V, from, to); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	u, ok, err := store.MemoryByIDWithTrashed(ctx, db.Read(), untitled)
+	if err != nil || !ok {
+		t.Fatalf("memory %d: %v %v", untitled, ok, err)
+	}
+	// The writer reads its own now between from and to, so a run across
+	// midnight UTC accepts either yesterday.
+	yesterdays := []string{from.AddDate(0, 0, -1).Format(time.DateOnly) + " 00:00:00", to.AddDate(0, 0, -1).Format(time.DateOnly) + " 00:00:00"}
+	if u.Title.Valid || u.Content.Valid || !slices.Contains(yesterdays, u.MemoryDate.V) {
+		t.Errorf("untitled memory %+v, want NULL title and content, date one of %v", u, yesterdays)
+	}
+	sun, ok, err := store.TagBySlugWithTrashed(ctx, db.Read(), "sun")
+	if err != nil || !ok || sun.DeletedAt.Valid {
+		t.Errorf("tag sun %+v %v %v: want it restored", sun, ok, err)
+	}
+	tags, err := store.MemoryTagIDs(ctx, db.Read(), id)
+	if err != nil || len(tags) != 2 {
+		t.Errorf("tags of memory %d: %v %v", id, tags, err)
+	}
+	if err := store.CheckSearchIndex(ctx, db.Read()); err != nil {
+		t.Errorf("the fixture's search rows differ from the Go app's: %v", err)
+	}
+	row, ok, err := store.SearchRowByID(ctx, db.Read(), id)
+	if err != nil || !ok || row.Content.V != "Sandwiches & sun" || row.TagNames.V != "Sun Outdoors" {
+		t.Errorf("search row %+v %v %v", row, ok, err)
+	}
+
+	if _, err := w.CreateMemory(Memory{UserID: uid, Content: "<script>x</script>"}); err == nil || !strings.Contains(err.Error(), "sanitizer") {
+		t.Errorf("content the sanitizer changes: %v", err)
+	}
+	if _, err := w.CreateMemory(Memory{UserID: uid, Tags: []Tag{{Name: "Café", Slug: "café"}}}); err == nil || !strings.Contains(err.Error(), "slug") {
+		t.Errorf("a wrong slug: %v", err)
+	}
+}
+
+// D21: a fixture that restores a trashed tag gives the tag's other live
+// memories their tag_names back, as Tag's restored event reindexes them, so
+// their search rows are the ones the Go app writes.
+func TestGoWriter_RestoredTagReindexesItsMemories(t *testing.T) {
+	w, db, _ := goTestWriter(t)
+	ctx := context.Background()
+	uid, err := w.CreateUser(User{Email: "ana@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := w.CreateMemory(Memory{UserID: uid, Title: "First", Tags: []Tag{{Name: "Rain", Slug: "rain"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The tag is trashed by hand and the memory reindexed meanwhile, so its
+	// search row has no tag names.
+	if _, err := w.Exec(fmt.Sprintf("UPDATE tags SET deleted_at = '2026-01-02 00:00:00' WHERE slug = 'rain'; UPDATE memories_fts SET tag_names = '' WHERE rowid = %d;", first)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.CreateMemory(Memory{UserID: uid, Title: "Second", Tags: []Tag{{Name: "Rain", Slug: "rain"}}}); err != nil {
+		t.Fatal(err)
+	}
+	row, ok, err := store.SearchRowByID(ctx, db.Read(), first)
+	if err != nil || !ok || row.TagNames.V != "Rain" {
+		t.Errorf("search row of the first memory %+v %v %v, want tag names Rain", row, ok, err)
+	}
+	if err := store.CheckSearchIndex(ctx, db.Read()); err != nil {
+		t.Errorf("the fixture's search rows differ from the Go app's: %v", err)
 	}
 }
 

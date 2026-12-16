@@ -7,7 +7,6 @@ import (
 
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
-	"github.com/diegovogel/klog/internal/web"
 	"github.com/diegovogel/klog/internal/web/public"
 )
 
@@ -97,18 +96,15 @@ var pwaMeta = []string{
 	"viewport-fit=cover",
 }
 
-// The feed (phase 5) is the PHP test's page for the app layout; the layout
-// is rendered directly.
+// The feed (phase 5) is the PHP test's page for the app layout: a signed-in
+// GET /.
 func TestPwa_PWAMetaTags_IncludesPWAMetaTagsInTheAuthenticatedLayout(t *testing.T) {
-	s := server(t, testkit.New(t))
-	b, err := s.Render("components/layouts/app", web.Page{AppName: "Klog", Locale: "en", Assets: s.Assets()})
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := testkit.New(t)
+	cl := a.Client(t)
+	cl.ActingAs(a.CreateUser(t, "ana@example.test", store.RoleMember))
+	res := cl.Get("/").Status(200)
 	for _, want := range pwaMeta {
-		if !strings.Contains(string(b), want) {
-			t.Errorf("the app layout lacks %s", want)
-		}
+		res.Contains(want)
 	}
 }
 
@@ -165,7 +161,7 @@ func TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosnif
 	a := testkit.New(t)
 	cl := a.Client(t)
 	cl.ActingAs(a.CreateUser(t, "member@example.test", store.RoleMember))
-	for _, p := range []string{"/offline", "/no-such-page"} {
+	for _, p := range []string{"/", "/offline", "/no-such-page"} {
 		if res := cl.Get(p); res.Header.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s (%d) lacks nosniff", p, res.Code)
 		}

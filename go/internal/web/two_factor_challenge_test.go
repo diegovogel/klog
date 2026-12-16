@@ -18,8 +18,7 @@ import (
 // Ports of tests/Feature/TwoFactorChallengeTest.php. PHP's actingAs leaves
 // the session without two_factor_confirmed, which is
 // testkit.PendingTwoFactor here; withSession(['two_factor_confirmed' =>
-// true]) is ActingAs's default. GET / is the /probe stand-in until phase 5.
-// Helpers here are prefixed "tfa".
+// true]) is ActingAs's default. Helpers here are prefixed "tfa".
 
 const tfaChallenge = "/two-factor/challenge"
 
@@ -29,10 +28,10 @@ func tfaUser(t *testing.T, a *testkit.App, method store.TwoFactorMethod, opts ..
 	return a.CreateUser(t, "bea@example.test", store.RoleMember, append([]testkit.UserOption{testkit.TwoFactor(method)}, opts...)...)
 }
 
-// tfaPending is a probe client signed in as u, the challenge not passed.
+// tfaPending is a client signed in as u, the challenge not passed.
 func tfaPending(t *testing.T, a *testkit.App, u store.User) *testkit.Client {
 	t.Helper()
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.ActingAs(u, testkit.PendingTwoFactor())
 	return cl
 }
@@ -78,21 +77,21 @@ func tfaPassed(t *testing.T, cl *testkit.Client) {
 func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage(t *testing.T) {
 	a := testkit.New(t)
 	u := tfaUser(t, a, store.TwoFactorEmail)
-	tfaPending(t, a, u).Get("/probe").RedirectsTo(tfaChallenge)
+	tfaPending(t, a, u).Get("/").RedirectsTo(tfaChallenge)
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsUsersWithout2faToAccessProtectedRoutes(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember)
-	tfaPending(t, a, u).Get("/probe").Status(200).Contains("probe ok")
+	tfaPending(t, a, u).Get("/").Status(200).Contains("No memories yet")
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWhenSessionHasTwoFactorConfirmed(t *testing.T) {
 	a := testkit.New(t)
 	u := tfaUser(t, a, store.TwoFactorEmail)
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.ActingAs(u)
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWithAValidRememberCookie(t *testing.T) {
@@ -101,7 +100,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWi
 	token := tfaRemember(t, a, u)
 	cl := tfaPending(t, a, u)
 	cl.SetCookie(auth.DeviceCookie, token)
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 	// The device vouched for the session, which now counts as passed, and
 	// the device was used now.
 	if !cl.Session().TwoFactorOK {
@@ -119,7 +118,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsWithA
 	u := tfaUser(t, a, store.TwoFactorEmail)
 	cl := tfaPending(t, a, u)
 	cl.SetCookie(auth.DeviceCookie, "invalid-token")
-	cl.Get("/probe").RedirectsTo(tfaChallenge)
+	cl.Get("/").RedirectsTo(tfaChallenge)
 }
 
 // TestTwoFactorChallenge_RememberCookieOfAnotherUser: user A's device
@@ -130,9 +129,9 @@ func TestTwoFactorChallenge_RememberCookieOfAnotherUser(t *testing.T) {
 	u := tfaUser(t, a, store.TwoFactorEmail)
 	cl := tfaPending(t, a, u)
 	cl.SetCookie(auth.DeviceCookie, tfaRemember(t, a, other))
-	cl.Get("/probe").RedirectsTo(tfaChallenge)
+	cl.Get("/").RedirectsTo(tfaChallenge)
 	cl.SetCookie(auth.DeviceCookie, "0")
-	cl.Get("/probe").RedirectsTo(tfaChallenge)
+	cl.Get("/").RedirectsTo(tfaChallenge)
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_ShowsTheChallengePageForEmail2faUsers(t *testing.T) {
@@ -167,7 +166,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_RedirectsToHomeIf2f
 func TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_RedirectsToHomeIfAlreadyConfirmed(t *testing.T) {
 	a := testkit.New(t)
 	u := tfaUser(t, a, store.TwoFactorEmail)
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.ActingAs(u)
 	cl.Get(tfaChallenge).RedirectsTo("/")
 	if n := len(a.Mail().Sent()); n != 0 {
@@ -182,7 +181,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidEmailCod
 	cl := tfaPending(t, a, u)
 	sessionID := cl.Session().ID()
 	cl.Post(tfaChallenge, url.Values{"code": {code}, "recovery": {"0"}}).RedirectsTo("/")
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 	// Passing the challenge keeps the session id (5.2).
 	if cl.Session().ID() != sessionID {
 		t.Error("the session id changed")
@@ -197,7 +196,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_RejectsAnInvalidCode(t
 	if got := tfaCodeError(cl); got != "The provided code is invalid." {
 		t.Errorf("error %q", got)
 	}
-	cl.Get("/probe").RedirectsTo(tfaChallenge)
+	cl.Get("/").RedirectsTo(tfaChallenge)
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidRecoveryCode(t *testing.T) {
@@ -230,7 +229,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_SetsARememberCookieWhe
 	// The cookie is a device of this user: a new session skips the challenge.
 	cl := tfaPending(t, a, u)
 	cl.SetCookie(auth.DeviceCookie, ck.Value)
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 }
 
 func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_DoesNotSetARememberCookieWhenNotRequested(t *testing.T) {
@@ -397,7 +396,7 @@ func TestTwoFactorStep_NoIntendedURL(t *testing.T) {
 // level.
 func TestTwoFactorChallenge_GuestGoesToLogin(t *testing.T) {
 	a := testkit.New(t)
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	cl.Get(tfaChallenge).RedirectsTo("/login")
 	cl.Post(tfaChallenge, url.Values{"code": {"123456"}}).RedirectsTo("/login")
 	cl.Post("/two-factor/resend", nil).RedirectsTo("/login")
@@ -430,13 +429,14 @@ func TestTwoFactorChallenge_SuccessClearsTheAttempts(t *testing.T) {
 func TestTwoFactorChallenge_SuccessGoesToTheIntendedURL(t *testing.T) {
 	a := testkit.New(t)
 	u := tfaUser(t, a, store.TwoFactorEmail)
-	cl := probeClient(t, a)
-	cl.Get("/probe").RedirectsTo("/login")
+	cl := client(t, a)
+	// A query string keeps the intended URL apart from the "/" default.
+	cl.Get("/?x=1").RedirectsTo("/login")
 	cl.ActingAs(u, testkit.PendingTwoFactor())
 	if got := cl.Session().IntendedURL(); got == "" {
 		t.Fatal("no intended URL stored for the guest")
 	}
-	cl.Post(tfaChallenge, url.Values{"code": {tfaIssue(t, a, u)}}).RedirectsTo("/probe")
+	cl.Post(tfaChallenge, url.Values{"code": {tfaIssue(t, a, u)}}).RedirectsTo("/?x=1")
 	if got := cl.Session().IntendedURL(); got != "" {
 		t.Errorf("intended URL %q not pulled", got)
 	}
@@ -483,5 +483,5 @@ func TestTwoFactorChallenge_StaleSaveKeepsThePass(t *testing.T) {
 	}
 	tfaPassed(t, cl)
 	cl.Get(tfaChallenge).RedirectsTo("/")
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 }

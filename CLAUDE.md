@@ -226,6 +226,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   (`-check` only reports); `TestAssets_SameAsPHP` fails until the copies match.
 - `klog maintenance on|off` is the Go app's `artisan down|up`: it writes or removes `data/maintenance` and needs no
   running server.
+- `klog memories delete [--before=DATE] [--force] [-n]` is the Go app's `artisan memory:delete`. Like artisan, it
+  asks for confirmation even when stdin is not a terminal (end of input answers no, so cron gets "Cancelled."), and
+  `echo yes | klog memories delete` deletes; `-n` deletes without asking.
 
 ## Data Model
 

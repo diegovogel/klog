@@ -30,7 +30,6 @@ fetch_attempts, screenshot_attempts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 received_chunks, received_chunk_indices, path, completed_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	importAppSettingSQL = `INSERT INTO app_settings (id, key, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`
-	importSearchRowSQL  = `INSERT INTO memories_fts (rowid, title, content, tag_names, clipping_urls) VALUES (?, ?, ?, ?, ?)`
 	// AUTOINCREMENT never reuses an id, including ids of rows Laravel deleted:
 	// the sequence is raised to Laravel's value, never lowered.
 	importSequenceSQL = `INSERT INTO sqlite_sequence (name, seq) SELECT ?1, ?2
@@ -98,11 +97,6 @@ func ImportUploadSession(ctx context.Context, tx *Tx, u UploadSession) error {
 
 func ImportAppSetting(ctx context.Context, tx *Tx, s AppSetting) error {
 	return execImport(ctx, tx, "setting "+s.Key, importAppSettingSQL, s.ID, s.Key, s.Value, s.CreatedAt, s.UpdatedAt)
-}
-
-func ImportSearchRow(ctx context.Context, tx *Tx, r SearchRow) error {
-	return execImport(ctx, tx, fmt.Sprintf("search row %d", r.MemoryID), importSearchRowSQL, r.MemoryID, r.Title, r.Content,
-		r.TagNames, r.ClippingURLs)
 }
 
 // ImportSequence raises the AUTOINCREMENT sequence of table to at least seq.
