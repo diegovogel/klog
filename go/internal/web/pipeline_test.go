@@ -1,0 +1,165 @@
+package web_test
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/diegovogel/klog/internal/testkit"
+	"github.com/diegovogel/klog/internal/validate"
+	"github.com/diegovogel/klog/internal/web"
+)
+
+func TestPipeline_TrailingSlashTrimmed(t *testing.T) {
+	cl := testkit.New(t).Client(t)
+	cl.Get("/login/").Status(200)
+	cl.Get("/offline///").Status(200)
+	res := cl.Get("/no/such/page/", "Accept", jsonAccept).Status(404)
+	expectMessage(t, res, "The route no/such/page could not be found.")
+}
+
+func TestPipeline_PathEncoding(t *testing.T) {
+	cl := testkit.New(t).Client(t)
+	res := cl.Get("/%FF", "Accept", jsonAccept).Status(400)
+	expectMessage(t, res, "Malformed URL.")
+	if hasSecurityHeaders(res.Header) {
+		t.Error("the 400 carries security headers")
+	}
+	cl.Get("/login%2F").Status(404)
+}
+
+func TestPipeline_MaintenanceExemptions(t *testing.T) {
+	a := testkit.New(t, testkit.WithEnv("KLOG_HEALTH_CHECK=true"))
+	cl := a.Client(t)
+	maintenanceOn(t, a)
+	res := cl.Get("/login", "Accept", jsonAccept).Status(503)
+	if res.Header.Get("Retry-After") != "5" || hasSecurityHeaders(res.Header) {
+		t.Errorf("headers %v", res.Header)
+	}
+	cl.Get("/up").Status(200)
+	cl.Get("/upx").Status(503)
+	cl.Get("/sw.js").Status(200)
+}
+
+func TestPipeline_OptionsAndMethodNotAllowed(t *testing.T) {
+	cl := testkit.New(t).Client(t)
+	res := cl.Do(cl.Request("OPTIONS", "/login", nil)).Status(200)
+	if res.Header.Get("Allow") != "GET,HEAD,POST" || len(res.Body) != 0 {
+		t.Errorf("OPTIONS: %v %q", res.Header, res.Body)
+	}
+	res = cl.Do(cl.Request("PUT", "/login", nil)).Status(405)
+	if res.Header.Get("Allow") != "GET, HEAD, POST" {
+		t.Errorf("Allow %q", res.Header.Get("Allow"))
+	}
+}
+
+func TestRequestLog_OneInfoRecordPerRequest(t *testing.T) {
+	a := testkit.New(t)
+	cl := a.Client(t)
+	cl.Get("/no-such-page").Status(404)
+	cl.Post("/login", url.Values{"email": {"x"}}).Status(302)
+	cl.Post("/login", url.Values{"_token": {"wrong"}}).Status(419)
+	type record struct {
+		Level, Msg, Method, Path, Route string
+		Status                          int
+	}
+	var reqs []record
+	sc := bufio.NewScanner(strings.NewReader(a.Logs()))
+	for sc.Scan() {
+		var r record
+		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+			continue
+		}
+		if r.Level == "ERROR" {
+			t.Errorf("an expected outcome was logged as an error: %s", sc.Text())
+		}
+		if r.Msg == "request" {
+			if r.Level != "INFO" {
+				t.Errorf("request record at %s", r.Level)
+			}
+			reqs = append(reqs, r)
+		}
+	}
+	// The client's HEAD /offline starts the session for the first POST.
+	want := []record{
+		{Method: "GET", Path: "/no-such-page", Status: 404},
+		{Method: "HEAD", Route: "/offline", Status: 200},
+		{Method: "POST", Route: "/login", Status: 302},
+		{Method: "POST", Route: "/login", Status: 419},
+	}
+	if len(reqs) != len(want) {
+		t.Fatalf("%d request records, want %d:\n%s", len(reqs), len(want), a.Logs())
+	}
+	for i, w := range want {
+		g := reqs[i]
+		if g.Method != w.Method || g.Path != w.Path || g.Route != w.Route || g.Status != w.Status {
+			t.Errorf("record %d: %+v, want %+v", i, g, w)
+		}
+	}
+}
+
+// A matched row logs its pattern, not the path: the invite token of
+// /invites/{token} lets its holder set the account's password.
+func TestRequestLog_NoPathValueOfAMatchedRow(t *testing.T) {
+	a := testkit.New(t)
+	cl := a.Client(t)
+	token := strings.Repeat("Ab3", 21) + "x"
+	cl.Get("/invites/" + token)
+	cl.Post("/invites/"+token, url.Values{"name": {"n"}})
+	if logs := a.Logs(); strings.Contains(logs, token) {
+		t.Errorf("the invite token is in the log:\n%s", logs)
+	}
+	if logs := a.Logs(); !strings.Contains(logs, `"route":"/invites/{token}"`) {
+		t.Errorf("no record names the invite row:\n%s", logs)
+	}
+}
+
+func TestValidation_LoginForm(t *testing.T) {
+	path := filepath.Join("..", "..", "testdata", "golden", "validation.json")
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		t.Skip("testdata/golden/validation.json is not generated yet (internal/validate's golden)")
+	}
+	var g struct {
+		Forms map[string]struct {
+			Bag   string
+			Cases []struct {
+				Name   string
+				Input  validate.Input
+				Errors validate.Errors
+			}
+		}
+	}
+	golden(t, "validation.json", &g)
+	form, ok := g.Forms["login"]
+	if !ok || len(form.Cases) == 0 {
+		t.Fatal(`validation.json has no "login" form`)
+	}
+	for _, c := range form.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			err := web.ParseLogin(c.Input)
+			var ve *web.ValidationError
+			if c.Errors.Empty() {
+				if err != nil {
+					t.Errorf("valid input refused: %v", err)
+				}
+				return
+			}
+			if !errors.As(err, &ve) {
+				t.Fatalf("got %v, want a validation error", err)
+			}
+			if ve.Bag != form.Bag {
+				t.Errorf("bag %q, want %q", ve.Bag, form.Bag)
+			}
+			gotJSON, _ := json.Marshal(ve.Errors)
+			wantJSON, _ := json.Marshal(c.Errors)
+			if string(gotJSON) != string(wantJSON) {
+				t.Errorf("errors %s, want %s", gotJSON, wantJSON)
+			}
+		})
+	}
+}

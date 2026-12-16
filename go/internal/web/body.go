@@ -1,0 +1,219 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/diegovogel/klog/internal/validate"
+)
+
+// readTimeout is the read deadline of a urlencoded or JSON body, and the
+// longest a body waits for its budget (2.5).
+const readTimeout = 30 * time.Second
+
+type bodyKind uint8
+
+const (
+	otherBody bodyKind = iota
+	formBody
+	jsonBody
+	multipartBody
+)
+
+// bodyKindOf is how PHP 8.5 and Laravel read a body (2.4). JSON when
+// Content-Type contains /json or +json (Laravel's isJson), on any method:
+// getInputSource reads json() first. Otherwise GET and HEAD read no body,
+// and every other method is parsed as PHP parses a POST: Symfony's
+// createFromGlobals runs request_parse_body for PUT, PATCH and DELETE on
+// PHP 8.4 and later. The media type is the Content-Type lowercased and cut
+// at the first ';', ',' or space, as PHP's SAPI reads it; anything else,
+// no Content-Type included, is empty input (input_shape.json).
+func bodyKindOf(r *http.Request) bodyKind {
+	ct := r.Header.Get("Content-Type")
+	if strings.Contains(ct, "/json") || strings.Contains(ct, "+json") {
+		return jsonBody
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return otherBody
+	}
+	mt := strings.ToLower(ct)
+	if i := strings.IndexAny(mt, ";, "); i >= 0 {
+		mt = mt[:i]
+	}
+	switch mt {
+	case "application/x-www-form-urlencoded":
+		return formBody
+	case "multipart/form-data":
+		return multipartBody
+	}
+	return otherBody
+}
+
+// parsedBody is a urlencoded or JSON body, cleaned (TrimStrings and
+// ConvertEmptyStringsToNull).
+type parsedBody struct{ input validate.Input }
+
+var (
+	// errTooLarge is ValidatePostSize's 413 for a body without
+	// Content-Length that passed the limit while it was read.
+	errTooLarge = errors.New("web: body over KLOG_MAX_REQUEST_SIZE")
+	// errKeysTooLarge is TransformsRequest's PostTooLargeException: the
+	// input's keys add up to more than 20 MiB.
+	errKeysTooLarge = errors.New("web: input keys over 20 MiB")
+	errBodyRead     = &HTTPError{Status: http.StatusBadRequest, Message: "Bad Request"}
+)
+
+// readBody reads a urlencoded or JSON body into memory within the memory
+// budget and the 30 s read deadline, and parses it.
+func (s *Server) readBody(rq *Request, kind bodyKind) (*parsedBody, error) {
+	st, r := rq.st, rq.R
+	limit := s.d.Config.Uploads.MaxRequestSize
+	n := r.ContentLength
+	if n < 0 {
+		n = limit
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
+	rc := http.NewResponseController(st.raw)
+	if dl, ok := ctx.Deadline(); ok {
+		_ = rc.SetReadDeadline(dl)
+		defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
+	}
+	st.memHeld += s.memory.acquire(ctx, n)
+	b, err := io.ReadAll(http.MaxBytesReader(st.raw, r.Body, limit))
+	if err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return nil, errTooLarge
+		}
+		return nil, errBodyRead
+	}
+	var in validate.Input
+	if kind == jsonBody {
+		in = validate.ParseJSON(b)
+	} else {
+		// Fields past the 1,000th are dropped, as PHP drops them.
+		in, _ = validate.ParseForm(b, validate.DefaultLimits)
+	}
+	return &parsedBody{input: validate.Clean(in)}, nil
+}
+
+// query is the cleaned query string.
+func query(r *http.Request) validate.Input {
+	q, _ := validate.ParseQuery(r.URL.RawQuery, validate.DefaultLimits)
+	return validate.Clean(q)
+}
+
+// stepBody builds rq.Input (2.4): the body with the query merged under
+// it, as Laravel's input() merges getInputSource() over the query. GET and
+// HEAD have only the query, unless the body is JSON. A multipart body is
+// read up to the first file part after a _token text part here, the rest
+// after the gates (2.5).
+func (s *Server) stepBody(w http.ResponseWriter, rq *Request) error {
+	r, st := rq.R, rq.st
+	q := query(r)
+	var body validate.Input
+	switch kind := bodyKindOf(r); {
+	case st.form != nil:
+		body = st.form.input
+	case kind == formBody || kind == jsonBody:
+		pb, err := s.readBody(rq, kind)
+		if err != nil {
+			return err
+		}
+		body = pb.input
+	case kind == multipartBody:
+		in, err := s.readMultipartHead(rq, q)
+		if err != nil {
+			return err
+		}
+		rq.Input = in
+		return nil
+	}
+	rq.Input = body.MergeUnder(q)
+	return nil
+}
+
+// budget is a process-wide byte budget that a request waits on, as a
+// request waits for a free PHP-FPM worker (2.5).
+type budget struct {
+	mu      sync.Mutex
+	total   int64
+	free    int64
+	waiters []*waiter
+}
+
+type waiter struct {
+	n     int64
+	ready chan struct{}
+}
+
+func newBudget(total int64) *budget { return &budget{total: total, free: total} }
+
+// acquire takes n bytes (at most the whole budget) and returns what it
+// took. When ctx ends first, the connection is closed, as PHP-FPM's queue
+// timeout would: the handler is aborted.
+func (b *budget) acquire(ctx context.Context, n int64) int64 {
+	n = min(max(n, 0), b.total)
+	b.mu.Lock()
+	if len(b.waiters) == 0 && b.free >= n {
+		b.free -= n
+		b.mu.Unlock()
+		return n
+	}
+	w := &waiter{n: n, ready: make(chan struct{})}
+	b.waiters = append(b.waiters, w)
+	b.mu.Unlock()
+	select {
+	case <-w.ready:
+		return n
+	case <-ctx.Done():
+		b.mu.Lock()
+		for i, x := range b.waiters {
+			if x == w {
+				b.waiters = append(b.waiters[:i], b.waiters[i+1:]...)
+				b.mu.Unlock()
+				panic(http.ErrAbortHandler)
+			}
+		}
+		b.mu.Unlock()
+		// Granted while ctx ended: give it back before aborting.
+		b.release(n)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func (b *budget) release(n int64) {
+	if n <= 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.free += n
+	for len(b.waiters) > 0 && b.free >= b.waiters[0].n {
+		w := b.waiters[0]
+		b.waiters = b.waiters[1:]
+		b.free -= w.n
+		close(w.ready)
+	}
+}
+
+// available is the free part of the budget, for tests.
+func (b *budget) available() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.free
+}
+
+// release undoes what the request held: its budgets and its spool folder.
+func (s *Server) release(st *reqState) {
+	s.removeSpool(st)
+	s.memory.release(st.memHeld)
+	st.memHeld = 0
+	s.spool.release(st.spoolHeld)
+	st.spoolHeld = 0
+}

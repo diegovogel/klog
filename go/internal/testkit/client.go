@@ -1,0 +1,389 @@
+package testkit
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"net/textproto"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/diegovogel/klog/internal/session"
+	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/web"
+	"github.com/diegovogel/klog/internal/web/assets"
+	"github.com/diegovogel/klog/internal/web/public"
+	"github.com/diegovogel/klog/internal/web/templates"
+)
+
+// Deps builds what web.New needs from the app, as cli serve does, with the
+// test clock and random source.
+func (a *App) Deps(t testing.TB) web.Deps {
+	t.Helper()
+	return web.Deps{
+		Config:    a.Config,
+		DB:        a.Store,
+		Now:       a.clock.Now,
+		Rand:      a.Rand,
+		Logger:    a.Logger,
+		Data:      a.Data,
+		Sessions:  a.App.Sessions,
+		Demo:      a.Demo,
+		Templates: templates.FS,
+		Assets:    assets.FS,
+		Public:    public.FS,
+		ModTime:   Start,
+	}
+}
+
+// Sessions is the app's session store.
+func (a *App) Sessions() *session.Store { return a.App.Sessions }
+
+// Client is a browser for the app's web.Server (13.2): it keeps cookies,
+// sends the Host header "localhost" and the client address 192.0.2.1.
+func (a *App) Client(t testing.TB) *Client {
+	t.Helper()
+	srv, err := web.New(a.Deps(t))
+	if err != nil {
+		t.Fatalf("testkit: web.New: %v", err)
+	}
+	return NewClient(t, a, srv)
+}
+
+// NewClient is a Client for any handler over the app, such as a server
+// with test-only rows.
+func NewClient(t testing.TB, a *App, h http.Handler) *Client {
+	return &Client{
+		t: t, a: a, h: h, sessions: a.Sessions(),
+		Host: "localhost", RemoteAddr: "192.0.2.1:4321", Header: http.Header{},
+	}
+}
+
+// Client sends requests to a handler in process.
+type Client struct {
+	t        testing.TB
+	a        *App
+	h        http.Handler
+	sessions *session.Store
+	mu       sync.Mutex // cookies; a Client may send requests concurrently
+	cookies  []*http.Cookie
+
+	// Host is the Host header; RemoteAddr the peer address.
+	Host, RemoteAddr string
+	// Header is sent with every request.
+	Header http.Header
+}
+
+// Part is one part of a multipart body; a Filename makes it a file part.
+type Part struct {
+	Name, Filename, ContentType string
+	Body                        []byte
+}
+
+// Request builds a request to path with the client's headers and cookies.
+func (c *Client) Request(method, path string, body io.Reader) *http.Request {
+	r := httptest.NewRequest(method, "http://localhost"+path, body)
+	r.Host = c.Host
+	r.RemoteAddr = c.RemoteAddr
+	for k, v := range c.Header {
+		r.Header[k] = slices.Clone(v)
+	}
+	c.mu.Lock()
+	for _, ck := range c.cookies {
+		r.AddCookie(&http.Cookie{Name: ck.Name, Value: ck.Value})
+	}
+	c.mu.Unlock()
+	return r
+}
+
+// Do sends r and keeps the cookies the response sets.
+func (c *Client) Do(r *http.Request) *Response {
+	c.t.Helper()
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	res := w.Result()
+	for _, ck := range res.Cookies() {
+		c.setCookie(ck)
+	}
+	body, _ := io.ReadAll(res.Body)
+	return &Response{Code: res.StatusCode, Header: res.Header, Body: body, t: c.t, c: c}
+}
+
+func (c *Client) setCookie(ck *http.Cookie) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.cookies = slices.DeleteFunc(c.cookies, func(x *http.Cookie) bool { return x.Name == ck.Name })
+	if ck.MaxAge >= 0 && ck.Value != "" {
+		c.cookies = append(c.cookies, ck)
+	}
+}
+
+// Cookie is the value of a cookie the client holds.
+func (c *Client) Cookie(name string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, ck := range c.cookies {
+		if ck.Name == name {
+			return ck.Value, true
+		}
+	}
+	return "", false
+}
+
+// Get sends a GET; header is pairs of name and value.
+func (c *Client) Get(path string, header ...string) *Response {
+	c.t.Helper()
+	r := c.Request(http.MethodGet, path, nil)
+	setPairs(r, header)
+	return c.Do(r)
+}
+
+// Post sends a urlencoded POST with the session's CSRF token added unless
+// form has a _token key.
+func (c *Client) Post(path string, form url.Values, header ...string) *Response {
+	c.t.Helper()
+	return c.send(http.MethodPost, path, form, header)
+}
+
+// Patch sends a PATCH as a browser form does: a POST with _method.
+func (c *Client) Patch(path string, form url.Values, header ...string) *Response {
+	c.t.Helper()
+	return c.send(http.MethodPost, path, withMethod(form, http.MethodPatch), header)
+}
+
+// Delete sends a DELETE as a browser form does: a POST with _method.
+func (c *Client) Delete(path string, form url.Values, header ...string) *Response {
+	c.t.Helper()
+	return c.send(http.MethodPost, path, withMethod(form, http.MethodDelete), header)
+}
+
+func withMethod(form url.Values, method string) url.Values {
+	out := url.Values{}
+	for k, v := range form {
+		out[k] = v
+	}
+	out.Set("_method", method)
+	return out
+}
+
+func (c *Client) send(method, path string, form url.Values, header []string) *Response {
+	c.t.Helper()
+	if _, ok := form["_token"]; !ok {
+		with := url.Values{"_token": {c.Token()}}
+		for k, v := range form {
+			with[k] = v
+		}
+		form = with
+	}
+	r := c.Request(method, path, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	setPairs(r, header)
+	return c.Do(r)
+}
+
+// PostJSON sends a JSON POST as the app's fetch helper does: the token in
+// X-CSRF-TOKEN, Accept application/json and X-Requested-With.
+func (c *Client) PostJSON(path string, body any, header ...string) *Response {
+	c.t.Helper()
+	b, err := json.Marshal(body)
+	if err != nil {
+		c.t.Fatalf("testkit: %v", err)
+	}
+	token := c.Token()
+	r := c.Request(http.MethodPost, path, bytes.NewReader(b))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Accept", "application/json")
+	r.Header.Set("X-Requested-With", "XMLHttpRequest")
+	r.Header.Set("X-CSRF-TOKEN", token)
+	setPairs(r, header)
+	return c.Do(r)
+}
+
+// PostMultipart sends a multipart POST with the parts in order; the CSRF
+// token goes first unless a part is named _token.
+func (c *Client) PostMultipart(path string, parts ...Part) *Response {
+	c.t.Helper()
+	if !slices.ContainsFunc(parts, func(p Part) bool { return p.Name == "_token" }) {
+		parts = append([]Part{{Name: "_token", Body: []byte(c.Token())}}, parts...)
+	}
+	body, ct := Multipart(parts...)
+	r := c.Request(http.MethodPost, path, bytes.NewReader(body))
+	r.Header.Set("Content-Type", ct)
+	return c.Do(r)
+}
+
+// Multipart encodes parts as a multipart/form-data body and its
+// Content-Type.
+func Multipart(parts ...Part) ([]byte, string) {
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	for _, p := range parts {
+		h := textproto.MIMEHeader{}
+		if p.Filename != "" {
+			h.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, p.Name, p.Filename))
+			ct := p.ContentType
+			if ct == "" {
+				ct = "application/octet-stream"
+			}
+			h.Set("Content-Type", ct)
+		} else {
+			h.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q`, p.Name))
+		}
+		w, _ := mw.CreatePart(h)
+		_, _ = w.Write(p.Body)
+	}
+	_ = mw.Close()
+	return b.Bytes(), mw.FormDataContentType()
+}
+
+func setPairs(r *http.Request, pairs []string) {
+	for i := 0; i+1 < len(pairs); i += 2 {
+		r.Header.Set(pairs[i], pairs[i+1])
+	}
+}
+
+// Session is the client's current session, read without changing it. A
+// client without a session cookie gets one first through HEAD /offline,
+// which stores no previous URL.
+func (c *Client) Session() *session.Session {
+	c.t.Helper()
+	if _, ok := c.Cookie(session.CookieName); !ok {
+		c.Do(c.Request(http.MethodHead, "/offline", nil))
+	}
+	sess, err := c.sessions.Load(context.Background(), c.Request(http.MethodGet, "/", nil))
+	if err != nil {
+		c.t.Fatalf("testkit: loading the session: %v", err)
+	}
+	return sess
+}
+
+// Token is the session's CSRF token.
+func (c *Client) Token() string {
+	c.t.Helper()
+	return c.Session().Token()
+}
+
+// ActingAs signs the client in as u with two-factor passed, as
+// session.Store.Login does at the end of a login (epoch 0).
+func (c *Client) ActingAs(u store.User) *Client {
+	c.t.Helper()
+	sess := c.Session()
+	err := c.a.Store.Write(context.Background(), func(tx *store.Tx) error {
+		return c.sessions.Login(tx, sess, u.ID, 0)
+	})
+	if err != nil {
+		c.t.Fatalf("testkit: ActingAs: %v", err)
+	}
+	sess.TwoFactorOK = true
+	w := httptest.NewRecorder()
+	if err := c.sessions.Commit(context.Background(), w, sess, false); err != nil {
+		c.t.Fatalf("testkit: ActingAs: %v", err)
+	}
+	for _, ck := range w.Result().Cookies() {
+		c.setCookie(ck)
+	}
+	return c
+}
+
+// CreateUser inserts an active user with the given role and returns it.
+func (a *App) CreateUser(t testing.TB, email string, role store.UserRole) store.User {
+	t.Helper()
+	ctx := context.Background()
+	now := a.clock.Now().UTC().Format("2006-01-02 15:04:05")
+	var id int64
+	err := a.Store.Write(ctx, func(tx *store.Tx) error {
+		res, err := tx.ExecContext(tx.Context(),
+			`INSERT INTO users (name, email, password, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			"Test User", email, "$2y$04$notARealHashUsedOnlyInTests000000000000000000000000000", string(role), now, now)
+		if err != nil {
+			return err
+		}
+		id, err = res.LastInsertId()
+		return err
+	})
+	if err != nil {
+		t.Fatalf("testkit: CreateUser: %v", err)
+	}
+	u, ok, err := store.UserByID(ctx, a.Store.Read(), id)
+	if err != nil || !ok {
+		t.Fatalf("testkit: CreateUser: %v (found %v)", err, ok)
+	}
+	return u
+}
+
+// Response is what the handler answered.
+type Response struct {
+	Code   int
+	Header http.Header
+	Body   []byte
+	t      testing.TB
+	c      *Client
+}
+
+// Text is the body as a string.
+func (r *Response) Text() string { return string(r.Body) }
+
+// Status fails the test unless the status is code.
+func (r *Response) Status(code int) *Response {
+	r.t.Helper()
+	if r.Code != code {
+		r.t.Errorf("status %d, want %d; body: %.400s", r.Code, code, r.Body)
+	}
+	return r
+}
+
+// RedirectsTo fails the test unless the response is a 302 to path.
+func (r *Response) RedirectsTo(path string) *Response {
+	r.t.Helper()
+	if r.Code != http.StatusFound || r.Header.Get("Location") != path {
+		r.t.Errorf("got %d to %q, want 302 to %q", r.Code, r.Header.Get("Location"), path)
+	}
+	return r
+}
+
+// Contains fails the test unless the body contains s.
+func (r *Response) Contains(s string) *Response {
+	r.t.Helper()
+	if !bytes.Contains(r.Body, []byte(s)) {
+		r.t.Errorf("body lacks %q: %.600s", s, r.Body)
+	}
+	return r
+}
+
+// JSON decodes the body into v.
+func (r *Response) JSON(v any) {
+	r.t.Helper()
+	if err := json.Unmarshal(r.Body, v); err != nil {
+		r.t.Fatalf("decoding %q: %v", r.Body, err)
+	}
+}
+
+// SessionHasErrors fails the test unless the session's bag has an error
+// for each key.
+func (r *Response) SessionHasErrors(bag string, keys ...string) *Response {
+	r.t.Helper()
+	errs := r.c.Session().Errors(bag)
+	for _, k := range keys {
+		if !errs.Has(k) {
+			r.t.Errorf("session bag %q lacks an error for %q (has %v)", bag, k, errs.Keys())
+		}
+	}
+	return r
+}
+
+// SessionHasNoErrors fails the test when the session has any error in bag.
+func (r *Response) SessionHasNoErrors(bag string) *Response {
+	r.t.Helper()
+	if errs := r.c.Session().Errors(bag); !errs.Empty() {
+		r.t.Errorf("session bag %q has errors %v", bag, errs.All())
+	}
+	return r
+}

@@ -273,7 +273,7 @@ func goAppLog(serverLog string) string {
 }
 
 // GoRequestLogMsg is the message of the Go app's per-request info record.
-// Phase 3 writes that record with this message.
+// web/requestlog.go writes that record with this message.
 const GoRequestLogMsg = "request"
 
 // CreateUser writes a user fixture and returns its id.

@@ -321,7 +321,7 @@ func TestGoWriter_NotImplementedUntilPhase3(t *testing.T) {
 	if _, err := f.CreateMemory(Memory{UserID: 1}); err != ErrGoFixtures {
 		t.Errorf("CreateMemory: %v", err)
 	}
-	if !strings.Contains(ErrGoFixtures.Error(), "not implemented until phase 3") {
+	if !strings.Contains(ErrGoFixtures.Error(), "not implemented until phase 4") {
 		t.Errorf("message %q", ErrGoFixtures)
 	}
 }

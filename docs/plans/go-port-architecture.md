@@ -63,12 +63,17 @@ added then.
 | D33 | CSRF is the token alone: a cross-origin request carrying a valid token is accepted; Laravel also sets an `XSRF-TOKEN` cookie and accepts an `X-XSRF-TOKEN` header, which nothing in the app uses after PR 50 | Laravel `ValidateCsrfToken` (`handle`, `getTokenFromRequest`, `addCookieToResponse`) | Fix in PHP: the app's subclass of `ValidateCsrfToken`, put in its place in the `web` group, answers 419 (`TokenMismatchException`) to an unsafe request that fails the header check of Go's `http.CrossOriginProtection` (`Sec-Fetch-Site` not `same-origin` or `none`; without it, an `Origin` whose host, as Go's `url.Parse` reads it, is not the raw `Host`; either forgiven when `Origin` is exactly `APP_URL`'s origin, Go's one trusted origin), sets no `XSRF-TOKEN` cookie, and reads the token only from `_token` and `X-CSRF-TOKEN`, each with a PHP test. Go ports it (section 6) | 3 | Copy (token alone, after the body is parsed; `XSRF-TOKEN` cookie and `X-XSRF-TOKEN` header kept) |
 | D34 | Resending an invite shows a mail failure's own message (Symfony Mailer's text) under `invite` and logs nothing; a first invite shows a fixed text and logs the failure | `UserManagementController::resendInvite` (catches `RuntimeException`, which Symfony's `TransportException` extends) | Fix in PHP: `resendInvite` reports a mail failure and shows the invite failure text ("Could not send the invitation. Check the mail configuration and try again."), keeping the three refusal messages, with a PHP test. Go ports it (5.5) | 4 | Copy (the send error's own text under `invite`, not logged) |
 | D35 | The invite mail is sent inside the transaction that writes the stub user and the invite, so no other request sees the stub user while it sends, and a failed send rolls the `users` and `user_invites` id sequences back | `UserInviteService.php` lines 27 to 38 and 132 | Go writes first and undoes on a failed send (5.5), keeping SMTP out of the single writer. Under parallel requests two outcomes differ: while the mail sends, other requests can see the stub user, and when another row took a higher id meanwhile the `sqlite_sequence` values are not put back. A race between parallel requests (ground rule above): parity asserts the invariants only, one user per email and the loser's invite never usable | n/a | n/a |
-| D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | Decided in phase 3 (2026-12-15): Cloudflare, in front of both sites, answers `/%zz` with its own 400 page before the request reaches nginx (checked with a public request to production and the demo; a normal missing page still reaches the app's 404). Production is the same under either app, so the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). No PHP change. If the sites ever stop going through Cloudflare, this row reopens: fix in PHP to answer `net/http`'s plain-text 400 | done | n/a |
+| D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | Decided in phase 3 (2026-12-15): Cloudflare, in front of both sites, answers `/%zz` with its own 400 page before the request reaches nginx (checked with a public request to production and the demo; a normal missing page still reaches the app's 404). nginx answers it too, with its own 400, before any `location` (checked with `go/deploy/nginx-klog.conf` on nginx 1.30; it rejects the escape while parsing the URI, whatever the upstream, so PHP-FPM behind nginx never sees it either). Production is the same under either app, so the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). No PHP change. Only if neither Cloudflare nor nginx sits in front of the app does this row reopen: then fix in PHP to answer `net/http`'s plain-text 400 | done | n/a |
 | D37 | Overlapping chunk requests for one upload session (a retry overlapping a slow request) can lose an index or assemble twice: the controller reads `received_chunk_indices`, appends and writes it back without a lock, then assembles whenever the refreshed row looks complete | `UploadController.php` lines 49 to 63 | Go records the index atomically and marks the assembly in `kv` (9.3, 4.4), so no index is lost and one request assembles. A race between parallel requests (ground rule above): parity asserts the invariants only, one assembled file and every index recorded. Once D6's PHP fix lands, its per-session lock closes this race in PHP too, and the parity cases assert exact outcomes | n/a | n/a |
 | D38 | Laravel's global `HandleCors` answers CORS preflights and adds CORS headers on the paths of the framework's default `config/cors.php` (`api/*`, `sanctum/csrf-cookie`), though the app has no API and no such routes: `OPTIONS /api/x` with `Access-Control-Request-Method` gets a 204 with CORS headers, even during maintenance (it runs before that check), where any other unknown path gets the 404 page | `Foundation/Configuration/Middleware.php` `getGlobalMiddleware`, `Http/Middleware/HandleCors.php` | Fix in PHP: remove `HandleCors` from the global middleware in `bootstrap/app.php`, with a PHP test that `OPTIONS /api/x` with `Access-Control-Request-Method` gets what any unknown path gets. Go has no CORS step | 3 | Copy (a CORS step on those paths, as `HandleCors`) |
 | D39 | A captured screenshot has no size limit: a full-page PNG of any size is stored as media | `ScreenshotService.php`, `MediaStorageService::storeScreenshotForClipping` | Fix in PHP: delete a captured PNG over 50 MiB and count the attempt as failed, with a PHP test. Go ports it (9.7) | 8 | Copy (no cap) |
 | D40 | A device that signs in during the second of a revocation by another session survives it: `StampAuthCreatedAt` stamps `auth.created_at` = now + 1, `EnsureUserActive` treats a session as stale when `auth.created_at <= session_invalidated_at`, and a revocation (password change, log out other devices, deactivate) during second S stores S, so S + 1 <= S is false. The + 1 is there to keep the acting session, but it keeps every session created in that second | `StampAuthCreatedAt.php`, `EnsureUserActive::sessionPredatesInvalidation`, `AccountSettingsController.php` (`addSecond()`), `User::deactivate`; `LoginController`, `DemoLoginController` and `InviteController` re-stamp `now + 1` after `regenerate()` | Fix in PHP: an integer epoch. A migration adds `users.session_epoch` (unsigned integer, not null, default 0). The `Login` listener (every path, the recaller included) stores as `auth.epoch` the `session_epoch` of `$event->user`, the row whose password hash or remember token was just checked (loaded by `retrieveByCredentials` or `retrieveByToken`), never a later read: a revocation that commits between the check and a later read would hand a session authenticated by the old password or remember cookie the new epoch; with the checked row's value that session dies at its next request. Each revocation (and `user:reset-password` once D7 lands) increments `session_epoch` in the same update that writes `session_invalidated_at` (still written, now informational), in a transaction, and stores the new value, read back in that transaction, as the acting session's `auth.epoch`. `EnsureUserActive` treats a session as stale when its `auth.epoch` is below `session_epoch`; a session without `auth.epoch` (created before the deploy) is judged by the old timestamp rule, so the deploy revives no revoked session. PHP tests: a session created in the same second as another session's revocation dies, the acting session survives, a login racing a revocation keeps the checked row's epoch and dies at its next request, a pre-fix session is judged by the old rule. The fallback is removed in a later PHP release once `SESSION_LIFETIME` has passed since the deploy. Go ports it (5.3) with no fallback, since Laravel's sessions are not imported (section 14) | 4 | Copy (`auth_at` = now + 1, stale when `auth_at <= session_invalidated_at`) |
 | D41 | Under production's default `pcre.backtrack_limit` (1,000,000), the clipping extractor's regular expressions give up on some pathological pages: `preg_replace` returns null, PHP raises a deprecation, and the clipping keeps no text, where Go's RE2 port extracts it. The goldens are written with the limit raised, so they show the intended output | `WebClippingContentService.php` (`extractContent`), phase 3 sanitizer check (three corpus pages, 12 cases) | Fix in PHP: `extractContent` runs its expressions with `pcre.backtrack_limit` raised to 1,000,000,000 (set and restored around the call), with a PHP test on one of the pathological pages. Go ports the extractor as it is (no limit to copy) | 8 | Cannot be copied (RE2 has no backtracking): a no reopens this row |
+| D42 | Laravel 12's default `local` disk has `'serve' => true`, so the framework registers `storage.local` (`GET /storage/{path}`) and `storage.local.upload` (`PUT /storage/{path}`) for signed temporary URLs the app never makes: `GET /storage/x` answers a JSON 404 with an empty message, `POST` a 405 (`Allow: GET, HEAD, PUT`), `OPTIONS` a 200, where any other unknown path gets the 404 page | `config/filesystems.php` (`disks.local.serve`), `FilesystemServiceProvider::serveFiles`, `php artisan route:list` | Fix in PHP: `'serve' => false` on the `local` disk, with a PHP test that `/storage/x` gets what any unknown path gets. Go has no such routes (`TestRoutes_Golden` skips the two rows until then) | 4 | Copy (the two routes and their answers) |
+| D43 | A `Range` request that cannot be satisfied (an asset or, later, a media file) answers 416 with an empty body but `Content-Length` equal to the whole file's size, as Symfony's `BinaryFileResponse::prepare` leaves it | `BinaryFileResponse.php` (`prepare`, `setStatusCode(416)` without resetting the length) | Copy: `web/static` sends the same headers. Clients end the response at the 416 status, so nothing hangs. Candidate after cutover | n/a | n/a |
+| D44 | Fields that a rule assumes are strings reach PHP code typed `string` when sent as arrays: `current_password[]=x` on the account, password, log-out-other-devices and two-factor forms, and array-shaped `clippings`, `uploads` and `media` entries on `POST /memories`, end in a `TypeError` (500 and an error mail) instead of a 422 | `UpdateAccountRequest.php`, `UpdatePasswordRequest.php`, `LogOutOtherDevicesRequest.php`, the two-factor requests (`current_password` rule, `Hash::check`), `StoreMemoryRequest.php` | Fix in PHP: add `string` (or `array` with element rules) ahead of each rule, so the request gets the validation message, each with a PHP test. Go ports the fixed forms | 5 and 9 (the memory form; the settings forms) | Copy (500 and the error mail) |
+| D45 | Old input that is an array where a template prints a string field ends in a `TypeError` in `htmlspecialchars` (500 and an error mail) on the next page: `email[]=a` on `POST /login` fails the string rule, and the following `GET /login` is a 500. `old('name')` on the invite page and the `old()` fields of the settings forms have the same shape | `resources/views/auth/login.blade.php` line 39 (`old('email', ...)`), `accept-invite.blade.php`, `settings/partials/*.blade.php` | Fix in PHP: print `old()` of a string field only when it is a string. Login fixed in phase 3 (`AuthTest`, "should render an empty email field when the old email is an array"); Go's `OldView.Get` prints "" for an array, and "Stay logged in" follows PHP's truthiness of `old('remember')` (a non-empty array is checked). The invite page and the settings forms get the same fix in their phases, each with a PHP test | 3 (login), 4 (invite), 9 (settings) | Copy (500 and the error mail) |
+| D46 | PHP parses a whole multipart body before Laravel runs, so the CSRF decision reads the last `_token` text part and `TransformsRequest` counts every text part's key before routing. Go reads a multipart body in two stages (2.5) so a gate that refuses the request never makes it spool the files sent after `_token`: it re-checks a `_token` text part met after the gates, and counts the keys as the parts are read. The outcomes differ only for bodies a browser never sends: a `_token` text part after a file part that follows an earlier passing `_token`, when a gate answers first (Go answers the gate's 302, 401, 403, 404 or 429; PHP answers 419), and multipart text keys over 20 MiB (PHP answers 413 before routing; Go answers the 413 once those parts are read, so a 404, a 405 or the cross-origin 419 comes first, and so does a gate's answer when the keys follow a file part after `_token`) | `rfc1867.c`, `VerifyCsrfToken::getTokenFromRequest`, `TransformsRequest::cleanArray`; 2.5 | Owner to decide (phase 3): keep the two-stage read, which no form submit can tell apart, or read the whole multipart body before routing, which is exact and spools files before the gates | 3 | Read the whole multipart body before routing |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -107,7 +112,12 @@ go/
 ```
 
 All application packages sit one level under `internal/`. Twenty-one production packages, three test-support
-packages.
+packages. One exception, decided in phase 3: `web` has four subpackages (`archtest` lists them).
+`web/templates`, `web/assets` and `web/public` only hold an `embed.FS`, because `//go:embed` cannot reach a
+parent folder and the copies made by `tools/syncassets` should not sit among `web`'s Go files; `web/static` is the
+asset manifest and the `BinaryFileResponse` port, kept apart so `media` (phase 6) can serve files with it without
+importing `web`. `archtest` counts the three embed packages as `web` and gives `web/static` a row of its own: it
+imports no internal package (its tests read `web`'s embedded trees), and `media` may import it.
 
 | Package | Owns | Must not import (internal) |
 |---|---|---|
@@ -129,6 +139,7 @@ packages.
 | `jobs` | The jobs table worker, the scheduler loop, the cron parser | everything except `store` |
 | `app` | Composition root: `app.App` builds every service from `config`, owns the clock, random source, logger, maintenance flag, data-folder lock and the task table | `web`, `cli`, `importer`, `testkit` |
 | `web` | Route table, pipeline, request parsing and forms, handlers, templates, view models, pagination, dates, assets and public files (embedded), error pages, client IP | `cli`, `importer`, `seed` |
+| `web/static` | The asset manifest and the `BinaryFileResponse` port (conditional and range responses) | everything (its tests may read `web`'s embedded trees) |
 | `seed` | Fixture builders (used by tests, `klog seed` and the demo seeder), dev seeder, demo seeder and its embedded assets, the demo data wipe | `web`, `cli`, `importer`, `app` |
 | `importer` | `klog import-laravel`, Laravel decryption, the import report. Deletable after cutover | `web`, `cli`, `seed`, `app` |
 | `cli` | Subcommands, flags, prompts, exit codes, terminal echo off for password prompts (ioctls in `term_linux.go` and `term_darwin.go`) | (top of the tree) |
@@ -251,11 +262,12 @@ Rows that are not in `routes/web.php`:
 |---|---|---|---|
 | GET /assets/{version}/{path...} | Static | `bootstrap/app.php`, `AssetController.php`, `AssetManifest.php` | Section 3.5 |
 | GET /up | Static | `bootstrap/app.php` health route | Registered only when `KLOG_HEALTH_CHECK=true`. Answers during maintenance (Laravel's `ApplicationBuilder::withRouting` calls `PreventRequestsDuringMaintenance::except($health)`) |
-| GET /sw.js, /robots.txt, /favicon.ico, /favicon.svg, /favicon-96x96.png, /apple-touch-icon.png, /icons/{name} | Static | `public/` (served by nginx before) | Embedded copies. No security headers and no maintenance 503: PHP never saw these requests (2.2). Status, `Content-Type` and body match the parity target's `php -S` |
+| GET /sw.js, /robots.txt, /favicon.ico, /favicon.svg, /favicon-96x96.png, /apple-touch-icon.png, /icons/{name} | Static | `public/` (served by nginx before) | Embedded copies. No security headers and no maintenance 503: PHP never saw these requests (2.2). Status, `Content-Type` and body match the parity target's `php -S`, which serves an existing file for any method, so Go does too (`OPTIONS` and `POST` included; nginx's static module answered other methods itself, and no client of the app sends them). These rows are not Laravel routes: a missing file under them (`/icons/missing.png`) gets the app's 404 on every method and never adds to an `Allow` list |
 
-`TestRoutes_Golden` renders the table (method, URI, name, effective middleware in Laravel names) to
-`web/testdata/routes.golden.tsv` and compares it with `testdata/golden/routes.json`, which `tools/golden` writes from
-PHP (`Router::gatherRouteMiddleware` per route, so the order is Laravel's sorted, effective order).
+`TestRoutes_Golden` compares the table (method, URI, name, effective middleware in Laravel names, bindings) with
+`testdata/golden/routes.json` in memory (as built: no `routes.golden.tsv` file), which `tools/golden` writes from
+PHP (`Router::gatherRouteMiddleware` per route, so the order is Laravel's sorted, effective order). Its list of PHP
+routes Go leaves out on purpose fails when one of them leaves the golden, so D42's PHP fix removes the skip too.
 
 ### 2.2 Pipeline
 
@@ -270,27 +282,37 @@ unexported type `rowHandler`. `web.Server.ServeHTTP` does, for every request:
    400 while reading the request (D36).
 4. Maintenance (`PreventRequestsDuringMaintenance`, global): marker present (8.4), answer the 503 page with
    `Retry-After: 5`, except for paths under `/assets/`, the public files and `/up` when it is registered. Unmatched
-   paths and `OPTIONS` get the 503 too.
+   paths and `OPTIONS` get the 503 too. The exceptions are matched as `Request::is()` matches them, against the
+   decoded path (`decodedPath()`), so `/%61ssets/...` and `/%75p` are exempt too.
 5. Body size (`ValidatePostSize`, global): a `Content-Length` above `KLOG_MAX_REQUEST_SIZE` (PHP's `post_max_size`)
    is 413, for any path and method, before anything reads the body.
 6. Set the four security headers of `SecurityHeaders.php` on the response, except for the public files. PHP
    appends `SecurityHeaders`, so it is the innermost global middleware: the 400, 503 and 413 of steps 3 to 5 never
    pass through it and carry none of the headers, while 404, 405, `OPTIONS`, 419, 429, 500, assets and `/up` do.
-   The public files were served by nginx, outside PHP. `fail` also removes them from the one 413 found later,
-   while reading a body without `Content-Length` that passes the size limit (2.5), since that is PHP's
-   `ValidatePostSize` answer.
+   The public files were served by nginx, outside PHP. `fail` also removes them, and the session, from a 413
+   found later: a body without `Content-Length` that passes the size limit while it is read (PHP's
+   `ValidatePostSize` answer), and input keys over 20 MiB (`TransformsRequest`'s), both global middleware that
+   runs before `SecurityHeaders` and the session in PHP (step 8, 2.5).
 7. Trim trailing slashes from the path, keeping `/`, on a shallow copy of the request and its URL (`Path` and
    `RawPath`): Laravel matches `rtrim($pathInfo, '/') ?: '/'` (`Routing/Matching/UriValidator.php`), so
    `/settings/` is the settings page and `//` is the feed.
-8. Method override, on every POST (2.4): a urlencoded or JSON body is read and parsed here, once (the `body` step
-   reuses it), and a `_method` of `PATCH`, `PUT` or `DELETE` becomes the method of the shallow copy. Laravel
-   resolves the method while routing, so the 405 of an overridden method comes before the session and the CSRF
-   check, as in PHP. There are no synthetic `POST` entries in the mux: classification sees the overridden method.
+8. Early input and method override: a urlencoded or JSON body (2.4), on any method, is read and parsed here,
+   once (the `body` step reuses it), as PHP parsed it at startup. `TransformsRequest` (`TrimStrings` and
+   `ConvertEmptyStringsToNull`, global, after `ValidatePostSize`) counts the keys of the query and of that body,
+   each nested key with its dotted prefix (`validate.KeyBytes`); over 20 MiB it answers `PostTooLargeException`'s
+   413 ("The cumulative size of the input keys is too large.") with no security headers and no session, before
+   routing. A multipart body's keys are counted as its parts are read (2.5, D46). On a POST, a `_method` of
+   `PATCH`, `PUT` or `DELETE` in that body becomes the method of the shallow copy (2.4). Laravel resolves the
+   method while routing, so the 405 of an overridden method comes before the session and the CSRF check, as in
+   PHP. There are no synthetic `POST` entries in the mux: classification sees the overridden method.
 9. Classify with `mux.Handler(r)`. It is a pre-check only: it never fills path wildcards, so its result is never
    used to run a handler. An empty pattern is an unmatched route or method (2.8). A returned handler that is not a
    `rowHandler` is ServeMux's own 307 redirect, for a non-canonical path (`//settings`, `/media/../settings`) or a
    missing trailing slash before a `{path...}` wildcard (`/assets/abc`); Go answers the app's 404 there, as Laravel
-   does (its route regexes match neither form, and nginx passes the raw URI to both apps).
+   does (its route regexes match neither form, and nginx passes the raw URI to both apps). One exception: under
+   `/assets/`, Laravel's `assets/{version}/{path}` with `{path}` `.*` does match a non-canonical path after the
+   version (`/assets/<v>/css//app.css`, `/css/./`, `/css/../`), so Go treats it as that row: a GET gets the
+   controller's 404 (an empty message), another method the 405 with `Allow: GET, HEAD` or the `OPTIONS` list.
 10. Otherwise dispatch with `mux.ServeHTTP(w, r)`, which sets `r.PathValue` and `r.Pattern` and runs the row's
     pipeline. No code maps a pattern string back to a row in order to run it.
 
@@ -308,14 +330,15 @@ For a matched row, the pipeline is a slice of named steps built at startup from 
 needs), run in order. The order is Laravel's effective order for that route (`csrf`, `auth`, `throttle`,
 `bindings`, `user-active`, `two-factor`, `admin`, `block-in-demo`; on `POST /demo/login` the route's `throttle`
 runs before `guest`, as Laravel sorts it). `TestPipeline_Order` compares each row's step names, mapped to Laravel
-middleware names (`crossOrigin` and `csrf` both map to `csrf`), with the golden from 2.1.
+middleware names (`crossOrigin` and `csrf` both map to `csrf`; `clientIP`, `body` and `multipart` have none), for
+every row, with the golden from 2.1, and checks that `multipart` follows every gate.
 
 | # | Step | Laravel equivalent | What it does |
 |---|---|---|---|
 | 1 | `clientIP` | `trustProxies` | Section 2.6 |
 | 2 | `session` | `StartSession`, `ShareErrorsFromSession`, recaller | Load or start the session; remember-cookie login only where PHP resolves the user (5.3). Skipped for `Static` |
 | 3 | `crossOrigin` | `ValidateCsrfToken` (Go's header layer, section 6) | Unsafe methods: `http.CrossOriginProtection`, from the headers only, before any multipart part is read. 419 on failure |
-| 4 | `body` | `TrimStrings`, `ConvertEmptyStringsToNull` | Bounded parse of form and JSON bodies into `Input` (a POST's urlencoded or JSON body was already read for the method override, 2.2 step 8, and is reused), the query string merged under the body (2.4). Multipart: the parts up to `_token` (2.5) |
+| 4 | `body` | `TrimStrings`, `ConvertEmptyStringsToNull` | `Input` from the urlencoded or JSON body read before routing (2.2 step 8), the query string merged under the body (2.4). Multipart: the parts up to the first file part after a `_token` text part (2.5) |
 | 5 | `csrf` | `ValidateCsrfToken` | Unsafe methods: the token (section 6). 419 on failure, after removing any file already spooled |
 | 6 | `guest` / `auth` | `guest`, `auth` | Guest rows: signed in, 302 to `/`. Others, not signed in: a non-JSON `GET` (not `HEAD`) stores the current URL as the intended URL, any other non-JSON request stores the previous URL as `back` resolves it (2.8), then 302 `/login`; JSON stores nothing and gets 401 (`Redirector::guest`) |
 | 7 | `throttle` | `throttle:*` | Section 11. On `demo.login` this step sits before `guest` |
@@ -323,12 +346,12 @@ middleware names (`crossOrigin` and `csrf` both map to `csrf`), with the golden 
 | 9 | `user-active` | `EnsureUserActive.php` | `auth.Stale` true: kick (section 5.3) |
 | 10 | `two-factor` | `EnsureTwoFactorChallenge.php` | Section 5.4 |
 | 11 | `admin` | `RequireAdmin.php` | `abort(403)` |
-| 12 | `multipart` | PHP engine upload parsing | Stream the remaining parts to `data/tmp/http/` (2.5) |
+| 12 | `multipart` | PHP engine upload parsing | Stream the remaining parts to `data/tmp/http/` (2.5); a `_token` text part among them is checked again (2.5 step 3) |
 | 13 | `block-in-demo` | `BlockInDemo.php` | Redirect back with flash `error` (text copied from `BlockInDemo.php`) |
 | 14 | handler | controller, FormRequest | `authorize` (403), then parse and validate (422 or redirect back), then the body |
 
 The order of the checks therefore equals PHP's: path encoding (400), maintenance (503), body size from
-`Content-Length` (413), routing with the method override (404, 405), session, `CrossOriginProtection`, body parse,
+`Content-Length` (413), input key size (413), routing with the method override (404, 405), session, `CrossOriginProtection`, body parse,
 CSRF token, then the route's gates. `multipart`
 runs after the gates so an unauthenticated, throttled or forbidden client never makes the server spool a file sent
 after `_token`, which is where every form puts it, while the CSRF decision still happens first (2.5).
@@ -354,24 +377,32 @@ type Request struct {
 Handlers are methods on `*web.Server`, which holds `*app.App` (services as fields), the parsed templates and the
 asset version. No context lookups, no container.
 
+As built in phase 3 the fields are named `R` (the `*http.Request`), `Session`, `User`, `Input` (a
+`validate.Input` value), `ClientIP`, `HTTPS`, `Now`, `Route`, and `Memory`, `Target`, `Upload` for the bindings;
+`JSON()` is a method (`expectsJson`), and the spooled files are `Input` values of kind file (validation sees them
+there, as `$request->all()` merges files), so there is no `Files` field. Handlers still read input only through
+`Input`.
+
 ### 2.4 Input parsing, `_method`, and validation entry
 
-- Body kinds copy PHP. Every unsafe row accepts a urlencoded form body, a JSON body and, on POST only, a multipart
-  body. A body is JSON when its `Content-Type` contains `/json` or `+json` (Laravel's `isJson`), and it is then read
-  as `getInputSource` reads it, so `_token` and `_method` can come from JSON. A PATCH or DELETE body without a
-  `Content-Type` is parsed as urlencoded, as Symfony's `Request::createFromGlobals` does on PHP 8.2 (`Request.php`
-  lines 300 to 310); a PATCH or DELETE body of any other non-JSON type, multipart included, is empty input, since
-  PHP fills `$_POST` only for a POST. A POST body that is not urlencoded, JSON or multipart, or has no
-  `Content-Type`, is empty input too. On a row that names no file fields, the file parts of a multipart body are
+- Body kinds copy PHP 8.5, production's version, which `input_shape.json` is written with. Every unsafe row accepts
+  a urlencoded form body, a JSON body and a multipart body. A body is JSON when its `Content-Type` contains `/json`
+  or `+json` (Laravel's `isJson`), on any method, GET included, and it is then read as `getInputSource` reads it, so
+  `_token` and `_method` can come from JSON. PUT, PATCH and DELETE bodies are parsed as a POST's: on PHP 8.4 and
+  later Symfony's `Request::createFromGlobals` calls `request_parse_body()` for them (`Request.php` lines 316 to
+  323). The media type is the `Content-Type` lowercased and cut at the first `;`, `,` or space, as PHP reads it.
+  A body that is not urlencoded, JSON or multipart, or has no `Content-Type`, is empty input on every method.
+  (This section first described PHP 8.2, where a PATCH without `Content-Type` was urlencoded and a multipart PATCH
+  was empty; the phase-3 build follows the golden.) On a row that names no file fields, the file parts of a multipart body are
   spooled as on any row (2.5) and reach the form parser keyed by field name, as `$request->all()` merges
   files into what validation sees.
-- One parse step builds `Input`: from the query string on GET; on POST, PATCH and DELETE from the body with the
-  query string merged under it, as Laravel's `Request::input` does (`getInputSource()->all() +
+- One parse step builds `Input`: from the query string on GET and HEAD (plus a JSON body, as above); on POST,
+  PUT, PATCH and DELETE from the body with the query string merged under it, as Laravel's `Request::input` does (`getInputSource()->all() +
   $this->query->all()`). A key in both keeps the body's value, query parameters count for validation and are flashed
   as old input, and a query-string `_token` is a `_token` (section 6). D22 still keeps `_method` out of the query
   string (its PHP fix); D33's PHP fix keeps reading `_token` from the input, which includes the query. A
-  query-string `_token` does not end the multipart read of 2.5 early: a `_token` part later in the body would win,
-  as in PHP. The step applies `TrimStrings` to every string of both sources except
+  query-string `_token` does not end the multipart read of 2.5 early: a `_token` part later in the body wins, as in
+  PHP. The token is read from the text input only: a file part named `_token` is not `input('_token')`. The step applies `TrimStrings` to every string of both sources except
   `password`, `password_confirmation` and `current_password`, then `ConvertEmptyStringsToNull`. The reference for
   the trim is `Str::trim`: at both ends it removes any run of Unicode whitespace (`\s` with UCP, so U+0085,
   U+1680, U+2028 and U+2029 too), of every code point of `Str::INVISIBLE_CHARACTERS` (supplementary ones included)
@@ -419,19 +450,24 @@ asset version. No context lookups, no container.
 | Body | Limit |
 |---|---|
 | Any body, any route (forms, JSON, multipart, `uploads.chunk`) | `KLOG_MAX_REQUEST_SIZE` (default 64 MiB, production's `post_max_size`), the only size limit. A larger `Content-Length` is 413 before anything reads the body (2.2); a body without `Content-Length` (chunked transfer) is held to the same bound while it is read and gets the same 413 |
-| Fields of a urlencoded body or multipart text parts | The first 1,000 are kept and later ones ignored, copying PHP's `max_input_vars=1000`; every `name[]` value counts as one |
+| Fields of a urlencoded body or multipart text parts | The first 1,000 are kept and later ones ignored, copying PHP's `max_input_vars=1000`; every `name[]` value counts as one. A urlencoded body keeps 1,001: PHP stores the field that crosses the limit before it stops (`add_post_var`), and `input_shape.json` pins it |
 | Query string | The first 1,000 fields are kept and later ones ignored, counted apart from the body, as PHP counts it. No length limit of its own beyond `MaxHeaderBytes` |
 | JSON (any unsafe row) | Read up to the body limit, as PHP reads it. A body that does not decode to an object is empty input (2.4) |
 | `uploads.chunk` | The body limit. The chunk part is spooled to disk, never held in memory, so a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation and gets the 422 `max` message, as in PHP |
 | One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default 64 MiB, production's value). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
 | File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
-| Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored |
+| Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored. A part with neither a name nor a filename also ends the parse, keeping what came before (`rfc1867.c`, "File Upload Mime headers garbled") |
+| Keys of the input | `TransformsRequest`'s 20 MiB: the keys of the query plus those of the body (urlencoded, JSON or multipart text fields), each nested key counted with its dotted prefix. Over it, `PostTooLargeException`'s 413 (2.2 step 8; multipart, D46) |
+| A stalled multipart body | 60 s without a byte while a read waits ends the request (`idleTimeout`, as nginx's `client_body_timeout`), which gives its spool reservation back. Multipart bodies have no overall deadline (uploads) |
 
-A 413 is rendered as Laravel's `PostTooLargeException` (2.8). There is one: the body limit. No form, JSON, chunk,
-file-part or query-string limit of Go's own answers 413. Server: `ReadHeaderTimeout` 10 s,
+A 413 is rendered as Laravel's `PostTooLargeException` (2.8). There are two, both PHP's: the body limit
+(`ValidatePostSize`) and the key limit (`TransformsRequest`), which differ in the JSON message. No form, JSON,
+chunk, file-part or query-string limit of Go's own answers 413. Server: `ReadHeaderTimeout` 10 s,
 `IdleTimeout` 120 s, `MaxHeaderBytes` 64 KiB, no global read or write timeout (uploads, media streaming); every
 urlencoded or JSON body gets a 30 s read deadline through `http.ResponseController`, set where that body is read
-(2.2 step 8 for a POST, before the route is known; the `body` step for PATCH and DELETE). Both need the original
+(2.2 step 8, before the route is known). A multipart body has no overall deadline, but a read that waits 60 s for
+the client ends it (the table above): a timer that runs only while a read is blocked moves the connection's read
+deadline into the past, so it never cuts the connection's background read after the body. Both need the original
 writer:
 `http.MaxBytesReader` is given the `http.ResponseWriter` the server passed in (it type-asserts the server's
 response to close the connection on overflow), and every wrapping writer implements `Unwrap() http.ResponseWriter`
@@ -460,23 +496,30 @@ budget is short, with the same deadline and the same close on expiry; the reserv
 spool folder is removed. A file part is written through one descriptor at a time, so descriptors stay at one per
 request. Nothing observable changes except waiting under load. Tests:
 `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath` (success, parse error, 413, client
-disconnect, panic), `TestSpoolBudget_WaitsWhenShort` (anonymous multipart bodies with a file before `_token`).
+disconnect, panic), `TestSpoolBudget_WaitsWhenShort` (anonymous multipart bodies with a file before `_token`),
+`TestSpoolBudget_ReleasedWhenAMultipartBodyStalls` (headers and part of a body, then nothing).
 
 Multipart keeps Laravel's order (the token decides before any gate) and accepts what PHP accepts, while the memory
 form, sent as a browser sends it, is never spooled before the gates:
 
-1. The `body` step reads parts with `r.MultipartReader()`, in order, until a `_token` part or the end of the body.
-   Text parts go into `Input`; a file part met first is spooled as in step 3, so `_token` after file parts is
-   accepted as PHP accepts it. The memory form puts `@csrf` first (`memories/create.blade.php`) and browsers send
-   parts in document order, so for that form nothing is spooled before the decision.
-2. The `csrf` step takes the input's `_token` (the body's, else the query string's, 2.4) when it is non-empty,
-   else `X-CSRF-TOKEN` (`VerifyCsrfToken::getTokenFromRequest`, section 6). The chunk upload path
+1. The `body` step reads parts with `r.MultipartReader()`, in order, until the first file part after a `_token`
+   text part (its headers read, its bytes left for step 3), or the end of the body. Text parts go into `Input`; a
+   file part met before any `_token` is spooled as in step 3, so `_token` after file parts is accepted as PHP
+   accepts it, and text parts after `_token` are read too, so a later `_token` among them wins as in PHP. The
+   memory form puts `@csrf` first (`memories/create.blade.php`) and browsers send parts in document order, so for
+   that form nothing is spooled before the decision.
+2. The `csrf` step takes the text input's `_token` (the body's, else the query string's, 2.4; never a file part
+   named `_token`) when it is truthy, else `X-CSRF-TOKEN` (`VerifyCsrfToken::getTokenFromRequest`, section 6). PHP
+   decides on the last `_token` part, so while parts remain a failing token is not the answer yet: the step reads
+   on as in step 1, spooling files, to the next `_token` text part, and decides again. The chunk upload path
    (`resources/js/lib/chunked-upload.js` through `resources/js/lib/http.js`) sends only the header, so its whole
    body, up to `KLOG_MAX_REQUEST_SIZE`, is read first, the chunk spooled to disk as in step 3. On a failed check
    the spooled files are removed before the 419.
 3. After the gates, the `multipart` step streams the rest: file parts into `data/tmp/http/<request id>/` through
    `os.Root`, text parts into `Input`, within the file-part and part limits of the table above. Never
-   `ParseMultipartForm`, never the system temp folder.
+   `ParseMultipartForm`, never the system temp folder. A `_token` text part met here is the one PHP would decide
+   on, so the token is checked again (419 after removing the spooled files). Only a gate that answers before this
+   step can make the outcome differ from PHP's, for a body no browser sends (D46).
 4. When a gate or any later step answers before the body was read to its end, and the request had no
    `Content-Length`, the rest of the body is read and discarded at the same bound first; an overflow answers the
    413 instead of that response, as 2.5's table promises. With a `Content-Length` the global step already
@@ -504,19 +547,26 @@ proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;   # append, never
 proxy_set_header X-Forwarded-Proto $scheme;
 proxy_http_version 1.1;
 
-client_max_body_size 101m;
+client_max_body_size 65m;
 
 location / {                 proxy_read_timeout 60s;  proxy_pass http://127.0.0.1:8080; }
-location = /memories {       proxy_request_buffering off; proxy_read_timeout 300s; proxy_pass http://127.0.0.1:8080; }
-location ^~ /uploads/ {      proxy_request_buffering off; proxy_read_timeout 120s; proxy_pass http://127.0.0.1:8080; }
+location = /memories {       proxy_read_timeout 300s; proxy_pass http://127.0.0.1:8080; }
+location ^~ /uploads/ {      proxy_read_timeout 120s; proxy_pass http://127.0.0.1:8080; }
 location ^~ /media/ {        proxy_buffering off;       proxy_read_timeout 300s; proxy_pass http://127.0.0.1:8080; }
 ```
+
+Request bodies are buffered by nginx on every location (its default), as they were in front of PHP-FPM: the
+binary gets a body only once the client has sent all of it, so a client that trickles a body ties up nginx's
+temporary file, not the spool budget of 2.5. The first draft turned buffering off for `/memories` and `/uploads/`
+to save a copy of the upload; the phase-3 security review found that a slow multipart body then held the spool
+budget (a reservation of its whole `Content-Length`) for as long as it kept sending a byte a minute, and the idle
+timeout of 2.5 only ends a body that stops completely. The copy costs disk I/O only.
 
 The one size is `KLOG_MAX_REQUEST_SIZE` + 1 MiB on every location, so the app's own check answers every oversized
 body as PHP's `ValidatePostSize` does (2.2), and a chunk over `KLOG_UPLOAD_CHUNK_SIZE` reaches validation (2.5); a
 smaller nginx limit would be a 413 PHP never sends. A change to the setting updates this file in the same PR.
-`klog config check` prints the value nginx must use. A malformed percent escape (`/%zz`) never reaches this file in
-production: Cloudflare answers it first (D36).
+`klog config check` prints the value nginx must use. A malformed percent escape (`/%zz`) never reaches the app:
+Cloudflare answers it first, and nginx itself would answer it with its own 400 (D36).
 
 ### 2.8 Responses
 
@@ -629,9 +679,11 @@ source by name.
 - Every page model embeds `web.Page{AppName, CSRF, Assets, Demo demo.Banner, Flash, Errors, Old}`.
 - Template functions are a closed list, none returns markup: `old`, `oldList`, `hasError`, `firstError` (Blade's
   `$message` is the first message of a key), `errorsFor` (the admin key list on the settings page), `plural`
-  (`Str::plural` for the two English words used), `ucfirst`, `dateYMD`, `dateMJY`, `contains`. There is no `route`
-  function: view models carry ready path strings built by typed helpers in `web/paths.go`
-  (`paths.MemoryDestroy(id)`).
+  (`Str::plural` for the two English words used), `ucfirst`, `dateYMD`, `dateMJY`, `contains`, and `route`. The
+  phase-3 build added `route` (name and parameters to a path, from the route table), so a template names a row
+  as Blade's `route()` does, and an unknown name or a missing parameter is a render error, as Laravel's
+  `Route [x] not defined` is; it returns a path, never markup.
+  View models may still carry ready paths where a handler builds them.
 - URLs in HTML are paths (`action="/settings/account"`); PHP's `route()` gives absolute URLs from the request
   host. The page comparison normalizer resolves both against the page URL (an absolute-URL normalization row).
 - Inline scripts and `onclick` handlers stay as they are. Server values inside a script use `html/template`'s
@@ -1202,7 +1254,8 @@ Decision: both mechanisms, with the header check landing in PHP first (D33). The
   size from `Content-Length` (413), routing with the method override (404, 405), session, `CrossOriginProtection`
   (headers only), body parse, CSRF token. `_method=GET` is ignored (D22), so a POST never skips this check.
 - Token: 40 alphanumeric characters per session, replaced on login, logout and kick (5.2); accepted from the
-  input's `_token` (a JSON body's too, 2.4) or `X-CSRF-TOKEN` only, compared with `subtle.ConstantTimeCompare`.
+  input's `_token` (a JSON body's too, 2.4; a multipart body's last `_token` text part, never a file part, 2.5) or
+  `X-CSRF-TOKEN` only, compared with `subtle.ConstantTimeCompare`.
   The input includes the query string (2.4), so a `_token` in the query string counts when the body has none, as
   Laravel's `input('_token')`.
   No `XSRF-TOKEN` cookie and no `X-XSRF-TOKEN` header: Laravel sets the one and accepts the other, nothing in the
@@ -1415,8 +1468,10 @@ func New(ctx context.Context, cfg *config.Config, d Deps) (*App, error) // opens
 func (a *App) Serve(ctx context.Context, h http.Handler) error          // lock, sweep, requeue, worker, scheduler, then HTTP with h
 ```
 
-`app` never imports `web` (the package table): `cli serve` builds the app, then `web.New(a)`, and passes that
-handler to `Serve`, which owns the listener, the timeouts and the shutdown order.
+`app` never imports `web` (the package table): `cli serve` builds the app, then `web.New(web.Deps{...})` from the
+app's fields, and passes that handler to `Serve`, which owns the listener, the timeouts and the shutdown order.
+`web.New` takes a `Deps` struct rather than `*app.App` so `web` imports no `app` and `testkit` can build a server
+from parts. Until the worker exists (phase 6), `cli serve` runs the listener and the shutdown order of 8.3 itself.
 
 The four interfaces (the only ones in the code base):
 
@@ -1496,6 +1551,11 @@ data/
   tmp/<pid>/              one folder per process (server or CLI run), holding owner.lock and its work:
                           http/<request id>/, convert/<job id>/, chromium/<capture id>/, import/
 ```
+
+Phase 3 departs from this for request spools only: they live in `data/tmp/http/<request id>/`, and `serve`
+removes `data/tmp/http/` at start, since only the server writes there and nothing else ran in phase 3. The per-pid
+folders and `owner.lock` arrive with the first other writer (conversion, phase 6), which moves the spool under
+`tmp/<pid>/` as below.
 
 Each process works only in its own `tmp/<pid>/` and holds an exclusive `flock` on its `owner.lock` for its
 lifetime; a path written `data/tmp/http/...` elsewhere in this document means that process's
@@ -1731,7 +1791,9 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
 
 - `log/slog` with a JSON handler to stderr (Forge's daemon log). Level from `KLOG_LOG_LEVEL`. One request log line
   per request at info, message `request` (the parity harness skips only those records): method, route pattern,
-  status, duration, user id. Paths are logged without query strings.
+  status, bytes, duration, user id. The path is logged only when no row matched, without its query string: a
+  matched row's path can hold a secret (the invite token of `/invites/{token}`), which redaction by attribute
+  name would not catch.
 - The JSON handler's `ReplaceAttr` redacts: attributes named `password`, `password_confirmation`,
   `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization`, every
   attribute inside a group with one of those names, and every `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
@@ -2035,7 +2097,7 @@ without `Content-Length`), `TestInput_FieldsPastThe1000thIgnored` (body and quer
 `TestUploads_OversizedChunkGets422` (spooled, never in memory), `TestSession_LastSeenEveryRequest`,
 `TestRemember_OnlyWherePHPResolvesUser` (a remember cookie on `offline` logs nobody in), `TestQRMatrix_Golden`
 (versions up to 40, `qr.json`), `TestInput_BodyKinds` (a JSON body carrying `_token` and `_method` on a form row, a
-PATCH without `Content-Type` read as urlencoded, a multipart PATCH read as empty input),
+PATCH without `Content-Type` read as empty input, a urlencoded and a multipart PATCH read, a JSON GET read; 2.4),
 `TestInput_PHPArrayShape` (`input_shape.json`), `TestMethodOverride_FixedRule` (`_method=GET` stays a POST and
 still needs the token, `_method=DELETE` on `POST /memories` is 405 with no session cookie, a value that is not all
 letters is ignored, the query string and a multipart part never override), `TestMultipart_FilePartsPastTheLimit`
@@ -2159,13 +2221,15 @@ package demo
 type Policy struct{ /* on, email, password, resetCron */ }
 func New(c config.Demo) Policy
 func (p Policy) On() bool
-func (p Policy) Banner() Banner                 // zero when off
-func (p Policy) LoginAccount() (email, password string, ok bool)
+func (p Policy) LoginAccount() (email, password string)
 func (p Policy) MaxUploadSize(normal int64) int64
-func (p Policy) ScreenshotsAllowed() bool       // false when on
-func (p Policy) ContentFetchScheduled() bool    // false when on
-func (p Policy) ResetSchedule() (string, bool)
+func (p Policy) ScreenshotsAllowed(setting bool) bool // the admin setting, false when on
+func (p Policy) ContentFetchScheduled() bool          // false when on
+func (p Policy) ResetSchedule() string                // the cron line; ask On() first
 ```
+
+As built in phase 3: no `Banner` (the banner needs only `On()`, so `web.Page.Demo` is a `DemoView` holding that bool), no `ok` results
+(`On()` answers that), and `ScreenshotsAllowed` takes the stored setting so the one rule lives in `demo`.
 
 | Behavior | PHP source | Go place |
 |---|---|---|
@@ -2303,7 +2367,8 @@ Riskiest three, in order:
   writing, error-level log or nested `Write` inside one; hash, send or copy first, then write. Never hold the
   bcrypt semaphore across a `Write`.
 - **Trusted HTML** is `sanitize.HTML`; `template.HTML` appears nowhere else. Templates get view models with ready
-  path strings; no `route` function.
+  path strings, or name a row with the `route` function, which returns a path and fails the render on an unknown
+  name or a missing parameter (3.2).
 - **Seams:** time from `rq.Now` or the injected clock, randomness from the injected reader, programs through `proc`,
   outbound HTTP through `netguard`, files through `*os.Root`. No `time.Now`, `crypto/rand`, `os/exec`,
   `http.DefaultClient` elsewhere.

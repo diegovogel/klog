@@ -1,0 +1,4 @@
+{{define "errors.title"}}Forbidden{{end}}
+{{- define "errors.code"}}403{{end}}
+{{- define "errors.message"}}{{or .Message "Forbidden"}}{{end}}
+{{- template "components/errors/minimal" .}}

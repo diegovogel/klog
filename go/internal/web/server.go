@@ -1,0 +1,142 @@
+// Package web is the HTTP layer (architecture 2): the route table, the
+// pipeline that runs Laravel's middleware for each row, the response
+// helpers and the handlers.
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/demo"
+	"github.com/diegovogel/klog/internal/session"
+	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/web/static"
+)
+
+// Deps is what the server needs, built by cli serve (and testkit). It
+// stands in for 9.1's web.New(a *app.App): app has no data root, session
+// store or demo policy, and app may not import web.
+type Deps struct {
+	Config    *config.Config
+	DB        *store.DB
+	Now       func() time.Time
+	Rand      io.Reader
+	Logger    *slog.Logger
+	Data      *os.Root // KLOG_DATA_DIR: the "maintenance" marker; spool files under "tmp/"
+	Sessions  *session.Store
+	Demo      demo.Policy
+	Templates fs.FS // templates.FS
+	Assets    fs.FS // assets.FS (css/, js/)
+	Public    fs.FS // public.FS
+	ModTime   time.Time
+}
+
+// Server is the app's http.Handler.
+type Server struct {
+	d        Deps
+	routes   []Route
+	byName   map[string]*Route
+	mux      *http.ServeMux
+	views    *Views
+	manifest *static.Manifest
+	cop      *http.CrossOriginProtection
+	memory   *budget
+	spool    *budget
+	idle     time.Duration // idleTimeout; shorter in tests
+	inflight sync.WaitGroup
+}
+
+// New builds the server: the asset manifest, the route table (which
+// panics when invalid, 2.1) and the parsed templates.
+func New(d Deps) (*Server, error) { return newServer(d, nil) }
+
+// newServer is New with extra rows appended to the table, for tests.
+func newServer(d Deps, extra []Route) (*Server, error) {
+	if err := d.check(); err != nil {
+		return nil, err
+	}
+	m, err := static.NewManifest(d.Assets)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{d: d, manifest: m, idle: idleTimeout}
+	s.routes = append(s.table(), extra...)
+	checkRoutes(s.routes)
+	s.byName = map[string]*Route{}
+	for i := range s.routes {
+		if n := s.routes[i].Name; n != "" {
+			s.byName[n] = &s.routes[i]
+		}
+	}
+	s.mux = s.buildMux()
+	if s.views, err = NewViews(d.Templates, s.funcs()); err != nil {
+		return nil, err
+	}
+	if s.cop, err = newCrossOrigin(d.Config); err != nil {
+		return nil, err
+	}
+	up := d.Config.Uploads
+	s.memory = newBudget(max(up.BodyMemoryBudget, up.MaxRequestSize))
+	s.spool = newBudget(max(up.SpoolDiskBudget, up.MaxRequestSize))
+	return s, nil
+}
+
+func (d *Deps) check() error {
+	var missing []string
+	for name, nilValue := range map[string]bool{
+		"Config": d.Config == nil, "DB": d.DB == nil, "Now": d.Now == nil, "Rand": d.Rand == nil,
+		"Logger": d.Logger == nil, "Data": d.Data == nil, "Sessions": d.Sessions == nil,
+		"Templates": d.Templates == nil, "Assets": d.Assets == nil, "Public": d.Public == nil,
+	} {
+		if nilValue {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("web: Deps lacks %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// Assets is the server's one asset manifest (AssetManifest's singleton).
+func (s *Server) Assets() *static.Manifest { return s.manifest }
+
+// HTTPServer is the net/http server for addr with the limits of 2.5: no
+// global read or write timeout (uploads and media streaming), a 10 s
+// header timeout, 120 s idle connections and 64 KiB of headers.
+func (s *Server) HTTPServer(addr string) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           s,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(s.d.Logger.Handler(), slog.LevelWarn),
+	}
+}
+
+// Shutdown waits until every request ServeHTTP started has returned, or
+// ctx ends (8.3). The caller stops accepting connections first.
+func (s *Server) Shutdown(ctx context.Context) error {
+	done := make(chan struct{})
+	go func() {
+		s.inflight.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return errors.Join(errors.New("web: requests still running at shutdown"), ctx.Err())
+	}
+}

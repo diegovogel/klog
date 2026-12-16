@@ -1,0 +1,344 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/diegovogel/klog/internal/validate"
+)
+
+// The multipart limits of 2.5: PHP's max_file_uploads as raised for the
+// app (D32) and max_multipart_body_parts (max_input_vars + max_file_uploads).
+const (
+	maxFileParts = 100
+	maxParts     = 1100
+	textChunk    = 32 << 10
+)
+
+// idleTimeout is how long a multipart body may send nothing before the
+// request ends, as nginx's client_body_timeout ends a stalled body (2.5).
+// Multipart bodies have no overall deadline (uploads), so without it a
+// client that stops sending would hold its spool reservation forever.
+const idleTimeout = 60 * time.Second
+
+type multipartState struct {
+	reader    *multipart.Reader
+	builder   *validate.Builder
+	query     validate.Input
+	body      *idleBody
+	pending   *multipart.Part // a file part read up to its headers, not yet handled
+	parts     int
+	fileParts int
+	tokenSeen bool // the head read a _token text part (2.5 step 1)
+	lateToken bool // a _token text part came after the csrf step (2.5 step 3)
+	done      bool
+}
+
+// readMultipartHead is the body step for a multipart body (2.5 step 1):
+// within the spool budget, parts are read in order up to the first file
+// part after a _token text part, or the end. File parts met before a
+// _token are spooled. q is the cleaned query.
+func (s *Server) readMultipartHead(rq *Request, q validate.Input) (validate.Input, error) {
+	r, st := rq.R, rq.st
+	limit := s.d.Config.Uploads.MaxRequestSize
+	n := r.ContentLength
+	if n < 0 {
+		n = limit
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	st.spoolHeld += s.spool.acquire(ctx, n)
+	cancel()
+	body := &idleBody{ReadCloser: r.Body, rc: http.NewResponseController(st.raw), timeout: s.idle}
+	r.Body = http.MaxBytesReader(st.raw, body, limit)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		// PHP fills $_POST with nothing from a body it cannot parse.
+		return validate.Input{}, nil
+	}
+	st.mp = &multipartState{reader: mr, builder: validate.NewBuilder(validate.DefaultLimits), query: q, body: body}
+	st.unread = r.ContentLength < 0
+	if err := s.readParts(rq, true); err != nil {
+		return validate.Input{}, err
+	}
+	return st.mp.input(), nil
+}
+
+// input is $request->all() for what was read so far: the cleaned fields
+// with the query merged under them, then the files (mergeFilesWithInput),
+// so file keys follow the query's.
+func (mp *multipartState) input() validate.Input {
+	fields := mp.textInput()
+	return validate.MergeFiles(fields, mp.builder.Files())
+}
+
+// textInput is $request->input() without the files: the cleaned text
+// fields with the query merged under them. The token is read from it, as
+// Laravel's input('_token') never sees a file.
+func (mp *multipartState) textInput() validate.Input {
+	fields := validate.Clean(mp.builder.Fields())
+	return fields.MergeUnder(mp.query)
+}
+
+// keysTooLarge is TransformsRequest's limit for a multipart body: the
+// query's keys plus those of the text fields read so far.
+func (mp *multipartState) keysTooLarge() bool {
+	return validate.KeyBytes(mp.query)+validate.KeyBytes(mp.builder.Fields()) > validate.MaxKeyBytes
+}
+
+// stepMultipart is 2.5 step 3: after the gates, the rest of the body. A
+// _token text part found there is the one PHP would have decided on, so
+// the token is checked again.
+func (s *Server) stepMultipart(_ http.ResponseWriter, rq *Request) error {
+	mp := rq.st.mp
+	if mp == nil || mp.done && mp.pending == nil {
+		return nil
+	}
+	if err := s.readParts(rq, false); err != nil {
+		return err
+	}
+	rq.Input = mp.input()
+	if mp.lateToken && !s.tokenMatches(rq) {
+		s.removeSpool(rq.st)
+		return errCSRF
+	}
+	return nil
+}
+
+// readParts reads parts until the end of the body, or, for the head, until
+// the first file part after a _token text part, which is kept for later.
+func (s *Server) readParts(rq *Request, head bool) error {
+	st := rq.st
+	mp := st.mp
+	for !mp.done || mp.pending != nil {
+		p := mp.pending
+		mp.pending = nil
+		if p == nil {
+			if mp.parts >= maxParts {
+				mp.done = true
+				break
+			}
+			var err error
+			p, err = mp.reader.NextRawPart()
+			if err != nil {
+				mp.done = true
+				if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+					return errTooLarge
+				}
+				if mp.body.timedOut() {
+					return errBodyRead
+				}
+				if err == io.EOF {
+					st.unread = false
+				}
+				// A malformed body keeps what was parsed, as PHP does.
+				break
+			}
+			mp.parts++
+		}
+		name := p.FormName()
+		filename, isFile := partFilename(p)
+		if name == "" && !isFile {
+			// rfc1867.c: a part with neither a name nor a filename is "File
+			// Upload Mime headers garbled", and PHP stops parsing there
+			// (fileupload_done), keeping what came before.
+			mp.done = true
+			break
+		}
+		if name == "" {
+			continue
+		}
+		if isFile {
+			if head && mp.tokenSeen {
+				mp.pending = p
+				break
+			}
+			if filename == "" || mp.fileParts >= maxFileParts {
+				// No file chosen, or past max_file_uploads: the bytes are
+				// ignored. A part with no file still takes its place in the
+				// array (UPLOAD_ERR_NO_FILE), so a later media[] part gets
+				// the next index, as in PHP; Laravel's filterFiles then
+				// drops it (Builder.Files).
+				if err := discard(p); err != nil {
+					return err
+				}
+				if filename == "" {
+					_ = mp.builder.AddFile(name, &validate.UploadedFile{Field: name})
+				}
+				continue
+			}
+			mp.fileParts++
+			f, err := s.spoolPart(rq, p, name, filename)
+			if err != nil {
+				return err
+			}
+			_ = mp.builder.AddFile(name, f)
+			st.files = append(st.files, f)
+			continue
+		}
+		value, err := s.readText(rq, p)
+		if err != nil {
+			return err
+		}
+		_ = mp.builder.AddField(name, value)
+		if name == "_token" {
+			if head {
+				mp.tokenSeen = true
+			} else {
+				mp.lateToken = true
+			}
+		}
+	}
+	if mp.keysTooLarge() {
+		return errKeysTooLarge
+	}
+	return nil
+}
+
+// partFilename reports whether the part is a file part (its
+// Content-Disposition has a filename parameter, as PHP's rfc1867 parser
+// decides) and the filename.
+func partFilename(p *multipart.Part) (string, bool) {
+	cd := p.Header.Get("Content-Disposition")
+	if _, params, err := mime.ParseMediaType(cd); err == nil {
+		name, ok := params["filename"]
+		return name, ok
+	}
+	return p.FileName(), strings.Contains(strings.ToLower(cd), "filename=")
+}
+
+// readText reads a text part's value. The bytes kept are taken from the
+// memory budget as they arrive; the read buffer itself is not counted.
+func (s *Server) readText(rq *Request, p *multipart.Part) (string, error) {
+	var b strings.Builder
+	buf := make([]byte, textChunk)
+	for {
+		n, err := io.ReadFull(p, buf)
+		if n > 0 {
+			ctx, cancel := context.WithTimeout(rq.R.Context(), readTimeout)
+			rq.st.memHeld += s.memory.acquire(ctx, int64(n))
+			cancel()
+			b.Write(buf[:n])
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return b.String(), nil
+		}
+		if err != nil {
+			return "", partError(err)
+		}
+	}
+}
+
+func discard(p *multipart.Part) error {
+	if _, err := io.Copy(io.Discard, p); err != nil {
+		return partError(err)
+	}
+	return nil
+}
+
+func partError(err error) error {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return errTooLarge
+	}
+	return errBodyRead
+}
+
+// drainUnread is 2.5 step 4: before a response that comes before the body
+// was read to its end, a body without Content-Length is read and
+// discarded at the same bound. It reports an overflow.
+func (s *Server) drainUnread(st *reqState) bool {
+	if !st.unread || st.mp == nil {
+		return false
+	}
+	st.unread = false
+	st.mp.done = true
+	if p := st.mp.pending; p != nil {
+		st.mp.pending = nil
+		if _, err := io.Copy(io.Discard, p); err != nil {
+			_, over := errors.AsType[*http.MaxBytesError](err)
+			return over
+		}
+	}
+	for {
+		p, err := st.mp.reader.NextRawPart()
+		if err != nil {
+			_, over := errors.AsType[*http.MaxBytesError](err)
+			return over
+		}
+		if _, err := io.Copy(io.Discard, p); err != nil {
+			_, over := errors.AsType[*http.MaxBytesError](err)
+			return over
+		}
+	}
+}
+
+// idleBody ends a multipart read that waits longer than timeout for the
+// client: the timer runs only while a Read is blocked, and when it fires
+// it moves the connection's read deadline into the past, which ends that
+// Read. Outside a Read no deadline is ever set, so the connection's
+// background read after the body is not cut.
+type idleBody struct {
+	io.ReadCloser
+	rc      *http.ResponseController
+	timeout time.Duration
+
+	mu    sync.Mutex
+	timer *time.Timer
+	armed bool
+	fired bool
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	b.arm()
+	n, err := b.ReadCloser.Read(p)
+	b.disarm()
+	if err != nil && b.timedOut() {
+		return n, errBodyRead
+	}
+	return n, err
+}
+
+func (b *idleBody) arm() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.armed = true
+	if b.timer == nil {
+		b.timer = time.AfterFunc(b.timeout, b.fire)
+		return
+	}
+	b.timer.Reset(b.timeout)
+}
+
+func (b *idleBody) disarm() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.armed = false
+	if b.timer != nil {
+		b.timer.Stop()
+	}
+}
+
+func (b *idleBody) fire() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.armed {
+		return
+	}
+	b.fired = true
+	_ = b.rc.SetReadDeadline(time.Unix(1, 0))
+}
+
+func (b *idleBody) timedOut() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.fired
+}

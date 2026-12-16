@@ -15,27 +15,27 @@ tests/Feature/AppSettingModelTest.php	AppSetting	it returns default when setting
 tests/Feature/AppSettingModelTest.php	AppSetting	it returns null when setting does not exist and no default given	go	internal/store.TestAppSettingModel_AppSetting_ReturnsNullWhenSettingDoesNotExistAndNoDefaultGiven	
 tests/Feature/AppSettingModelTest.php	AppSetting	it overwrites an existing setting value	go	internal/store.TestAppSettingModel_AppSetting_OverwritesAnExistingSettingValue	
 tests/Feature/AppSettingModelTest.php	AppSetting	it stores null as a value	go	internal/store.TestAppSettingModel_AppSetting_StoresNullAsAValue	
-tests/Feature/AssetManifestTest.php	asset version	it is 16 lowercase hex characters	pending		3
-tests/Feature/AssetManifestTest.php	asset version	it is stable between calls and between instances	pending		3
-tests/Feature/AssetManifestTest.php	asset version	it hashes each path and its contents in byte order of the paths	pending		3
-tests/Feature/AssetManifestTest.php	asset version	it changes when the content of a file changes	pending		3
-tests/Feature/AssetManifestTest.php	asset version	it changes when a file is added or renamed	pending		3
-tests/Feature/AssetManifestTest.php	asset version	it ignores files that are not stylesheets or scripts	pending		3
-tests/Feature/AssetManifestTest.php	asset lookup	it resolves a scanned file to its place on disk	pending		3
-tests/Feature/AssetManifestTest.php	asset lookup	it resolves nothing that is not in the scanned list	pending		3
-tests/Feature/AssetManifestTest.php	asset lookup	it lists the same files when a folder is given with a trailing slash	pending		3
-tests/Feature/AssetManifestTest.php	asset lookup	it skips links_so a file outside the folders is never listed	pending		3
-tests/Feature/AssetManifestTest.php	asset lookup	it lists the real entry points of the app	pending		3
-tests/Feature/AssetManifestTest.php	asset lookup	it is shared as a singleton	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it serves each file from its versioned address	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it uses a root relative address with the version in the path	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it starts no session and sets no cookie	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it is registered outside the web middleware group	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it keeps serving assets while the app is in maintenance mode	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it does not let an error be cached	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a version that is not the current one	pending		3
-tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a path that is not an asset file	pending		3
-tests/Feature/AssetRouteTest.php	layout asset tags	it links the versioned stylesheet and module script	pending		3
+tests/Feature/AssetManifestTest.php	asset version	it is 16 lowercase hex characters	go	internal/web/static.TestAssetManifest_AssetVersion_Is16LowercaseHexCharacters	
+tests/Feature/AssetManifestTest.php	asset version	it is stable between calls and between instances	go	internal/web/static.TestAssetManifest_AssetVersion_IsStableBetweenCallsAndBetweenInstances	
+tests/Feature/AssetManifestTest.php	asset version	it hashes each path and its contents in byte order of the paths	go	internal/web/static.TestAssetManifest_AssetVersion_HashesEachPathAndItsContentsInByteOrderOfThePaths	
+tests/Feature/AssetManifestTest.php	asset version	it changes when the content of a file changes	go	internal/web/static.TestAssetManifest_AssetVersion_ChangesWhenTheContentOfAFileChanges	
+tests/Feature/AssetManifestTest.php	asset version	it changes when a file is added or renamed	go	internal/web/static.TestAssetManifest_AssetVersion_ChangesWhenAFileIsAddedOrRenamed	
+tests/Feature/AssetManifestTest.php	asset version	it ignores files that are not stylesheets or scripts	go	internal/web/static.TestAssetManifest_AssetVersion_IgnoresFilesThatAreNotStylesheetsOrScripts	
+tests/Feature/AssetManifestTest.php	asset lookup	it resolves a scanned file to its place on disk	go	internal/web/static.TestAssetManifest_AssetLookup_ResolvesAScannedFileToItsPlaceOnDisk	
+tests/Feature/AssetManifestTest.php	asset lookup	it resolves nothing that is not in the scanned list	go	internal/web/static.TestAssetManifest_AssetLookup_ResolvesNothingThatIsNotInTheScannedList	
+tests/Feature/AssetManifestTest.php	asset lookup	it lists the same files when a folder is given with a trailing slash	go	internal/web/static.TestAssetManifest_AssetLookup_ListsTheSameFilesWhenAFolderIsGivenWithATrailingSlash	
+tests/Feature/AssetManifestTest.php	asset lookup	it skips links_so a file outside the folders is never listed	go	internal/web/static.TestAssetManifest_AssetLookup_SkipsLinksSoAFileOutsideTheFoldersIsNeverListed	
+tests/Feature/AssetManifestTest.php	asset lookup	it lists the real entry points of the app	go	internal/web.TestAssetManifest_AssetLookup_ListsTheRealEntryPointsOfTheApp	
+tests/Feature/AssetManifestTest.php	asset lookup	it is shared as a singleton	go	internal/web.TestAssetManifest_AssetLookup_IsSharedAsASingleton	
+tests/Feature/AssetRouteTest.php	asset route	it serves each file from its versioned address	go	internal/web.TestAssetRoute_AssetRoute_ServesEachFileFromItsVersionedAddress	
+tests/Feature/AssetRouteTest.php	asset route	it uses a root relative address with the version in the path	go	internal/web.TestAssetRoute_AssetRoute_UsesARootRelativeAddressWithTheVersionInThePath	
+tests/Feature/AssetRouteTest.php	asset route	it starts no session and sets no cookie	go	internal/web.TestAssetRoute_AssetRoute_StartsNoSessionAndSetsNoCookie	
+tests/Feature/AssetRouteTest.php	asset route	it is registered outside the web middleware group	go	internal/web.TestAssetRoute_AssetRoute_IsRegisteredOutsideTheWebMiddlewareGroup	
+tests/Feature/AssetRouteTest.php	asset route	it keeps serving assets while the app is in maintenance mode	go	internal/web.TestAssetRoute_AssetRoute_KeepsServingAssetsWhileTheAppIsInMaintenanceMode	
+tests/Feature/AssetRouteTest.php	asset route	it does not let an error be cached	go	internal/web.TestAssetRoute_AssetRoute_DoesNotLetAnErrorBeCached	
+tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a version that is not the current one	go	internal/web.TestAssetRoute_AssetRoute_Returns404ForAVersionThatIsNotTheCurrentOne	
+tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a path that is not an asset file	go	internal/web.TestAssetRoute_AssetRoute_Returns404ForAPathThatIsNotAnAssetFile	
+tests/Feature/AssetRouteTest.php	layout asset tags	it links the versioned stylesheet and module script	go	internal/web.TestAssetRoute_LayoutAssetTags_LinksTheVersionedStylesheetAndModuleScript	phase 5: the app-layout case renders the layout directly; switch it to a signed-in GET / when the feed lands
 tests/Feature/Auth/InviteControllerTest.php	show	it renders the form for a usable invite	pending		4
 tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an expired invite	pending		4
 tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an already accepted invite	pending		4
@@ -54,6 +54,7 @@ tests/Feature/AuthTest.php	login	it should set a remember cookie when stay logge
 tests/Feature/AuthTest.php	login	it should not set a remember cookie when stay logged in is unchecked	pending		4
 tests/Feature/AuthTest.php	login	it should reject invalid credentials	pending		4
 tests/Feature/AuthTest.php	login	it should require email and password	pending		4
+tests/Feature/AuthTest.php	login	it should render an empty email field when the old email is an array	go	internal/web.TestAuth_Login_ShouldRenderAnEmptyEmailFieldWhenTheOldEmailIsAnArray	
 tests/Feature/AuthTest.php	login	it should throttle after 5 failed attempts	pending		4
 tests/Feature/AuthTest.php	logout	it should log out an authenticated user	pending		4
 tests/Feature/ChildModelTest.php		it creates a child with a name	pending		5
@@ -149,7 +150,7 @@ tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipelin
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	pending		8
-tests/Feature/CorsTest.php	CORS	it answers a preflight on api_ as any unknown path_without CORS headers	pending		3
+tests/Feature/CorsTest.php	CORS	it answers a preflight on api_ as any unknown path_without CORS headers	go	internal/web.TestCors_CORS_AnswersAPreflightOnApiAsAnyUnknownPathWithoutCORSHeaders	
 tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with a title	pending		5
@@ -190,20 +191,20 @@ tests/Feature/CreateMemoryTest.php	create memory	it succeeds when all clipping r
 tests/Feature/CreateMemoryTest.php	create memory	it shows a global error banner when validation fails	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it does not show the error banner on a fresh create form	pending		5
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	pending		5
-tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes same origin and none	pending		3
-tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses any other value even with a valid token	pending		3
-tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes a cross site request whose Origin is exactly APP_URL	pending		3
-tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses a cross site request whose Origin only matches the Host	pending		3
-tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it answers JSON with the CSRF message	pending		3
-tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it passes an Origin whose host is the Host header	pending		3
-tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it passes an Origin that is exactly APP_URL on another Host	pending		3
-tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it refuses any other Origin even with a valid token	pending		3
-tests/Feature/CsrfTest.php	CSRF	it passes a request with neither header to the token check	pending		3
-tests/Feature/CsrfTest.php	CSRF	it still needs the token when the headers pass	pending		3
-tests/Feature/CsrfTest.php	CSRF	it accepts the token from the X CSRF TOKEN header	pending		3
-tests/Feature/CsrfTest.php	CSRF	it refuses a token sent only in X XSRF TOKEN	pending		3
-tests/Feature/CsrfTest.php	CSRF	it sets no XSRF TOKEN cookie	pending		3
-tests/Feature/CsrfTest.php	CSRF	it lets a GET with cross site headers through	pending		3
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes same origin and none	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesSameOriginAndNone	
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses any other value even with a valid token	go	internal/web.TestCsrf_CSRF_SecFetchSite_RefusesAnyOtherValueEvenWithAValidToken	
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes a cross site request whose Origin is exactly APP_URL	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesACrossSiteRequestWhoseOriginIsExactlyAPPURL	
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses a cross site request whose Origin only matches the Host	go	internal/web.TestCsrf_CSRF_SecFetchSite_RefusesACrossSiteRequestWhoseOriginOnlyMatchesTheHost	
+tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it answers JSON with the CSRF message	go	internal/web.TestCsrf_CSRF_SecFetchSite_AnswersJSONWithTheCSRFMessage	
+tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it passes an Origin whose host is the Host header	go	internal/web.TestCsrf_CSRF_OriginWithoutSecFetchSite_PassesAnOriginWhoseHostIsTheHostHeader	
+tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it passes an Origin that is exactly APP_URL on another Host	go	internal/web.TestCsrf_CSRF_OriginWithoutSecFetchSite_PassesAnOriginThatIsExactlyAPPURLOnAnotherHost	
+tests/Feature/CsrfTest.php	CSRF → Origin without Sec Fetch Site	it refuses any other Origin even with a valid token	go	internal/web.TestCsrf_CSRF_OriginWithoutSecFetchSite_RefusesAnyOtherOriginEvenWithAValidToken	
+tests/Feature/CsrfTest.php	CSRF	it passes a request with neither header to the token check	go	internal/web.TestCsrf_CSRF_PassesARequestWithNeitherHeaderToTheTokenCheck	
+tests/Feature/CsrfTest.php	CSRF	it still needs the token when the headers pass	go	internal/web.TestCsrf_CSRF_StillNeedsTheTokenWhenTheHeadersPass	
+tests/Feature/CsrfTest.php	CSRF	it accepts the token from the X CSRF TOKEN header	go	internal/web.TestCsrf_CSRF_AcceptsTheTokenFromTheXCSRFTOKENHeader	
+tests/Feature/CsrfTest.php	CSRF	it refuses a token sent only in X XSRF TOKEN	go	internal/web.TestCsrf_CSRF_RefusesATokenSentOnlyInXXSRFTOKEN	
+tests/Feature/CsrfTest.php	CSRF	it sets no XSRF TOKEN cookie	go	internal/web.TestCsrf_CSRF_SetsNoXSRFTOKENCookie	
+tests/Feature/CsrfTest.php	CSRF	it lets a GET with cross site headers through	go	internal/web.TestCsrf_CSRF_LetsAGETWithCrossSiteHeadersThrough	
 tests/Feature/DemoModeTest.php	one click demo login	it 404s when the app is not in demo mode	pending		10
 tests/Feature/DemoModeTest.php	one click demo login	it logs in as the demo account and redirects when in demo mode	pending		10
 tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when the demo account is missing	pending		10
@@ -250,18 +251,18 @@ tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it truncates long
 tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes forwarding notice for unknown recipients	pending		10
 tests/Feature/ExampleTest.php		the application redirects guests to login	parity	parity.TestFoundation_GuestOnHomeRedirectsToLogin	
 tests/Feature/ExampleTest.php		the application returns a successful response for authenticated users	parity	parity.TestAuth_SignedInUserGetsHome	
-tests/Feature/FrontendSourceTest.php	script imports	it finds every form of import	pending		3
-tests/Feature/FrontendSourceTest.php	script imports	it uses relative specifiers that end in_js and point at a file	pending		3
-tests/Feature/FrontendSourceTest.php	script imports	it imports every component from the entry script	pending		3
-tests/Feature/FrontendSourceTest.php	stylesheet imports	it points every_import at a file	pending		3
-tests/Feature/FrontendSourceTest.php	stylesheet imports	it imports every stylesheet from the entry stylesheet	pending		3
-tests/Feature/FrontendSourceTest.php	vendor prefixes	it writes the_webkit_twin above every property Safari still needs it for	pending		3
-tests/Feature/FrontendSourceTest.php	removed build tooling	it leaves no mention of axios or vite in the front end	pending		3
-tests/Feature/FrontendSourceTest.php	removed build tooling	it has no vite config	pending		3
-tests/Feature/FrontendSourceTest.php	service worker	it caches the versioned asset path and not the old build path	pending		3
-tests/Feature/FrontendSourceTest.php	service worker	it no longer uses the cache name from the build era_so that cache is dropped	pending		3
-tests/Feature/HealthCheckTest.php	health check	it is disabled by default	pending		3
-tests/Feature/HttpHelperTest.php		it passes the fetch helper tests under Node	pending		3
+tests/Feature/FrontendSourceTest.php	script imports	it finds every form of import	go	tools/syncassets.TestFrontendSource_ScriptImports_FindsEveryFormOfImport	
+tests/Feature/FrontendSourceTest.php	script imports	it uses relative specifiers that end in_js and point at a file	go	tools/syncassets.TestFrontendSource_ScriptImports_UsesRelativeSpecifiersThatEndInJsAndPointAtAFile	
+tests/Feature/FrontendSourceTest.php	script imports	it imports every component from the entry script	go	tools/syncassets.TestFrontendSource_ScriptImports_ImportsEveryComponentFromTheEntryScript	
+tests/Feature/FrontendSourceTest.php	stylesheet imports	it points every_import at a file	go	tools/syncassets.TestFrontendSource_StylesheetImports_PointsEveryImportAtAFile	
+tests/Feature/FrontendSourceTest.php	stylesheet imports	it imports every stylesheet from the entry stylesheet	go	tools/syncassets.TestFrontendSource_StylesheetImports_ImportsEveryStylesheetFromTheEntryStylesheet	
+tests/Feature/FrontendSourceTest.php	vendor prefixes	it writes the_webkit_twin above every property Safari still needs it for	go	tools/syncassets.TestFrontendSource_VendorPrefixes_WritesTheWebkitTwinAboveEveryPropertySafariStillNeedsItFor	
+tests/Feature/FrontendSourceTest.php	removed build tooling	it leaves no mention of axios or vite in the front end	go	tools/syncassets.TestFrontendSource_RemovedBuildTooling_LeavesNoMentionOfAxiosOrViteInTheFrontEnd	
+tests/Feature/FrontendSourceTest.php	removed build tooling	it has no vite config	go	tools/syncassets.TestFrontendSource_RemovedBuildTooling_HasNoViteConfig	
+tests/Feature/FrontendSourceTest.php	service worker	it caches the versioned asset path and not the old build path	go	tools/syncassets.TestFrontendSource_ServiceWorker_CachesTheVersionedAssetPathAndNotTheOldBuildPath	
+tests/Feature/FrontendSourceTest.php	service worker	it no longer uses the cache name from the build era_so that cache is dropped	go	tools/syncassets.TestFrontendSource_ServiceWorker_NoLongerUsesTheCacheNameFromTheBuildEraSoThatCacheIsDropped	
+tests/Feature/HealthCheckTest.php	health check	it is disabled by default	go	internal/web.TestHealthCheck_HealthCheck_IsDisabledByDefault	
+tests/Feature/HttpHelperTest.php		it passes the fetch helper tests under Node	go	tools/syncassets.TestHttpHelper_PassesTheFetchHelperTestsUnderNode	
 tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	pending		10
@@ -382,14 +383,14 @@ tests/Feature/MemoryTaggingTest.php	memory tagging	it displays tags on the memor
 tests/Feature/MemoryTaggingTest.php	memory tagging	it does not show tags label when no tags exist	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it preserves new_tags after validation failure	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it restores a soft deleted tag when submitted as new_tags	pending		5
-tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into the DELETE it names in a urlencoded body	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into PATCH or PUT	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it keeps a POST a POST for any other value	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it reads_ method from a JSON body	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywhere but a string field of a urlencoded or JSON body	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it answers 405 to an overridden method the route does not have	pending		3
-tests/Feature/MethodOverrideTest.php	_method override	it cannot skip the CSRF token with_ method GET	pending		3
+tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into the DELETE it names in a urlencoded body	go	internal/web.TestMethodOverride_MethodOverride_TurnsAPOSTIntoTheDELETEItNamesInAUrlencodedBody	
+tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into PATCH or PUT	go	internal/web.TestMethodOverride_MethodOverride_TurnsAPOSTIntoPATCHOrPUT	
+tests/Feature/MethodOverrideTest.php	_method override	it keeps a POST a POST for any other value	go	internal/web.TestMethodOverride_MethodOverride_KeepsAPOSTAPOSTForAnyOtherValue	
+tests/Feature/MethodOverrideTest.php	_method override	it reads_ method from a JSON body	go	internal/web.TestMethodOverride_MethodOverride_ReadsMethodFromAJSONBody	
+tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywhere but a string field of a urlencoded or JSON body	go	internal/web.TestMethodOverride_MethodOverride_IgnoresMethodAnywhereButAStringFieldOfAUrlencodedOrJSONBody	
+tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	go	internal/web.TestMethodOverride_MethodOverride_OverridesOnlyAPOST	
+tests/Feature/MethodOverrideTest.php	_method override	it answers 405 to an overridden method the route does not have	go	internal/web.TestMethodOverride_MethodOverride_Answers405ToAnOverriddenMethodTheRouteDoesNotHave	
+tests/Feature/MethodOverrideTest.php	_method override	it cannot skip the CSRF token with_ method GET	go	internal/web.TestMethodOverride_MethodOverride_CannotSkipTheCSRFTokenWithMethodGET	
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media does not exist	pending		6
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media is already complete	pending		6
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it rethrows exceptions to allow queue retries	pending		6
@@ -408,23 +409,23 @@ tests/Feature/PublicHttpClientTest.php		it follows a redirect to a public host	p
 tests/Feature/PublicHttpClientTest.php		it stops at a redirect to a non public host_even when the caller turns redirects on	pending		8
 tests/Feature/PublicHttpClientTest.php		it tries every address the host resolves to_not only the last	pending		8
 tests/Feature/PublicHttpClientTest.php		it ignores a proxy set by the caller	pending		8
-tests/Feature/PwaTest.php	PWA manifest	it returns valid JSON with correct content type	pending		3
-tests/Feature/PwaTest.php	PWA manifest	it uses app name from config	pending		3
-tests/Feature/PwaTest.php	PWA manifest	it includes required manifest fields	pending		3
-tests/Feature/PwaTest.php	PWA manifest	it includes all four icon entries	pending		3
-tests/Feature/PwaTest.php	PWA offline page	it is accessible without authentication	pending		3
-tests/Feature/PwaTest.php	PWA offline page	it includes a reload button	pending		3
-tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the authenticated layout	pending		3
-tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the public layout	pending		3
-tests/Feature/PwaTest.php	PWA static assets	it serves the service worker file	pending		3
-tests/Feature/PwaTest.php	PWA static assets	it serves favicon svg	pending		3
-tests/Feature/PwaTest.php	PWA static assets	it serves apple touch icon png	pending		3
-tests/Feature/PwaTest.php	PWA static assets	it serves all manifest icons	pending		3
-tests/Feature/RedirectBackTest.php	redirect back	it goes to a same origin Referer	pending		3
-tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL when the Referer is not same origin	pending		3
-tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL without a Referer	pending		3
-tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a same origin Referer or a previous URL	pending		3
-tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	pending		3
+tests/Feature/PwaTest.php	PWA manifest	it returns valid JSON with correct content type	go	internal/web.TestPwa_PWAManifest_ReturnsValidJSONWithCorrectContentType	
+tests/Feature/PwaTest.php	PWA manifest	it uses app name from config	go	internal/web.TestPwa_PWAManifest_UsesAppNameFromConfig	
+tests/Feature/PwaTest.php	PWA manifest	it includes required manifest fields	go	internal/web.TestPwa_PWAManifest_IncludesRequiredManifestFields	
+tests/Feature/PwaTest.php	PWA manifest	it includes all four icon entries	go	internal/web.TestPwa_PWAManifest_IncludesAllFourIconEntries	
+tests/Feature/PwaTest.php	PWA offline page	it is accessible without authentication	go	internal/web.TestPwa_PWAOfflinePage_IsAccessibleWithoutAuthentication	
+tests/Feature/PwaTest.php	PWA offline page	it includes a reload button	go	internal/web.TestPwa_PWAOfflinePage_IncludesAReloadButton	
+tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the authenticated layout	go	internal/web.TestPwa_PWAMetaTags_IncludesPWAMetaTagsInTheAuthenticatedLayout	phase 5: renders the app layout directly; switch to a signed-in GET / when the feed lands
+tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the public layout	go	internal/web.TestPwa_PWAMetaTags_IncludesPWAMetaTagsInThePublicLayout	
+tests/Feature/PwaTest.php	PWA static assets	it serves the service worker file	go	internal/web.TestPwa_PWAStaticAssets_ServesTheServiceWorkerFile	
+tests/Feature/PwaTest.php	PWA static assets	it serves favicon svg	go	internal/web.TestPwa_PWAStaticAssets_ServesFaviconSvg	
+tests/Feature/PwaTest.php	PWA static assets	it serves apple touch icon png	go	internal/web.TestPwa_PWAStaticAssets_ServesAppleTouchIconPng	
+tests/Feature/PwaTest.php	PWA static assets	it serves all manifest icons	go	internal/web.TestPwa_PWAStaticAssets_ServesAllManifestIcons	
+tests/Feature/RedirectBackTest.php	redirect back	it goes to a same origin Referer	go	internal/web.TestRedirectBack_RedirectBack_GoesToASameOriginReferer	
+tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL when the Referer is not same origin	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheSessionPreviousURLWhenTheRefererIsNotSameOrigin	
+tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL without a Referer	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheSessionPreviousURLWithoutAReferer	
+tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a same origin Referer or a previous URL	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheRootWithoutASameOriginRefererOrAPreviousURL	
+tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	go	internal/web.TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly	
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8
@@ -488,11 +489,11 @@ tests/Feature/SearchServiceTest.php	filters without query	it filters by type web
 tests/Feature/SearchServiceTest.php	filters without query	it combines type filters with OR logic	pending		7
 tests/Feature/SearchServiceTest.php	query combined with filters	it intersects fts match with eloquent filters	pending		7
 tests/Feature/SearchServiceTest.php	pagination	it paginates results	pending		7
-tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on all responses	pending		3
-tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on guest responses	pending		3
-tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	pending		3
-tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Referrer Policy	pending		3
-tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Permissions Policy	pending		3
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on all responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnAllResponses	phase 5: requests /offline and a 404 signed in; add the signed-in GET / when the feed lands
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on guest responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnGuestResponses	
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXFrameOptionsDENY	
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Referrer Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsReferrerPolicy	
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Permissions Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsPermissionsPolicy	
 tests/Feature/Seeders/DatabaseSeederTest.php		it seeds all related data	pending		10
 tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated web clippings	pending		10
 tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated tags	pending		10

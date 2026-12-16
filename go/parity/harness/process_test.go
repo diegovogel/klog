@@ -119,8 +119,8 @@ func TestInstance_EachTestTalksToItsOwnServer(t *testing.T) {
 		}
 		c := inst.NewClient(t)
 		r := c.Get("/robots.txt?from=" + port)
-		if inst.Target == TargetGo && r.Status != http.StatusNotFound {
-			t.Errorf("empty Go server answered %d", r.Status)
+		if r.Status != http.StatusOK {
+			t.Errorf("%s: /robots.txt answered %d", inst.BaseURL, r.Status)
 		}
 	}
 	if inst := a; inst.Target == TargetPHP {

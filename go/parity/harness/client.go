@@ -315,6 +315,17 @@ func (c *Client) Do(req *http.Request) *Response {
 	return &Response{Status: resp.StatusCode, Header: resp.Header, Body: string(body), base: c.inst.BaseURL}
 }
 
+// Cookies are the cookies this browser holds for the instance. A test that
+// sends a request with another Host header adds them itself: the client
+// picks cookies by the Host header, as a browser on that host would.
+func (c *Client) Cookies() []*http.Cookie {
+	u, err := url.Parse(c.inst.BaseURL)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return c.http.Jar.Cookies(u)
+}
+
 func cloneValues(v url.Values) url.Values {
 	out := url.Values{}
 	for k, vs := range v {

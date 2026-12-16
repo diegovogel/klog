@@ -491,6 +491,8 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - An authenticator code can be used twice within its 90 seconds.
 - There is no Content-Security-Policy header. The inline `onclick` handlers have to move first.
 - Transparent areas of HEIC and AVIF photos turn black.
+- A `Range` request past the end of a file answers 416 with an empty body but a `Content-Length` of the whole
+  file (Symfony's `BinaryFileResponse`).
 
 ### Found in PHP, fixed there first
 

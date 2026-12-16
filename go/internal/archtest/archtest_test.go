@@ -67,14 +67,24 @@ func parseModule(t *testing.T) []goFile {
 }
 
 // packageOf is the table's name for a file: internal/store/x.go is
-// "store", parity/harness/x.go is "parity/harness".
+// "store", parity/harness/x.go is "parity/harness". A nested package with a
+// row of its own (ownRow) keeps its two-level name.
 func packageOf(rel string) string {
 	parts := strings.Split(rel, "/")
 	if parts[0] == "internal" && len(parts) > 2 {
+		if len(parts) > 3 && ownRow[parts[1]+"/"+parts[2]] {
+			return parts[1] + "/" + parts[2]
+		}
 		return parts[1]
 	}
 	return parts[0] + "/" + parts[1]
 }
+
+// ownRow are the nested packages the import table gives a row of their own
+// instead of counting them as their parent: web/static, the asset manifest
+// and BinaryFileResponse port, which media (phase 6) serves files with and
+// so must be importable without web (architecture 1).
+var ownRow = map[string]bool{"web/static": true}
 
 func imports(f goFile) []string {
 	var out []string
@@ -92,7 +102,10 @@ func internalImport(path string) string {
 	if !ok {
 		return ""
 	}
-	name, _, _ := strings.Cut(rest, "/")
+	name, sub, _ := strings.Cut(rest, "/")
+	if sub, _, _ = strings.Cut(sub, "/"); ownRow[name+"/"+sub] {
+		return name + "/" + sub
+	}
 	return name
 }
 
@@ -122,13 +135,16 @@ var table = map[string]rule{
 	"jobs":      {only: []string{"store"}},
 	"app":       {not: []string{"web", "cli", "importer", "testkit"}},
 	"web":       {not: []string{"cli", "importer", "seed"}},
-	"seed":      {not: []string{"web", "cli", "importer", "app"}},
-	"importer":  {not: []string{"web", "cli", "seed", "app"}},
-	"cli":       {},
-	"testkit":   {not: []string{"cli", "importer"}},
-	"storetest": {not: []string{"web", "cli"}},
-	"archtest":  {},
-	"cmd/klog":  {only: []string{"cli"}},
+	// Only web's embedded trees, in its tests: Go refuses the cycle web
+	// itself would make.
+	"web/static": {only: []string{"web"}},
+	"seed":       {not: []string{"web", "cli", "importer", "app"}},
+	"importer":   {not: []string{"web", "cli", "seed", "app"}},
+	"cli":        {},
+	"testkit":    {not: []string{"cli", "importer"}},
+	"storetest":  {not: []string{"web", "cli"}},
+	"archtest":   {},
+	"cmd/klog":   {only: []string{"cli"}},
 }
 
 func TestImports_FollowTheTable(t *testing.T) {
@@ -153,6 +169,21 @@ func TestImports_FollowTheTable(t *testing.T) {
 				t.Errorf("%s imports %s, which %s must not import", f.path, name, f.pkg)
 			}
 		}
+	}
+}
+
+// TestImports_WebStaticHasItsOwnRow: media (phase 6) serves files with
+// web/static, so the table names it apart from web (architecture 1).
+func TestImports_WebStaticHasItsOwnRow(t *testing.T) {
+	static := internalImport(module + "/internal/web/static")
+	if static != "web/static" || packageOf("internal/web/static/manifest.go") != "web/static" {
+		t.Errorf("web/static is counted as %q", static)
+	}
+	if got := internalImport(module + "/internal/web/assets"); got != "web" {
+		t.Errorf("web/assets is counted as %q, want web", got)
+	}
+	if slices.Contains(table["media"].not, static) || !slices.Contains(table["media"].not, "web") {
+		t.Error("media must be able to import web/static and not web")
 	}
 }
 
@@ -220,7 +251,7 @@ var confinedCalls = map[string][]string{
 // the path-based os file functions in the packages that reach the data
 // folder only through its *os.Root (architecture 9.1, 9.2).
 var forbiddenCalls = func() map[string][]string {
-	rooted := []string{"web", "memories", "media", "clippings", "jobs", "auth", "session", "mail"}
+	rooted := []string{"web", "web/static", "memories", "media", "clippings", "jobs", "auth", "session", "mail"}
 	m := map[string][]string{}
 	for _, fn := range []string{"Open", "Create", "OpenFile", "Remove", "RemoveAll", "Rename", "WriteFile", "MkdirAll", "Mkdir", "ReadFile", "Link", "Symlink", "Chmod", "Truncate", "ReadDir", "Lstat", "Stat"} {
 		m["os."+fn] = rooted
@@ -624,14 +655,191 @@ func TestSQL_StoreQueriesAreConstants(t *testing.T) {
 	}
 }
 
+// nestedPackages are the folders allowed one level deeper, under their
+// parent package, which the import table counts them as (but for ownRow):
+// web's embedded files (templates, assets, public) and its file-serving
+// helpers (static).
+// go:embed cannot reach outside a package's folder, so each embedded tree
+// is its own package beside the files it embeds.
+var nestedPackages = map[string][]string{
+	"web": {"static", "templates", "assets", "public"},
+}
+
 // TestPackages_OneLevelUnderInternal: every application package is a
-// folder directly under internal/ (architecture 1, 18). packageOf folds a
-// deeper folder into its parent, so one would escape the import table.
+// folder directly under internal/ (architecture 1, 18), but for
+// nestedPackages. packageOf folds a deeper folder into its parent, so one
+// would escape the import table.
 func TestPackages_OneLevelUnderInternal(t *testing.T) {
 	for _, f := range parseModule(t) {
-		if parts := strings.Split(f.path, "/"); parts[0] == "internal" && len(parts) > 3 {
-			t.Errorf("%s: packages sit one level under internal/, not in internal/%s", f.path, strings.Join(parts[1:len(parts)-1], "/"))
+		parts := strings.Split(f.path, "/")
+		if parts[0] != "internal" || len(parts) <= 3 {
+			continue
 		}
+		if len(parts) == 4 && slices.Contains(nestedPackages[parts[1]], parts[2]) {
+			continue
+		}
+		t.Errorf("%s: packages sit one level under internal/, not in internal/%s", f.path, strings.Join(parts[1:len(parts)-1], "/"))
+	}
+}
+
+// TestRoutes_LiteralsOnlyInRoutesFile: production code writes a web.Route
+// literal only in internal/web/routes.go, so the table is one file
+// (architecture 2.1, 2.9). Tests add rows of their own.
+func TestRoutes_LiteralsOnlyInRoutesFile(t *testing.T) {
+	isRoute := func(f goFile, e ast.Expr) bool {
+		switch e := e.(type) {
+		case *ast.Ident:
+			return f.path == "internal/web/"+filepath.Base(f.path) && e.Name == "Route"
+		case *ast.SelectorExpr:
+			x, ok := e.X.(*ast.Ident)
+			return ok && x.Name == "web" && e.Sel.Name == "Route"
+		}
+		return false
+	}
+	for _, f := range parseModule(t) {
+		if f.test || f.path == "internal/web/routes.go" {
+			continue
+		}
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			lit, ok := n.(*ast.CompositeLit)
+			if !ok || lit.Type == nil {
+				return true
+			}
+			typ := lit.Type
+			if arr, ok := typ.(*ast.ArrayType); ok {
+				typ = arr.Elt
+			}
+			if isRoute(f, typ) {
+				t.Errorf("%s: a Route literal at %v; the route table lives in internal/web/routes.go", f.path, f.fset.Position(lit.Pos()))
+			}
+			return true
+		})
+	}
+}
+
+// TestRouter_MuxOnlyInRouterFile: the ServeMux is built and given its
+// patterns only in internal/web/router.go (architecture 2.9), so every
+// pattern comes from the route table. Production code never uses the
+// default mux. go/parser has no types, so the server's mux field is
+// checked by name: outside router.go it is only assigned from buildMux or
+// asked Handler and ServeHTTP (2.2 steps 9 and 10), so no alias of it can
+// reach Handle.
+func TestRouter_MuxOnlyInRouterFile(t *testing.T) {
+	for _, f := range parseModule(t) {
+		if f.test {
+			continue
+		}
+		local := ""
+		for _, imp := range f.ast.Imports {
+			if p, _ := strconv.Unquote(imp.Path.Value); p == "net/http" {
+				local = "http"
+				if imp.Name != nil {
+					local = imp.Name.Name
+				}
+			}
+		}
+		inRouter := f.path == "internal/web/router.go"
+		allowed := map[*ast.SelectorExpr]bool{}
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if inner, ok := n.X.(*ast.SelectorExpr); ok && (n.Sel.Name == "Handler" || n.Sel.Name == "ServeHTTP") {
+					allowed[inner] = true
+				}
+			case *ast.AssignStmt:
+				if len(n.Lhs) == 1 && len(n.Rhs) == 1 {
+					if call, ok := n.Rhs[0].(*ast.CallExpr); ok && strings.HasSuffix(exprName(call.Fun), ".buildMux") {
+						if lhs, ok := n.Lhs[0].(*ast.SelectorExpr); ok {
+							allowed[lhs] = true
+						}
+					}
+				}
+			}
+			return true
+		})
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pos := f.fset.Position(sel.Pos())
+			if x, ok := sel.X.(*ast.Ident); ok && local != "" && x.Name == local {
+				switch sel.Sel.Name {
+				case "Handle", "HandleFunc", "DefaultServeMux":
+					t.Errorf("%s: http.%s at %v; routes go through the table and router.go's mux", f.path, sel.Sel.Name, pos)
+				case "NewServeMux":
+					if !inRouter {
+						t.Errorf("%s: http.NewServeMux at %v; only internal/web/router.go builds the mux", f.path, pos)
+					}
+				}
+				return true
+			}
+			if inRouter {
+				return true
+			}
+			if sel.Sel.Name == "mux" && !allowed[sel] {
+				t.Errorf("%s: %s at %v; outside router.go the mux is only asked Handler and ServeHTTP", f.path, exprName(sel), pos)
+			}
+			if (sel.Sel.Name == "Handle" || sel.Sel.Name == "HandleFunc") && strings.Contains(strings.ToLower(exprName(sel.X)), "mux") {
+				t.Errorf("%s: %s.%s at %v; only internal/web/router.go registers patterns", f.path, exprName(sel.X), sel.Sel.Name, pos)
+			}
+			return true
+		})
+	}
+}
+
+// exprName is a selector chain as written (s.mux), or "".
+func exprName(e ast.Expr) string {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return e.Name
+	case *ast.SelectorExpr:
+		return exprName(e.X) + "." + e.Sel.Name
+	}
+	return ""
+}
+
+// TestDemo_Usages: demo mode is one value, demo.Policy (architecture 15).
+// Only app builds it and only app and web hold it; config's Demo block is
+// read only by config, demo and app, which hands it to demo.New.
+func TestDemo_Usages(t *testing.T) {
+	holders := []string{"demo", "app", "web"}
+	readers := []string{"config", "demo", "app"}
+	for _, f := range parseModule(t) {
+		if f.test || slices.Contains(testSupport, f.pkg) {
+			continue
+		}
+		local := ""
+		for _, imp := range f.ast.Imports {
+			if p, _ := strconv.Unquote(imp.Path.Value); p == module+"/internal/demo" {
+				local = "demo"
+				if imp.Name != nil {
+					local = imp.Name.Name
+				}
+				if !slices.Contains(holders, f.pkg) {
+					t.Errorf("%s imports demo; only %v hold the policy", f.path, holders)
+				}
+			}
+		}
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pos := f.fset.Position(sel.Pos())
+			if x, ok := sel.X.(*ast.Ident); ok && local != "" && x.Name == local && sel.Sel.Name == "New" && f.pkg != "app" {
+				t.Errorf("%s: demo.New at %v; only app builds the policy", f.path, pos)
+			}
+			if sel.Sel.Name != "Demo" || slices.Contains(readers, f.pkg) {
+				return true
+			}
+			name := exprName(sel.X)
+			last := strings.ToLower(name[strings.LastIndex(name, ".")+1:])
+			if last == "config" || last == "cfg" {
+				t.Errorf("%s: %s.Demo at %v; ask demo.Policy instead", f.path, name, pos)
+			}
+			return true
+		})
 	}
 }
 

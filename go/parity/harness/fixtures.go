@@ -22,7 +22,7 @@ type Fixtures interface {
 }
 
 // ErrGoFixtures is what every Go-target fixture call returns in phase 2.
-var ErrGoFixtures = errors.New("fixtures on the Go target: not implemented until phase 3")
+var ErrGoFixtures = errors.New("fixtures on the Go target: not implemented until phase 4")
 
 // User is a user fixture. Zero values give an active member without 2FA.
 type User struct {
@@ -54,7 +54,8 @@ type Tag struct {
 	Slug string
 }
 
-// goWriter is the Go-schema writer. Phase 3 implements it.
+// goWriter is the Go-schema writer. Phase 4, the first phase whose parity
+// tests need Go fixtures, implements it.
 type goWriter struct{}
 
 func (goWriter) CreateUser(User) (int64, error)        { return 0, ErrGoFixtures }

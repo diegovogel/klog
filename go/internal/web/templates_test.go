@@ -1,0 +1,235 @@
+package web_test
+
+import (
+	"html/template"
+	"io/fs"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/diegovogel/klog/internal/testkit"
+	"github.com/diegovogel/klog/internal/validate"
+	"github.com/diegovogel/klog/internal/web"
+	"github.com/diegovogel/klog/internal/web/templates"
+)
+
+// pageModels are a zero and a full view model for every page (3.6). A
+// page with no entry fails TestTemplates_ParseAll.
+func pageModels(s *web.Server) map[string][2]any {
+	var e validate.Errors
+	e.Add("email", "The email field is required.")
+	e.Add("password", "The password field is required.")
+	var old validate.Input
+	old.Set("email", validate.StringValue("a@example.test"))
+	old.Set("remember", validate.StringValue("1"))
+	page := web.Page{
+		AppName: "Klog", Title: "Title", Locale: "en", CSRF: "token", Assets: s.Assets(),
+		Demo:   web.DemoView{On: true},
+		Flash:  web.FlashView{Status: "status", Success: "success", Error: "error"},
+		Errors: web.NewErrorsView(e),
+		Old:    web.NewOldView(old),
+	}
+	out := map[string][2]any{
+		"auth/login":      {web.LoginPage{}, web.LoginPage{Page: page, DemoLoginAvailable: true, DemoEmail: "demo@example.test", DemoPassword: "pw"}},
+		"offline":         {web.OfflinePage{}, web.OfflinePage{Page: page}},
+		"health-up":       {web.HealthPage{}, web.HealthPage{AppName: "Klog", Exception: true, RenderedMs: 3}},
+		"errors/fallback": {web.ErrorPage{}, web.ErrorPage{Code: 400, Title: "Bad Request", Message: "message"}},
+	}
+	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503", "minimal"} {
+		out["errors/"+code] = [2]any{web.ErrorPage{}, web.ErrorPage{Code: 500, Title: "Title", Message: "message"}}
+	}
+	return out
+}
+
+// TestTemplates_ParseAll: every page loads and executes with a zero and a
+// full view model (3.6).
+func TestTemplates_ParseAll(t *testing.T) {
+	s := server(t, testkit.New(t))
+	v, err := web.NewViews(templates.FS, s.FuncMap())
+	if err != nil {
+		t.Fatal(err)
+	}
+	models := pageModels(s)
+	err = fs.WalkDir(templates.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".tmpl") || strings.HasPrefix(p, "components/") {
+			return err
+		}
+		name := strings.TrimSuffix(p, ".tmpl")
+		if !v.Has(name) {
+			t.Errorf("page %s was not loaded", p)
+		}
+		m, ok := models[name]
+		if !ok {
+			t.Errorf("page %s has no zero and full view model in pageModels", name)
+			return nil
+		}
+		for i, data := range m {
+			if _, err := v.Bytes(name, data); err != nil {
+				t.Errorf("%s with the %s model: %v", name, []string{"zero", "full"}[i], err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"auth/login", "offline", "health-up", "errors/404", "errors/419", "errors/fallback"} {
+		if !v.Has(want) {
+			t.Errorf("no page %s", want)
+		}
+	}
+}
+
+const hostile = `<script>alert("x")</script>' onmouseover='x`
+
+func TestTemplates_EscapeEveryField(t *testing.T) {
+	s := server(t, testkit.New(t))
+	var e validate.Errors
+	e.Add("email", hostile)
+	e.Add("password", hostile)
+	var old validate.Input
+	old.Set("email", validate.StringValue(hostile))
+	page := web.Page{
+		AppName: hostile, Title: hostile, Locale: hostile, CSRF: hostile, Assets: s.Assets(),
+		Demo:   web.DemoView{On: true},
+		Flash:  web.FlashView{Status: hostile, Success: hostile, Error: hostile},
+		Errors: web.NewErrorsView(e),
+		Old:    web.NewOldView(old),
+	}
+	renders := map[string]any{
+		"auth/login":                web.LoginPage{Page: page, DemoLoginAvailable: true, DemoEmail: hostile, DemoPassword: hostile},
+		"offline":                   web.OfflinePage{Page: page},
+		"health-up":                 web.HealthPage{AppName: hostile, Exception: true, RenderedMs: 3},
+		"components/layouts/app":    page,
+		"components/layouts/public": page,
+		"components/demo-banner":    page,
+		"components/layouts/assets": page,
+		"errors/fallback":           web.ErrorPage{Code: 400, Title: hostile, Message: hostile},
+	}
+	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503"} {
+		renders["errors/"+code] = web.ErrorPage{Code: 500, Title: hostile, Message: hostile}
+	}
+	for name, data := range renders {
+		b, err := s.Render(name, data)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if strings.Contains(string(b), "<script>alert") || strings.Contains(string(b), "' onmouseover='") {
+			t.Errorf("%s prints a field unescaped", name)
+		}
+	}
+}
+
+var rawTypes = []reflect.Type{
+	reflect.TypeFor[template.HTML](), reflect.TypeFor[template.HTMLAttr](), reflect.TypeFor[template.JS](),
+	reflect.TypeFor[template.JSStr](), reflect.TypeFor[template.CSS](), reflect.TypeFor[template.URL](),
+	reflect.TypeFor[template.Srcset](),
+}
+
+func TestViewModels_NoRawHTMLFields(t *testing.T) {
+	seen := map[reflect.Type]bool{}
+	var walk func(path string, ty reflect.Type)
+	walk = func(path string, ty reflect.Type) {
+		if seen[ty] {
+			return
+		}
+		seen[ty] = true
+		if slices.Contains(rawTypes, ty) {
+			t.Errorf("%s is %s: trusted markup is only sanitize.HTML", path, ty)
+			return
+		}
+		switch ty.Kind() {
+		case reflect.Struct:
+			for f := range ty.Fields() {
+				walk(path+"."+f.Name, f.Type)
+			}
+		case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+			walk(path+"[]", ty.Elem())
+		}
+	}
+	for _, v := range []any{web.Page{}, web.LoginPage{}, web.OfflinePage{}, web.ErrorPage{}, web.HealthPage{}} {
+		ty := reflect.TypeOf(v)
+		walk(ty.Name(), ty)
+	}
+}
+
+func TestTemplateFuncs_MatchContract(t *testing.T) {
+	s := server(t, testkit.New(t))
+	got, want := s.FuncMap(), templates.Funcs()
+	if !slices.Equal(slices.Sorted(mapsKeys(got)), slices.Sorted(mapsKeys(want))) {
+		t.Fatalf("keys %v, contract %v", slices.Sorted(mapsKeys(got)), slices.Sorted(mapsKeys(want)))
+	}
+	for k := range want {
+		if g, w := reflect.TypeOf(got[k]), reflect.TypeOf(want[k]); g != w {
+			t.Errorf("%s is %v, contract %v", k, g, w)
+		}
+	}
+}
+
+func mapsKeys(m template.FuncMap) func(func(string) bool) {
+	return func(yield func(string) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+func TestTemplateFuncs_Behavior(t *testing.T) {
+	s := server(t, testkit.New(t))
+	f := s.FuncMap()
+	route := f["route"].(func(string, ...any) (string, error))
+	if p, err := route("settings.users.role.update", 7); err != nil || p != "/settings/users/7/role" {
+		t.Errorf("route: %q %v", p, err)
+	}
+	if _, err := route("nope"); err == nil {
+		t.Error("an unknown route name renders")
+	}
+	if _, err := route("settings.users.role.update"); err == nil {
+		t.Error("a missing parameter renders")
+	}
+	var in validate.Input
+	in.Set("remember", validate.Value{Kind: validate.KindBool, Bool: true})
+	in.Set("email", validate.StringValue("a@b.c"))
+	old := web.NewOldView(in)
+	oldFn := f["old"].(func(any, string, ...string) string)
+	if oldFn(old, "remember") != "1" || oldFn(old, "email") != "a@b.c" || oldFn(old, "missing", "dflt") != "dflt" {
+		t.Error("old")
+	}
+	if f["plural"].(func(string, int) string)("memory", 2) != "memories" || f["plural"].(func(string, int) string)("tag", 1) != "tag" {
+		t.Error("plural")
+	}
+	if f["ucfirst"].(func(string) string)("élan") != "élan" || f["ucfirst"].(func(string) string)("abc") != "Abc" {
+		t.Error("ucfirst")
+	}
+}
+
+func TestExpectsJSON_SameAsPHP(t *testing.T) {
+	var g struct {
+		Cases []struct {
+			Headers     map[string]string
+			ExpectsJSON bool `json:"expects_json"`
+			WantsJSON   bool `json:"wants_json"`
+		}
+	}
+	golden(t, "expects_json.json", &g)
+	if len(g.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range g.Cases {
+		r := httptest.NewRequest("GET", "/", nil)
+		for k, v := range c.Headers {
+			r.Header.Set(k, v)
+		}
+		if got := web.ExpectsJSON(r); got != c.ExpectsJSON {
+			t.Errorf("%q: expectsJson %v, PHP %v", c.Headers, got, c.ExpectsJSON)
+		}
+		if got := web.WantsJSON(r); got != c.WantsJSON {
+			t.Errorf("%q: wantsJson %v, PHP %v", c.Headers, got, c.WantsJSON)
+		}
+	}
+}

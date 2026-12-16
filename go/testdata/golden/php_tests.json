@@ -15,7 +15,7 @@
       "tests/Feature/Auth/InviteControllerTest.php": "9d86963006628fec75dfff75ae4119ca70392f586c193c2b065f0a1afd0ea537",
       "tests/Feature/Auth/LoginDeactivatedUserTest.php": "04dfedd6b1725a19c12ebc617e05a8defa2c01f61caf1b4b34e98476e252a18c",
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "689c7972be5b906c161821b1c58ef6d94c35afd4c16fc4c3c521bf07cc9d5c7a",
-      "tests/Feature/AuthTest.php": "bba6e96761fd64403f64f586b69fb0637301c32c847891841222db9a0c3da251",
+      "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "ca5835e1016f8b3cf03264af310f8fcc08443f51b22997077c7ba905e04defc7",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "1fa5e104cc4f4904c145b379091d41a8c7e4270e9520f0a738e0fc3bd67bcb9e",
@@ -410,6 +410,11 @@
       "file": "tests/Feature/AuthTest.php",
       "describe": "login",
       "it": "it should require email and password"
+    },
+    {
+      "file": "tests/Feature/AuthTest.php",
+      "describe": "login",
+      "it": "it should render an empty email field when the old email is an array"
     },
     {
       "file": "tests/Feature/AuthTest.php",

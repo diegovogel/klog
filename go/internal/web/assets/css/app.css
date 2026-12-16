@@ -1,0 +1,21 @@
+@import "pico.min.css";
+@import "variables.css";
+@import "layout.css";
+@import "header-footer.css";
+
+/* Views */
+@import "views/login.css";
+@import "views/feed.css";
+@import "views/search.css";
+@import "views/create-memory.css";
+@import "views/settings.css";
+
+/* Components */
+@import "components/demo-banner.css";
+@import "components/memory-card.css";
+@import "components/rich-editor.css";
+@import "components/media-upload.css";
+@import "components/media-capture.css";
+@import "components/web-clippings.css";
+@import "components/child-selector.css";
+@import "components/tag-input.css";

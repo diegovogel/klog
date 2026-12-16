@@ -1,0 +1,15 @@
+# What the parity suite tolerates between the PHP and Go apps (architecture
+# 0 and 13.7): normalizations of values that differ by nature, transport-level
+# cases a proxy answers in front of both apps, and races between parallel
+# requests (D18 to D20, D35, D37), where a case asserts the invariant only.
+# A behavior difference never gets a row: it is a planned difference or
+# waits for its PHP fix. The harness reads this file (harness.Allowlisted and
+# harness.SkipAllowlisted); a skipped case names its row id.
+#
+# kind	id	reason
+normalization	percent-escape-malformed	D36: Cloudflare answers a malformed percent escape such as /%zz with its own 400 in front of both sites (and nginx answers it before proxying), so it never reaches either app; Laravel's 404 page and net/http's plain-text 400 are never seen in production. Transport-level: the case is skipped
+normalization	csrf-token	Each session has its own random token; tests read it from the page (the _token field) and never compare its value
+normalization	session-cookie-value	The session cookie is klog-session on PHP (config/session.php: Str::slug(APP_NAME).'-session') and klog_session on Go (architecture 5.1), a cookie-name normalization (13.7). Laravel encrypts the session id into the value and Go writes its own id, so tests compare neither the name nor the value, only the attributes
+normalization	location-absolute	Laravel redirects to absolute URLs built from the request host, Go to paths; Response.Location compares the path and query (architecture 2.8)
+normalization	asset-last-modified	Last-Modified of assets is the file's time on PHP and the binary's on Go (architecture 3.5); tests never compare it
+normalization	health-render-time	The /up page prints how long the response took ("Response rendered in Nms."); tests compare the page around that number

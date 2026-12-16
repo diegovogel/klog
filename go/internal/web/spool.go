@@ -1,0 +1,90 @@
+package web
+
+import (
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"os"
+
+	"github.com/diegovogel/klog/internal/validate"
+)
+
+// spoolRoot is the folder under the data root's tmp/ where requests spool
+// file parts, one folder per request (2.5 step 3, 9.2).
+const spoolRoot = "http"
+
+// errPartTooLarge is PHP's UPLOAD_ERR_INI_SIZE: the part was over
+// KLOG_UPLOAD_PART_MAX_SIZE and its bytes were discarded.
+var errPartTooLarge = errors.New("the file exceeds the upload size limit")
+
+// spoolPart writes a file part to tmp/http/<request id>/<n>.part through
+// the data root. A part over the part limit is discarded and its file
+// holds the failed upload, as PHP keeps the field.
+func (s *Server) spoolPart(rq *Request, p *multipart.Part, field, filename string) (*validate.UploadedFile, error) {
+	st := rq.st
+	f := &validate.UploadedFile{Field: field, ClientName: filename, ClientType: p.Header.Get("Content-Type")}
+	if st.spoolDir == "" {
+		id := make([]byte, 16)
+		if _, err := io.ReadFull(s.d.Rand, id); err != nil {
+			return nil, fmt.Errorf("web: spool id: %w", err)
+		}
+		dir := spoolRoot + "/" + hex.EncodeToString(id)
+		if err := s.d.Data.MkdirAll("tmp/"+dir, 0o700); err != nil {
+			return nil, fmt.Errorf("web: spool folder: %w", err)
+		}
+		st.spoolDir = dir
+	}
+	name := fmt.Sprintf("%s/%d.part", st.spoolDir, st.mp.fileParts)
+	out, err := s.d.Data.OpenFile("tmp/"+name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("web: spool file: %w", err)
+	}
+	limit := s.d.Config.Uploads.PartMaxSize
+	head := &headWriter{}
+	n, copyErr := io.Copy(out, io.TeeReader(io.LimitReader(p, limit+1), head))
+	closeErr := out.Close()
+	if copyErr != nil {
+		_ = s.d.Data.Remove("tmp/" + name)
+		return nil, partError(copyErr)
+	}
+	if closeErr != nil {
+		_ = s.d.Data.Remove("tmp/" + name)
+		return nil, fmt.Errorf("web: spool file: %w", closeErr)
+	}
+	if n > limit {
+		_ = s.d.Data.Remove("tmp/" + name)
+		if err := discard(p); err != nil {
+			return nil, err
+		}
+		f.Err = errPartTooLarge
+		return f, nil
+	}
+	f.Size, f.Head, f.SpoolName = n, head.b, name
+	return f, nil
+}
+
+// headWriter keeps the first 512 bytes written to it.
+type headWriter struct{ b []byte }
+
+func (h *headWriter) Write(p []byte) (int, error) {
+	if room := 512 - len(h.b); room > 0 {
+		h.b = append(h.b, p[:min(room, len(p))]...)
+	}
+	return len(p), nil
+}
+
+// removeSpool deletes the request's spool folder.
+func (s *Server) removeSpool(st *reqState) {
+	if st.spoolDir == "" {
+		return
+	}
+	if err := s.d.Data.RemoveAll("tmp/" + st.spoolDir); err != nil {
+		s.d.Logger.Warn("removing a request's spool folder", "folder", st.spoolDir, "error", err.Error())
+	}
+	st.spoolDir = ""
+	for _, f := range st.files {
+		f.SpoolName = ""
+	}
+}

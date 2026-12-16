@@ -1,0 +1,57 @@
+package web
+
+import (
+	"net/http"
+
+	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/validate"
+)
+
+// showLogin is LoginController::showLoginForm. The one-click demo login is
+// offered only once the active demo account exists.
+func (s *Server) showLogin(w http.ResponseWriter, rq *Request) error {
+	page := LoginPage{Page: s.page(rq, "")}
+	if s.d.Demo.On() {
+		email, password := s.d.Demo.LoginAccount()
+		u, ok, err := store.UserByEmail(rq.R.Context(), s.d.DB.Read(), email)
+		if err != nil {
+			return err
+		}
+		if ok && !u.DeactivatedAt.Valid {
+			page.DemoLoginAvailable, page.DemoEmail, page.DemoPassword = true, email, password
+		}
+	}
+	return s.render(w, rq, http.StatusOK, "auth/login", page)
+}
+
+// loginForm is LoginRequest's validated input.
+type loginForm struct {
+	Email, Password string
+	Remember        bool
+}
+
+// parseLogin is LoginRequest::rules.
+func parseLogin(in validate.Input) (loginForm, error) {
+	v := validate.New(in)
+	v.Field("email", validate.Required, validate.String, validate.Email)
+	v.Field("password", validate.Required, validate.String)
+	v.Field("remember", validate.Sometimes)
+	if v.Fails() {
+		return loginForm{}, &ValidationError{Bag: "default", Errors: v.Errors(), Input: in}
+	}
+	email, _ := in.String("email")
+	password, _ := in.String("password")
+	f := loginForm{Email: email, Password: password}
+	if r, ok := in.Get("remember"); ok {
+		f.Remember = phpTruthy(r)
+	}
+	return f, nil
+}
+
+// login is LoginController::login. Authentication is phase 4.
+func (s *Server) login(_ http.ResponseWriter, rq *Request) error {
+	if _, err := parseLogin(rq.Input); err != nil {
+		return err
+	}
+	return ErrNotPorted
+}
