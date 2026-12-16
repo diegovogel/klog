@@ -46,16 +46,18 @@ func (s *Server) clientIP(r *http.Request) (netip.Addr, bool) {
 	chain = append(chain, peer.String())
 	var lastUntrusted, firstTrusted netip.Addr
 	for _, e := range chain {
-		if i := strings.IndexByte(e, '.'); i > 0 {
-			if j := strings.IndexByte(e, ':'); j > 0 {
-				e = e[:j]
-			}
-		} else if strings.HasPrefix(e, "[") {
+		// Brackets first, then an IPv4 :port only when the element has
+		// exactly one colon, as Symfony does: an IPv6 address with an
+		// embedded IPv4 one ("2001:db8::198.51.100.7") is kept, and
+		// "198.51.100.7:1:2" stays invalid rather than becoming an address.
+		if strings.HasPrefix(e, "[") {
 			if j := strings.IndexByte(e[1:], ']'); j >= 0 {
 				e = e[1 : j+1]
 			} else if len(e) >= 2 {
 				e = e[1 : len(e)-1]
 			}
+		} else if strings.IndexByte(e, '.') > 0 && strings.Count(e, ":") == 1 {
+			e = e[:strings.IndexByte(e, ':')]
 		}
 		a, err := netip.ParseAddr(e)
 		if err != nil || a.Zone() != "" {

@@ -41,11 +41,10 @@ func parseLogin(in validate.Input) (loginForm, error) {
 	}
 	email, _ := in.String("email")
 	password, _ := in.String("password")
-	f := loginForm{Email: email, Password: password}
-	if r, ok := in.Get("remember"); ok {
-		f.Remember = phpTruthy(r)
-	}
-	return f, nil
+	// $this->boolean('remember'): filter_var's boolean, not PHP truthiness
+	// (the login page's old('remember') checkbox uses truthiness).
+	r, _ := in.Get("remember")
+	return loginForm{Email: email, Password: password, Remember: validate.FilterBool(r)}, nil
 }
 
 // login is LoginController::login. Authentication is phase 4.

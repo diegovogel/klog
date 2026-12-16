@@ -50,6 +50,12 @@ func ParseLogin(in validate.Input) error {
 	return err
 }
 
+// ParseLoginRemember is the remember flag parseLogin reads from in.
+func ParseLoginRemember(in validate.Input) (bool, error) {
+	f, err := parseLogin(in)
+	return f.Remember, err
+}
+
 // NewErrorsView wraps an error bag as the views see it.
 func NewErrorsView(e validate.Errors) ErrorsView { return ErrorsView{e: e} }
 

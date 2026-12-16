@@ -219,6 +219,31 @@ func filterInt(s string) bool {
 	return err == nil
 }
 
+// FilterBool is filter_var($value, FILTER_VALIDATE_BOOLEAN), which is what
+// Laravel's $request->boolean() returns: true only for "1", "true", "on" or
+// "yes" in any ASCII case once " \t\r\v\n" is trimmed from both ends, and so
+// for true, 1 and a float that prints as "1". Everything else is false,
+// arrays included (filter_var's default FILTER_REQUIRE_SCALAR). It is not
+// PHP's truthiness: "false", "2" and ["1"] are false here.
+func FilterBool(v Value) bool {
+	switch v.Kind {
+	case KindString, KindNumber, KindBool:
+	default:
+		return false
+	}
+	s := []byte(strings.Trim(phpString(v), " \t\r\v\n"))
+	for i, c := range s {
+		if c >= 'A' && c <= 'Z' {
+			s[i] = c + 'a' - 'A'
+		}
+	}
+	switch string(s) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
 // bigNumber is Brick\Math's BigNumber::of: an integer, a decimal, a number
 // with an exponent, or a rational "a/b".
 func bigNumber(s string) (*big.Rat, bool) {

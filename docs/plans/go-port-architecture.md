@@ -550,7 +550,8 @@ form, sent as a browser sends it, is never spooled before the gates:
 nginx is a reverse proxy, so `RemoteAddr` is loopback. `KLOG_TRUSTED_PROXIES` (default `127.0.0.1/32,::1/128`)
 applies in every mode. Client IP: if the direct peer is not trusted, it is the peer. Otherwise as Symfony's
 `Request::getClientIps` (`normalizeAndFilterClientIps`): strip a port from each `X-Forwarded-For` entry
-(`[v6]:port`, `v4:port`), drop entries that are not IP addresses, append the peer, then walk from the right,
+(brackets and anything after them from `[v6]:port`; `:port` from `v4:port` only when the entry has exactly one
+colon, so `v4:1:2` stays invalid), drop entries that are not IP addresses, append the peer, then walk from the right,
 skipping trusted addresses; the first untrusted address wins, and when every entry is trusted the leftmost
 trusted one is used. `*`, `0.0.0.0/0` and `::/0` refuse to start. The demo behind Cloudflare adds Cloudflare's
 ranges to the setting; nginx appends (2.7), so nothing is lost.
@@ -2112,6 +2113,7 @@ regenerating (skipped when the PHP tree is gone after cutover; the goldens stay 
 | `qr.json` | otpauth URIs as google2fa's `getQRCodeUrl` writes them, from short ones up to the longest case (a 255-character email and a 60-character `KLOG_APP_NAME`), each with the version and module matrix PHP's QR library picks at level L; Go's `QRMatrix` must give the same (3.3) |
 | `input_shape.json` | PHP's parsed array (`parse_str` and `$_POST`) for a corpus of urlencoded bodies, multipart text parts and query strings: nested, string-keyed, appended and out-of-order indices, a scalar replaced by an array and back, mangled names, nesting past 64 (2.4) |
 | `feed_order.json` | PHP's feed pages over memories that share a `memory_date`, mixed with other dates and inserted out of date order; pins the tie order (4.2) |
+| `filter_bool.json` | `filter_var(..., FILTER_VALIDATE_BOOLEAN)`, which is `$request->boolean()` (login's `remember`), for form values, JSON literals and requests through the two input middleware |
 | `assets.json`, `schema.json`, `media_headers.json`, `mimetypes.json`, `url_check.json`, `throttle_keys.json`, `php_tests.json` | As named |
 
 ### 13.6 Required named tests

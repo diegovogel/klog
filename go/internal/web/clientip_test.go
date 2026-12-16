@@ -31,6 +31,14 @@ func TestClientIP_SymfonyRules(t *testing.T) {
 		{"an IPv4 port is stripped", "127.0.0.1:1", []string{"198.51.100.7:4444"}, "", "198.51.100.7", false},
 		{"an IPv6 port and brackets are stripped", "127.0.0.1:1", []string{"[2001:db8::1]:4444"}, "", "2001:db8::1", false},
 		{"bracketed IPv6 without a port", "127.0.0.1:1", []string{"[2001:db8::2]"}, "", "2001:db8::2", false},
+		// The next five are Symfony's getClientIp for the same header (PHP 8.5):
+		// an IPv4 port is stripped only when the element has exactly one colon,
+		// and brackets are handled before that.
+		{"IPv4 with two colons is not an address", "127.0.0.1:1", []string{"203.0.113.9, 198.51.100.7:1:2"}, "", "203.0.113.9", false},
+		{"an IPv6 address with an embedded IPv4 one is kept", "127.0.0.1:1", []string{"203.0.113.9, 2001:db8::198.51.100.7"}, "", "2001:db8::c633:6407", false},
+		{"a bracketed IPv4-mapped address with a port", "127.0.0.1:1", []string{"203.0.113.9, [::ffff:198.51.100.7]:4444"}, "", "::ffff:198.51.100.7", false},
+		{"an IPv4 address with an empty port", "127.0.0.1:1", []string{"203.0.113.9, 198.51.100.7:"}, "", "198.51.100.7", false},
+		{"an unclosed bracket drops the last character", "127.0.0.1:1", []string{"203.0.113.9, [2001:db8::4"}, "", "2001:db8::", false},
 		{"invalid entries are dropped", "127.0.0.1:1", []string{"198.51.100.7, garbage, fe80::1%eth0"}, "", "198.51.100.7", false},
 		{"all trusted: the leftmost trusted entry", "127.0.0.1:1", []string{"10.0.0.2, 10.0.0.3"}, "", "10.0.0.2", false},
 		{"an IPv4-mapped peer is trusted", "[::ffff:127.0.0.1]:1", []string{"198.51.100.7"}, "", "198.51.100.7", false},

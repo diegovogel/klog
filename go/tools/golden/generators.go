@@ -94,6 +94,15 @@ var generators = []generator{
 		packages: []string{"laravel/framework", "symfony/http-foundation"},
 	},
 	{
+		file:   "filter_bool.json",
+		script: "filter_bool.php",
+		// filter_var is PHP's; Request::boolean and the two input
+		// middleware are the framework's, and bootstrap/app.php decides
+		// that both middleware run.
+		sources:  globs("bootstrap/app.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	{
 		file:   "input_shape.json",
 		script: "input_shape.php",
 		// PHP itself parses the query and body (php -S runs the

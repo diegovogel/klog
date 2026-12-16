@@ -191,3 +191,49 @@ func TestValidation_LoginForm(t *testing.T) {
 		})
 	}
 }
+
+// TestLogin_RememberIsRequestBoolean: LoginRequest reads the flag with
+// $this->boolean('remember'), filter_var's boolean (filter_bool.json has
+// PHP's answers), so values PHP's truthiness would take as true are false.
+func TestLogin_RememberIsRequestBoolean(t *testing.T) {
+	const creds = "email=a%40example.com&password=secret"
+	for _, c := range []struct {
+		body string
+		json bool
+		want bool
+	}{
+		{creds, false, false},
+		{creds + "&remember=on", false, true},
+		{creds + "&remember=1", false, true},
+		{creds + "&remember=+YES+", false, true},
+		{creds + "&remember=false", false, false},
+		{creds + "&remember=off", false, false},
+		{creds + "&remember=2", false, false},
+		{creds + "&remember=", false, false},
+		{creds + "&remember[]=1", false, false},
+		{`{"email":"a@example.com","password":"secret","remember":true}`, true, true},
+		{`{"email":"a@example.com","password":"secret","remember":1.0}`, true, true},
+		{`{"email":"a@example.com","password":"secret","remember":2}`, true, false},
+		{`{"email":"a@example.com","password":"secret","remember":"false"}`, true, false},
+		{`{"email":"a@example.com","password":"secret","remember":[1]}`, true, false},
+	} {
+		t.Run(c.body, func(t *testing.T) {
+			var in validate.Input
+			if c.json {
+				in = validate.ParseJSON([]byte(c.body))
+			} else {
+				var err error
+				if in, err = validate.ParseForm([]byte(c.body), validate.DefaultLimits); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := web.ParseLoginRemember(validate.Clean(in))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Errorf("remember %v, want %v", got, c.want)
+			}
+		})
+	}
+}
