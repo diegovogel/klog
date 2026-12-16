@@ -53,15 +53,26 @@ func runUser(ctx context.Context, env *environment, args []string) error {
 // userCommand runs one user subcommand against an open app.
 func userCommand(ctx context.Context, a *app.App, stdio IO, name string, operands []string) error {
 	p := newPrompter(ctx, stdio)
+	var err error
 	switch name {
 	case "create":
-		return userCreate(ctx, a, p)
+		err = userCreate(ctx, a, p)
 	case "reset-password":
-		return userResetPassword(ctx, a, p)
+		err = userResetPassword(ctx, a, p)
 	case "change-role":
-		return userChangeRole(ctx, a, stdio.Out, operands[0], operands[1])
+		err = userChangeRole(ctx, a, stdio.Out, operands[0], operands[1])
+	default:
+		return errUsage
 	}
-	return errUsage
+	// What the hashed cast and the INSERT throw in PHP (Laravel's
+	// "Bcrypt hashing not supported.", "Could not verify the hashed value's
+	// configuration.", SQLite's NOT NULL) ends the command as PHP's
+	// exception does.
+	var notNull auth.NotNullError
+	if errors.Is(err, auth.ErrNulByte) || errors.Is(err, auth.ErrHashConfig) || errors.As(err, &notNull) {
+		return thrown(err.Error())
+	}
+	return err
 }
 
 // failure is a command's refusal: PHP's $this->error line, printed as it is
@@ -72,7 +83,8 @@ type failure string
 func (f failure) Error() string { return string(f) }
 
 // thrown is what PHP ends with an exception rather than a refusal: printed
-// as it is on stderr, where Symfony renders an uncaught exception, with
+// as it is on stdout, where Laravel's console kernel renders an uncaught
+// exception (on the command's output, not Symfony's error output), with
 // exit status 1.
 type thrown string
 
@@ -111,14 +123,8 @@ func userCreate(ctx context.Context, a *app.App, p *prompter) error {
 	if err != nil {
 		return err
 	}
-	// $this->ask and $this->secret answer null to an empty line, and
-	// users.name and users.password are NOT NULL: PHP's insert fails here.
-	if err := notNull(name, "name"); err != nil {
-		return err
-	}
-	if err := notNull(password, "password"); err != nil {
-		return err
-	}
+	// An empty name or password is PHP's null: CreateUser refuses it after
+	// the hashed cast, with SQLite's NOT NULL words, as PHP's insert fails.
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Name: name, Email: email, Password: password, Role: store.UserRole(role)}); err != nil {
 		return err
 	}
@@ -175,8 +181,11 @@ func userResetPassword(ctx context.Context, a *app.App, p *prompter) error {
 	if password != confirmation {
 		return failure("Passwords do not match.")
 	}
-	if err := notNull(password, "password"); err != nil {
-		return err
+	// PHP passes the null of an empty answer to changePassword(string), a
+	// TypeError (exit 1, nothing written); Go says it with the NOT NULL
+	// line of user create.
+	if password == "" {
+		return auth.NotNullError{Column: "password"}
 	}
 	if err := a.Auth.ResetPassword(ctx, u.ID, password); err != nil {
 		return err
@@ -214,15 +223,6 @@ func userChangeRole(ctx context.Context, a *app.App, out io.Writer, email, roleV
 	return nil
 }
 
-// notNull refuses what PHP stores as NULL in a NOT NULL column, with
-// SQLite's own words.
-func notNull(v, column string) error {
-	if v == "" {
-		return thrown("NOT NULL constraint failed: users." + column)
-	}
-	return nil
-}
-
 // errAborted is Symfony's MissingInputException: the input ended before an
 // answer.
 var errAborted = thrown("Aborted.")
@@ -231,11 +231,20 @@ var errAborted = thrown("Aborted.")
 // answer, trimmed as PHP's trim() trims, an empty line meaning the default.
 // A password is read with the terminal's echo off when stdin is one, and as
 // a plain line otherwise (architecture 12).
+//
+// The end of the input follows PHP's feof: a read that finds nothing at all
+// is "Aborted." and marks the input ended, and every later read answers an
+// empty line without a word. So a password question never aborts (Laravel's
+// secret falls back to a plain read, which then answers empty), a question
+// after the input ended takes its default, and the role question at the
+// end of the input takes its default (QuestionHelper::ask falls back to it)
+// unless a value was refused before, whose refusal then ends the command.
 type prompter struct {
 	ctx   context.Context
 	in    *bufio.Reader
 	out   io.Writer
 	stdio IO
+	ended bool
 }
 
 func newPrompter(ctx context.Context, stdio IO) *prompter {
@@ -252,30 +261,49 @@ func (p *prompter) ask(label string) (string, error) {
 func (p *prompter) secret(label string) (string, error) {
 	fmt.Fprintf(p.out, "%s: ", label)
 	if p.stdio.IsTerminal == nil || !p.stdio.IsTerminal() {
-		return p.line()
+		return p.hidden()
 	}
 	f, ok := p.stdio.In.(interface{ Fd() uintptr })
 	if !ok {
-		return p.line()
+		return p.hidden()
 	}
 	restore, err := echoOff(f.Fd())
 	if err != nil {
 		return "", err
 	}
 	defer restore()
-	v, err := p.line()
+	v, err := p.hidden()
 	// The Enter that ended the line was not echoed.
 	fmt.Fprintln(p.out)
 	return v, err
 }
 
+// hidden reads a password: the end of the input is an empty answer, not
+// "Aborted.", as Laravel's secret (hidden fallback on) reads it.
+func (p *prompter) hidden() (string, error) {
+	v, err := p.line()
+	if errors.Is(err, errAborted) {
+		return "", nil
+	}
+	return v, err
+}
+
 // choice is $this->choice(label, options, default): an option's value or its
 // index, or an empty line for the default. Anything else is refused with
-// Symfony's message and asked again, until the input ends.
+// Symfony's message and asked again. When the input ends, the last refusal
+// ends the command, or with none the default is the answer
+// (QuestionHelper::validateAttempts and ask).
 func (p *prompter) choice(label string, options []string, def string) (string, error) {
+	var refused error
 	for {
 		fmt.Fprintf(p.out, "%s (%s) [%s]: ", label, strings.Join(options, ", "), def)
 		v, err := p.line()
+		if errors.Is(err, errAborted) {
+			if refused != nil {
+				return "", refused
+			}
+			return def, nil
+		}
 		if err != nil {
 			return "", err
 		}
@@ -290,13 +318,17 @@ func (p *prompter) choice(label string, options []string, def string) (string, e
 		}
 		// SymfonyStyle writes the error block to the command's output,
 		// stdout.
-		fmt.Fprintf(p.out, "Value \"%s\" is invalid\n", v)
+		refused = thrown(fmt.Sprintf("Value \"%s\" is invalid", v))
+		fmt.Fprintln(p.out, refused)
 	}
 }
 
 // line reads one answer. Reading stops when the context ends (SIGINT), so
 // the caller's deferred echo restore runs.
 func (p *prompter) line() (string, error) {
+	if p.ended {
+		return "", nil
+	}
 	type result struct {
 		s   string
 		err error
@@ -310,10 +342,12 @@ func (p *prompter) line() (string, error) {
 	case <-p.ctx.Done():
 		return "", p.ctx.Err()
 	case r := <-done:
-		if r.err != nil && (!errors.Is(r.err, io.EOF) || r.s == "") {
-			if errors.Is(r.err, io.EOF) {
+		if errors.Is(r.err, io.EOF) {
+			p.ended = true
+			if r.s == "" {
 				return "", errAborted
 			}
+		} else if r.err != nil {
 			return "", r.err
 		}
 		return strings.Trim(r.s, phpTrimSet), nil

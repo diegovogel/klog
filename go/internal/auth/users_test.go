@@ -390,6 +390,35 @@ func TestCreateUser_HashesThroughTheCast(t *testing.T) {
 	}
 }
 
+// An empty name or password is PHP's null: the hashed cast (which skips a
+// null password) comes first, then the INSERT's NOT NULL failure, name
+// before password, and nothing is written.
+func TestCreateUser_NullNameOrPasswordInPHPsOrder(t *testing.T) {
+	e := coreSetup(t)
+	ctx := context.Background()
+	for _, c := range []struct {
+		name, password string
+		want           error
+	}{
+		{"", "a\x00b", auth.ErrNulByte},
+		{"", "$2y$10$" + strings.Repeat("a", 53), auth.ErrHashConfig},
+		{"", "secret123", auth.NotNullError{Column: "name"}},
+		{"", "", auth.NotNullError{Column: "name"}},
+		{"x", "", auth.NotNullError{Column: "password"}},
+	} {
+		_, err := e.svc.CreateUser(ctx, auth.NewUser{Name: c.name, Email: "n@example.com", Password: c.password})
+		if !errors.Is(err, c.want) {
+			t.Errorf("name %q, password %q: %v, want %v", c.name, c.password, err, c.want)
+		}
+	}
+	if _, ok, _ := store.UserByEmail(ctx, e.db.Read(), "n@example.com"); ok {
+		t.Fatal("a refused create wrote a user")
+	}
+	if got := (auth.NotNullError{Column: "name"}).Error(); got != "NOT NULL constraint failed: users.name" {
+		t.Errorf("message %q", got)
+	}
+}
+
 func TestResetPassword_RevokesEveryDevice(t *testing.T) {
 	e := coreSetup(t)
 	ctx := context.Background()

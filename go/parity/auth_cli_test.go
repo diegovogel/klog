@@ -124,3 +124,36 @@ func TestAuth_ChangeRoleLastAdmin(t *testing.T) {
 		t.Errorf("roles %s", got)
 	}
 }
+
+// The end of the input, and what PHP ends with an exception: both on stdout
+// with exit 1, as artisan's console kernel renders it, and nothing written.
+// PHP also reports each exception (the log and the error mail), which Go's
+// CLI does from phase 10, so the quiet check is off.
+func TestAuth_UserCreateEndOfInputAndExceptions(t *testing.T) {
+	harness.GoFrom(t, 4)
+	t.Parallel()
+	app := harness.New(t, harness.Options{ErrorsExpected: true})
+
+	out, errOut, code := app.CommandInput(answerLines("Jane", "j1@example.test", "secret123", "secret123"), "user:create")
+	wantCommand(t, "role at the end of the input", out, errOut, code, 0, "User j1@example.test created.")
+	if got := app.SQL("SELECT role FROM users WHERE email = 'j1@example.test'"); got != "member" {
+		t.Errorf("role at the end of the input: %q", got)
+	}
+
+	users := app.SQL("SELECT count(*) FROM users")
+	for _, c := range []struct{ step, stdin, line string }{
+		{"nothing for the name", "", "Aborted."},
+		{"refused roles, then the end", answerLines("Jane", "j2@example.test", "s", "s", "x", "y"), `Value "y" is invalid`},
+		{"confirmation at the end", answerLines("Jane", "j3@example.test", "secret123"), "Passwords do not match."},
+		{"passwords at the end", answerLines("Jane", "j4@example.test"), "NOT NULL constraint failed: users.password"},
+		{"empty name", answerLines("", "j5@example.test", "secret123", "secret123", ""), "NOT NULL constraint failed: users.name"},
+		{"NUL byte", answerLines("Jane", "j6@example.test", "a\x00b", "a\x00b", ""), "Bcrypt hashing not supported."},
+		{"unterminated name", "Jane", "The email field is required."},
+	} {
+		out, errOut, code := app.CommandInput(c.stdin, "user:create")
+		wantCommand(t, c.step, out, errOut, code, 1, c.line)
+	}
+	if got := app.SQL("SELECT count(*) FROM users"); got != users {
+		t.Errorf("a refused create wrote a user: %s users, was %s", got, users)
+	}
+}

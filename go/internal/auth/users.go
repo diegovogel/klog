@@ -23,16 +23,35 @@ type NewUser struct {
 	Role                  store.UserRole
 }
 
+// NotNullError is SQLite's refusal of User::create when the name or the
+// password is null: `klog user create` passes "" where PHP's ask and secret
+// answer null to an empty line.
+type NotNullError struct{ Column string }
+
+func (e NotNullError) Error() string { return "NOT NULL constraint failed: users." + e.Column }
+
 // CreateUser is User::create: the password goes through the hashed cast
 // before the Write, then the row is inserted and read back. A taken email
-// fails on users_email_unique (store.DB.IsUnique).
+// fails on users_email_unique (store.DB.IsUnique). An empty Name or Password
+// is PHP's null: the cast skips a null password and runs when create()
+// fills the attributes, so a hashing error comes before the INSERT's NOT
+// NULL failure, which names the first null column (name, then password).
 func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error) {
-	hash, err := s.castHashed(in.Password)
-	if err != nil {
-		return store.User{}, err
+	var hash string
+	if in.Password != "" {
+		var err error
+		if hash, err = s.castHashed(in.Password); err != nil {
+			return store.User{}, err
+		}
+	}
+	if in.Name == "" {
+		return store.User{}, NotNullError{"name"}
+	}
+	if in.Password == "" {
+		return store.User{}, NotNullError{"password"}
 	}
 	var u store.User
-	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
+	err := s.o.DB.Write(ctx, func(tx *store.Tx) error {
 		id, err := store.InsertUser(tx.Context(), tx, store.NewUserRow{Name: in.Name, Email: in.Email, Password: hash, Role: in.Role}, s.o.Now())
 		if err != nil {
 			return err

@@ -56,12 +56,13 @@ func wantRun(t *testing.T, code int, out, errOut string, wantCode int, wantLine 
 	}
 }
 
-// wantThrown checks exit 1 with wantLine on stderr, where Symfony renders
-// an exception PHP does not catch.
+// wantThrown checks exit 1 with wantLine ending stdout and nothing on
+// stderr: Laravel's console kernel renders an exception PHP does not catch
+// on the command's output.
 func wantThrown(t *testing.T, code int, out, errOut string, wantLine string) {
 	t.Helper()
-	if code != 1 || !strings.Contains(errOut, wantLine+"\n") {
-		t.Errorf("exit %d, out %q, err %q; want the line %q on stderr", code, out, errOut, wantLine)
+	if code != 1 || !strings.HasSuffix(out, wantLine+"\n") || errOut != "" {
+		t.Errorf("exit %d, out %q, err %q; want the line %q last on stdout", code, out, errOut, wantLine)
 	}
 }
 
@@ -253,7 +254,7 @@ func TestUserCreate_AnswersAsSymfonyReadsThem(t *testing.T) {
 	code, out, errOut := userRun(t, a, answers("  Jane Doe\t", " jane@example.com ", " secret123 ", "secret123", "wizard", "0"), "create")
 	wantRun(t, code, out, errOut, 0, "User jane@example.com created.")
 	if !strings.Contains(out, `Value "wizard" is invalid`) {
-		t.Errorf("no refusal of the bad choice: %q", errOut)
+		t.Errorf("no refusal of the bad choice: %q", out)
 	}
 	u, _ := userByEmail(t, a, "jane@example.com")
 	if u.Name != "Jane Doe" || u.Role != store.RoleAdmin || !a.Auth().CheckPassword(u, "secret123") {
@@ -295,9 +296,7 @@ func TestUserResetPassword_NulByteAndLongPasswords(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "jane@example.com", store.RoleMember, testkit.Password("original"))
 	code, out, errOut := userRun(t, a, answers("jane@example.com", "new\x00pass", "new\x00pass"), "reset-password")
-	if code != 1 || !strings.Contains(errOut, "Bcrypt hashing not supported.") {
-		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
-	}
+	wantThrown(t, code, out, errOut, "Bcrypt hashing not supported.")
 	if got := a.User(t, u.ID); got.SessionEpoch != 0 || !a.Auth().CheckPassword(got, "original") {
 		t.Errorf("the failed reset wrote the row: %+v", got)
 	}
@@ -341,6 +340,77 @@ func TestUser_ThroughMain(t *testing.T) {
 	if code := Main(context.Background(), []string{"user", "change-role", "a@b.c", "admin"},
 		IO{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &errOut2, Env: env2}); code != 1 || !strings.Contains(errOut2.String(), "klog user:") {
 		t.Errorf("no database: exit %d, %q", code, errOut2.String())
+	}
+}
+
+// The end of the input as PHP reads it (checked against artisan with piped
+// stdin): a question that finds nothing at all is "Aborted.", a password
+// question is an empty answer instead, every question after that is empty
+// too, and the role question takes its default unless a value was refused
+// before, whose refusal then ends the command.
+func TestUserCreate_EndOfInputAsPHPReadsIt(t *testing.T) {
+	a := testkit.New(t)
+
+	// The role question at the end: the default, member.
+	code, out, errOut := userRun(t, a, answers("Jane", "j1@example.com", "secret123", "secret123"), "create")
+	wantRun(t, code, out, errOut, 0, "User j1@example.com created.")
+	if u, _ := userByEmail(t, a, "j1@example.com"); u.Role != store.RoleMember {
+		t.Errorf("role %q", u.Role)
+	}
+	// A last line without its newline is still an answer.
+	code, out, errOut = userRun(t, a, "Jane\nj2@example.com\nsecret123\nsecret123\nadmin", "create")
+	wantRun(t, code, out, errOut, 0, "User j2@example.com created.")
+	if u, _ := userByEmail(t, a, "j2@example.com"); u.Role != store.RoleAdmin {
+		t.Errorf("role %q", u.Role)
+	}
+	// Refused values, then the end: the last refusal, not "Aborted.".
+	code, out, errOut = userRun(t, a, answers("Jane", "j3@example.com", "secret123", "secret123", "x", "y"), "create")
+	wantThrown(t, code, out, errOut, `Value "y" is invalid`)
+	// A refused value on an unterminated last line: the read that follows
+	// finds the input ended, an empty answer, so the default.
+	code, out, errOut = userRun(t, a, "Jane\nj4@example.com\nsecret123\nsecret123\nx", "create")
+	wantRun(t, code, out, errOut, 0, "User j4@example.com created.")
+	// The confirmation at the end is empty: the passwords differ.
+	code, out, errOut = userRun(t, a, answers("Jane", "j5@example.com", "secret123"), "create")
+	wantRun(t, code, out, errOut, 1, "Passwords do not match.")
+	// Both passwords at the end: empty, so they match, the role takes its
+	// default and the insert fails on the null password.
+	code, out, errOut = userRun(t, a, answers("Jane", "j6@example.com"), "create")
+	wantThrown(t, code, out, errOut, "NOT NULL constraint failed: users.password")
+	// A name on an unterminated line ends the input: the email is empty.
+	code, out, errOut = userRun(t, a, "Jane", "create")
+	wantRun(t, code, out, errOut, 1, "The email field is required.")
+	// Nothing at all for the name.
+	code, out, errOut = userRun(t, a, "", "create")
+	wantThrown(t, code, out, errOut, "Aborted.")
+
+	for _, email := range []string{"j3@example.com", "j5@example.com", "j6@example.com"} {
+		if _, ok := userByEmail(t, a, email); ok {
+			t.Errorf("%s was created", email)
+		}
+	}
+}
+
+// What PHP throws while creating, in its order: the hashed cast before the
+// NOT NULL of the insert, name before password; printed on stdout.
+func TestUserCreate_ThrownInPHPsOrder(t *testing.T) {
+	a := testkit.New(t)
+	code, out, errOut := userRun(t, a, answers("", "j1@example.com", "a\x00b", "a\x00b", ""), "create")
+	wantThrown(t, code, out, errOut, "Bcrypt hashing not supported.")
+	code, out, errOut = userRun(t, a, answers("", "j1@example.com", "", "", ""), "create")
+	wantThrown(t, code, out, errOut, "NOT NULL constraint failed: users.name")
+	costly := "$2y$31$" + strings.Repeat("a", 53)
+	code, out, errOut = userRun(t, a, answers("Jane", "j1@example.com", costly, costly, ""), "create")
+	wantThrown(t, code, out, errOut, "Could not verify the hashed value's configuration.")
+	if _, ok := userByEmail(t, a, "j1@example.com"); ok {
+		t.Error("a refused create wrote the user")
+	}
+
+	u := a.CreateUser(t, "jane@example.com", store.RoleMember, testkit.Password("original"))
+	code, out, errOut = userRun(t, a, answers("jane@example.com"), "reset-password")
+	wantThrown(t, code, out, errOut, "NOT NULL constraint failed: users.password")
+	if got := a.User(t, u.ID); got.SessionEpoch != 0 || !a.Auth().CheckPassword(got, "original") {
+		t.Errorf("the failed reset wrote the row: %+v", got)
 	}
 }
 

@@ -101,8 +101,9 @@ func Main(ctx context.Context, args []string, stdio IO) int {
 }
 
 // exitCode reports a command's error and returns its exit code. A failure
-// (a PHP command's own refusal) is printed as it is on stdio.Out, a thrown
-// as it is on stdio.Err, anything else on stdio.Err after the command name.
+// (a PHP command's own refusal) and a thrown (what PHP ends with an
+// exception) are printed as they are on stdio.Out, where artisan prints
+// both; anything else on stdio.Err after the command name.
 func exitCode(stdio IO, name string, err error) int {
 	var refused failure
 	var ended thrown
@@ -116,7 +117,7 @@ func exitCode(stdio IO, name string, err error) int {
 		fmt.Fprintln(stdio.Out, refused)
 		return 1
 	case errors.As(err, &ended):
-		fmt.Fprintln(stdio.Err, ended)
+		fmt.Fprintln(stdio.Out, ended)
 		return 1
 	default:
 		fmt.Fprintf(stdio.Err, "klog %s: %v\n", name, err)
