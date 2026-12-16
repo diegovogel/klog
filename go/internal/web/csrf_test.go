@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/testkit"
 )
 
@@ -175,4 +176,36 @@ func TestCsrf_TokenMustBeAString(t *testing.T) {
 	r := cl.Request(http.MethodPost, "/login", strings.NewReader(string(body)))
 	r.Header.Set("Content-Type", "application/json")
 	cl.Do(r).Status(419)
+}
+
+// An IPv6 Host and an IPv6 KLOG_URL keep their brackets in the Origin
+// check: parse_url's host and Go's url.Parse both write [::1], so the
+// trusted origin is http://[::1]:8000 as PHP builds APP_URL's.
+func TestCsrf_IPv6HostsKeepTheirBrackets(t *testing.T) {
+	ipv6URL := testkit.WithConfig(func(c *config.Config) {
+		u, err := url.Parse("http://[::1]:8000")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.URL = u
+	})
+	for _, c := range []struct {
+		name, host, site, origin string
+		want                     int
+	}{
+		{"the Host header's own address", "[::1]:8000", "", "http://[::1]:8000", http.StatusFound},
+		{"another address on the Host header", "[::1]:8000", "", "http://[::2]:8000", 419},
+		{"KLOG_URL across sites", "klog.example", "cross-site", "http://[::1]:8000", http.StatusFound},
+		{"KLOG_URL without its port", "klog.example", "cross-site", "http://[::1]", 419},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cl := testkit.New(t, ipv6URL).Client(t)
+			cl.Token()
+			header := map[string]string{"Origin": c.origin}
+			if c.site != "" {
+				header["Sec-Fetch-Site"] = c.site
+			}
+			postLogin(t, cl, c.host, header, "valid").Status(c.want)
+		})
+	}
 }

@@ -762,3 +762,48 @@ func TestMultipart_PartWithoutADispositionIsSkipped(t *testing.T) {
 		})
 	}
 }
+
+// TestMultipart_BoundaryAsPHPFindsIt: rfc1867.c finds the boundary by
+// searching the Content-Type for "boundary" and taking what follows the
+// next "=", so it reads bodies RFC 2046 parsing refuses and refuses some it
+// would read. With no usable boundary PHP parses no part, but Laravel still
+// merges the query (multipart_malformed in the parity suite).
+func TestMultipart_BoundaryAsPHPFindsIt(t *testing.T) {
+	a := testkit.New(t)
+	var got validate.Input
+	cl := client(t, a, inputRow(&got, nil))
+	token := url.QueryEscape(cl.Token())
+	body := func(boundary string) string {
+		return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\nbody\r\n--" + boundary + "--\r\n"
+	}
+	for _, c := range []struct {
+		name, ct, body, want string
+	}{
+		{"no boundary", "multipart/form-data", body("abc"), "query"},
+		{"an empty boundary", "multipart/form-data; boundary=", body("abc"), "query"},
+		{"no = after boundary", "multipart/form-data; boundary", body("abc"), "query"},
+		{"an unterminated quote", `multipart/form-data; boundary="abc`, body("abc"), "query"},
+		{"a garbage body", "multipart/form-data; boundary=abc", "garbage", "query"},
+		{"a space in the boundary", "multipart/form-data; boundary=abc def", body("abc def"), "body"},
+		{"a longer parameter name", "multipart/form-data; xboundary=abc", body("abc"), "body"},
+		{"a comma after the media type", "multipart/form-data, boundary=abc", body("abc"), "body"},
+		{"a duplicate boundary", "multipart/form-data; boundary=abc; boundary=def", body("abc"), "body"},
+		{"RFC 2231 left encoded", "multipart/form-data; boundary*=utf-8''abc", body("utf-8''abc"), "body"},
+		{"a space after =", "multipart/form-data; boundary = abc", body(" abc"), "body"},
+		{"a quoted boundary with a ;", `multipart/form-data; boundary="a;b"; x=y`, body("a;b"), "body"},
+		{"a boundary cut at a comma", "multipart/form-data; boundary=abc,def", body("abc"), "body"},
+		{"invalid UTF-8 before an upper-case BOUNDARY", "multipart/form-data; " + strings.Repeat("\xff", 10) + " BOUNDARY", body("abc"), "query"},
+		{"invalid UTF-8 before an upper-case BOUNDARY=", "multipart/form-data; x=" + strings.Repeat("\xff", 10) + "; BOUNDARY=abc; y=zzz", body("abc"), "body"},
+		{"a letter that grows when lowercased", "multipart/form-data; x=\u023a\u023a; BOUNDARY=abc", body("abc"), "body"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got = validate.Input{}
+			r := cl.Request(http.MethodPost, "/in?_token="+token+"&email=query", strings.NewReader(c.body))
+			r.Header.Set("Content-Type", c.ct)
+			cl.Do(r).Status(200)
+			if v, _ := got.String("email"); v != c.want {
+				t.Errorf("email %q, want %q (input %v)", v, c.want, got.Keys())
+			}
+		})
+	}
+}

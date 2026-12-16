@@ -121,3 +121,25 @@ func TestRedirectBack_PreviousURLStoredOnEligibleGETOnly(t *testing.T) {
 		}
 	})
 }
+
+// parse_url keeps an IPv6 literal's brackets in the host, and so does
+// Symfony's getHost, so a Referer naming the bracketed Host header is same
+// origin (redirect_test.go in the parity suite).
+func TestRedirectBack_IPv6HostKeepsItsBrackets(t *testing.T) {
+	for _, c := range []struct{ name, host, referer, want string }{
+		{"with a port", "[::1]:8000", "http://[::1]:8000/settings?tab=account", "/settings?tab=account"},
+		{"without a port", "[::1]", "http://[::1]/settings", "/settings"},
+		{"explicit default port", "[::1]", "http://[::1]:80/settings", "/settings"},
+		{"upper-case hex digits", "[FE80::1]:8000", "http://[fe80::1]:8000/settings", "/settings"},
+		{"another address", "[::1]:8000", "http://[::2]:8000/settings", "/previous"},
+		{"another port", "[::1]:8000", "http://[::1]:8001/settings", "/previous"},
+		{"the bare address", "[::1]:8000", "http://::1:8000/settings", "/previous"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cl := backClient(t)
+			cl.Host = c.host
+			cl.Get("/previous").Status(200)
+			cl.Post("/test/back", nil, "Referer", c.referer).RedirectsTo(c.want)
+		})
+	}
+}

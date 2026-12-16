@@ -108,9 +108,12 @@ func (s *Server) sameOriginPath(rq *Request, ref string) (string, bool) {
 	if reqPort == "" {
 		reqPort = defaultPort(reqScheme)
 	}
+	// Both hosts keep an IPv6 literal's brackets, as parse_url's host and
+	// Symfony's getHost do; u.Hostname() would drop them.
+	refHost, _ := splitHostHeader(u.Host)
 	refPort, err1 := strconv.Atoi(port)
 	wantPort, err2 := strconv.Atoi(reqPort)
-	if scheme != reqScheme || strings.ToLower(u.Hostname()) != reqHost || err1 != nil || err2 != nil || refPort != wantPort {
+	if scheme != reqScheme || refHost != reqHost || err1 != nil || err2 != nil || refPort != wantPort {
 		return "", false
 	}
 	p := u.EscapedPath()

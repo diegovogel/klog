@@ -2,6 +2,7 @@ package parity
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/diegovogel/klog/parity/harness"
@@ -115,4 +116,32 @@ func TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly(
 	r = send(t, app, c, call{method: "POST", path: "/login", form: failedLogin(page.Token(t)),
 		header: map[string]string{"Referer": "http://evil.example/login"}})
 	wantRedirect(t, r, "/")
+}
+
+// parse_url keeps an IPv6 literal's brackets in the host, and so does
+// Symfony's getHost, so a Referer naming a bracketed Host header is same
+// origin. The connection still goes to the instance; only the Host header
+// names the IPv6 address.
+func TestRedirectBack_IPv6HostKeepsItsBrackets(t *testing.T) {
+	app, host := redirectApp(t)
+	port := host[strings.LastIndexByte(host, ':')+1:]
+	for _, tc := range []struct{ name, host, referer string }{
+		{"with a port", "[::1]:" + port, "http://[::1]:" + port + "/settings?tab=account"},
+		{"without a port", "[::1]", "http://[::1]/settings"},
+		{"explicit default port", "[::1]", "http://[::1]:80/settings"},
+		{"upper-case hex digits", "[FE80::1]:" + port, "http://[fe80::1]:" + port + "/settings"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantBackTo(t, failBack(t, app, tc.referer, tc.host), tc.referer)
+		})
+	}
+	for _, tc := range []struct{ name, host, referer string }{
+		{"another address", "[::1]:" + port, "http://[::2]:" + port + "/settings"},
+		{"another port", "[::1]:" + port, "http://[::1]:1/settings"},
+		{"the bare address", "[::1]:" + port, "http://::1:" + port + "/settings"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantRedirect(t, failBack(t, app, tc.referer, tc.host), "/login")
+		})
+	}
 }

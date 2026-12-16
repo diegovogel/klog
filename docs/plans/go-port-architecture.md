@@ -74,6 +74,7 @@ added then.
 | D44 | Fields that a rule assumes are strings reach PHP code typed `string` when sent as arrays: `current_password[]=x` on the account, password, log-out-other-devices and two-factor forms, and array-shaped `clippings`, `uploads` and `media` entries on `POST /memories`, end in a `TypeError` (500 and an error mail) instead of a 422 | `UpdateAccountRequest.php`, `UpdatePasswordRequest.php`, `LogOutOtherDevicesRequest.php`, the two-factor requests (`current_password` rule, `Hash::check`), `StoreMemoryRequest.php` | Fix in PHP: add `string` (or `array` with element rules) ahead of each rule, so the request gets the validation message, each with a PHP test. Go ports the fixed forms | 5 and 9 (the memory form; the settings forms) | Copy (500 and the error mail) |
 | D45 | Old input that is an array where a template prints a string field ends in a `TypeError` in `htmlspecialchars` (500 and an error mail) on the next page: `email[]=a` on `POST /login` fails the string rule, and the following `GET /login` is a 500. `old('name')` on the invite page and the `old()` fields of the settings forms have the same shape | `resources/views/auth/login.blade.php` line 39 (`old('email', ...)`), `accept-invite.blade.php`, `settings/partials/*.blade.php` | Fix in PHP: print `old()` of a string field only when it is a string. Login fixed in phase 3 (`AuthTest`, "should render an empty email field when the old email is an array"); Go's `OldView.Get` prints "" for an array, and "Stay logged in" follows PHP's truthiness of `old('remember')` (a non-empty array is checked). The invite page and the settings forms get the same fix in their phases, each with a PHP test | 3 (login), 4 (invite), 9 (settings) | Copy (500 and the error mail) |
 | D46 | PHP parses a whole multipart body before Laravel runs, so the CSRF decision reads the last `_token` text part and `TransformsRequest` counts every text part's key before routing. Go reads a multipart body in two stages (2.5) so a gate that refuses the request never makes it spool the files sent after `_token`: it re-checks a `_token` text part met after the gates, and counts the keys as the parts are read. The outcomes differ only for bodies a browser never sends: a `_token` text part after a file part that follows an earlier passing `_token`, when a gate answers first (Go answers the gate's 302, 401, 403, 404 or 429; PHP answers 419), and multipart text keys over 20 MiB (PHP answers 413 before routing; Go answers the 413 once those parts are read, so a 404, a 405 or the cross-origin 419 comes first, and so does a gate's answer when the keys follow a file part after `_token`) | `rfc1867.c`, `VerifyCsrfToken::getTokenFromRequest`, `TransformsRequest::cleanArray`; 2.5 | Owner to decide (phase 3, open in section 19): keep the two-stage read, which no form submit can tell apart, or read the whole multipart body before routing, which is exact and spools files before the gates | 3 | Read the whole multipart body before routing |
+| D47 | `rfc1867.c` accepts an empty multipart boundary (`Content-Type: multipart/form-data; boundary=`): the delimiter is a bare `--` line, and any `\n--` in a part's data ends that part. RFC 2046 needs 1 to 70 characters, and Go's `mime/multipart` refuses an empty boundary ("boundary is empty"), so Go reads no part and the input is the query alone, as for a missing boundary (2.5). No browser sends one | `rfc1867.c` (`multipart_buffer_new`, `find_boundary`), `mime/multipart` `NextPart`; `TestInput_MalformedMultipartKeepsTheQuery` ("an empty boundary", skipped on Go) | Owner to decide (phase 3, open in section 19): keep Go's refusal, or write a part reader of its own for this one shape | 3 | Copy (a part reader of its own for this one shape) |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -458,6 +459,7 @@ there, as `$request->all()` merges files), so there is no `Files` field. Handler
 | One file part | `KLOG_UPLOAD_PART_MAX_SIZE` (PHP's `upload_max_filesize`; default 64 MiB, production's value). A larger part's bytes are discarded and the field holds a failed upload (PHP's `UPLOAD_ERR_INI_SIZE`), so Laravel's rules answer as in PHP ("The media.0 failed to upload.", "The chunk failed to upload."), on the no-JS `media[]` path and on chunks alike |
 | File parts, any multipart POST | The first 100 spooled, whatever their field; any past the 100th is ignored (D32, PHP's raised `max_file_uploads`). Never a 413 of its own |
 | Parts of a multipart body | Parsing stops after 1,100 parts, text and file together, as PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`); the rest of the body is ignored. A part whose `Content-Disposition` has neither a name nor a filename also ends the parse, keeping what came before (`rfc1867.c`, "File Upload Mime headers garbled"); a part with no `Content-Disposition` header at all is skipped without counting toward the 1,100, and the parse goes on |
+| Boundary of a multipart body | Found as `rfc1867.c` finds it, not as RFC 2046 says (`phpBoundary`): the first `boundary` in the `Content-Type` (case-sensitive, else case-insensitive, anywhere, so `xboundary=` counts), then everything after the next `=`, up to a closing quote when it starts with one, else up to the first `,` or `;`. Spaces are kept (`boundary = abc` is ` abc`), RFC 2231 is not decoded, a later duplicate is ignored. With no `=` after it, no `boundary` at all, or an unclosed quote, PHP parses no part ("Missing boundary", "Invalid boundary"), and a body it cannot parse keeps the parts before the error: `$_POST` holds only those, but Laravel still merges the query (2.4), so a query `_token` still counts. The body is still read to its end against the size limit (step 4). An empty boundary (`boundary=`) is D47. Parity: `TestInput_MalformedMultipartKeepsTheQuery` |
 | Keys of the input | `TransformsRequest`'s 20 MiB: the keys of the query plus those of the body (urlencoded, JSON or multipart text fields), each nested key counted with its dotted prefix. Over it, `PostTooLargeException`'s 413 (2.2 step 8; multipart, D46) |
 | A stalled multipart body | 60 s without a byte while a read waits ends the request (`idleTimeout`, as nginx's `client_body_timeout`), which gives its spool reservation back. Multipart bodies have no overall deadline (uploads) |
 
@@ -488,8 +490,10 @@ Memory budget for bodies. PHP holds at most one request body per FPM worker, so 
 has no pool, and a urlencoded or JSON body is read into memory before the session or any gate. So every in-memory
 body read first takes its `Content-Length` (or, without one, the bound) from a process-wide byte budget,
 `KLOG_BODY_MEMORY_BUDGET` (default 256 MiB, at least `KLOG_MAX_REQUEST_SIZE`), and waits while the budget is
-short, as a request waits for a free FPM worker. The wait is bounded by the request's read deadline; on expiry the
-connection is closed, as PHP-FPM's queue timeout would. File parts and chunks are spooled to disk and take only
+short, as a request waits for a free FPM worker. Waiters are served in order: a request that would fit waits while
+any request is queued before it, and when the first in line gives up (its deadline passed), those behind it that
+now fit go at once rather than waiting for the next release (`TestBudget_TimedOutHeadGrantsTheWaitersBehind`). The
+wait is bounded by the request's read deadline; on expiry the connection is closed, as PHP-FPM's queue timeout would. File parts and chunks are spooled to disk and take only
 their buffers from the budget. Multipart text parts take their bytes as they arrive, and a request never waits
 while it holds part of the budget (`budget.grow`): when more is not free at once, it gives its holding back and
 waits for the whole, so two bodies that each hold some text cannot wait on each other until the deadline. Spooled bytes have a budget of their own, since PHP's pool also bounds how many
@@ -508,7 +512,7 @@ keep-alive connection).
 Multipart keeps Laravel's order (the token decides before any gate) and accepts what PHP accepts, while the memory
 form, sent as a browser sends it, is never spooled before the gates:
 
-1. The `body` step reads parts with `r.MultipartReader()`, in order, until the first file part after a `_token`
+1. The `body` step reads parts with `multipart.NewReader` on the boundary PHP finds (the table above), in order, until the first file part after a `_token`
    text part (its headers read, its bytes left for step 3), or the end of the body. Text parts go into `Input`; a
    file part met before any `_token` is spooled as in step 3, so `_token` after file parts is accepted as PHP
    accepts it, and text parts after `_token` are read too, so a later `_token` among them wins as in PHP. The
@@ -592,8 +596,13 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error)            
   `GET` (not `HEAD`), a row with a session matched (an unknown path stores nothing), `X-Requested-With` is not
   `XMLHttpRequest`, and none of `X-Moz`, `Purpose` and `Sec-Purpose` is `prefetch` (case-insensitive), as
   `StartSession::storeCurrentUrl` and `Request::prefetch` do. The app has no Precognition routes. `back` uses it
-  when there is no same-origin `Referer` (D22). Tests: `TestSession_PreviousURLStoredOnEligibleGET` (each
-  exclusion), and a parity case submitting a form with no `Referer` after a GET.
+  when there is no same-origin `Referer` (D22). Same origin is `DropForeignReferer::isSameOrigin`: the
+  `Referer`'s scheme, host and port against the request's, where both hosts keep an IPv6 literal's brackets
+  (`parse_url` returns `[::1]` as the host, and so does Symfony's `getHost` for a `Host: [::1]:8000`), never
+  `url.URL.Hostname`, which drops them. The CSRF `Origin` check (section 6) already compares hosts with their
+  brackets on both sides. Tests: `TestSession_PreviousURLStoredOnEligibleGET` (each exclusion), a parity case
+  submitting a form with no `Referer` after a GET, and `TestRedirectBack_IPv6HostKeepsItsBrackets` and
+  `TestCsrf_OriginWithoutSecFetchSite_ComparesAnIPv6HostWithItsBrackets` (parity, through a bracketed `Host`).
 - Flash: `rq.Sess.Next()` is written for the next request; `rq.Sess.Flash()` is what the previous request left.
   Lifetime is exactly one request of any kind, as Laravel's `_flash.new` and `_flash.old`.
 - Errors and old input: `fail` on `*validate.Errors` flashes the error bag and the input minus `password`,
@@ -2400,6 +2409,7 @@ Riskiest three, in order:
 | Question | Working decision until answered | Needed by |
 |---|---|---|
 | D46: keep the two-stage multipart read, or read the whole multipart body before routing (the row's "If declined"). The phase-3 review found the two-stage read spools files anyway for a body that puts them before `_token` or sends a wrong token, and that it accounts for most of the special cases in the body, CSRF, multipart and 413 code | Two-stage read as built; owner to decide before the phase-3b PR merges | Phase 3 |
+| D47: keep Go's refusal of an empty multipart boundary (no part read, the query alone), or write a part reader that parses it as `rfc1867.c` does. No browser sends one, and `mime/multipart` cannot read it | Refuse, as built; the parity case is skipped on Go citing D47 | Phase 3 |
 | Public files without `Last-Modified`, `ETag` or `Range` (2.1), as the parity target's `php -S` serves them, where nginx sent validators and honored `Range` | Accept (a few KiB each); the alternative is `web/static`'s `ServeContent` with the binary's time, as assets are served | Phase 3 |
 | Fix-first answers for D2, D4 (body cap), D5, D6, D7, D9, D10, D21, D22, D26, D29, D30, D31, D32, D33, D34, D38, D39, D40, D41 | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |

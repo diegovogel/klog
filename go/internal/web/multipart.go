@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/validate"
 )
 
@@ -58,17 +59,56 @@ func (s *Server) readMultipartHead(rq *Request, q validate.Input) (validate.Inpu
 	cancel()
 	body := &idleBody{ReadCloser: r.Body, rc: http.NewResponseController(st.raw), timeout: s.idle}
 	r.Body = http.MaxBytesReader(st.raw, body, limit)
-	mr, err := r.MultipartReader()
-	if err != nil {
-		// PHP fills $_POST with nothing from a body it cannot parse.
-		return validate.Input{}, nil
+	st.mp = &multipartState{builder: validate.NewBuilder(validate.DefaultLimits), query: q, body: body, limited: r.Body}
+	if boundary, ok := phpBoundary(r.Header.Get("Content-Type")); ok {
+		st.mp.reader = multipart.NewReader(r.Body, boundary)
+	} else {
+		// PHP parses no part of a body without a usable boundary, but
+		// Laravel still merges the query, and the body is still read to
+		// its end against the size limit.
+		st.mp.done = true
 	}
-	st.mp = &multipartState{reader: mr, builder: validate.NewBuilder(validate.DefaultLimits), query: q, body: body, limited: r.Body}
 	st.unread = r.ContentLength < 0
 	if err := s.readParts(rq, true); err != nil {
 		return validate.Input{}, err
 	}
 	return st.mp.input(), nil
+}
+
+// phpBoundary finds the boundary of a multipart Content-Type as
+// rfc1867.c does, not as RFC 2046 says: the first "boundary" in the header
+// (case-sensitive, else case-insensitive, anywhere, a longer parameter name
+// included), then everything after the next "=", up to a closing quote
+// when it starts with one, else up to the first ',' or ';'. Spaces are
+// kept, RFC 2231 is not decoded, and a later duplicate is ignored. No "="
+// ("Missing boundary") or no closing quote ("Invalid boundary") means no
+// boundary: PHP then parses no part.
+func phpBoundary(contentType string) (string, bool) {
+	i := strings.Index(contentType, "boundary")
+	if i < 0 {
+		// zend_str_tolower is ASCII-only and keeps the length, so the index
+		// stays valid in contentType; strings.ToLower would not.
+		i = strings.Index(sanitize.LowerASCII(contentType), "boundary")
+	}
+	if i < 0 {
+		return "", false
+	}
+	eq := strings.IndexByte(contentType[i:], '=')
+	if eq < 0 {
+		return "", false
+	}
+	b := contentType[i+eq+1:]
+	if strings.HasPrefix(b, `"`) {
+		end := strings.IndexByte(b[1:], '"')
+		if end < 0 {
+			return "", false
+		}
+		return b[1 : 1+end], true
+	}
+	if end := strings.IndexAny(b, ",;"); end >= 0 {
+		b = b[:end]
+	}
+	return b, true
 }
 
 // input is $request->all() for what was read so far: the cleaned fields

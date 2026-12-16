@@ -167,6 +167,9 @@ func (b *budget) acquire(ctx context.Context, n int64) int64 {
 		for i, x := range b.waiters {
 			if x == w {
 				b.waiters = append(b.waiters[:i], b.waiters[i+1:]...)
+				// The waiters behind this one queued only because it was
+				// first: those that fit now must not wait for a release.
+				b.grantLocked()
 				b.mu.Unlock()
 				panic(http.ErrAbortHandler)
 			}
@@ -206,6 +209,13 @@ func (b *budget) release(n int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.free += n
+	b.grantLocked()
+}
+
+// grantLocked wakes the waiters at the head of the queue that fit, in
+// order (FIFO: a waiter that does not fit holds back those behind it).
+// b.mu is held.
+func (b *budget) grantLocked() {
 	for len(b.waiters) > 0 && b.free >= b.waiters[0].n {
 		w := b.waiters[0]
 		b.waiters = b.waiters[1:]

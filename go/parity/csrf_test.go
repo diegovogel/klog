@@ -2,6 +2,7 @@ package parity
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/diegovogel/klog/parity/harness"
@@ -172,4 +173,25 @@ func TestCsrf_CSRF_LetsAGETWithCrossSiteHeadersThrough(t *testing.T) {
 	r := send(t, app, app.NewClient(t), call{method: "GET", path: "/login",
 		header: map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "http://evil.example"}})
 	wantStatus(t, r, 200)
+}
+
+// An IPv6 Host keeps its brackets on both sides of the Origin check, as
+// Go's url.Parse and the Host header write them.
+func TestCsrf_OriginWithoutSecFetchSite_ComparesAnIPv6HostWithItsBrackets(t *testing.T) {
+	app := csrfApp(t)
+	host := instanceHost(t, app)
+	port := host[strings.LastIndexByte(host, ':')+1:]
+	for _, tc := range []struct {
+		name, origin string
+		want         int
+	}{
+		{"the same address and port", "http://[::1]:" + port, 302},
+		{"another address", "http://[::2]:" + port, 419},
+		{"another port", "http://[::1]:1", 419},
+		{"no brackets", "http://::1:" + port, 419},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantStatus(t, csrfLogin(t, app, map[string]string{"Host": "[::1]:" + port, "Origin": tc.origin}), tc.want)
+		})
+	}
 }

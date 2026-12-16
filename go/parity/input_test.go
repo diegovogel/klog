@@ -368,3 +368,58 @@ func TestInput_ArrayShapedOldInputOnTheLoginForm(t *testing.T) {
 		})
 	}
 }
+
+// rfc1867.c finds the boundary by searching the Content-Type for
+// "boundary" (case-sensitive, else not) and taking what follows the next
+// "=", up to a closing quote or else the first ',' or ';'. With no usable
+// boundary, or a body it cannot parse, $_POST is empty but Laravel still
+// merges the query, so a query _token passes CSRF and the query's email
+// comes back as old input.
+func TestInput_MalformedMultipartKeepsTheQuery(t *testing.T) {
+	app := inputApp(t)
+	body := func(boundary string) string {
+		return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\nbb\r\n--" + boundary + "--\r\n"
+	}
+	for _, tc := range []struct {
+		name, ct, body, email string
+		d47                   bool
+	}{
+		{"no boundary", "multipart/form-data", body("abc"), "qq", false},
+		{"no = after boundary", "multipart/form-data; boundary", body("abc"), "qq", false},
+		{"no boundary parameter", "multipart/form-data; xx=y", body("abc"), "qq", false},
+		{"an unterminated quote", `multipart/form-data; boundary="abc`, body("abc"), "qq", false},
+		{"an empty boundary and a garbage body", "multipart/form-data; boundary=", "garbage", "qq", false},
+		{"a garbage body", "multipart/form-data; boundary=abc", "garbage", "qq", false},
+		{"an empty body", "multipart/form-data; boundary=abc", "", "qq", false},
+		{"RFC 2231 is not decoded", "multipart/form-data; boundary*=utf-8''abc", body("abc"), "qq", false},
+		{"the space after = is kept", "multipart/form-data; boundary = abc", body("abc"), "qq", false},
+		{"the space after = is part of the boundary", "multipart/form-data; boundary = abc", body(" abc"), "bb", false},
+		{"RFC 2231 left encoded is the boundary", "multipart/form-data; boundary*=utf-8''abc", body("utf-8''abc"), "bb", false},
+		{"a space in the boundary", "multipart/form-data; boundary=abc def", body("abc def"), "bb", false},
+		{"a longer parameter name", "multipart/form-data; xboundary=abc", body("abc"), "bb", false},
+		{"a comma after the media type", "multipart/form-data, boundary=abc", body("abc"), "bb", false},
+		{"an upper-case parameter name", "multipart/form-data; BOUNDARY=abc", body("abc"), "bb", false},
+		{"a duplicate boundary", "multipart/form-data; boundary=abc; boundary=def", body("abc"), "bb", false},
+		{"a garbage parameter first", "multipart/form-data; ===; boundary=abc", body("abc"), "bb", false},
+		{"a boundary cut at a comma", "multipart/form-data; boundary=abc,def", body("abc"), "bb", false},
+		{"invalid UTF-8 before an upper-case BOUNDARY", "multipart/form-data; " + strings.Repeat("\xff", 10) + " BOUNDARY", body("abc"), "qq", false},
+		{"invalid UTF-8 before an upper-case BOUNDARY=", "multipart/form-data; x=" + strings.Repeat("\xff", 10) + "; BOUNDARY=abc; y=zzz", body("abc"), "bb", false},
+		{"a letter that grows when lowercased", "multipart/form-data; x=\u023a\u023a; BOUNDARY=abc", body("abc"), "bb", false},
+		{"a character RFC 2046 forbids", "multipart/form-data; boundary=a@b", body("a@b"), "bb", false},
+		{"a quoted boundary with a ;", `multipart/form-data; boundary="a;b"; x=y`, body("a;b"), "bb", false},
+		{"an empty boundary", "multipart/form-data; boundary=", body(""), "bb", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.d47 && app.Target == harness.TargetGo {
+				t.Skip("D47: Go's mime/multipart refuses an empty boundary, so Go reads no part")
+			}
+			c := app.NewClient(t)
+			r := send(t, app, c, call{method: "POST", path: "/login?_token=" + url.QueryEscape(c.Token("/login")) + "&email=qq",
+				header: map[string]string{"Content-Type": tc.ct}, body: strings.NewReader(tc.body)})
+			wantRedirect(t, r, "/login")
+			if got := oldEmail(t, c); got != tc.email {
+				t.Errorf("old email %q, want %q", got, tc.email)
+			}
+		})
+	}
+}
