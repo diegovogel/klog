@@ -60,6 +60,12 @@ var errorRequests = map[string]struct {
 	"419 missing token":                     {form: url.Values{"email": {"a@example.test"}}},
 }
 
+// laterErrorCases are http_errors.json cases this runner cannot send (they
+// need state it does not build); the named test checks each one.
+var laterErrorCases = map[string]string{
+	"404 unknown upload on the memory store": "needs a signed-in session, the CSRF token and the store form, which this runner does not build; TestMemoriesStore_UnknownUploadJSON404 (S7) checks the case",
+}
+
 func TestErrors_SameAsPHP(t *testing.T) {
 	var g struct{ Cases []errorCase }
 	golden(t, "http_errors.json", &g)
@@ -69,9 +75,12 @@ func TestErrors_SameAsPHP(t *testing.T) {
 	watched := []string{"Content-Type", "Allow", "Retry-After", "Cache-Control", "Location", "X-RateLimit-Limit", "X-RateLimit-Remaining"}
 	for _, c := range g.Cases {
 		t.Run(c.Name, func(t *testing.T) {
+			base, _, _ := strings.Cut(c.Name, " (")
+			if why, ok := laterErrorCases[base]; ok {
+				t.Skip(why)
+			}
 			a := testkit.New(t)
 			cl := client(t, a, goldenRows()...)
-			base, _, _ := strings.Cut(c.Name, " (")
 			if strings.HasPrefix(base, "503") {
 				maintenanceOn(t, a)
 			}

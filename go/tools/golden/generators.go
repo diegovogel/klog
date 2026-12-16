@@ -162,10 +162,16 @@ var generators = []generator{
 		// The error responses come from the framework (its exception
 		// handler and error views) and Symfony's fallback page; the app
 		// decides the global middleware (security headers, method
-		// override, maintenance) and the routes the cases request.
+		// override, maintenance) and the routes the cases request. The
+		// memory store's case also goes through its form request (and the
+		// MimeType rules it names), the sanitizer the route runs before it
+		// attaches uploads, the upload lookup and the tables the migrations
+		// make; config/session.php names the cookie its session rides on.
 		sources: globs("routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php",
-			"app/Providers/AppServiceProvider.php", "app/Models/Memory.php", "config/app.php",
-			"go/tools/golden/php/lib.php"),
+			"app/Providers/AppServiceProvider.php", "app/Models/Memory.php", "config/app.php", "config/session.php",
+			"app/Http/Requests/StoreMemoryRequest.php", "app/Enums/MimeType.php", "app/Services/HtmlSanitizer.php",
+			"app/Services/MediaStorageService.php", "app/Models/UploadSession.php", "app/Models/User.php",
+			"database/factories/UserFactory.php", "database/migrations/*.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "symfony/error-handler", "symfony/http-foundation",
 			"symfony/http-kernel"},
 	},
@@ -219,6 +225,97 @@ var generators = []generator{
 		// and toDayDateTimeString, as the invite mail prints its expiry.
 		sources:  globs("config/app.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "nesbot/carbon", "symfony/translation"},
+	},
+	// The goldens of memories (internal/memories, internal/store,
+	// internal/media, internal/validate, internal/web, internal/cli).
+	{
+		file:   "feed_order.json",
+		script: "feed_order.php",
+		// The feed's query (routes/web.php), the relations and their
+		// eager and lazy loads (the models), the card's collections
+		// (MemoryCard), the search row (SearchIndexer, through the
+		// observer) and the indexes the plan uses (the migrations); the
+		// factories build the rows, the enums make the types and the
+		// statuses, and the provider would hold any morph map (it decides
+		// mediable_type). SQLite's planner is the one PHP links (the golden
+		// records its version).
+		sources: globs("routes/web.php", "app/Models/Memory.php", "app/Models/Media.php", "app/Models/Tag.php",
+			"app/Models/Child.php", "app/Models/WebClipping.php", "app/Models/User.php",
+			"app/View/Components/MemoryCard.php", "app/Services/SearchIndexer.php", "app/Observers/MemoryObserver.php",
+			"app/Enums/*.php", "app/Providers/AppServiceProvider.php",
+			"database/migrations/*.php", "database/factories/*.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+	},
+	{
+		file:   "pagination.json",
+		script: "pagination.php",
+		// The feed route through the app's middleware (the page input),
+		// the paginator view the provider names, and the framework's
+		// paginator and page resolver; the feed's views (the page, its
+		// layout and the components it renders) decide the body the empty
+		// state and the pagination block are read from, and whether it
+		// renders at all.
+		sources: globs("resources/views/vendor/pagination/tailwind.blade.php", "app/Providers/AppServiceProvider.php",
+			"routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php", "app/Models/Memory.php",
+			"app/Models/User.php", "resources/views/memory-feed.blade.php", "resources/views/components/*.blade.php",
+			"resources/views/components/layouts/*.blade.php", "app/View/Components/*.php",
+			"database/migrations/*.php", "database/factories/MemoryFactory.php", "database/factories/UserFactory.php",
+			"go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+	},
+	{
+		file:     "ascii_en.json",
+		script:   "ascii_en.php",
+		sources:  globs("go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "voku/portable-ascii"},
+		generate: "./internal/memories", // ascii_en.go
+	},
+	{
+		file:     "slugs.json",
+		script:   "slugs.php",
+		sources:  globs("go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "voku/portable-ascii"},
+	},
+	{
+		file:   "mimetypes.json",
+		script: "mimetypes.php",
+		// The enum, the optimizer's format lists and storeFile; finfo
+		// (PHP's bundled libmagic) detects, Symfony guesses extensions and
+		// builds the uploaded file, Laravel stores it. passes_rule is the
+		// media.* rule of StoreMemoryRequest, whose max: comes from
+		// config/klog.php; the factories make the memory the files attach to.
+		sources: globs("app/Enums/MimeType.php", "app/Enums/MediaType.php", "app/Services/MediaOptimizationService.php",
+			"app/Services/MediaStorageService.php", "app/Http/Requests/StoreMemoryRequest.php", "config/klog.php",
+			"app/Models/Media.php", "app/Models/Memory.php", "app/Models/User.php", "database/factories/MemoryFactory.php",
+			"database/factories/UserFactory.php", "database/migrations/*.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/mime", "symfony/http-foundation"},
+	},
+	{
+		file:   "memory_dates.json",
+		script: "memory_dates.php",
+		// The memory_date rule (StoreMemoryRequest) over every
+		// memory_date validation.php sends, the datetime cast (Memory),
+		// the column's affinity (the migrations), the create form's
+		// Carbon::parse, the delete command, and the app's timezone; the
+		// middleware value comes from TrimStrings and
+		// ConvertEmptyStringsToNull as bootstrap/app.php sets them up.
+		// Memory::create runs the observer, which writes the search row.
+		sources: globs("app/Http/Requests/StoreMemoryRequest.php", "app/Models/Memory.php", "app/Models/User.php",
+			"database/factories/UserFactory.php", "app/Observers/MemoryObserver.php", "app/Services/SearchIndexer.php",
+			"app/Console/Commands/DeleteMemoriesCommand.php", "database/migrations/*.php", "config/app.php",
+			"bootstrap/app.php", "go/tools/golden/php/validation.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon", "symfony/console"},
+	},
+	{
+		file:   "stored_check.json",
+		script: "stored_check.php",
+		// The check and the two writers, over the inputs of the PHP test
+		// file (which the script reads its seeded generator and input
+		// lists from); PHP's lexbor parser (Dom\HTMLDocument) answers
+		// whether the markup after the content survives.
+		sources: globs("app/Services/HtmlSanitizer.php", "app/Services/WebClippingContentService.php",
+			"tests/Feature/StoredContentCheckTest.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
 	},
 }
 
