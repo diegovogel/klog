@@ -200,6 +200,17 @@ func (s *Store) Login(tx *store.Tx, sess *Session, userID, authEpoch int64) erro
 	return nil
 }
 
+// MoveEpoch moves the acting session to the epoch a revocation returned,
+// inside that revocation's Write (auth.Revoke's Keep). Commit never writes
+// auth_epoch, so this is the only way a signed-in session's epoch changes.
+func (s *Store) MoveEpoch(tx *store.Tx, sess *Session, epoch int64) error {
+	if err := store.SetSessionAuthEpoch(tx.Context(), tx, sess.hash, epoch); err != nil {
+		return err
+	}
+	sess.AuthEpoch = epoch
+	return nil
+}
+
 // Invalidate is Store::invalidate (logout, kick): the old row is deleted
 // and the session starts over with a new ID, a new token, no data and no
 // user.

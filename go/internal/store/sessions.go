@@ -23,6 +23,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	deleteSessionSQL         = `DELETE FROM sessions WHERE id_hash = ?`
 	deleteUserSessionsSQL    = `DELETE FROM sessions WHERE user_id = ?`
 	deleteExpiredSessionsSQL = `DELETE FROM sessions WHERE last_seen_at <= ?`
+	// A revocation moves the acting session to the new epoch (auth.Revoke).
+	setSessionAuthEpochSQL = `UPDATE sessions SET auth_epoch = ? WHERE id_hash = ?`
 )
 
 // SessionRow is a sessions row. UserID is NULL for a guest.
@@ -95,4 +97,13 @@ func DeleteExpiredSessions(ctx context.Context, tx *Tx, before int64) (int64, er
 		return 0, fmt.Errorf("store: delete expired sessions: %w", err)
 	}
 	return res.RowsAffected()
+}
+
+// SetSessionAuthEpoch moves one session to epoch, inside the revocation's
+// Write. Only session.Store.MoveEpoch calls it.
+func SetSessionAuthEpoch(ctx context.Context, tx *Tx, idHash []byte, epoch int64) error {
+	if _, err := tx.ExecContext(ctx, setSessionAuthEpochSQL, epoch, idHash); err != nil {
+		return fmt.Errorf("store: move session epoch: %w", err)
+	}
+	return nil
 }
