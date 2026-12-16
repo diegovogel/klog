@@ -18,9 +18,8 @@ it('lets a fresh recaller-restored session through after a prior invalidation ep
     // Pre-existing invalidation epoch (e.g. from a past log-out-others).
     $user->update(['session_invalidated_at' => now()->subHour()]);
 
-    // Simulate a recaller-restored session: auth.created_at was stamped by
-    // the StampAuthCreatedAt listener at recaller-time, which is after the
-    // invalidation epoch.
+    // A session with no auth.epoch, stamped after the invalidation, is kept by
+    // the pre-epoch fallback in EnsureUserActive.
     $this->actingAs($user)->withSession([
         'two_factor_confirmed' => true,
         'auth.created_at' => now()->getTimestamp(),

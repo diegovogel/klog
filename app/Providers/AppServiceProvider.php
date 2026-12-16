@@ -2,7 +2,7 @@
 
 namespace App\Providers;
 
-use App\Listeners\StampAuthCreatedAt;
+use App\Listeners\StampAuthEpoch;
 use App\Models\User;
 use App\Services\AssetManifest;
 use Illuminate\Auth\Events\Login;
@@ -38,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::define('manage-app-settings', fn (User $user) => $user->isAdmin());
 
-        Event::listen(Login::class, StampAuthCreatedAt::class);
+        Event::listen(Login::class, StampAuthEpoch::class);
 
         $this->configureDemoRateLimiters();
     }

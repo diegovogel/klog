@@ -36,6 +36,7 @@
       "database/migrations/2026_04_25_000752_create_user_invites_table.php": "2f6ff4c3bb7dc21e480513ad4fe3c6f103c18b6605da80380f11f8efcdb21536",
       "database/migrations/2026_04_25_013217_add_session_invalidated_at_to_users_table.php": "c314036d843767285fd607ade9a686861070c43757ebbfa2f38ce7a9e2f7fdac",
       "database/migrations/2026_12_14_234722_strip_attributes_from_web_clipping_content.php": "453a4fbfb5134449488b24784c43bc79f92b87b68b6e2b5450eecd542821efed",
+      "database/migrations/2026_12_16_110115_add_session_epoch_to_users_table.php": "c7a9c8c17a0ac8de9e5fd2963373ffa75b58566cda29082bbcf7c8773cb9ea64",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/schema.php": "3aaec05f06c99ae4416b754dbef2a759b8eb67551bb6f0b38bea492768f539c4"
     }
@@ -67,7 +68,8 @@
       "2026_04_25_000752_add_deactivated_at_to_users_table",
       "2026_04_25_000752_create_user_invites_table",
       "2026_04_25_013217_add_session_invalidated_at_to_users_table",
-      "2026_12_14_234722_strip_attributes_from_web_clipping_content"
+      "2026_12_14_234722_strip_attributes_from_web_clipping_content",
+      "2026_12_16_110115_add_session_epoch_to_users_table"
     ],
     "master": [
       {"type":"index","name":"app_settings_key_unique","tbl_name":"app_settings","sql":"CREATE UNIQUE INDEX \"app_settings_key_unique\" on \"app_settings\" (\"key\")"},
@@ -118,7 +120,7 @@
       {"type":"table","name":"two_factor_remembered_devices","tbl_name":"two_factor_remembered_devices","sql":"CREATE TABLE \"two_factor_remembered_devices\" (\"id\" integer primary key autoincrement not null, \"user_id\" integer not null, \"token_hash\" varchar not null, \"expires_at\" datetime not null, \"last_used_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade)"},
       {"type":"table","name":"upload_sessions","tbl_name":"upload_sessions","sql":"CREATE TABLE \"upload_sessions\" (\"id\" varchar not null, \"user_id\" integer not null, \"original_filename\" varchar not null, \"mime_type\" varchar not null, \"total_size\" integer not null, \"total_chunks\" integer not null, \"received_chunks\" integer not null default '0', \"received_chunk_indices\" text not null default '[]', \"disk\" varchar not null default 'local', \"path\" varchar, \"completed_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade, primary key (\"id\"))"},
       {"type":"table","name":"user_invites","tbl_name":"user_invites","sql":"CREATE TABLE \"user_invites\" (\"id\" integer primary key autoincrement not null, \"user_id\" integer not null, \"token\" varchar not null, \"expires_at\" datetime not null, \"accepted_at\" datetime, \"created_at\" datetime, \"updated_at\" datetime, foreign key(\"user_id\") references \"users\"(\"id\") on delete cascade)"},
-      {"type":"table","name":"users","tbl_name":"users","sql":"CREATE TABLE \"users\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"email\" varchar not null, \"email_verified_at\" datetime, \"password\" varchar not null, \"remember_token\" varchar, \"created_at\" datetime, \"updated_at\" datetime, \"two_factor_method\" varchar, \"two_factor_secret\" text, \"two_factor_recovery_codes\" text, \"two_factor_confirmed_at\" datetime, \"role\" varchar not null default 'member', \"deactivated_at\" datetime, \"session_invalidated_at\" datetime)"},
+      {"type":"table","name":"users","tbl_name":"users","sql":"CREATE TABLE \"users\" (\"id\" integer primary key autoincrement not null, \"name\" varchar not null, \"email\" varchar not null, \"email_verified_at\" datetime, \"password\" varchar not null, \"remember_token\" varchar, \"created_at\" datetime, \"updated_at\" datetime, \"two_factor_method\" varchar, \"two_factor_secret\" text, \"two_factor_recovery_codes\" text, \"two_factor_confirmed_at\" datetime, \"role\" varchar not null default 'member', \"deactivated_at\" datetime, \"session_invalidated_at\" datetime, \"session_epoch\" integer not null default '0')"},
       {"type":"table","name":"web_clippings","tbl_name":"web_clippings","sql":"CREATE TABLE \"web_clippings\" (\"id\" integer primary key autoincrement not null, \"memory_id\" integer not null, \"url\" varchar not null, \"created_at\" datetime, \"updated_at\" datetime, \"deleted_at\" datetime, \"title\" varchar, \"content\" text, \"fetch_attempts\" integer not null default '0', \"screenshot_attempts\" integer not null default '0')"}
     ],
     "tables": {
@@ -490,7 +492,8 @@
           {"cid":11,"name":"two_factor_confirmed_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
           {"cid":12,"name":"role","type":"varchar","notnull":1,"dflt_value":"'member'","pk":0},
           {"cid":13,"name":"deactivated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
-          {"cid":14,"name":"session_invalidated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0}
+          {"cid":14,"name":"session_invalidated_at","type":"datetime","notnull":0,"dflt_value":null,"pk":0},
+          {"cid":15,"name":"session_epoch","type":"INTEGER","notnull":1,"dflt_value":"'0'","pk":0}
         ],
         "indexes": [
           {"name":"users_deactivated_at_index","unique":0,"origin":"c","partial":0,"columns":["deactivated_at"]},

@@ -13,7 +13,7 @@
 -- Until the first Go deployment this file may still change; after it, every
 -- change is a new numbered file.
 
-CREATE TABLE "users" ("id" integer primary key autoincrement not null, "name" varchar not null, "email" varchar not null, "email_verified_at" TEXT, "password" varchar not null, "remember_token" varchar, "created_at" TEXT, "updated_at" TEXT, "two_factor_method" varchar, "two_factor_secret" text, "two_factor_recovery_codes" text, "two_factor_confirmed_at" TEXT, "role" varchar not null default 'member', "deactivated_at" TEXT, "session_invalidated_at" TEXT);
+CREATE TABLE "users" ("id" integer primary key autoincrement not null, "name" varchar not null, "email" varchar not null, "email_verified_at" TEXT, "password" varchar not null, "remember_token" varchar, "created_at" TEXT, "updated_at" TEXT, "two_factor_method" varchar, "two_factor_secret" text, "two_factor_recovery_codes" text, "two_factor_confirmed_at" TEXT, "role" varchar not null default 'member', "deactivated_at" TEXT, "session_invalidated_at" TEXT, "session_epoch" integer not null default '0');
 CREATE UNIQUE INDEX "users_email_unique" on "users" ("email");
 CREATE INDEX "users_deactivated_at_index" on "users" ("deactivated_at");
 

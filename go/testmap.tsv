@@ -263,6 +263,14 @@ tests/Feature/FrontendSourceTest.php	service worker	it caches the versioned asse
 tests/Feature/FrontendSourceTest.php	service worker	it no longer uses the cache name from the build era_so that cache is dropped	go	tools/syncassets.TestFrontendSource_ServiceWorker_NoLongerUsesTheCacheNameFromTheBuildEraSoThatCacheIsDropped	
 tests/Feature/HealthCheckTest.php	health check	it is disabled by default	go	internal/web.TestHealthCheck_HealthCheck_IsDisabledByDefault	
 tests/Feature/HttpHelperTest.php		it passes the fetch helper tests under Node	go	tools/syncassets.TestHttpHelper_PassesTheFetchHelperTestsUnderNode	
+tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for a deactivated user with a wrong password	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for a deactivated user with the right password	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for a wrong password	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for an unknown email	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it logs in an active user with the right password after one comparison	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it puts the guard user provider back after the attempt	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it still rehashes an outdated password hash on login	pending		4
+tests/Feature/LoginTimingTest.php	login timing	it throttles unknown emails like known ones	pending		4
 tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	pending		10
 tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	pending		10
@@ -426,6 +434,11 @@ tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous
 tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL without a Referer	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheSessionPreviousURLWithoutAReferer	
 tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a same origin Referer or a previous URL	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheRootWithoutASameOriginRefererOrAPreviousURL	
 tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	go	internal/web.TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly	
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it hides the message of a plain runtime exception from the mailer	pending		4
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_logs the failure and hides the transport message	pending		4
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal for a deactivated user	pending		4
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal for a user who was never invited	pending		4
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal for an invite already accepted	pending		4
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8
@@ -512,6 +525,19 @@ tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 st
 tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	pending		10
 tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	pending		10
 tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	pending		10
+tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a revocation races the login_so the session dies at its next request	pending		4
+tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	pending		4
+tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	pending		4
+tests/Feature/SessionEpochTest.php	revocation	it increments the epoch in the same update that writes session_invalidated_at	pending		4
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after a password change	pending		4
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after logging out other devices_and kills the others	pending		4
+tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	pending		4
+tests/Feature/SessionEpochTest.php	revocation	it kills every session of a deactivated user_even one created in the same second	pending		4
+tests/Feature/SessionEpochTest.php	sessions from before the epoch	it keeps a session without auth epoch stamped after the invalidation	pending		4
+tests/Feature/SessionEpochTest.php	sessions from before the epoch	it kills a session without auth epoch stamped in the same second as the invalidation	pending		4
+tests/Feature/SessionEpochTest.php	sessions from before the epoch	it kills a session without auth epoch that predates session_invalidated_at_though the epoch never moved	pending		4
+tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	pending		4
+tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	pending		4
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	pending		9
 tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	pending		9
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	pending		9
@@ -616,6 +642,10 @@ tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks s
 tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks deactivating the last admin	pending		9
 tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it clears remembered devices when deactivating	pending		9
 tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it reactivates a user	pending		9
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers GET_storage x like any other unknown path for a guest	pending		4
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers GET_storage x like any other unknown path for a logged in user	pending		4
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers POST_PUT and OPTIONS on_storage x like any other unknown path	pending		4
+tests/Feature/StorageRoutesTest.php	local disk serve routes	it does not register the framework storage routes	pending		4
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts https clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5

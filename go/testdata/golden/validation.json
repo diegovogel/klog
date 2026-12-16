@@ -23,7 +23,7 @@
       "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
       "app/Http/Controllers/TwoFactorSettingsController.php": "81aa361da320eb933401092ed4df668635851b0f23f0b934166b0fb21ef28b02",
       "app/Http/Requests/Auth/AcceptInviteRequest.php": "9efdd23543858a2ddbe131266042ce3dd6e75870ee2ee8192d3b95d370536dd9",
-      "app/Http/Requests/Auth/LoginRequest.php": "3bbf32a1e16fd40186cf5015fc3b7dc5dd16fc6357ea8693d65568ee4c57a575",
+      "app/Http/Requests/Auth/LoginRequest.php": "2f5a7e7590aad2e16b3474333de3c57de80666a84ebd729047dbed0fcebc4c2e",
       "app/Http/Requests/Auth/TwoFactorChallengeRequest.php": "3fe57f92edadd9b5bfde8305d676e893f2ced4e91b537e7d2084deda64195309",
       "app/Http/Requests/CancelUploadRequest.php": "928796f03e217632ead293bece9b538496a8280398b37c6122a88f943e148e4b",
       "app/Http/Requests/CheckUrlRequest.php": "e149ccf205a256b2e952a5ffdb9d2bd46c17c6509cb2996f2935ac57794e27da",
@@ -67,6 +67,7 @@
       "database/migrations/2026_04_25_000752_create_user_invites_table.php": "2f6ff4c3bb7dc21e480513ad4fe3c6f103c18b6605da80380f11f8efcdb21536",
       "database/migrations/2026_04_25_013217_add_session_invalidated_at_to_users_table.php": "c314036d843767285fd607ade9a686861070c43757ebbfa2f38ce7a9e2f7fdac",
       "database/migrations/2026_12_14_234722_strip_attributes_from_web_clipping_content.php": "453a4fbfb5134449488b24784c43bc79f92b87b68b6e2b5450eecd542821efed",
+      "database/migrations/2026_12_16_110115_add_session_epoch_to_users_table.php": "c7a9c8c17a0ac8de9e5fd2963373ffa75b58566cda29082bbcf7c8773cb9ea64",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/validation.php": "69aa37bab3388fea89df9ecb42f60a4aa496c7e63fe4c7d655cc89a0fc059a34"

@@ -33,4 +33,5 @@ var laravelMigrations = []string{
 	"2026_04_25_000752_create_user_invites_table",
 	"2026_04_25_013217_add_session_invalidated_at_to_users_table",
 	"2026_12_14_234722_strip_attributes_from_web_clipping_content",
+	"2026_12_16_110115_add_session_epoch_to_users_table",
 }

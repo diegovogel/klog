@@ -14,7 +14,7 @@
       "tests/Feature/AssetRouteTest.php": "bed5464610fcd799016902f951339ed30eb9df2b3f229c922b2895e6f99ac2ae",
       "tests/Feature/Auth/InviteControllerTest.php": "9d86963006628fec75dfff75ae4119ca70392f586c193c2b065f0a1afd0ea537",
       "tests/Feature/Auth/LoginDeactivatedUserTest.php": "04dfedd6b1725a19c12ebc617e05a8defa2c01f61caf1b4b34e98476e252a18c",
-      "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "689c7972be5b906c161821b1c58ef6d94c35afd4c16fc4c3c521bf07cc9d5c7a",
+      "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "ca5835e1016f8b3cf03264af310f8fcc08443f51b22997077c7ba905e04defc7",
@@ -39,6 +39,7 @@
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
       "tests/Feature/HealthCheckTest.php": "fca43c77ed5fbef17776c9644a2f557b53abe30cedad0eaf1743f8581eec16d0",
       "tests/Feature/HttpHelperTest.php": "46482b263bdd86df6eb45f97d80c88b9d56834269ed06dff0719d182e0a9e2f4",
+      "tests/Feature/LoginTimingTest.php": "a5aaa24b3e6e41802361bc78ed1980cbc9142aa7eebef02590fcb7a8f728b21a",
       "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
       "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
@@ -58,6 +59,7 @@
       "tests/Feature/PublicHttpClientTest.php": "9f4b8a0de2e0c629f7b08afa6bbd48d3fa4d05dbd694de84136ea9088e3786de",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
       "tests/Feature/RedirectBackTest.php": "5a05875f55626f9d66e6aa76c4a212b49867845c2a20e69b933b9e4bc209e03f",
+      "tests/Feature/ResendInviteFailureTest.php": "13da6eb4b984b11de645c7e9742d0ecdae78c83a53fb756759324ac39819e526",
       "tests/Feature/ScreenshotProxyTest.php": "6a5cd8c596aaf7fbdb1753f8ff656cbdd697bedc562181a127ac6112ef82d704",
       "tests/Feature/ScreenshotServiceTest.php": "250096937409efb00554b34d1c6ecbb6c1d5abaa95812ae1780b74bbffebb083",
       "tests/Feature/SearchControllerTest.php": "b1251d75ce6e1a05f9633e3974d7aae3af45b1afadd8f5e09459b33e96d4fd0b",
@@ -69,6 +71,7 @@
       "tests/Feature/Seeders/MemorySeederTest.php": "4266d5b8a8f17e48eb38cca64f52b93416ab4af112696654865763f4144dcdf4",
       "tests/Feature/Seeders/TagSeederTest.php": "610f58bc5ed618fb62ede340b518f8ac2328285a431210456533fa3882f9d4a2",
       "tests/Feature/Seeders/WebClippingSeederTest.php": "cab1a97f25d1a6f5d89ad2fbbe43a27da6a9731600999ddb3f1546b9e110b656",
+      "tests/Feature/SessionEpochTest.php": "2e4c8669f5200fcda28157b750e1d160055db09c2f52f203515d2c47d154c4f9",
       "tests/Feature/Settings/AccountSettingsTest.php": "2912f7ffbb73ae5dd7fe30f5c990f306eba160036077f23e3d2e3af8fc6fae38",
       "tests/Feature/Settings/AppSettingsTest.php": "4f69c7e5c20d8a2daa75dd8fc334c8b4315363a9e547f82d07ed08feb84934d7",
       "tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php": "eb5c0efb0d7303448fad6bf515f8e16567cca5c8956f1937a14af118645f643f",
@@ -82,7 +85,7 @@
       "tests/Feature/Settings/InviteResendBlockingTest.php": "bfbf256aa2ff2cf5770a9e62900b7099a55164e60ed90ba7ce27d8b9891b97b7",
       "tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php": "97f4447e6ff9eaa1f7fbab2043d87f02cf166d009924c67b51ea3532d4f17e9e",
       "tests/Feature/Settings/InviteResendRequiresInviteTest.php": "4f1b395b68162f88d0a92cfc50eb3e4575a12294095f2ec555153bd05c061b77",
-      "tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php": "cf104ac3c4030cafb7cd7712e4e05332fac07d3d7e2196261fc1ca6065afdb17",
+      "tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php": "ca05c54089358919f82f09041a6a1ba0e4a0263b39556cdeebc56eac18ebf9dc",
       "tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php": "f0dad6adeeba5b37a4554619a3ed7fb51f3851a4fef6fd9ee28e22f545effc9e",
       "tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php": "de03c35bf1e0f64cc8ed0f7c547a4c7c096c3bd7c61e3bbdf12da12ee7fabbb8",
       "tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php": "bc43d3bf343ca57586d4cb4690e5217f2cd9e08d2a35e655a5a5145692ed963c",
@@ -101,6 +104,7 @@
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
+      "tests/Feature/StorageRoutesTest.php": "8cb412d6c0b6d0394f8b8a952f3ba301b018b9d857a5a5cb11f20a45ed237b20",
       "tests/Feature/StoreMemoryRequestTest.php": "4118306406487b8430ac817c08f678e3e0162d36522855f9d16a9ac9ac5b954c",
       "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
       "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
@@ -1521,6 +1525,46 @@
       "it": "it passes the fetch helper tests under Node"
     },
     {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it compares one password hash inside the timebox for an unknown email"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it compares one password hash inside the timebox for a deactivated user with the right password"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it compares one password hash inside the timebox for a deactivated user with a wrong password"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it compares one password hash inside the timebox for a wrong password"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it logs in an active user with the right password after one comparison"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it still rehashes an outdated password hash on login"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it puts the guard user provider back after the attempt"
+    },
+    {
+      "file": "tests/Feature/LoginTimingTest.php",
+      "describe": "login timing",
+      "it": "it throttles unknown emails like known ones"
+    },
+    {
       "file": "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php",
       "describe": "",
       "it": "it excludes deactivated users from the maintainer fallback list"
@@ -2388,6 +2432,31 @@
       "it": "it sends a failed form back to a same origin Referer only"
     },
     {
+      "file": "tests/Feature/ResendInviteFailureTest.php",
+      "describe": "resending an invite when the mail fails",
+      "it": "it shows the fixed text_logs the failure and hides the transport message"
+    },
+    {
+      "file": "tests/Feature/ResendInviteFailureTest.php",
+      "describe": "resending an invite when the mail fails",
+      "it": "it hides the message of a plain runtime exception from the mailer"
+    },
+    {
+      "file": "tests/Feature/ResendInviteFailureTest.php",
+      "describe": "resending an invite when the mail fails",
+      "it": "it still shows the refusal for a deactivated user"
+    },
+    {
+      "file": "tests/Feature/ResendInviteFailureTest.php",
+      "describe": "resending an invite when the mail fails",
+      "it": "it still shows the refusal for a user who was never invited"
+    },
+    {
+      "file": "tests/Feature/ResendInviteFailureTest.php",
+      "describe": "resending an invite when the mail fails",
+      "it": "it still shows the refusal for an invite already accepted"
+    },
+    {
       "file": "tests/Feature/ScreenshotProxyTest.php",
       "describe": "screenshot proxy",
       "it": "it refuses every non public host_by tunnel or plain request_and reports it",
@@ -2837,6 +2906,71 @@
       "file": "tests/Feature/Seeders/WebClippingSeederTest.php",
       "describe": "when no memories exist",
       "it": "it creates 100 standalone web clippings as fallback"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "login",
+      "it": "it stores the epoch of the row it authenticated"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "login",
+      "it": "it stores the epoch of the row a remember cookie authenticated"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "login",
+      "it": "it keeps the checked row epoch when a revocation races the login_so the session dies at its next request"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "revocation",
+      "it": "it kills a session created in the same second as another session revokes"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "revocation",
+      "it": "it keeps the acting session alive after a password change"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "revocation",
+      "it": "it keeps the acting session alive after logging out other devices_and kills the others"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "revocation",
+      "it": "it increments the epoch in the same update that writes session_invalidated_at"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "revocation",
+      "it": "it kills every session of a deactivated user_even one created in the same second"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "sessions from before the epoch",
+      "it": "it kills a session without auth epoch that predates session_invalidated_at_though the epoch never moved"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "sessions from before the epoch",
+      "it": "it kills a session without auth epoch stamped in the same second as the invalidation"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "sessions from before the epoch",
+      "it": "it keeps a session without auth epoch stamped after the invalidation"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "user reset password",
+      "it": "it kills existing sessions_remember cookies and remembered devices"
+    },
+    {
+      "file": "tests/Feature/SessionEpochTest.php",
+      "describe": "user reset password",
+      "it": "it voids a remember cookie issued before the reset"
     },
     {
       "file": "tests/Feature/Settings/AccountSettingsTest.php",
@@ -3357,6 +3491,31 @@
       "file": "tests/Feature/Settings/UserManagementTest.php",
       "describe": "deactivate_ reactivate",
       "it": "it reactivates a user"
+    },
+    {
+      "file": "tests/Feature/StorageRoutesTest.php",
+      "describe": "local disk serve routes",
+      "it": "it does not register the framework storage routes"
+    },
+    {
+      "file": "tests/Feature/StorageRoutesTest.php",
+      "describe": "local disk serve routes",
+      "it": "it answers GET_storage x like any other unknown path for a guest"
+    },
+    {
+      "file": "tests/Feature/StorageRoutesTest.php",
+      "describe": "local disk serve routes",
+      "it": "it answers GET_storage x like any other unknown path for a logged in user"
+    },
+    {
+      "file": "tests/Feature/StorageRoutesTest.php",
+      "describe": "local disk serve routes",
+      "it": "it answers POST_PUT and OPTIONS on_storage x like any other unknown path",
+      "datasets": [
+        "('POST')",
+        "('PUT')",
+        "('OPTIONS')"
+      ]
     },
     {
       "file": "tests/Feature/StoreMemoryRequestTest.php",
