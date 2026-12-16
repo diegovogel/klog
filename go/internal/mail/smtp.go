@@ -207,5 +207,9 @@ func (s *SMTP) converse(ctx context.Context, e envelope, data []byte) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// The server has accepted the message, so a failed QUIT is not a failed
+	// send (Symfony's SmtpTransport::stop ignores it too). Reporting it would
+	// make a caller undo an invite whose mail was delivered.
+	_ = c.Quit()
+	return nil
 }

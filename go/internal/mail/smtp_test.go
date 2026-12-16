@@ -42,6 +42,7 @@ type sink struct {
 	implicit *tls.Config // speak TLS from the first byte
 	auth     bool        // offer AUTH PLAIN
 	silent   bool        // accept and never answer
+	dropQuit bool        // close the connection on QUIT without a reply
 
 	mu  sync.Mutex
 	got []received
@@ -156,7 +157,9 @@ func (s *sink) serve(t *testing.T, c net.Conn) {
 			r.data = b.String()
 			say("250 queued")
 		case "QUIT":
-			say("221 bye")
+			if !s.dropQuit {
+				say("221 bye")
+			}
 			return
 		default:
 			say("502 unknown")
@@ -222,10 +225,15 @@ func testMessage(t *testing.T) Message {
 	return m
 }
 
-// only returns the single conversation the sink saw.
+// only returns the single conversation the sink saw. The sink records a
+// conversation after its last reply, which can be after Send returns, so it
+// waits up to 2 s for the first one.
 func only(t *testing.T, s *sink) received {
 	t.Helper()
 	got := s.conversations()
+	for deadline := time.Now().Add(2 * time.Second); len(got) == 0 && time.Now().Before(deadline); got = s.conversations() {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if len(got) != 1 {
 		t.Fatalf("sink saw %d conversations, want 1", len(got))
 	}
@@ -291,6 +299,18 @@ func TestSMTP_AgainstSink(t *testing.T) {
 	}
 }
 
+// TestSMTP_FailedQuitAfterDataIsSent: once the server has accepted the
+// message, a QUIT without a 221 does not turn the send into a failure.
+func TestSMTP_FailedQuitAfterDataIsSent(t *testing.T) {
+	s := startSink(t, &sink{dropQuit: true})
+	if err := NewSMTP(smtpOptions(s, "auto")).Send(context.Background(), testMessage(t)); err != nil {
+		t.Fatalf("send after accepted DATA: %v", err)
+	}
+	if r := only(t, s); r.data == "" {
+		t.Errorf("conversation %+v", r)
+	}
+}
+
 func TestSMTP_StartTLSAndAuth(t *testing.T) {
 	server, client := testCert(t)
 	s := startSink(t, &sink{starttls: server, auth: true})
@@ -340,7 +360,6 @@ func TestSMTP_StartTLSRequired(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "STARTTLS") {
 		t.Fatalf("err = %v", err)
 	}
-	time.Sleep(50 * time.Millisecond) // let the sink record the closed conversation
 	if r := only(t, s); r.from != "" || r.data != "" {
 		t.Errorf("sent without TLS: %+v", r)
 	}
@@ -372,7 +391,6 @@ func TestSMTP_AuthNeedsTLSOffHost(t *testing.T) {
 	if err := NewSMTP(o).Send(context.Background(), testMessage(t)); err == nil {
 		t.Fatal("sent AUTH without TLS")
 	}
-	time.Sleep(50 * time.Millisecond)
 	if r := only(t, s); r.auth != "" {
 		t.Errorf("password sent: %q", r.auth)
 	}
