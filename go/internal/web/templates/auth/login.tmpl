@@ -35,8 +35,8 @@
                         autocomplete="email"
                         required
                         autofocus
-                        {{/* old('email', $demoLoginAvailable ? demo_email : ''): an old value wins even when it is null. */ -}}
-                        value="{{if .Old.Has "email"}}{{.Old.Get "email"}}{{else if .DemoLoginAvailable}}{{.DemoEmail}}{{end}}"
+                        {{/* old('email', $demoLoginAvailable ? demo_email : ''): an old value wins even when it is null, and prints only when it is a string. */ -}}
+                        value="{{if .Old.Has "email"}}{{.Old.String "email"}}{{else if .DemoLoginAvailable}}{{.DemoEmail}}{{end}}"
                     >
                     {{if .Errors.Has "email"}}
                     <span class="form-error">{{.Errors.First "email"}}</span>

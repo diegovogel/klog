@@ -112,6 +112,9 @@ func (e errorsView) Any() bool           { return len(e) > 0 }
 func (o oldView) Has(key string) bool    { _, ok := o[key]; return ok }
 func (o oldView) Get(key string) string  { return o[key] }
 func (o oldView) Truthy(key string) bool { v := o[key]; return v != "" && v != "0" }
+
+func (o oldView) String(key string) string { return o[key] }
+
 func (e errorsView) First(key string) string {
 	if v := e[key]; len(v) > 0 {
 		return v[0]

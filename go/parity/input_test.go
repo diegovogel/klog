@@ -369,6 +369,34 @@ func TestInput_ArrayShapedOldInputOnTheLoginForm(t *testing.T) {
 	}
 }
 
+// A JSON login that asks for HTML is redirected back with its old input
+// flashed as the JSON gave it; the login form prints old('email') only
+// when it is a string.
+func TestInput_NonStringOldEmailFromAJSONBody(t *testing.T) {
+	app := inputApp(t)
+	for _, tc := range []struct{ name, email, want string }{
+		{"a number", `123`, ""},
+		{"a float", `1.5`, ""},
+		{"true", `true`, ""},
+		{"false", `false`, ""},
+		{"null", `null`, ""},
+		{"an object", `{"a":"b"}`, ""},
+		{"a string", `"zz"`, "zz"},
+		{"a numeric string", `"123"`, "123"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := app.NewClient(t)
+			body := `{"_token":"` + c.Token("/login") + `","email":` + tc.email + `,"password":""}`
+			r := send(t, app, c, call{method: "POST", path: "/login", body: strings.NewReader(body),
+				header: map[string]string{"Content-Type": "application/json", "Accept": acceptHTML}})
+			wantRedirect(t, r, "/login")
+			if got := oldEmail(t, c); got != tc.want {
+				t.Errorf("email field %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // rfc1867.c finds the boundary by searching the Content-Type for
 // "boundary" (case-sensitive, else not) and taking what follows the next
 // "=", up to a closing quote or else the first ',' or ';'. With no usable

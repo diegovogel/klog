@@ -55,6 +55,16 @@ func (v OldView) Truthy(key string) bool {
 	return ok && phpTruthy(val)
 }
 
+// String is old($key) when it is a string, else "": the login form's
+// is_string() guard, so a number or boolean from a JSON body prints nothing.
+func (v OldView) String(key string) string {
+	val, ok := v.in.Get(key)
+	if !ok || val.Kind != validate.KindString {
+		return ""
+	}
+	return val.Str
+}
+
 func (v OldView) Has(key string) bool {
 	_, ok := v.in.Get(key)
 	return ok
