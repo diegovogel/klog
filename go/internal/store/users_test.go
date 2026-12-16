@@ -19,6 +19,7 @@ func seedUser(t *testing.T, db *store.DB, id int64, email string, role store.Use
 		TwoFactorMethod: store.NewText("email"), TwoFactorSecret: store.NewText("k1:secret"),
 		TwoFactorRecoveryCodes: store.NewText("k1:codes"), TwoFactorConfirmedAt: store.NewText("2026-01-04 00:00:00"),
 		Role: role, DeactivatedAt: store.NewText("2026-01-05 00:00:00"), SessionInvalidatedAt: store.NewText("2026-01-06 00:00:00"),
+		SessionEpoch: 7,
 	}
 	if err := db.Write(context.Background(), func(tx *store.Tx) error { return store.ImportUser(context.Background(), tx, u) }); err != nil {
 		t.Fatal(err)

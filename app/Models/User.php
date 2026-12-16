@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Enums\TwoFactorMethod;
 use App\Enums\UserRole;
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
+    /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
     /**
@@ -54,6 +55,7 @@ class User extends Authenticatable
             'role' => UserRole::class,
             'deactivated_at' => 'datetime',
             'session_invalidated_at' => 'datetime',
+            'session_epoch' => 'integer',
             'two_factor_method' => TwoFactorMethod::class,
             'two_factor_secret' => 'encrypted',
             'two_factor_recovery_codes' => 'encrypted:array',
@@ -94,14 +96,56 @@ class User extends Authenticatable
     public function deactivate(): void
     {
         DB::transaction(function () {
-            $now = now();
-            $this->forceFill([
-                'deactivated_at' => $now,
-                'session_invalidated_at' => $now,
-                'remember_token' => Str::random(60),
-            ])->save();
-            $this->rememberedDevices()->delete();
+            $this->revokeSessions(['deactivated_at' => now()]);
             $this->invalidateSessions();
+        });
+    }
+
+    /**
+     * Sets a new password and revokes every other session, remember cookie and
+     * remembered 2FA device. Returns the new session epoch, for the acting
+     * session (if any) to keep.
+     */
+    public function changePassword(string $password): int
+    {
+        return $this->revokeSessions(['password' => $password]);
+    }
+
+    /**
+     * The one writer of a revocation: increments session_epoch in the same
+     * UPDATE that writes session_invalidated_at (read by the pre-epoch fallback
+     * in EnsureUserActive) and $attributes, and returns the new epoch, read back
+     * in the same transaction. A session that should survive stores it as
+     * auth.epoch. With $everyDevice the remember token is cycled and every
+     * remembered 2FA device forgotten; log out other devices keeps both for the
+     * acting device and passes false.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function revokeSessions(array $attributes = [], bool $everyDevice = true): int
+    {
+        return DB::transaction(function () use ($attributes, $everyDevice): int {
+            if ($everyDevice) {
+                $attributes['remember_token'] = Str::random(60);
+            }
+
+            // Filled through the model so casts apply (a password is hashed),
+            // then written with the increment in one UPDATE.
+            $this->forceFill($attributes + ['session_invalidated_at' => now()]);
+            $this->updateTimestamps();
+
+            static::query()
+                ->whereKey($this->getKey())
+                ->update($this->getDirty() + ['session_epoch' => DB::raw('session_epoch + 1')]);
+
+            $this->forceFill(['session_epoch' => static::query()->whereKey($this->getKey())->value('session_epoch')])
+                ->syncOriginal();
+
+            if ($everyDevice) {
+                $this->rememberedDevices()->delete();
+            }
+
+            return $this->session_epoch;
         });
     }
 

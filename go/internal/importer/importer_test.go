@@ -136,8 +136,8 @@ func (a *laravelApp) seed(t *testing.T) {
 	exec(t, db, `PRAGMA journal_mode = DELETE`)
 	ts := "2026-01-10 09:30:00"
 	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role) VALUES (1, 'Admin', 'admin@example.com', '$2y$12$abc', ?, ?, 'admin')`, ts, ts)
-	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role, two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, remember_token)
-		VALUES (2, 'Member', 'member@example.com', '$2y$12$def', ?, ?, 'member', 'authenticator', ?, ?, ?, 'rt')`, ts, ts, a.payload["base32 secret"], a.payload["recovery hashes"], ts)
+	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role, two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, remember_token, session_epoch)
+		VALUES (2, 'Member', 'member@example.com', '$2y$12$def', ?, ?, 'member', 'authenticator', ?, ?, ?, 'rt', 3)`, ts, ts, a.payload["base32 secret"], a.payload["recovery hashes"], ts)
 	// An email 2FA setup never confirmed: not a 2FA user (User::hasTwoFactorEnabled).
 	exec(t, db, `INSERT INTO users (id, name, email, password, created_at, updated_at, role, two_factor_method)
 		VALUES (3, 'Unconfirmed', 'unconfirmed@example.com', '$2y$12$ghi', ?, ?, 'member', 'email')`, ts, ts)
@@ -283,6 +283,7 @@ func TestImport_CopiesEverything(t *testing.T) {
 		`SELECT metadata FROM media WHERE id = 1`:                         `{"width":1}`,
 		`SELECT password FROM users WHERE id = 2`:                         "$2y$12$def",
 		`SELECT remember_token FROM users WHERE id = 2`:                   "rt",
+		`SELECT session_epoch FROM users WHERE id = 2`:                    "3",
 		`SELECT token FROM user_invites WHERE id = 1`:                     strings.Repeat("t", 64),
 		`SELECT received_chunk_indices FROM upload_sessions WHERE id = ?`: "[0]",
 		`SELECT payload FROM jobs WHERE kind = 'optimize_media'`:          `{"media_id":1}`,

@@ -32,7 +32,8 @@ class ResetPasswordCommand extends Command
             return self::FAILURE;
         }
 
-        $user->update(['password' => $password]);
+        // Same revocation as the web password change, with no session to keep.
+        $user->changePassword($password);
 
         $this->info("Password updated for {$email}.");
 

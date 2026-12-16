@@ -187,9 +187,7 @@ func TestHTTP_GuestMatrix(t *testing.T) {
 
 	checked := 0
 	for _, r := range routeGolden(t) {
-		// Framework rows without the web group: assets.show (TestAssets_*) and
-		// Laravel's local-disk routes storage.local and storage.local.upload,
-		// which the Go app does not have (see the register).
+		// Framework rows without the web group: assets.show (TestAssets_*).
 		if !r.has("App\\Http\\Middleware\\ValidateCsrfToken") {
 			continue
 		}

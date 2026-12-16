@@ -28,6 +28,7 @@ type User struct {
 	Role                   UserRole
 	DeactivatedAt          Text
 	SessionInvalidatedAt   Text
+	SessionEpoch           int64 // D40: a session older than this is stale
 }
 
 // UserInvite is a user_invites row.

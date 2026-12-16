@@ -7,7 +7,6 @@ use App\Http\Requests\Settings\UpdateAccountRequest;
 use App\Http\Requests\Settings\UpdatePasswordRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 
 class AccountSettingsController extends Controller
 {
@@ -24,23 +23,10 @@ class AccountSettingsController extends Controller
 
     public function updatePassword(UpdatePasswordRequest $request): RedirectResponse
     {
-        $user = $request->user();
-        $now = now();
-
-        // Rotate credentials and bump the per-user session epoch so any other
-        // active session (or stolen remember-me cookie) gets kicked out on
-        // its next request. Wipe remembered 2FA devices so the next 2FA-gated
-        // access also re-challenges.
-        $user->forceFill([
-            'password' => $request->validated('password'),
-            'session_invalidated_at' => $now,
-            'remember_token' => Str::random(60),
-        ])->save();
-        $user->rememberedDevices()->delete();
-
-        // Stamp the current session +1s so the inclusive epoch comparison
-        // in EnsureUserActive doesn't kick the actor out as well.
-        $request->session()->put('auth.created_at', $now->copy()->addSecond()->getTimestamp());
+        // Every other session, remember-me cookie and remembered 2FA device
+        // is revoked; this session keeps the new epoch and stays signed in.
+        $epoch = $request->user()->changePassword($request->validated('password'));
+        $request->session()->put('auth.epoch', $epoch);
 
         return redirect()->route('settings')
             ->with('success', 'Password updated.')
@@ -51,16 +37,14 @@ class AccountSettingsController extends Controller
     {
         $user = $request->user();
 
-        // Rotates the user's remember_token and (with AuthenticateSession) password hash.
+        // Rehashes the password, which voids every other device's remember cookie.
         Auth::logoutOtherDevices($request->validated('password'));
 
-        // Backend-agnostic invalidation: bump the per-user session epoch and
-        // re-stamp the current session so EnsureUserActive logs out anything older.
-        // Stamp the current session +1s after the epoch so the inclusive comparison
-        // in the middleware (which treats equal seconds as stale) doesn't kick us out.
-        $now = now();
-        $user->update(['session_invalidated_at' => $now]);
-        $request->session()->put('auth.created_at', $now->copy()->addSecond()->getTimestamp());
+        // Bump the session epoch and keep the new value in this session, so
+        // EnsureUserActive logs out every other one. The guard's rehash is a
+        // separate write because only the guard can re-issue this device's
+        // remember cookie; the token is not cycled so that cookie keeps working.
+        $request->session()->put('auth.epoch', $user->revokeSessions(everyDevice: false));
 
         $currentToken = $request->cookie('two_factor_remember');
         $query = $user->rememberedDevices();

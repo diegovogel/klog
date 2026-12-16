@@ -21,13 +21,9 @@ type phpRoute struct {
 }
 
 // notInGo are PHP routes the Go table leaves out on purpose: the
-// screenshot uninstall row (planned difference 2) and the local disk's
-// signed-URL routes, which Laravel 12 registers for a disk with 'serve'
-// and which Klog never links to.
+// screenshot uninstall row (planned difference 2).
 var notInGo = map[string]bool{
 	"settings.screenshots.uninstall": true,
-	"storage.local":                  true,
-	"storage.local.upload":           true,
 }
 
 // phpMiddleware is the middleware list Laravel gathers for a row of the

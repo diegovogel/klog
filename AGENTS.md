@@ -28,12 +28,15 @@ php artisan migrate     # Run migrations
 php artisan db:seed     # Seed database
 php artisan user:create          # Create a new user (interactive)
 php artisan user:reset-password  # Reset a user's password (interactive)
+php artisan user:change-role <email> <admin|member>  # Change a user's role
 php artisan clippings:fetch-content           # Fetch & archive text content for clippings (--limit=10)
 php artisan clippings:install-screenshots    # Install Browsershot + Puppeteer for screenshots
 php artisan clippings:uninstall-screenshots  # Remove screenshot packages
 php artisan clippings:screenshot             # Capture screenshots for clippings (--limit=10, --force)
 php artisan 2fa:install-authenticator        # Install TOTP authenticator packages
 php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, migrate users to email 2FA
+php artisan search:reindex                   # Rebuild the memories_fts search index from scratch
+php artisan demo:reset                       # Public demo only (IS_DEMO=true): wipe & re-seed back to the seeded demo state
 ```
 
 ## Architecture & Design Principles
@@ -65,12 +68,15 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   `tests/Feature/FrontendSourceTest.php` checks both. `resources/js/lib/http.js` has JavaScript tests in
   `tests/js/http.test.mjs` (Node's built-in runner, no packages), which `tests/Feature/HttpHelperTest.php`
   runs as part of the PHP suite when `node` is on the PATH.
-- **Session-based auth with optional 2FA** — no registration, no password reset flow. Users are created via
-  `php artisan user:create`. All routes require authentication except `/login`. Two-factor authentication supports
-  two methods: email (always available) and authenticator app (optional add-on). The `EnsureTwoFactorChallenge`
-  middleware intercepts authenticated users who haven't completed 2FA, redirecting to a challenge page. Devices
-  can be remembered via an encrypted cookie (configurable via `TWO_FACTOR_REMEMBER_DAYS` env var, default 30).
-  Recovery codes (8 per user, bcrypt-hashed) work with both methods.
+- **Session-based auth with optional 2FA** — no public registration, no password reset flow. Users are created
+  via `php artisan user:create` or admin invite (see "Two-tier roles" below). Public routes: `/login` and
+  `/invites/{token}`. Two-factor authentication supports two methods: email (always available) and authenticator
+  app (optional add-on). The `EnsureTwoFactorChallenge` middleware intercepts authenticated users who haven't
+  completed 2FA, redirecting to a challenge page. Devices can be remembered via an encrypted cookie. The remember
+  duration defaults to `TWO_FACTOR_REMEMBER_DAYS` (env, default 30) but is overridden at runtime by the
+  admin-configured `app_settings.two_factor_remember_days`, resolved through `TwoFactorConfigService`. Recovery
+  codes (8 per user, bcrypt-hashed) work with both methods; the settings page shows unused-code count and lets
+  the user regenerate (re-display is impossible by design).
 - **Request hardening (CSRF, method override, `back()`):** CSRF is `App\Http\Middleware\ValidateCsrfToken` in the
   `web` group: Laravel's token check (`_token` or `X-CSRF-TOKEN` only, no `XSRF-TOKEN` cookie) after Go's
   `CrossOriginProtection` header check: an unsafe request is 419 even with a valid token when `Sec-Fetch-Site` is
@@ -79,9 +85,37 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   (Symfony's override is off): only on a POST, only from a urlencoded or JSON body, only `PATCH`, `PUT` or `DELETE`.
   `back()` trusts only a same-origin `Referer` (global `DropForeignReferer` removes any other).
   `HandleCors` is removed (no API).
+- **Two-tier roles, invite-based onboarding, deactivation over deletion** — every user has a `UserRole` (`admin`
+  or `member`). Admins manage application settings + users from `/settings` (admin sections gated by the `admin`
+  middleware alias, registered in `bootstrap/app.php`). New users are invited via `settings.users.invite`, which
+  creates a stub user + a single-use 64-char `UserInvite` (2-day expiration), then mails a signed `/invites/{token}`
+  setup URL. Removed users are *deactivated* (`users.deactivated_at`), not deleted, so memory authorship survives.
+  Login rejects deactivated users with the generic `auth.failed` message. The `EnsureUserActive` middleware
+  (alias `user-active`, applied to every authenticated route) kicks deactivated users mid-session on their next
+  request — and enforces a per-user **session epoch**, an integer `users.session_epoch`. Every revocation goes
+  through `User::revokeSessions()`, which increments it in the same `UPDATE` that writes `session_invalidated_at`
+  and returns the new value. The `StampAuthEpoch` listener stores as `auth.epoch` the epoch of the row the `Login`
+  event carries (the row whose password or remember token was just checked, recaller path included), never a
+  fresh read, so a login racing a revocation dies at its next request. The acting session keeps the returned epoch.
+  A session is stale when `auth.epoch` is below `session_epoch`. A session without `auth.epoch` (from before the
+  epoch existed) is judged by the old rule, `auth.created_at <= session_invalidated_at`, so both columns are still
+  written: remove that fallback, and the `auth.created_at` stamp, once `SESSION_LIFETIME` has passed since the
+  deploy. Every failed login (unknown email, deactivated user, wrong password) costs one password hash inside
+  `SessionGuard`'s timebox: the users provider is `App\Auth\TimingSafeUserProvider`, and the active check runs
+  after the password check, so timing tells nothing.
+  `User::deactivate()` also cycles `remember_token`, deletes `two_factor_remembered_devices` rows, and (on the
+  database session driver) deletes the user's `sessions` rows. Last-admin guard wraps role-change and
+  deactivation in `DB::transaction` + `lockForUpdate` so concurrent admins can't both succeed and leave zero
+  active admins. Invite accept uses an atomic conditional `UPDATE` so a single token can't be consumed twice.
 - **Web clipping content extraction** — `clippings:fetch-content` fetches page HTML via Laravel's HTTP client,
   strips non-content elements, and stores minimal structural HTML (headings, paragraphs, lists). Runs daily at 01:00.
   No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped.
+- **URL probe with SSRF protection** — `/url-check` validates web-clipping URLs at form-blur time
+  (suggests fixes for partial entries like `google.com`, warns on auth-walled / unreachable URLs).
+  Requests start from `PublicHttpClient::request()`, a Guzzle middleware that runs on every hop, redirects
+  included: it rejects any host that resolves to an address in `HostValidator::NON_PUBLIC_SUBNETS` and pins
+  the validated IP via `CURLOPT_RESOLVE` to defeat DNS rebinding. The clipping content fetch uses it too:
+  send any outbound HTTP to a user-supplied URL through it.
 - **Optional screenshot add-on** — web clipping screenshots use `spatie/browsershot` + `puppeteer`, installed via
   `php artisan clippings:install-screenshots`. The schedule in `routes/console.php` activates automatically via
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`. The app
@@ -120,10 +154,40 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
   `config/klog.php` under `media_optimization` key. Client-side image resize reads the same config values
   via data attributes on the upload component.
 - **Error email notifications** — a custom Monolog log channel (`email`) in the default logging stack sends
-  error-level (and above) log entries to a maintainer via email. Recipient resolution: `MAINTAINER_EMAIL` env var
-  → stored `app_settings` value → iterate users by ID until one succeeds (saved for future errors). Includes
-  rate limiting (1 email per unique error per 15 min), infinite-loop prevention, and resilience to pre-migration
-  state. Configured in `config/logging.php` and `config/klog.php`.
+  error-level (and above) log entries to a maintainer via email. Recipient resolution priority:
+  (1) admin-configured `app_settings.maintainer_email` from the Settings UI,
+  (2) `MAINTAINER_EMAIL` env var,
+  (3) cached auto-discovery `app_settings.maintainer_email_autodiscovered` (lower priority on purpose so a
+  transient send failure can't reroute future mail away from the configured value),
+  (4) iterate users by ID until one succeeds (then cache that recipient under the auto-discovery key).
+  The ordering — UI > env — is deliberate: admins should be able to change the maintainer email through the
+  browser without ops access. Pending invitees and deactivated users are excluded from the user-iteration
+  fallback. Includes rate limiting (1 email per unique error per 15 min), infinite-loop prevention, and
+  resilience to pre-migration state. Configured in `config/logging.php` and `config/klog.php`.
+- **Full-text search via SQLite FTS5** — search is powered by a `memories_fts` virtual table (FTS5, porter
+  tokenizer + unicode61 with diacritic folding) kept in sync with the source via the `MemoryObserver` and
+  `SearchIndexer` service. Searchable fields: memory title, memory content (HTML stripped), tag names, and
+  web clipping URLs. Stemming (dish ↔ dishes) and prefix matching (birth* → birthday) are built in — the
+  `SearchService` appends `*` to each sanitized token. Filters (types, date range, children, author) apply
+  identically whether or not a text query is present, via `Memory` query scopes (`scopeFilterByTypes`,
+  `scopeFilterByDateRange`, `scopeFilterByChildren`, `scopeFilterByUser`). When the query is empty, search
+  returns memories ordered by `memory_date` DESC (same as the feed). When text is present, results are
+  joined against FTS5 and ordered by `memories_fts.rank` (BM25). No external dependencies, no separate
+  server process — the index travels with the SQLite file. Rebuild manually with `php artisan search:reindex`
+  if the index ever falls out of sync. The `MemoryObserver` auto-reindexes on save/update/delete/restore;
+  callers that mutate relationships (tags, web clippings) without touching the Memory row call
+  `$memory->reindexSearch()` explicitly — see `memories.store` route and `Memory::syncTagNames` / `attachTagNames`.
+- **Optional public demo mode (`IS_DEMO`)** — a single env flag turns any instance into a public, throwaway
+  demo (live at `klog-demo.diego.works`), with everything gated behind `config('klog.is_demo')` so production
+  is unaffected by default. It shows a banner, offers one-click login as a shared seeded account
+  (`Auth/DemoLoginController`, only advertised once the account exists), blocks every settings mutation via the
+  `block-in-demo` middleware (`BlockInDemo`), throttles writes per-IP (`demo-writes` / `demo-chunks` rate
+  limiters registered in `AppServiceProvider`, with trusted proxies via `DEMO_TRUSTED_PROXIES`), enforces a
+  smaller upload cap, forces screenshots off, and skips the outbound `clippings:fetch-content` schedule.
+  `DemoSeeder` (separate from `DatabaseSeeder`, invoked only by the reset) seeds a fictional family with bundled
+  people-free photos under `database/seeders/demo-assets/`. `demo:reset` wipes + reseeds (maintenance mode +
+  file-store lock, hard `IS_DEMO` guard) on a configurable cron (`DEMO_RESET_CRON`, default every 2h), and also
+  runs on every deploy.
 
 ## Go port (in progress)
 
@@ -160,7 +224,7 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 
 ## Data Model
 
-- **Memory** — core entity; has title (nullable), content (nullable), captured_at
+- **Memory** — core entity; has user_id (required), title (nullable), content (nullable), memory_date
 - **Media** — polymorphic attachment (image/video/audio) with type enum, JSON metadata, ordering,
   processing_status (ProcessingStatus enum)
 - **WebClipping** — URL snapshot belonging to a Memory; has title (nullable), content (nullable, minimal HTML),
@@ -168,13 +232,23 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 - **Tag** — unique name + auto-generated slug, many-to-many with Memory via `memory_tag` pivot
 - **UploadSession** — tracks chunked upload progress; UUID primary key, belongs to User, stores chunk
   indices and assembled file path on completion
-- **AppSetting** — key-value store for application settings (e.g., discovered `maintainer_email`)
-- **User** — standard Laravel auth; optional 2FA columns: `two_factor_method` (enum), `two_factor_secret`
-  (encrypted), `two_factor_recovery_codes` (encrypted array), `two_factor_confirmed_at`, `two_factor_remember_token`
+- **AppSetting** — key-value store for application settings (`maintainer_email`,
+  `maintainer_email_autodiscovered`, `two_factor_remember_days`, `screenshots_enabled`,
+  `screenshots.install.status`)
+- **User** — standard Laravel auth, plus: `role` (`UserRole` enum), `deactivated_at` (nullable timestamp),
+  `session_epoch` (integer, the per-user session epoch), `session_invalidated_at` (nullable timestamp, read
+  only by the pre-epoch fallback), and optional 2FA columns:
+  `two_factor_method` (enum), `two_factor_secret` (encrypted), `two_factor_recovery_codes` (encrypted array),
+  `two_factor_confirmed_at`. Scopes: `active` / `deactivated`. `User::multipleExist()` is a request-scoped
+  cached check used by the memory card to decide whether to render the author label.
+- **UserInvite** — single-use invite token belonging to a User; columns `token` (64-char unique),
+  `expires_at`, `accepted_at` (nullable). Created by `UserInviteService::invite()`, consumed atomically by
+  `UserInviteService::accept()` (conditional UPDATE on `accepted_at IS NULL`). Expired-and-unaccepted
+  invites are purged daily; if the stub user has no memories, the user is deleted alongside.
 
 ### Key Relationships
 
-- `Memory` hasMany `Media` (morphMany), hasMany `WebClipping`, belongsToMany `Tag`
+- `Memory` belongsTo `User`, hasMany `Media` (morphMany), hasMany `WebClipping`, belongsToMany `Tag`, belongsToMany `Child`
 - `Media` morphTo `mediable` (Memory or WebClipping)
 - `Tag` belongsToMany `Memory`
 
@@ -185,6 +259,7 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 - `MimeType` — JPEG, PNG, GIF, WEBP, HEIC, HEIF, AVIF, MOV, MP4, WEBM_VIDEO, MPEG, WAV, M4A, WEBM_AUDIO
 - `TwoFactorMethod` — EMAIL, AUTHENTICATOR
 - `ProcessingStatus` — Pending, Processing, Complete, Failed
+- `UserRole` — admin, member
 
 ## Coding Conventions
 
@@ -197,6 +272,17 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 - Pest BDD-style tests with `describe`/`it` blocks and `expect()` fluent assertions
 - Commit messages: imperative mood, short descriptive titles
 
+## Code Review
+
+**OpenAI Codex** is used for automated PR code review. Use the `/pr-with-codex` slash
+command — it creates the PR and runs it through up to 5 automated `@codex review` cycles,
+addressing each finding as a new commit until the review is clean. Use `/review-with-codex`
+to iterate on a branch *before* opening the PR (same loop, no PR noise).
+
+Codex reviews appear as reviews with `state: "COMMENTED"` and inline comments from the
+`chatgpt-codex-connector[bot]` user. When Codex has no suggestions, it posts a top-level
+issue comment (not a review) starting with "Codex Review: Didn't find any major issues".
+
 ## Testing
 
 - Tests use in-memory SQLite (`phpunit.xml` overrides DB). `phpunit.xml` also pins `APP_URL` to `http://localhost`:
@@ -208,20 +294,22 @@ php artisan 2fa:uninstall-authenticator      # Remove authenticator packages, mi
 ## Project Structure
 
 ```
-app/Console/Commands/ — Artisan commands (user:create, user:reset-password, media:migrate-to-private, clippings:*, 2fa:*)
-app/Enums/            — PHP enums (MemoryType, MediaType, MimeType, TwoFactorMethod, ProcessingStatus)
-app/Http/Controllers/ — Controllers (Auth/LoginController, Auth/TwoFactorChallengeController, TwoFactorSettingsController, MediaController, AssetController, UploadController)
-app/Http/Middleware/  — Custom middleware (EnsureTwoFactorChallenge)
-app/Http/Requests/    — Form request validation (Auth/LoginRequest, Auth/TwoFactorChallengeRequest, InitUploadRequest, StoreChunkRequest)
+app/Console/Commands/ — Artisan commands (user:create, user:reset-password, media:migrate-to-private, clippings:*, 2fa:*, search:reindex, demo:reset)
+app/Enums/            — PHP enums (MemoryType, MediaType, MimeType, TwoFactorMethod, ProcessingStatus, UserRole)
+app/Http/Controllers/ — Controllers (Auth/LoginController, Auth/DemoLoginController, Auth/TwoFactorChallengeController, Auth/InviteController, AccountSettingsController, AppSettingsController, ScreenshotSettingsController, SettingsController, TwoFactorSettingsController, UserManagementController, MediaController, AssetController, UploadController, UrlCheckController, SearchController)
+app/Http/Middleware/  — Custom middleware (EnsureTwoFactorChallenge, EnsureUserActive, RequireAdmin, BlockInDemo, SecurityHeaders)
+app/Http/Requests/    — Form request validation (Auth/*, Settings/*, InitUploadRequest, StoreChunkRequest, SearchRequest, CheckUrlRequest)
 app/Models/           — Eloquent models
+app/Observers/        — Eloquent observers (MemoryObserver for search index sync)
 app/Logging/          — Custom Monolog handlers (EmailLogHandler)
-app/Mail/             — Mailable classes (ErrorOccurred, TwoFactorCodeMail)
-app/Jobs/             — Queued jobs (OptimizeMedia)
-app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, TwoFactorService, AuthenticatorService, WebClippingContentService, HtmlSanitizer, AssetManifest)
+app/Listeners/        — Event listeners (StampAuthEpoch for the session-epoch comparison)
+app/Mail/             — Mailable classes (ErrorOccurred, TwoFactorCodeMail, UserInvited)
+app/Jobs/             — Queued jobs (OptimizeMedia, InstallScreenshotsJob, UninstallScreenshotsJob)
+app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer)
 database/migrations/  — Schema definitions
 database/factories/   — Test data factories
 database/seeders/     — Database seeders
-resources/views/      — Blade templates (auth/login)
+resources/views/      — Blade templates (auth/login, auth/accept-invite, settings/index + partials, emails/*)
 resources/css/        — CSS entry point
 resources/js/         — Minimal vanilla JS (components/, lib/)
 tests/Feature/        — Feature/integration tests

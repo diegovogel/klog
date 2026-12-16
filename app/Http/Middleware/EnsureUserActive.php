@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,7 +19,11 @@ class EnsureUserActive
         }
 
         if ($user->isDeactivated() || $this->sessionPredatesInvalidation($user, $request)) {
-            Auth::guard('web')->logout();
+            // Not logout(): that cycles the user's remember token, which would void
+            // the remember cookie "log out other devices" keeps for the acting
+            // device. Every revocation already voids the other remember cookies
+            // (a new token, or a rehashed password the cookie no longer matches).
+            Auth::guard('web')->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
@@ -30,17 +35,23 @@ class EnsureUserActive
         return $next($request);
     }
 
-    private function sessionPredatesInvalidation(\App\Models\User $user, Request $request): bool
+    private function sessionPredatesInvalidation(User $user, Request $request): bool
     {
+        $epoch = $request->session()->get('auth.epoch');
+
+        if ($epoch !== null) {
+            return (int) $epoch < $user->session_epoch;
+        }
+
+        // Fallback for sessions created before session_epoch existed, so the
+        // deploy revives no revoked session. Remove it in a later release, once
+        // SESSION_LIFETIME has passed since the deploy.
         if ($user->session_invalidated_at === null) {
             return false;
         }
 
         $createdAt = $request->session()->get('auth.created_at');
 
-        // Whole-second timestamps mean a session created in the same second
-        // as the invalidation event would otherwise survive. Treat equals
-        // as stale so we never under-invalidate.
         return $createdAt === null
             || $createdAt <= $user->session_invalidated_at->getTimestamp();
     }

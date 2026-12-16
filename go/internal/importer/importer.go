@@ -323,7 +323,7 @@ func (c *copier) users(ctx context.Context, tx *store.Tx) error {
 		var role string
 		if err := r.Scan(&u.ID, &u.Name, &u.Email, &u.EmailVerifiedAt, &u.Password, &u.RememberToken, &u.CreatedAt,
 			&u.UpdatedAt, &u.TwoFactorMethod, &u.TwoFactorSecret, &u.TwoFactorRecoveryCodes, &u.TwoFactorConfirmedAt,
-			&role, &u.DeactivatedAt, &u.SessionInvalidatedAt); err != nil {
+			&role, &u.DeactivatedAt, &u.SessionInvalidatedAt, &u.SessionEpoch); err != nil {
 			return err
 		}
 		var err error

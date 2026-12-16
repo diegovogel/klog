@@ -17,7 +17,7 @@ const (
 	srcUsersSQL      = `SELECT id, CAST(name AS TEXT), CAST(email AS TEXT), CAST(email_verified_at AS TEXT), CAST(password AS TEXT),
 CAST(remember_token AS TEXT), CAST(created_at AS TEXT), CAST(updated_at AS TEXT), CAST(two_factor_method AS TEXT),
 CAST(two_factor_secret AS TEXT), CAST(two_factor_recovery_codes AS TEXT), CAST(two_factor_confirmed_at AS TEXT),
-CAST(role AS TEXT), CAST(deactivated_at AS TEXT), CAST(session_invalidated_at AS TEXT) FROM users ORDER BY id`
+CAST(role AS TEXT), CAST(deactivated_at AS TEXT), CAST(session_invalidated_at AS TEXT), session_epoch FROM users ORDER BY id`
 	srcInvitesSQL = `SELECT id, user_id, CAST(token AS TEXT), CAST(expires_at AS TEXT), CAST(accepted_at AS TEXT),
 CAST(created_at AS TEXT), CAST(updated_at AS TEXT) FROM user_invites ORDER BY id`
 	srcMemoriesSQL = `SELECT id, CAST(title AS TEXT), CAST(content AS TEXT), CAST(created_at AS TEXT), CAST(updated_at AS TEXT),

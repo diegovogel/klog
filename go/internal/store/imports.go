@@ -11,8 +11,8 @@ import (
 
 const (
 	importUserSQL = `INSERT INTO users (id, name, email, email_verified_at, password, remember_token, created_at, updated_at,
-two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, role, deactivated_at, session_invalidated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, role, deactivated_at, session_invalidated_at,
+session_epoch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	importUserInviteSQL = `INSERT INTO user_invites (id, user_id, token, expires_at, accepted_at, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?)`
 	importMemorySQL = `INSERT INTO memories (id, title, content, created_at, updated_at, deleted_at, memory_date, user_id)
@@ -48,7 +48,8 @@ func execImport(ctx context.Context, tx *Tx, what string, query string, args ...
 func ImportUser(ctx context.Context, tx *Tx, u User) error {
 	return execImport(ctx, tx, fmt.Sprintf("user %d", u.ID), importUserSQL, u.ID, u.Name, u.Email, u.EmailVerifiedAt,
 		u.Password, u.RememberToken, u.CreatedAt, u.UpdatedAt, u.TwoFactorMethod, u.TwoFactorSecret,
-		u.TwoFactorRecoveryCodes, u.TwoFactorConfirmedAt, string(u.Role), u.DeactivatedAt, u.SessionInvalidatedAt)
+		u.TwoFactorRecoveryCodes, u.TwoFactorConfirmedAt, string(u.Role), u.DeactivatedAt, u.SessionInvalidatedAt,
+		u.SessionEpoch)
 }
 
 func ImportUserInvite(ctx context.Context, tx *Tx, i UserInvite) error {

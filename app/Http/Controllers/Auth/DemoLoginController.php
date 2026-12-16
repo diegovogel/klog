@@ -15,8 +15,7 @@ class DemoLoginController extends Controller
      *
      * Only reachable when the app runs in demo mode. Mirrors the session
      * handling in LoginController: Auth::login() fires the Login event so
-     * StampAuthCreatedAt stamps auth.created_at, and we re-stamp +1s after
-     * regenerate() for the inclusive comparison in EnsureUserActive.
+     * StampAuthEpoch stamps auth.epoch, which regenerate() keeps.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -29,7 +28,6 @@ class DemoLoginController extends Controller
         Auth::guard('web')->login($user);
 
         $request->session()->regenerate();
-        $request->session()->put('auth.created_at', now()->getTimestamp() + 1);
 
         return redirect()->intended('/');
     }

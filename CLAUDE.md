@@ -92,11 +92,17 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   setup URL. Removed users are *deactivated* (`users.deactivated_at`), not deleted, so memory authorship survives.
   Login rejects deactivated users with the generic `auth.failed` message. The `EnsureUserActive` middleware
   (alias `user-active`, applied to every authenticated route) kicks deactivated users mid-session on their next
-  request — and enforces a per-user **session epoch**: `users.session_invalidated_at` is bumped by
-  `User::deactivate()`, by `logOutOtherDevices`, and by password change. Sessions carry an `auth.created_at`
-  value (stamped by the `StampAuthCreatedAt` listener on every `Login` event, including Laravel's recaller-cookie
-  path); the middleware compares the two with an inclusive `<=` so a session created in the same whole second as
-  an invalidation event is treated as stale. The actor's own session is preserved by stamping `+1s`.
+  request — and enforces a per-user **session epoch**, an integer `users.session_epoch`. Every revocation goes
+  through `User::revokeSessions()`, which increments it in the same `UPDATE` that writes `session_invalidated_at`
+  and returns the new value. The `StampAuthEpoch` listener stores as `auth.epoch` the epoch of the row the `Login`
+  event carries (the row whose password or remember token was just checked, recaller path included), never a
+  fresh read, so a login racing a revocation dies at its next request. The acting session keeps the returned epoch.
+  A session is stale when `auth.epoch` is below `session_epoch`. A session without `auth.epoch` (from before the
+  epoch existed) is judged by the old rule, `auth.created_at <= session_invalidated_at`, so both columns are still
+  written: remove that fallback, and the `auth.created_at` stamp, once `SESSION_LIFETIME` has passed since the
+  deploy. Every failed login (unknown email, deactivated user, wrong password) costs one password hash inside
+  `SessionGuard`'s timebox: the users provider is `App\Auth\TimingSafeUserProvider`, and the active check runs
+  after the password check, so timing tells nothing.
   `User::deactivate()` also cycles `remember_token`, deletes `two_factor_remembered_devices` rows, and (on the
   database session driver) deletes the user's `sessions` rows. Last-admin guard wraps role-change and
   deactivation in `DB::transaction` + `lockForUpdate` so concurrent admins can't both succeed and leave zero
@@ -230,7 +236,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `maintainer_email_autodiscovered`, `two_factor_remember_days`, `screenshots_enabled`,
   `screenshots.install.status`)
 - **User** — standard Laravel auth, plus: `role` (`UserRole` enum), `deactivated_at` (nullable timestamp),
-  `session_invalidated_at` (nullable timestamp, the per-user session epoch), and optional 2FA columns:
+  `session_epoch` (integer, the per-user session epoch), `session_invalidated_at` (nullable timestamp, read
+  only by the pre-epoch fallback), and optional 2FA columns:
   `two_factor_method` (enum), `two_factor_secret` (encrypted), `two_factor_recovery_codes` (encrypted array),
   `two_factor_confirmed_at`. Scopes: `active` / `deactivated`. `User::multipleExist()` is a request-scoped
   cached check used by the memory card to decide whether to render the author label.
@@ -295,7 +302,7 @@ app/Http/Requests/    — Form request validation (Auth/*, Settings/*, InitUploa
 app/Models/           — Eloquent models
 app/Observers/        — Eloquent observers (MemoryObserver for search index sync)
 app/Logging/          — Custom Monolog handlers (EmailLogHandler)
-app/Listeners/        — Event listeners (StampAuthCreatedAt for the session-epoch comparison)
+app/Listeners/        — Event listeners (StampAuthEpoch for the session-epoch comparison)
 app/Mail/             — Mailable classes (ErrorOccurred, TwoFactorCodeMail, UserInvited)
 app/Jobs/             — Queued jobs (OptimizeMedia, InstallScreenshotsJob, UninstallScreenshotsJob)
 app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer)

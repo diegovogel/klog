@@ -17,11 +17,11 @@ it('invalidates other browser sessions while keeping the current one alive', fun
     // The user-level session epoch should now be set.
     expect($user->fresh()->session_invalidated_at)->not->toBeNull();
 
-    // The "current" session got its auth.created_at re-stamped, so it stays alive.
+    // The current session keeps the new auth.epoch, so it stays alive.
     $this->get('/')->assertSuccessful();
 
-    // Simulate any *other* session by clearing the request's session and reapplying
-    // an old auth.created_at — that must be kicked out by EnsureUserActive.
+    // Any other session: one with no auth.epoch and an old auth.created_at is
+    // judged by the pre-epoch fallback and must be kicked out by EnsureUserActive.
     $this->flushSession();
     $this->actingAs($user)->withSession([
         'two_factor_confirmed' => true,

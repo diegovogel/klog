@@ -6,6 +6,7 @@ use App\Enums\UserRole;
 use App\Http\Requests\Settings\InviteUserRequest;
 use App\Http\Requests\Settings\UpdateUserRoleRequest;
 use App\Models\User;
+use App\Services\InviteRefusedException;
 use App\Services\UserInviteService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,10 +25,7 @@ class UserManagementController extends Controller
                 'role' => UserRole::from($request->validated('role')),
             ]);
         } catch (\Throwable $e) {
-            report($e);
-
-            return redirect()->route('settings')
-                ->withErrors(['invite' => 'Could not send the invitation. Check the mail configuration and try again.']);
+            return $this->inviteMailFailed($e);
         }
 
         return redirect()->route('settings')->with('success', 'Invitation sent.');
@@ -37,8 +35,10 @@ class UserManagementController extends Controller
     {
         try {
             $this->invites->resend($user);
-        } catch (\RuntimeException $e) {
+        } catch (InviteRefusedException $e) {
             return redirect()->route('settings')->withErrors(['invite' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            return $this->inviteMailFailed($e);
         }
 
         return redirect()->route('settings')->with('success', 'Invitation resent.');
@@ -122,5 +122,17 @@ class UserManagementController extends Controller
             ->active()
             ->lockForUpdate()
             ->count();
+    }
+
+    /**
+     * A failed invite or resend: the failure is reported, and the admin sees a
+     * fixed text, never the exception's own message.
+     */
+    private function inviteMailFailed(\Throwable $e): RedirectResponse
+    {
+        report($e);
+
+        return redirect()->route('settings')
+            ->withErrors(['invite' => 'Could not send the invitation. Check the mail configuration and try again.']);
     }
 }

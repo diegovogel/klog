@@ -45,7 +45,7 @@ class UserInviteService
     public function resend(User $user): UserInvite
     {
         if ($user->isDeactivated()) {
-            throw new \RuntimeException('Reactivate the user before resending their invite.');
+            throw new InviteRefusedException('Reactivate the user before resending their invite.');
         }
 
         $existing = $user->invite;
@@ -55,11 +55,11 @@ class UserInviteService
         // must not get a setup link via this endpoint — that would be a
         // de-facto password reset.
         if ($existing === null) {
-            throw new \RuntimeException('This user was not invited; cannot resend an invite.');
+            throw new InviteRefusedException('This user was not invited; cannot resend an invite.');
         }
 
         if ($existing->isAccepted()) {
-            throw new \RuntimeException('User has already accepted their invite.');
+            throw new InviteRefusedException('User has already accepted their invite.');
         }
 
         // Wrap the swap-and-send in a transaction so a mail failure rolls
