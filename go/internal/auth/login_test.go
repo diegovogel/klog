@@ -65,6 +65,9 @@ func TestLogin_RememberRacingDeactivationDiesAfterReactivation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if name == "empty token" && res.Remember != "" {
+				t.Errorf("a login that lost the token fill to a revocation set a remember cookie (D57)")
+			}
 			if err := svc.Reactivate(context.Background(), u.ID); err != nil {
 				t.Fatal(err)
 			}

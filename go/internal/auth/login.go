@@ -139,7 +139,7 @@ func (s *Service) attempt(ctx context.Context, sess *session.Session, key string
 		}
 		if token != "" {
 			// A token written meanwhile (a revocation cycling it) is left,
-			// and this cookie, made over the empty one, is then dead.
+			// and this login then sets no remember cookie (D57).
 			set, err := store.SetRememberTokenIfEmpty(c, tx, u.ID, token)
 			if err != nil {
 				return err
@@ -156,8 +156,9 @@ func (s *Service) attempt(ctx context.Context, sess *session.Session, key string
 		return LoginResult{}, err
 	}
 	res := LoginResult{User: u}
-	if in.Remember {
-		// queueRecallerCookie runs after the rehash and the token.
+	if in.Remember && !tokenEmpty(stored.RememberToken) {
+		// queueRecallerCookie runs after the rehash and the token. An
+		// empty token here lost the fill to a revocation (D57).
 		res.Remember = s.RememberValue(stored)
 	}
 	return res, nil
