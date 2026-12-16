@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/diegovogel/klog/internal/auth"
@@ -35,4 +36,46 @@ func TestTwoFactorChallenge_TwoFactorChallenge_LogoutAccess_AllowsLogoutWithoutC
 		t.Errorf("still signed in as user %d", id)
 	}
 	cl.Get("/probe").RedirectsTo("/login")
+}
+
+// Logout and the user-active kick forget klog_remember only when the
+// request sent a value shaped like one the app issues. PHP's EncryptCookies
+// turns a value that does not decrypt into null, so the guard sees no
+// recaller and forgets nothing; a value that decrypts is forgotten whether
+// or not it still matches a user.
+func TestRemember_ForgottenOnlyWhenItParses(t *testing.T) {
+	a := testkit.New(t)
+	u := a.CreateUser(t, "ana@example.test", store.RoleMember)
+	stale := a.Auth().RememberValue(a.User(t, u.ID))
+	cases := []struct {
+		value     string
+		forgotten bool
+	}{
+		{"garbage", false},
+		{"0", false},
+		{"1|not-base64", false},
+		{stale + "x", false},
+		{stale, true},
+		// The right shape under another user's id: no user matches it, and it
+		// is still forgotten, as a cookie that decrypts is in PHP.
+		{"999" + stale[strings.IndexByte(stale, '|'):], true},
+	}
+	for _, c := range cases {
+		cl := probeClient(t, a)
+		cl.ActingAs(u)
+		cl.SetCookie(auth.RememberCookie, c.value)
+		res := cl.Post("/logout", nil).RedirectsTo("/login")
+		ck, ok := res.Cookie(auth.RememberCookie)
+		if ok != c.forgotten || (ok && ck.MaxAge >= 0) {
+			t.Errorf("logout with %q: Set-Cookie %v, want forgotten %v", c.value, ck, c.forgotten)
+		}
+
+		kicked := probeClient(t, a)
+		kicked.ActingAs(u, testkit.AuthEpoch(-1))
+		kicked.SetCookie(auth.RememberCookie, c.value)
+		res = kicked.Get("/probe").RedirectsTo("/login")
+		if ck, ok := res.Cookie(auth.RememberCookie); ok != c.forgotten {
+			t.Errorf("kick with %q: Set-Cookie %v, want forgotten %v", c.value, ck, c.forgotten)
+		}
+	}
 }

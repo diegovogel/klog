@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -59,8 +60,10 @@ func (s *Service) openRecoveryCodes(u store.User) ([]string, error) {
 	return hashes, nil
 }
 
-// sealRecoveryCodes seals a list of hashes for the user's column. An empty
-// list is stored as [], as PHP's array cast writes it.
+// sealRecoveryCodes seals a list of hashes for the user's column, as the
+// JSON PHP's array cast writes: an empty list is [], and "/" is escaped as
+// json_encode escapes it, so the plaintext is the same whichever app wrote
+// it (the importer carries PHP's over unchanged).
 func (s *Service) sealRecoveryCodes(userID int64, hashes []string) (string, error) {
 	if hashes == nil {
 		hashes = []string{}
@@ -69,6 +72,9 @@ func (s *Service) sealRecoveryCodes(userID int64, hashes []string) (string, erro
 	if err != nil {
 		return "", err
 	}
+	// A "/" can only be inside a string here, and a bcrypt hash has no
+	// character json.Marshal escapes differently from json_encode.
+	plain = bytes.ReplaceAll(plain, []byte("/"), []byte(`\/`))
 	return s.o.Box.Seal(plain, columnContext("two_factor_recovery_codes", userID))
 }
 

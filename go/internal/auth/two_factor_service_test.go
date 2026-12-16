@@ -183,10 +183,34 @@ func TestTwoFactorService_Verify_ReturnsFalseForUnknownMethod(t *testing.T) {
 	if ok, err := svc.Verify(context.Background(), u, "123456"); err != nil || ok {
 		t.Errorf("verify = %v, %v", ok, err)
 	}
-	// An authenticator user without a secret has nothing to verify against.
+}
+
+// An authenticator user without a secret is an error, not a wrong code: PHP
+// passes the null secret to AuthenticatorService::verify(string $secret),
+// a TypeError (500).
+func TestVerify_AuthenticatorWithoutSecretIsAnError(t *testing.T) {
+	a, svc := setup(t)
 	v := a.CreateUser(t, "v@example.test", store.RoleMember, testkit.TwoFactor(store.TwoFactorAuthenticator))
-	if ok, err := svc.Verify(context.Background(), v, "123456"); err != nil || ok {
+	if ok, err := svc.Verify(context.Background(), v, "123456"); err == nil || ok {
 		t.Errorf("verify without a secret = %v, %v", ok, err)
+	}
+}
+
+// The submitted email code counts up to its first NUL byte, as PHP's
+// Hash::check of the stored bcrypt hash reads it.
+func TestVerifyEmailCode_CutAtNul(t *testing.T) {
+	a, svc := setup(t)
+	u := a.CreateUser(t, "u@example.test", store.RoleMember, testkit.TwoFactor(store.TwoFactorEmail))
+	ctx := context.Background()
+	code, err := svc.IssueEmailCode(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := svc.VerifyEmailCode(ctx, u, code[:5]+"\x00"+code[5:]); err != nil || ok {
+		t.Errorf("a NUL inside the code passed: %v, %v", ok, err)
+	}
+	if ok, err := svc.VerifyEmailCode(ctx, u, code+"\x00anything"); err != nil || !ok {
+		t.Errorf("the code followed by a NUL = %v, %v", ok, err)
 	}
 }
 
@@ -806,5 +830,35 @@ func TestDisableTwoFactor_UpdatedAtOnlyWhenSomethingChanges(t *testing.T) {
 	}
 	if got := a.User(t, enabled.ID).UpdatedAt; got == enabledBefore {
 		t.Error("updated_at of a user with two-factor not written")
+	}
+}
+
+// The sealed recovery-codes plaintext is the JSON PHP's array cast writes:
+// json_encode escapes "/" (bcrypt hashes hold it), and Go reads either.
+func TestRecovery_SealedAsJSONEncodeWritesIt(t *testing.T) {
+	a, svc := setup(t)
+	u := a.CreateUser(t, "u@example.test", store.RoleMember)
+	codes, err := svc.EnableTwoFactor(context.Background(), u.ID, store.TwoFactorEmail, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := a.User(t, u.ID)
+	plain, err := a.Box.Open(row.TwoFactorRecoveryCodes.V, "users.two_factor_recovery_codes:"+strconv.FormatInt(u.ID, 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hashes []string
+	if err := json.Unmarshal(plain, &hashes); err != nil {
+		t.Fatal(err)
+	}
+	escaped := 0
+	for _, h := range hashes {
+		escaped += strings.Count(h, "/")
+	}
+	if strings.Count(string(plain), `\/`) != escaped || strings.Count(string(plain), "/") != escaped {
+		t.Errorf("not escaped as json_encode does: %s", plain)
+	}
+	if ok, err := svc.SpendRecoveryCode(context.Background(), a.User(t, u.ID), codes[0]); err != nil || !ok {
+		t.Errorf("a code from the escaped list = %v, %v", ok, err)
 	}
 }

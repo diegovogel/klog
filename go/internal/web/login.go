@@ -100,11 +100,16 @@ func (s *Server) logout(w http.ResponseWriter, rq *Request) error {
 // request sent one (SessionGuard::clearUserDataFromStorage forgets the
 // recaller only then). Like clearUserDataFromStorage it first unqueues any
 // klog_remember this request set (the remember step's re-issue under the
-// current secret), so the response never carries both.
+// current secret), so the response never carries both. A value that is not
+// shaped like a cookie the app issues is left alone: PHP's EncryptCookies
+// turns a value that does not decrypt into null, so the guard sees no
+// recaller and forgets nothing.
 func (s *Server) forgetAuthCookies(w http.ResponseWriter, rq *Request) {
 	unqueueCookie(w.Header(), auth.RememberCookie)
-	if c, err := rq.R.Cookie(auth.RememberCookie); err == nil && truthyCookie(c.Value) {
-		http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.RememberCookie, rq.HTTPS))
+	if c, err := rq.R.Cookie(auth.RememberCookie); err == nil {
+		if _, _, ok := s.d.Auth.ParseRemember(c.Value); ok {
+			http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.RememberCookie, rq.HTTPS))
+		}
 	}
 	http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.DeviceCookie, rq.HTTPS))
 }

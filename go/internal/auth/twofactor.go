@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/mail"
@@ -87,8 +88,14 @@ func (s *Service) SendEmailCode(ctx context.Context, u store.User) error {
 // matches, and is then spent. The read, the constant-time compare and the
 // delete run in one Write, so a code passes once even under parallel
 // requests (PHP's get then forget can pass twice; sequentially the two
-// agree).
+// agree). PHP stores a bcrypt hash of the code, and Hash::check reads the
+// submitted code as password_verify does, up to its first NUL byte, so the
+// code is cut there before the MAC (a 6-digit code never reaches bcrypt's
+// 72-byte cut).
 func (s *Service) VerifyEmailCode(ctx context.Context, u store.User, code string) (bool, error) {
+	if i := strings.IndexByte(code, 0); i >= 0 {
+		code = code[:i]
+	}
 	want := s.emailCodeMAC(u.ID, code)
 	var ok bool
 	err := s.o.DB.Write(ctx, func(tx *store.Tx) error {
@@ -112,15 +119,16 @@ func (s *Service) VerifyEmailCode(ctx context.Context, u store.User, code string
 
 // Verify is TwoFactorService::verify: the code by the user's method, an
 // emailed code or the authenticator's TOTP (always available in Go,
-// planned difference 1). No method, or an authenticator user without a
-// secret, is false.
+// planned difference 1). No method is false. An authenticator user without
+// a secret is an error, as PHP's AuthenticatorService::verify(string
+// $secret) throws a TypeError on null (a 500).
 func (s *Service) Verify(ctx context.Context, u store.User, code string) (bool, error) {
 	switch {
 	case UsesTwoFactorMethod(u, store.TwoFactorEmail):
 		return s.VerifyEmailCode(ctx, u, code)
 	case UsesTwoFactorMethod(u, store.TwoFactorAuthenticator):
 		if !u.TwoFactorSecret.Valid {
-			return false, nil
+			return false, fmt.Errorf("auth: user %d uses the authenticator but has no TOTP secret", u.ID)
 		}
 		plain, err := s.o.Box.Open(u.TwoFactorSecret.V, columnContext("two_factor_secret", u.ID))
 		if err != nil {
