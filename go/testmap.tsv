@@ -377,6 +377,12 @@ tests/Feature/MemoryModelTest.php	syncTagNames method	it should associate existi
 tests/Feature/MemoryModelTest.php	syncTagNames method	it should remove tags not included in sync list	pending		5
 tests/Feature/MemoryModelTest.php	attachTagNames method	it should create new tags if they do not exist	pending		5
 tests/Feature/MemoryModelTest.php	attachTagNames method	it should associate existing tags without creating new ones	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it leaves no rows behind when an upload id is unknown	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it removes directly uploaded files when a later step rolls the memory back	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it keeps directly uploaded files when the memory is stored	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it never runs an optimization job for a media row that was rolled back	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it runs the optimization job only after the memory transaction commits	pending		5
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it still stores and indexes every part of a valid memory	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it shows the tag input on the create form	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it shows existing tags in the datalist	pending		5
 tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with existing tags	pending		5
@@ -645,9 +651,26 @@ tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accept
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5
 tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects data_clipping URLs	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts the shapes the memory writers produce	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it rejects anything else	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts everything the sanitizer writes	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts the shapes the extractor produces	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it rejects anything else	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it keeps the allowed names in step with the extractor	pending		5
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts everything the extractor writes	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that passes the check as HTML	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that fails the check escaped and logs the memory id	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that passes the check as HTML	pending		5
+tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that fails the check escaped and logs the clipping id	pending		5
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when POST_memories restores it from new_tags	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when findOrCreateByName restores it	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it rolls back the restore and the reindex with the caller s transaction	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex trashed memories	pending		5
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex other memories when the tag was never trashed	pending		5
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsUsersWithout2faToAccessProtectedRoutes	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWhenSessionHasTwoFactorConfirmed	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands

@@ -7,7 +7,7 @@
     "lc_ctype": "C",
     "packages": {},
     "sources": {
-      "app/Services/HtmlSanitizer.php": "0cea49502ff06c4e43c45c37f56b1f881018f082a9cf3f8a2c2b714268406db5",
+      "app/Services/HtmlSanitizer.php": "8e35e52a0455ed43c17ddc6c17862c6315906d359049d4470d36d50f49fc3657",
       "app/Services/WebClippingContentService.php": "20234358100c816d27eb104bfbcd1205c67d1a88e75fc3fa1607b86784f6c877",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",

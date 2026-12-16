@@ -1,3 +1,4 @@
+@inject('htmlSanitizer', 'App\Services\HtmlSanitizer')
 <article class="memory-card">
     <header class="memory-card__header">
         <h1 class="memory-card__title">{{$memory->title}}</h1>
@@ -8,7 +9,11 @@
     </header>
 
     @if($memory->content)
-        <div class="memory-card__text">{!! $memory->content !!}</div>
+        @if($htmlSanitizer->trustStoredMemoryContent($memory->id, $memory->content))
+            <div class="memory-card__text">{!! $memory->content !!}</div>
+        @else
+            <div class="memory-card__text">{{ $memory->content }}</div>
+        @endif
     @endif
 
     @foreach($webClippings as $webClipping)
@@ -37,7 +42,11 @@
                         <h2>{{ $webClipping->title ?? 'Archived text' }}</h2>
                         <button type="button" onclick="this.closest('dialog').close()">Close</button>
                     </header>
-                    <div class="clipping-content-dialog__body">{!! $webClipping->content !!}</div>
+                    @if($htmlSanitizer->trustStoredClippingContent($webClipping->id, $webClipping->content))
+                        <div class="clipping-content-dialog__body">{!! $webClipping->content !!}</div>
+                    @else
+                        <div class="clipping-content-dialog__body">{{ $webClipping->content }}</div>
+                    @endif
                 </dialog>
             @endif
         </div>

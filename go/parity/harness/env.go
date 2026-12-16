@@ -19,12 +19,15 @@ import (
 // phpINI is passed with -d to every PHP process the harness starts, so the
 // machine's php.ini cannot decide a case (the CLI default post_max_size is
 // 8M, Herd's is 20M). These are production's values, read 2026-12-15
-// (architecture section 19); max_file_uploads=100 joins them once D32's PHP
-// fix lands.
+// (architecture section 19).
 var phpINI = []string{
 	"post_max_size=64M",
 	"upload_max_filesize=64M",
 	"max_input_vars=1000",
+	// D32: PHP's default of 20 drops every file part past the 20th before
+	// Laravel starts, so StoreMemoryRequest's 20-file rule never fires.
+	// D32 raises production's PHP-FPM to the same 100.
+	"max_file_uploads=100",
 	// php.ini-production's value. php -S otherwise prints the warning PHP
 	// raises while starting a request whose body is over post_max_size
 	// before Laravel's 413, which sends a 200 with the warning on top.

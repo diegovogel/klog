@@ -32,6 +32,15 @@ class Tag extends Model
         });
     }
 
+    /**
+     * Find a tag by the slug of the given name, trashed rows included, or create it.
+     *
+     * A trashed tag is restored, and every live memory already pivoted to it is
+     * reindexed: SearchIndexer leaves trashed tags out of `tag_names`, so a memory
+     * reindexed while the tag was trashed would otherwise stay unsearchable by it.
+     * No transaction is opened here, so the restore and the reindex join the
+     * caller's transaction when there is one.
+     */
     public static function findOrCreateByName(string $name): self
     {
         $name = trim($name);
@@ -42,6 +51,7 @@ class Tag extends Model
         if ($tag) {
             if ($tag->trashed()) {
                 $tag->restore();
+                $tag->memories()->each(fn (Memory $memory) => $memory->reindexSearch());
             }
 
             return $tag;
