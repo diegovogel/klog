@@ -40,8 +40,6 @@ total_chunks, received_chunks, CAST(received_chunk_indices AS TEXT), CAST(path A
 CAST(created_at AS TEXT), CAST(updated_at AS TEXT) FROM upload_sessions ORDER BY id`
 	srcSettingsSQL = `SELECT id, CAST(key AS TEXT), CAST(value AS TEXT), CAST(created_at AS TEXT), CAST(updated_at AS TEXT)
 FROM app_settings ORDER BY id`
-	srcSearchSQL = `SELECT rowid, CAST(title AS TEXT), CAST(content AS TEXT), CAST(tag_names AS TEXT), CAST(clipping_urls AS TEXT)
-FROM memories_fts ORDER BY rowid`
 	srcSequenceSQL = `SELECT CAST(name AS TEXT), seq FROM sqlite_sequence`
 )
 

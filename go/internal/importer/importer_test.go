@@ -364,6 +364,115 @@ func TestImport_SourceChangedDuringImport(t *testing.T) {
 	}
 }
 
+// searchRows reads a memories_fts table as text, by rowid.
+func searchRows(t *testing.T, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}) []string {
+	t.Helper()
+	rows, err := q.QueryContext(context.Background(), `SELECT rowid, CAST(title AS TEXT), CAST(content AS TEXT),
+CAST(tag_names AS TEXT), CAST(clipping_urls AS TEXT) FROM memories_fts ORDER BY rowid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id int64
+		var title, content, tags, urls sql.Null[string]
+		if err := rows.Scan(&id, &title, &content, &tags, &urls); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, strconv.FormatInt(id, 10)+"|"+title.V+"|"+content.V+"|"+tags.V+"|"+urls.V)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// TestImport_SearchIndexRebuilt: step 6 rebuilds the search index from the
+// imported rows and checks it. Where PHP's index is right, the rows equal
+// PHP's; where it drifted (a stale title and tag list, a row of a trashed
+// memory and one of no memory, a live memory without a row), the import
+// writes what the Go app would (no trashed tag or clipping), and
+// the count line says the table was rebuilt rather than failing on it.
+func TestImport_SearchIndexRebuilt(t *testing.T) {
+	ctx := context.Background()
+	importSearch := func(t *testing.T, a *laravelApp) ([]string, *Report) {
+		t.Helper()
+		to := filepath.Join(t.TempDir(), "data")
+		rep, err := Run(ctx, options(t, a, to))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		rep.Print(&out)
+		if !rep.OK() {
+			t.Fatalf("import not OK:\n%s", out.String())
+		}
+		if !strings.Contains(out.String(), "rebuilt from the imported memories (step 6), not copied") {
+			t.Errorf("the count table does not say the index was rebuilt:\n%s", out.String())
+		}
+		db, err := store.Open(ctx, filepath.Join(to, "klog.sqlite"), sqlite.Default, store.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if err := store.CheckSearchIndex(ctx, db.Read()); err != nil {
+			t.Errorf("imported index: %v", err)
+		}
+		return searchRows(t, db.Read()), rep
+	}
+
+	t.Run("equal to PHP's", func(t *testing.T) {
+		a := newLaravelApp(t, laravelMigrations)
+		a.seed(t)
+		src := openRaw(t, a.db)
+		want := searchRows(t, src)
+		src.Close()
+		got, _ := importSearch(t, a)
+		if !slices.Equal(got, want) || len(want) != 1 {
+			t.Errorf("search rows %q, want PHP's %q", got, want)
+		}
+	})
+
+	t.Run("drifted", func(t *testing.T) {
+		a := newLaravelApp(t, laravelMigrations)
+		a.seed(t)
+		src := openRaw(t, a.db)
+		exec(t, src, `PRAGMA journal_mode = DELETE`)
+		ts := "2026-01-11 09:30:00"
+		exec(t, src, `INSERT INTO memories (id, title, content, created_at, updated_at, memory_date, user_id) VALUES (3, 'Later', '<p>Dishes</p>', ?, ?, '2026-01-12 00:00:00', 1)`, ts, ts)
+		exec(t, src, `INSERT INTO tags (id, name, slug, created_at, updated_at, deleted_at) VALUES (2, 'Old', 'old', ?, ?, ?)`, ts, ts, ts)
+		exec(t, src, `INSERT INTO memory_tag (id, memory_id, tag_id) VALUES (2, 1, 2)`)
+		exec(t, src, `INSERT INTO memory_tag (id, memory_id, tag_id) VALUES (3, 3, 1)`)
+		exec(t, src, `INSERT INTO web_clippings (id, memory_id, url, created_at, updated_at, deleted_at, fetch_attempts, screenshot_attempts)
+			VALUES (2, 1, 'https://gone.example/', ?, ?, ?, 0, 0)`, ts, ts, ts)
+		exec(t, src, `UPDATE memories_fts SET tag_names = 'Stale', title = 'Old title' WHERE rowid = 1`)
+		exec(t, src, `INSERT INTO memories_fts (rowid, title, content, tag_names, clipping_urls) VALUES (2, '', 'trashed', '', '')`)
+		exec(t, src, `INSERT INTO memories_fts (rowid, title, content, tag_names, clipping_urls) VALUES (4, 'Nobody', '', '', '')`)
+		src.Close()
+
+		got, rep := importSearch(t, a)
+		want := []string{"1|Café|Hi|Birthday|https://example.com/", "3|Later|Dishes|Birthday|"}
+		if !slices.Equal(got, want) {
+			t.Errorf("search rows %q, want %q", got, want)
+		}
+		found := false
+		for _, c := range rep.Counts {
+			if c.Table == "memories_fts" {
+				found = true
+				if c.Source != 3 || c.Target != 2 {
+					t.Errorf("memories_fts counted %d, %d; want 3, 2", c.Source, c.Target)
+				}
+			}
+		}
+		if !found {
+			t.Error("the report has no memories_fts count line")
+		}
+	})
+}
+
 // TestLaravelReads_Prepare prepares every statement the importer runs on
 // the Laravel database (each const named ...SQL in the package, and store's
 // counts, which the report runs on it too) against a database built from Laravel's own schema (schema.json).
@@ -405,7 +514,7 @@ func TestLaravelReads_Prepare(t *testing.T) {
 			}
 		}
 	}
-	if len(queries) < 14 {
+	if len(queries) < 13 {
 		t.Fatalf("found only %d statements: the scan is broken", len(queries))
 	}
 	for name, q := range queries {

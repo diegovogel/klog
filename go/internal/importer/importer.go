@@ -2,10 +2,10 @@
 // Klog into a new Go data folder (architecture 14). It is deleted in the PR
 // after cutover; the last version with it is tagged.
 //
-// Phase 3 builds steps 1 to 5 and 7, and of step 6 the integrity check and
-// the stored-content check. The search rows are copied as PHP indexed them:
-// the rebuild and CheckSearchIndex wait for store's reindex, which phase 5
-// builds (architecture 4.5).
+// Step 6 rebuilds the search index from the imported rows instead of
+// copying PHP's, and checks it with store.CheckSearchIndex (architecture
+// 4.5), in the transaction that copies the rows, so an import never commits
+// an index the Go app would not have written.
 package importer
 
 import (
@@ -304,7 +304,7 @@ func (c *copier) copyRows(tx *store.Tx) error {
 	ctx := tx.Context()
 	steps := []func(context.Context, *store.Tx) error{
 		c.users, c.invites, c.memories, c.media, c.clippings, c.tags, c.memoryTags, c.children, c.childMemories,
-		c.uploads, c.settings, c.search, c.sequences,
+		c.uploads, c.settings, c.sequences, c.searchIndex,
 	}
 	for _, step := range steps {
 		if err := step(ctx, tx); err != nil {
@@ -524,14 +524,16 @@ func (c *copier) settings(ctx context.Context, tx *store.Tx) error {
 	})
 }
 
-func (c *copier) search(ctx context.Context, tx *store.Tx) error {
-	return eachRow(ctx, c.src, srcSearchSQL, func(r *sql.Rows) error {
-		var s store.SearchRow
-		if err := r.Scan(&s.MemoryID, &s.Title, &s.Content, &s.TagNames, &s.ClippingURLs); err != nil {
-			return err
-		}
-		return store.ImportSearchRow(ctx, tx, s)
-	})
+// searchIndex is step 6's rebuild: every live memory's search row is
+// computed from the imported memory, tags and clippings, as store's
+// mutators keep it from then on, and checked. PHP's own rows are not
+// copied; one that drifted (a tag restored before D21 was fixed, a hand
+// edit) is replaced.
+func (c *copier) searchIndex(ctx context.Context, tx *store.Tx) error {
+	if _, err := store.RebuildSearchIndex(ctx, tx); err != nil {
+		return err
+	}
+	return store.CheckSearchIndex(ctx, tx)
 }
 
 // sequences carries AUTOINCREMENT positions over, so an id Laravel used
@@ -550,9 +552,12 @@ func (c *copier) sequences(ctx context.Context, tx *store.Tx) error {
 	})
 }
 
-// notCopied are the domain tables left behind on purpose (step 4).
+// notCopied are the tables whose rows are not copied on purpose, with the
+// report's note: one left behind (step 4), and the search index, which
+// step 6 rebuilds. Their counts are listed, not compared.
 var notCopied = map[string]string{
 	"two_factor_remembered_devices": "not copied: every device is challenged once after cutover (planned difference 8)",
+	"memories_fts":                  "rebuilt from the imported memories (step 6), not copied",
 }
 
 // TableCount is one line of the count table.
