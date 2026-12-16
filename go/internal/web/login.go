@@ -1,8 +1,10 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/validate"
 )
@@ -47,16 +49,82 @@ func parseLogin(in validate.Input) (loginForm, error) {
 	return loginForm{Email: email, Password: password, Remember: validate.FilterBool(r)}, nil
 }
 
-// login is LoginController::login. Authentication is phase 4.
-func (s *Server) login(_ http.ResponseWriter, rq *Request) error {
-	if _, err := parseLogin(rq.Input); err != nil {
+// login is LoginController::login: LoginRequest's rules, then
+// authenticate (the throttle, the timeboxed attempt), then
+// redirect()->intended('/') with the remember cookie when asked for. A
+// refusal goes back with its message on email, as the ValidationException
+// authenticate throws.
+func (s *Server) login(w http.ResponseWriter, rq *Request) error {
+	f, err := parseLogin(rq.Input)
+	if err != nil {
 		return err
 	}
-	return ErrNotPorted
+	res, err := s.d.Auth.Login(rq.R.Context(), rq.Session, auth.LoginInput{
+		Email: f.Email, Password: f.Password, IP: rq.ClientIP.String(), Remember: f.Remember,
+	})
+	var throttled *auth.ThrottledError
+	switch {
+	case errors.As(err, &throttled), errors.Is(err, auth.ErrFailed):
+		return emailError(err.Error())
+	case err != nil:
+		return err
+	}
+	if res.Remember != "" {
+		http.SetCookie(w, s.d.Sessions.NewCookie(auth.RememberCookie, res.Remember, auth.RememberMaxAge, rq.HTTPS))
+	}
+	return s.redirectIntended(w, rq, "/")
 }
 
-// logout is LoginController::logout. Phase 4 (S6) ports it.
-func (s *Server) logout(http.ResponseWriter, *Request) error { return ErrNotPorted }
+// emailError is ValidationException::withMessages(['email' => msg]).
+func emailError(msg string) *ValidationError {
+	var e validate.Errors
+	e.Add("email", msg)
+	return &ValidationError{Bag: "default", Errors: e}
+}
 
-// demoLogin is DemoLoginController::store. Phase 4 (S6) ports it.
-func (s *Server) demoLogin(http.ResponseWriter, *Request) error { return ErrNotPorted }
+// logout is LoginController::logout: SessionGuard::logout (the remember
+// token cycled unless empty, the remember cookie forgotten when the request
+// sent one), the session invalidated with a new token, then /login with the
+// remembered-device cookie forgotten.
+func (s *Server) logout(w http.ResponseWriter, rq *Request) error {
+	if err := s.d.Auth.Logout(rq.R.Context(), rq.Session, rq.User); err != nil {
+		return err
+	}
+	rq.User = nil
+	s.forgetAuthCookies(w, rq)
+	return s.redirect(w, rq, "/login")
+}
+
+// forgetAuthCookies forgets two_factor_remember, and klog_remember when the
+// request sent one (SessionGuard::clearUserDataFromStorage forgets the
+// recaller only then).
+func (s *Server) forgetAuthCookies(w http.ResponseWriter, rq *Request) {
+	if c, err := rq.R.Cookie(auth.RememberCookie); err == nil && truthyCookie(c.Value) {
+		http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.RememberCookie, rq.HTTPS))
+	}
+	http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.DeviceCookie, rq.HTTPS))
+}
+
+// truthyCookie is a cookie value's truth in PHP: neither "" nor "0".
+func truthyCookie(v string) bool { return v != "" && v != "0" }
+
+// demoLogin is DemoLoginController::store: 404 outside demo mode, 503 when
+// the active demo account does not exist, otherwise a login as it (no
+// remember cookie) and redirect()->intended('/'). Laravel's 503 page does
+// not print the abort message; JSON carries it.
+func (s *Server) demoLogin(w http.ResponseWriter, rq *Request) error {
+	if !s.d.Demo.On() {
+		return &HTTPError{Status: http.StatusNotFound}
+	}
+	email, _ := s.d.Demo.LoginAccount()
+	_, err := s.d.Auth.DemoLogin(rq.R.Context(), rq.Session, email)
+	if errors.Is(err, auth.ErrDemoUnavailable) {
+		// An HttpException: answered, never reported to the error log.
+		s.respondError(w, rq, http.StatusServiceUnavailable, err.Error(), nil)
+		return errAnswered
+	}
+	if err != nil {
+		return err
+	}
+	return s.redirectIntended(w, rq, "/")
+}
