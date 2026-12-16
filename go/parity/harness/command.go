@@ -106,12 +106,12 @@ func (i *Instance) command(t testing.TB, args ...string) string {
 }
 
 // CommandInput runs one allowlisted console command with stdin as the
-// answers to its questions, and returns its combined output and exit
-// status, so a test can compare a refusal's status too. Artisan runs
+// answers to its questions, and returns its stdout, its stderr and its exit
+// status, so a test can compare a refusal's stream and status too. Artisan runs
 // without --no-interaction here: Symfony reads each answer as a line of the
 // pipe (a question for a password too, since stty finds no terminal), where
 // --no-interaction would answer every question with its default.
-func (i *Instance) CommandInput(stdin string, args ...string) (string, int) {
+func (i *Instance) CommandInput(stdin string, args ...string) (stdout, stderr string, code int) {
 	i.t.Helper()
 	if err := checkCommand(args); err != nil {
 		i.t.Fatal(err)
@@ -129,14 +129,16 @@ func (i *Instance) CommandInput(stdin string, args ...string) (string, int) {
 	}
 	cmd.Env = EnvList(i.env)
 	cmd.Stdin = strings.NewReader(stdin)
-	out, err := cmd.CombinedOutput()
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
-		return string(out), 0
+		return out.String(), errOut.String(), 0
 	case errors.As(err, &exit):
-		return string(out), exit.ExitCode()
+		return out.String(), errOut.String(), exit.ExitCode()
 	}
-	i.t.Fatalf("%s: %v\n%s", strings.Join(args, " "), err, out)
-	return "", -1
+	i.t.Fatalf("%s: %v\n%s%s", strings.Join(args, " "), err, out.String(), errOut.String())
+	return "", "", -1
 }

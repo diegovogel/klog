@@ -46,14 +46,22 @@ func checkPassword(t *testing.T, a *testkit.App, email, pw string) bool {
 	return a.Auth().CheckPassword(u, pw)
 }
 
+// wantRun checks the exit status and that wantLine is a line of stdout,
+// where PHP prints both its messages and its refusals ($this->info,
+// $this->error).
 func wantRun(t *testing.T, code int, out, errOut string, wantCode int, wantLine string) {
 	t.Helper()
-	text := out
-	if wantCode != 0 {
-		text = errOut
+	if code != wantCode || !strings.Contains(out, wantLine+"\n") {
+		t.Errorf("exit %d (want %d), out %q, err %q; want the line %q on stdout", code, wantCode, out, errOut, wantLine)
 	}
-	if code != wantCode || !strings.Contains(text, wantLine+"\n") {
-		t.Errorf("exit %d (want %d), out %q, err %q; want the line %q", code, wantCode, out, errOut, wantLine)
+}
+
+// wantThrown checks exit 1 with wantLine on stderr, where Symfony renders
+// an exception PHP does not catch.
+func wantThrown(t *testing.T, code int, out, errOut string, wantLine string) {
+	t.Helper()
+	if code != 1 || !strings.Contains(errOut, wantLine+"\n") {
+		t.Errorf("exit %d, out %q, err %q; want the line %q on stderr", code, out, errOut, wantLine)
 	}
 }
 
@@ -244,7 +252,7 @@ func TestUserCreate_AnswersAsSymfonyReadsThem(t *testing.T) {
 	a := testkit.New(t)
 	code, out, errOut := userRun(t, a, answers("  Jane Doe\t", " jane@example.com ", " secret123 ", "secret123", "wizard", "0"), "create")
 	wantRun(t, code, out, errOut, 0, "User jane@example.com created.")
-	if !strings.Contains(errOut, `Value "wizard" is invalid`) {
+	if !strings.Contains(out, `Value "wizard" is invalid`) {
 		t.Errorf("no refusal of the bad choice: %q", errOut)
 	}
 	u, _ := userByEmail(t, a, "jane@example.com")
@@ -264,7 +272,7 @@ func TestUserCreate_AnswersAsSymfonyReadsThem(t *testing.T) {
 func TestUserCreate_EndOfInputAndEmptyAnswers(t *testing.T) {
 	a := testkit.New(t)
 	code, out, errOut := userRun(t, a, answers("Jane Doe"), "create")
-	wantRun(t, code, out, errOut, 1, "Aborted.")
+	wantThrown(t, code, out, errOut, "Aborted.")
 
 	code, out, errOut = userRun(t, a, answers("Jane Doe", ""), "create")
 	wantRun(t, code, out, errOut, 1, "The email field is required.")
@@ -274,7 +282,7 @@ func TestUserCreate_EndOfInputAndEmptyAnswers(t *testing.T) {
 
 	// PHP's ask answers null to an empty line, and users.name is NOT NULL.
 	code, out, errOut = userRun(t, a, answers("", "jane@example.com", "secret123", "secret123", ""), "create")
-	wantRun(t, code, out, errOut, 1, "NOT NULL constraint failed: users.name")
+	wantThrown(t, code, out, errOut, "NOT NULL constraint failed: users.name")
 	if _, ok := userByEmail(t, a, "jane@example.com"); ok {
 		t.Error("a user without a name was created")
 	}
@@ -317,8 +325,8 @@ func TestUser_ThroughMain(t *testing.T) {
 
 	code, out, errOut = runIn("", "user", "change-role", "ana@example.com", "member")
 	wantRun(t, code, out, errOut, 1, "At least one admin must remain.")
-	if errOut != "At least one admin must remain.\n" {
-		t.Errorf("the refusal is printed as it is, alone: %q", errOut)
+	if out != "At least one admin must remain.\n" || errOut != "" {
+		t.Errorf("the refusal is printed as it is, alone on stdout: %q, stderr %q", out, errOut)
 	}
 
 	for _, args := range [][]string{{"user"}, {"user", "delete"}, {"user", "create", "extra"},

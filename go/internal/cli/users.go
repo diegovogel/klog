@@ -65,10 +65,18 @@ func userCommand(ctx context.Context, a *app.App, stdio IO, name string, operand
 }
 
 // failure is a command's refusal: PHP's $this->error line, printed as it is
-// (no "klog user:" prefix), with exit status 1.
+// (no "klog user:" prefix) on stdout, where Laravel's error() writes it,
+// with exit status 1.
 type failure string
 
 func (f failure) Error() string { return string(f) }
+
+// thrown is what PHP ends with an exception rather than a refusal: printed
+// as it is on stderr, where Symfony renders an uncaught exception, with
+// exit status 1.
+type thrown string
+
+func (f thrown) Error() string { return string(f) }
 
 // userCreate is CreateUserCommand: name, then the email (required, email,
 // unique:users,email; the first message ends the command), then the
@@ -210,14 +218,14 @@ func userChangeRole(ctx context.Context, a *app.App, out io.Writer, email, roleV
 // SQLite's own words.
 func notNull(v, column string) error {
 	if v == "" {
-		return failure("NOT NULL constraint failed: users." + column)
+		return thrown("NOT NULL constraint failed: users." + column)
 	}
 	return nil
 }
 
 // errAborted is Symfony's MissingInputException: the input ended before an
 // answer.
-var errAborted = failure("Aborted.")
+var errAborted = thrown("Aborted.")
 
 // prompter asks the questions of Symfony's QuestionHelper: one line per
 // answer, trimmed as PHP's trim() trims, an empty line meaning the default.
@@ -280,7 +288,9 @@ func (p *prompter) choice(label string, options []string, def string) (string, e
 		if i, err := strconv.Atoi(v); err == nil && strconv.Itoa(i) == v && i >= 0 && i < len(options) {
 			return options[i], nil
 		}
-		fmt.Fprintf(p.stdio.Err, "Value \"%s\" is invalid\n", v)
+		// SymfonyStyle writes the error block to the command's output,
+		// stdout.
+		fmt.Fprintf(p.out, "Value \"%s\" is invalid\n", v)
 	}
 }
 
