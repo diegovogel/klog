@@ -5,6 +5,7 @@
 package auth
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"time"
@@ -58,8 +59,7 @@ type Options struct {
 
 // Service is the auth API the web handlers and the CLI call.
 type Service struct {
-	o      Options
-	hasher Hasher
+	o Options
 	// slots is the bcrypt semaphore: a send takes a slot.
 	slots chan struct{}
 }
@@ -93,20 +93,63 @@ func New(o Options) *Service {
 	if o.ChallengeDecay == 0 {
 		o.ChallengeDecay = 10 * time.Minute
 	}
-	return &Service{o: o, hasher: o.Hasher, slots: make(chan struct{}, o.BcryptSlots)}
+	return &Service{o: o, slots: make(chan struct{}, o.BcryptSlots)}
 }
 
 // hash and compare are the only callers of the Hasher: each holds a bcrypt
 // slot for exactly the one call, so no path can skip the semaphore. Neither
-// may run inside a Write (store 4.1).
-func (s *Service) hash(password []byte) (string, error) {
-	s.slots <- struct{}{}
+// may run inside a Write (store 4.1). A request that ends (its client went
+// away) while waiting for a slot gives up: hash returns ctx's error, and
+// compare reports no match, so a cancelled request never gets a yes.
+func (s *Service) hash(ctx context.Context, password []byte) (string, error) {
+	if err := s.acquire(ctx); err != nil {
+		return "", err
+	}
 	defer func() { <-s.slots }()
-	return s.hasher.Hash(password, s.o.Cost)
+	return s.o.Hasher.Hash(password, s.o.Cost)
 }
 
-func (s *Service) compare(hash string, password []byte) bool {
-	s.slots <- struct{}{}
+func (s *Service) compare(ctx context.Context, hash string, password []byte) bool {
+	if s.acquire(ctx) != nil {
+		return false
+	}
 	defer func() { <-s.slots }()
-	return s.hasher.Compare(hash, password)
+	return s.o.Hasher.Compare(hash, password)
+}
+
+// acquire takes a bcrypt slot, or returns ctx's error once it ends. A slot
+// won in the same instant ctx ended is given back.
+func (s *Service) acquire(ctx context.Context) error {
+	select {
+	case s.slots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		<-s.slots
+		return err
+	}
+	return nil
+}
+
+// reserve is store.Attempt for the login throttle and the challenge
+// limiter. A key that is already blocked is refused from the read pool, so
+// a client hammering it never takes the single writer to be told no; an
+// open key is reserved in a short Write, where Attempt checks again, so
+// parallel attempts still stay within max (D18).
+func (s *Service) reserve(ctx context.Context, key string, max int, decay time.Duration) (store.Decision, error) {
+	now := s.o.Now()
+	blocked, retry, err := store.TooManyAttempts(ctx, s.o.DB.Read(), key, max, now)
+	if err != nil {
+		return store.Decision{}, err
+	}
+	if blocked {
+		return store.Decision{RetryAfter: retry}, nil
+	}
+	var d store.Decision
+	err = s.o.DB.Write(ctx, func(tx *store.Tx) (err error) {
+		d, err = store.Attempt(tx.Context(), tx, key, max, decay, now)
+		return err
+	})
+	return d, err
 }

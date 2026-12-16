@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/secret"
@@ -35,6 +36,42 @@ func TestLogin_RacingRevokeDiesNextRequest(t *testing.T) {
 	next, ok := reload(t, a, sess)
 	if !ok || !auth.Stale(next, a.User(t, u.ID)) {
 		t.Error("the session survived the revocation that raced its login")
+	}
+}
+
+// A remember-me login racing a deactivation (which cycles remember_token)
+// must not issue a cookie over the deactivation's new token: PHP builds the
+// recaller from the model it checked, so the cycle kills that cookie, and
+// it must stay dead after the user is reactivated. With an empty stored
+// token PHP would overwrite the cycle; Go leaves it and the cookie is dead.
+func TestLogin_RememberRacingDeactivationDiesAfterReactivation(t *testing.T) {
+	for name, opt := range map[string]testkit.UserOption{
+		"stored token": testkit.RememberToken("token-the-login-read"),
+		"empty token":  testkit.NoRememberToken(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := &loginRecorder{}
+			a, svc := setup(t, testkit.WithHasher(rec))
+			u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Password("secret123"), opt)
+			var once sync.Once
+			rec.onCompare = func() {
+				once.Do(func() {
+					revoke(t, a, u.ID, auth.Revocation{Deactivate: true, CycleToken: true, DeleteDevices: true})
+				})
+			}
+			res, err := svc.Login(context.Background(), guestSession(t, a), auth.LoginInput{
+				Email: u.Email, Password: "secret123", IP: "192.0.2.1", Remember: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := svc.Reactivate(context.Background(), u.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, ok, err := svc.LoginByRemember(context.Background(), guestSession(t, a), res.Remember); err != nil || ok {
+				t.Errorf("the cookie of a login that raced the deactivation signs in after reactivation (ok %v, err %v)", ok, err)
+			}
+		})
 	}
 }
 
@@ -94,6 +131,37 @@ func TestLogin_ThrottleSecondsAndClear(t *testing.T) {
 	// Another IP is another key.
 	if _, err := svc.Login(context.Background(), guestSession(t, a), auth.LoginInput{Email: u.Email, Password: "secret123", IP: "192.0.2.2"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A key that is already blocked is answered from the read pool: neither
+// the login throttle nor the challenge limiter waits for the single writer
+// to refuse an attempt it will not count.
+func TestThrottle_BlockedKeyNeedsNoWriter(t *testing.T) {
+	a, svc := setup(t)
+	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Password("secret123"))
+	for range 5 {
+		if _, err := loginTry(t, a, u.Email, "wrong"); !errors.Is(err, auth.ErrFailed) {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	for range 5 {
+		if _, err := svc.ReserveChallenge(ctx, u.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess := guestSession(t, a)
+	release := holdWriter(t, a)
+	defer release()
+	short, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var te *auth.ThrottledError
+	if _, err := svc.Login(short, sess, auth.LoginInput{Email: u.Email, Password: "secret123", IP: "192.0.2.1"}); !errors.As(err, &te) {
+		t.Errorf("login on a blocked key while the writer is busy: %v, want the throttle", err)
+	}
+	if allowed, err := svc.ReserveChallenge(short, u.ID); err != nil || allowed {
+		t.Errorf("challenge on a blocked key while the writer is busy: allowed %v, %v", allowed, err)
 	}
 }
 
@@ -162,7 +230,9 @@ func TestLogin_EmailMatchedExactly(t *testing.T) {
 }
 
 // A NUL byte in a password that needs a rehash is Laravel's "Bcrypt hashing
-// not supported." (a 500), after the timebox, with nobody signed in.
+// not supported." (a 500), after the timebox, with nobody signed in. D53:
+// the attempt was reserved before the check, so Go counts it (PHP counts
+// only a failed check): four more failures reach the lockout.
 func TestLogin_RehashOfANulPasswordFails(t *testing.T) {
 	a, svc := setup(t)
 	outdated, err := auth.Bcrypt{}.Hash([]byte("secret"), 5)
@@ -174,6 +244,15 @@ func TestLogin_RehashOfANulPasswordFails(t *testing.T) {
 	_, err = svc.Login(context.Background(), sess, auth.LoginInput{Email: u.Email, Password: "secret\x00more", IP: "192.0.2.1"})
 	if !errors.Is(err, auth.ErrNulByte) || err.Error() != "Bcrypt hashing not supported." || sess.UserID != 0 {
 		t.Errorf("err = %v, signed in as %d", err, sess.UserID)
+	}
+	for range 4 {
+		if _, err := loginTry(t, a, u.Email, "wrong"); !errors.Is(err, auth.ErrFailed) {
+			t.Fatal(err)
+		}
+	}
+	var te *auth.ThrottledError
+	if _, err := loginTry(t, a, u.Email, "secret"); !errors.As(err, &te) {
+		t.Errorf("after the 500 and four failures: %v, want the lockout (D53)", err)
 	}
 }
 

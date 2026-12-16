@@ -356,7 +356,7 @@ func TestCreateUser_HashesThroughTheCast(t *testing.T) {
 	e := coreSetup(t)
 	ctx := context.Background()
 	u := coreUser(t, e, "a@example.com", "")
-	if u.Role != store.RoleMember || !strings.HasPrefix(u.Password, "$2y$04$") || !e.svc.CheckPassword(u, "password") {
+	if u.Role != store.RoleMember || !strings.HasPrefix(u.Password, "$2y$04$") || !e.svc.CheckPassword(context.Background(), u, "password") {
 		t.Fatalf("created: %+v", u)
 	}
 	stamp := store.NewText(store.FormatTime(coreStart))
@@ -434,7 +434,7 @@ func TestResetPassword_RevokesEveryDevice(t *testing.T) {
 	}
 	got := coreRead(t, e, u.ID)
 	stamp := store.NewText(store.FormatTime(e.clock.Now()))
-	if !e.svc.CheckPassword(got, "new-secret-1234") || e.svc.CheckPassword(got, "password") || got.SessionEpoch != 1 ||
+	if !e.svc.CheckPassword(context.Background(), got, "new-secret-1234") || e.svc.CheckPassword(context.Background(), got, "password") || got.SessionEpoch != 1 ||
 		got.SessionInvalidatedAt != stamp || got.UpdatedAt != stamp || got.RememberToken.V == "old-token" || len(got.RememberToken.V) != 60 {
 		t.Fatalf("after reset: %+v", got)
 	}

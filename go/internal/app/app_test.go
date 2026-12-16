@@ -176,8 +176,8 @@ func TestApp_BuildsAuth(t *testing.T) {
 	if o.BcryptSlots < 2 || o.BcryptSlots != BcryptSlots() {
 		t.Errorf("BcryptSlots = %d", o.BcryptSlots)
 	}
-	if o.Cost != 12 || o.Box != a.Box || o.DB != a.Store || o.Sessions != a.Sessions || o.Mail != a.Mail || o.Sleep == nil {
-		t.Errorf("options %+v", o)
+	if o.Cost != 12 || o.Box != a.Box || o.DB != a.Store || o.Sessions != a.Sessions || o.Mail != a.Mail || o.Sleep != nil {
+		t.Errorf("options %+v (a nil Sleep is auth.New's time.Sleep)", o)
 	}
 	if o.DefaultRememberDays != 30 || o.DefaultRememberDays != cfg.TwoFactorRememberDays {
 		t.Errorf("DefaultRememberDays %d, want KLOG_TWO_FACTOR_REMEMBER_DAYS (30)", o.DefaultRememberDays)

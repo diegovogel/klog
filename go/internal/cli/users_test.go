@@ -43,7 +43,7 @@ func checkPassword(t *testing.T, a *testkit.App, email, pw string) bool {
 	if !ok {
 		t.Fatalf("no user %s", email)
 	}
-	return a.Auth().CheckPassword(u, pw)
+	return a.Auth().CheckPassword(context.Background(), u, pw)
 }
 
 // wantRun checks the exit status and that wantLine is a line of stdout,
@@ -71,7 +71,7 @@ func TestUserCommands_UserCreate_ShouldCreateAMemberByDefault(t *testing.T) {
 	code, out, errOut := userRun(t, a, answers("Jane Doe", "jane@example.com", "secret123", "secret123", "member"), "create")
 	wantRun(t, code, out, errOut, 0, "User jane@example.com created.")
 	u, ok := userByEmail(t, a, "jane@example.com")
-	if !ok || u.Name != "Jane Doe" || u.Role != store.RoleMember || !a.Auth().CheckPassword(u, "secret123") {
+	if !ok || u.Name != "Jane Doe" || u.Role != store.RoleMember || !a.Auth().CheckPassword(context.Background(), u, "secret123") {
 		t.Errorf("user %+v (found %v)", u, ok)
 	}
 }
@@ -216,7 +216,7 @@ func TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndR
 	wantRun(t, code, out, errOut, 0, "Password updated for jane@example.com.")
 
 	fresh := a.User(t, u.ID)
-	if !a.Auth().CheckPassword(fresh, "new-secret-1234") || fresh.SessionEpoch != 1 || !fresh.SessionInvalidatedAt.Valid ||
+	if !a.Auth().CheckPassword(context.Background(), fresh, "new-secret-1234") || fresh.SessionEpoch != 1 || !fresh.SessionInvalidatedAt.Valid ||
 		fresh.RememberToken.V == "old-recaller" {
 		t.Errorf("after the reset: %+v", fresh)
 	}
@@ -257,7 +257,7 @@ func TestUserCreate_AnswersAsSymfonyReadsThem(t *testing.T) {
 		t.Errorf("no refusal of the bad choice: %q", out)
 	}
 	u, _ := userByEmail(t, a, "jane@example.com")
-	if u.Name != "Jane Doe" || u.Role != store.RoleAdmin || !a.Auth().CheckPassword(u, "secret123") {
+	if u.Name != "Jane Doe" || u.Role != store.RoleAdmin || !a.Auth().CheckPassword(context.Background(), u, "secret123") {
 		t.Errorf("user %+v", u)
 	}
 
@@ -297,7 +297,7 @@ func TestUserResetPassword_NulByteAndLongPasswords(t *testing.T) {
 	u := a.CreateUser(t, "jane@example.com", store.RoleMember, testkit.Password("original"))
 	code, out, errOut := userRun(t, a, answers("jane@example.com", "new\x00pass", "new\x00pass"), "reset-password")
 	wantThrown(t, code, out, errOut, "Bcrypt hashing not supported.")
-	if got := a.User(t, u.ID); got.SessionEpoch != 0 || !a.Auth().CheckPassword(got, "original") {
+	if got := a.User(t, u.ID); got.SessionEpoch != 0 || !a.Auth().CheckPassword(context.Background(), got, "original") {
 		t.Errorf("the failed reset wrote the row: %+v", got)
 	}
 
@@ -409,7 +409,7 @@ func TestUserCreate_ThrownInPHPsOrder(t *testing.T) {
 	u := a.CreateUser(t, "jane@example.com", store.RoleMember, testkit.Password("original"))
 	code, out, errOut = userRun(t, a, answers("jane@example.com"), "reset-password")
 	wantThrown(t, code, out, errOut, "NOT NULL constraint failed: users.password")
-	if got := a.User(t, u.ID); got.SessionEpoch != 0 || !a.Auth().CheckPassword(got, "original") {
+	if got := a.User(t, u.ID); got.SessionEpoch != 0 || !a.Auth().CheckPassword(context.Background(), got, "original") {
 		t.Errorf("the failed reset wrote the row: %+v", got)
 	}
 }

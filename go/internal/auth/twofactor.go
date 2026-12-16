@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/mail"
@@ -87,16 +86,12 @@ func (s *Service) SendEmailCode(ctx context.Context, u store.User) error {
 // VerifyEmailCode is TwoFactorService::verifyEmailCode: the live code
 // matches, and is then spent. The read, the constant-time compare and the
 // delete run in one Write, so a code passes once even under parallel
-// requests (PHP's get then forget can pass twice; sequentially the two
+// requests (PHP's get then forget can pass twice, D56; sequentially the two
 // agree). PHP stores a bcrypt hash of the code, and Hash::check reads the
-// submitted code as password_verify does, up to its first NUL byte, so the
-// code is cut there before the MAC (a 6-digit code never reaches bcrypt's
-// 72-byte cut).
+// submitted code as password_verify does (passwordVerifyInput), so the
+// code is cut the same way before the MAC.
 func (s *Service) VerifyEmailCode(ctx context.Context, u store.User, code string) (bool, error) {
-	if i := strings.IndexByte(code, 0); i >= 0 {
-		code = code[:i]
-	}
-	want := s.emailCodeMAC(u.ID, code)
+	want := s.emailCodeMAC(u.ID, string(passwordVerifyInput([]byte(code))))
 	var ok bool
 	err := s.o.DB.Write(ctx, func(tx *store.Tx) error {
 		ok = false
@@ -158,18 +153,16 @@ func challengeKey(userID int64) string {
 // also bounds parallel attempts, which matters most for recovery codes (up
 // to 8 bcrypt compares each).
 func (s *Service) ReserveChallenge(ctx context.Context, userID int64) (allowed bool, err error) {
-	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
-		d, err := store.Attempt(tx.Context(), tx, challengeKey(userID), s.o.ChallengeMax, s.o.ChallengeDecay, s.o.Now())
-		allowed = d.Allowed
-		return err
-	})
-	return allowed, err
+	d, err := s.reserve(ctx, challengeKey(userID), s.o.ChallengeMax, s.o.ChallengeDecay)
+	return d.Allowed, err
 }
 
-// ClearChallenge is TwoFactorService::clearRateLimit, inside the caller's
+// ClearChallenge is TwoFactorService::clearRateLimit, in its own short
 // Write.
-func (s *Service) ClearChallenge(ctx context.Context, tx *store.Tx, userID int64) error {
-	return store.ClearAttempts(ctx, tx, challengeKey(userID))
+func (s *Service) ClearChallenge(ctx context.Context, userID int64) error {
+	return s.o.DB.Write(ctx, func(tx *store.Tx) error {
+		return store.ClearAttempts(tx.Context(), tx, challengeKey(userID))
+	})
 }
 
 // EnableTwoFactor is TwoFactorService::enable: new recovery codes (hashed
@@ -185,7 +178,7 @@ func (s *Service) EnableTwoFactor(ctx context.Context, userID int64, m store.Two
 	if err != nil {
 		return nil, err
 	}
-	hashes, err := s.HashRecoveryCodes(codes)
+	hashes, err := s.HashRecoveryCodes(ctx, codes)
 	if err != nil {
 		return nil, err
 	}

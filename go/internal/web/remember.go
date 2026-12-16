@@ -23,8 +23,10 @@ func (s *Server) resolveRemember(w http.ResponseWriter, rq *Request) error {
 		return nil
 	}
 	rq.st.rememberTried = true
+	// PHP's falsy values ("" and "0") are not shaped like a cookie the app
+	// issues, so ParseRemember, inside LoginByRemember, refuses them too.
 	c, err := rq.R.Cookie(auth.RememberCookie)
-	if err != nil || !truthyCookie(c.Value) {
+	if err != nil {
 		return nil
 	}
 	u, cycled, ok, err := s.d.Auth.LoginByRemember(rq.R.Context(), rq.Session, c.Value)

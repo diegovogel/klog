@@ -103,7 +103,7 @@ func TestInviteController_Accept_SetsPasswordMarksInviteAcceptedAndLogsTheUserIn
 	if fresh.Name != "Renamed" {
 		t.Errorf("name %q", fresh.Name)
 	}
-	if !a.Auth().CheckPassword(fresh, "super-secret-12") {
+	if !a.Auth().CheckPassword(context.Background(), fresh, "super-secret-12") {
 		t.Error("the new password does not match")
 	}
 	got, ok, err := store.InviteByUser(context.Background(), a.Store.Read(), u.ID)

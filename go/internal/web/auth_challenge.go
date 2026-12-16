@@ -38,18 +38,8 @@ func (s *Server) showChallenge(w http.ResponseWriter, rq *Request) error {
 	return s.render(w, rq, http.StatusOK, "auth/two-factor-challenge", ChallengePage{
 		Page:         s.page(rq, ""),
 		Email:        email,
-		RememberDays: s.rememberDays(rq),
+		RememberDays: s.d.Auth.RememberDays(rq.R.Context()),
 	})
-}
-
-// rememberDays is TwoFactorConfigService::rememberDays; a failed read is
-// logged and the configured default used, as PHP's catch does.
-func (s *Server) rememberDays(rq *Request) int {
-	days, err := s.d.Auth.RememberDays(rq.R.Context())
-	if err != nil {
-		s.d.Logger.WarnContext(rq.R.Context(), "web: reading the remember days failed, using the configured default", "error", err)
-	}
-	return days
 }
 
 // challengeForm is TwoFactorChallengeRequest's validated input.
@@ -105,8 +95,7 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 	if !verified {
 		return s.backWithCodeError(w, rq, msgInvalidCode)
 	}
-	err = s.d.DB.Write(ctx, func(tx *store.Tx) error { return s.d.Auth.ClearChallenge(tx.Context(), tx, u.ID) })
-	if err != nil {
+	if err := s.d.Auth.ClearChallenge(ctx, u.ID); err != nil {
 		return err
 	}
 	rq.Session.TwoFactorOK = true
@@ -124,9 +113,7 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 // backWithCodeError is back()->withErrors(['code' => $message]): no old
 // input is flashed.
 func (s *Server) backWithCodeError(w http.ResponseWriter, rq *Request, message string) error {
-	var e validate.Errors
-	e.Add("code", message)
-	rq.Session.FlashErrors("default", e)
+	flashError(rq, "code", message)
 	return s.back(w, rq)
 }
 

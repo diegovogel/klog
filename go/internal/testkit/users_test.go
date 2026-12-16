@@ -12,6 +12,8 @@ import (
 	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func revoke(t *testing.T, a *testkit.App, id int64) {
@@ -66,11 +68,11 @@ func TestTestkit_CreateUserOptions(t *testing.T) {
 		len(plain.RememberToken.V) != 10 || plain.TwoFactorMethod.Valid || plain.TwoFactorRecoveryCodes.Valid || plain.TwoFactorSecret.Valid {
 		t.Errorf("default user %+v", plain)
 	}
-	if !a.Auth().CheckPassword(plain, "password") {
+	if !a.Auth().CheckPassword(context.Background(), plain, "password") {
 		t.Error(`the default password is not "password"`)
 	}
-	if cost, ok := (auth.Bcrypt{}).Cost(plain.Password); !ok || cost != testkit.DefaultBcryptCost {
-		t.Errorf("fixture hash cost %d, %v", cost, ok)
+	if cost, err := bcrypt.Cost([]byte(plain.Password)); err != nil || cost != testkit.DefaultBcryptCost {
+		t.Errorf("fixture hash cost %d, %v", cost, err)
 	}
 
 	expires := testkit.Start.Add(24 * time.Hour)
@@ -83,7 +85,7 @@ func TestTestkit_CreateUserOptions(t *testing.T) {
 		full.TwoFactorMethod.V != "authenticator" || full.TwoFactorConfirmedAt.V != stamp {
 		t.Errorf("user %+v", full)
 	}
-	if !a.Auth().CheckPassword(full, "s3cret-pass") {
+	if !a.Auth().CheckPassword(context.Background(), full, "s3cret-pass") {
 		t.Error("Password was not hashed")
 	}
 	if secret, err := a.Box.Open(full.TwoFactorSecret.V, "users.two_factor_secret:"+id(full)); err != nil || string(secret) != "JBSWY3DPEHPK3PXP" {
@@ -95,7 +97,7 @@ func TestTestkit_CreateUserOptions(t *testing.T) {
 		!(auth.Bcrypt{}).Compare(hashes[0], []byte("AAAAA-BBBBB")) || !(auth.Bcrypt{}).Compare(hashes[1], []byte("CCCCC-DDDDD")) {
 		t.Errorf("recovery codes %s, %v", raw, err)
 	}
-	d, ok, err := store.DeviceByHash(ctx, a.Store.Read(), full.ID, testkit.DeviceHash("device-token-xyz"), testkit.Start)
+	d, ok, err := store.DeviceByHash(ctx, a.Store.Read(), full.ID, auth.DeviceHash("device-token-xyz"), testkit.Start)
 	if err != nil || !ok || d.ExpiresAt != store.FormatTime(expires) {
 		t.Errorf("remembered device %+v, %v, %v", d, ok, err)
 	}
@@ -118,11 +120,11 @@ func TestTestkit_CreateUserOptions(t *testing.T) {
 // service's bcrypt but never the fixtures'.
 func TestTestkit_BcryptCostAndHasher(t *testing.T) {
 	a := testkit.New(t, testkit.WithBcryptCost(5))
-	h, err := a.Auth().HashPassword("another-password")
-	if cost, ok := (auth.Bcrypt{}).Cost(h); err != nil || !ok || cost != 5 || a.BcryptCost() != 5 {
-		t.Errorf("service hash at %d (%v, %v)", cost, ok, err)
+	h, err := a.Auth().HashPassword(context.Background(), "another-password")
+	if cost, cerr := bcrypt.Cost([]byte(h)); err != nil || cerr != nil || cost != 5 || a.BcryptCost() != 5 {
+		t.Errorf("service hash at %d (%v, %v)", cost, cerr, err)
 	}
-	if cost, _ := (auth.Bcrypt{}).Cost(a.CreateUser(t, "u@example.test", store.RoleMember).Password); cost != 5 {
+	if cost, _ := bcrypt.Cost([]byte(a.CreateUser(t, "u@example.test", store.RoleMember).Password)); cost != 5 {
 		t.Errorf("fixture hash at %d", cost)
 	}
 
@@ -133,7 +135,7 @@ func TestTestkit_BcryptCostAndHasher(t *testing.T) {
 	if compares != 0 {
 		t.Fatalf("the fixture went through the test's hasher")
 	}
-	if !b.Auth().CheckPassword(u, "password") || compares != 1 {
+	if !b.Auth().CheckPassword(context.Background(), u, "password") || compares != 1 {
 		t.Errorf("CheckPassword through the hasher: %d compares", compares)
 	}
 }

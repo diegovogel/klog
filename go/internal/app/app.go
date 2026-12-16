@@ -221,10 +221,6 @@ func (a *App) authOptions(o Options) (auth.Options, error) {
 	if o.BcryptCost != 0 {
 		cost = o.BcryptCost
 	}
-	sleep := o.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
 	return auth.Options{
 		DB:           a.Store,
 		Sessions:     a.Sessions,
@@ -234,7 +230,7 @@ func (a *App) authOptions(o Options) (auth.Options, error) {
 		Hasher:       o.Hasher,
 		Cost:         cost,
 		BcryptSlots:  BcryptSlots(),
-		Sleep:        sleep,
+		Sleep:        o.Sleep,
 		Box:          a.Box,
 		RememberKeys: remember,
 		EmailCodeKey: current.Subkey(secret.LabelEmailCode),

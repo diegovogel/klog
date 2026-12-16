@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 
@@ -18,8 +19,6 @@ type Hasher interface {
 	// Compare is password_verify: the password counts up to its first NUL
 	// and its first 72 bytes.
 	Compare(hash string, password []byte) bool
-	// Cost is the cost a hash was made with.
-	Cost(hash string) (int, bool)
 }
 
 // ErrNulByte is password_hash's ValueError for a NUL byte in the password.
@@ -73,19 +72,19 @@ func (Bcrypt) Hash(password []byte, cost int) (string, error) {
 // 72 bytes of it. x/crypto accepts the $2a$, $2b$, $2x$ and $2y$ prefixes,
 // as password_verify does.
 func (Bcrypt) Compare(hash string, password []byte) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hash), passwordVerifyInput(password)) == nil
+}
+
+// passwordVerifyInput is what password_verify reads of a password: up to
+// its first NUL (C reads it as a string), then at most 72 bytes.
+func passwordVerifyInput(password []byte) []byte {
 	if i := bytes.IndexByte(password, 0); i >= 0 {
 		password = password[:i]
 	}
 	if len(password) > bcryptLimit {
 		password = password[:bcryptLimit]
 	}
-	return bcrypt.CompareHashAndPassword([]byte(hash), password) == nil
-}
-
-// Cost reads a hash's cost.
-func (Bcrypt) Cost(hash string) (int, bool) {
-	c, err := bcrypt.Cost([]byte(hash))
-	return c, err == nil
+	return password
 }
 
 // phpBcryptInfo is password_get_info for bcrypt as PHP 8.5 answers it
@@ -122,8 +121,8 @@ func phpArgon2(v string) bool {
 // HashPassword is Hash::make at KLOG_BCRYPT_COST. A NUL byte is
 // Laravel's "Bcrypt hashing not supported." (a 500 in a request), which
 // unwraps to ErrNulByte.
-func (s *Service) HashPassword(pw string) (string, error) {
-	h, err := s.hash([]byte(pw))
+func (s *Service) HashPassword(ctx context.Context, pw string) (string, error) {
+	h, err := s.hash(ctx, []byte(pw))
 	if errors.Is(err, ErrNulByte) {
 		return "", notSupportedError{err}
 	}
@@ -136,7 +135,7 @@ func (s *Service) HashPassword(pw string) (string, error) {
 // is at most the configured one, and refused when above; one it calls
 // argon2 is refused (Hash::verifyConfiguration wants bcrypt); anything else
 // is hashed.
-func (s *Service) castHashed(pw string) (string, error) {
+func (s *Service) castHashed(ctx context.Context, pw string) (string, error) {
 	if cost, ok := phpBcryptInfo(pw); ok {
 		if cost > s.o.Cost {
 			return "", ErrHashConfig
@@ -146,25 +145,25 @@ func (s *Service) castHashed(pw string) (string, error) {
 	if phpArgon2(pw) {
 		return "", ErrHashConfig
 	}
-	return s.HashPassword(pw)
+	return s.HashPassword(ctx, pw)
 }
 
 // CheckPassword is one bcrypt comparison of pw against the user's hash, as
-// the login's Hash::check. An empty hash never matches. Laravel's check
-// throws on a hash password_get_info does not call bcrypt ($2a$, $2b$, a
-// broken value); Go writes only "$2y$" and compares the others as
-// password_verify does (D23).
-func (s *Service) CheckPassword(u store.User, pw string) bool {
-	return s.checkHash(u.Password, pw)
+// the login's Hash::check. An empty hash never matches, nor does any hash
+// once ctx has ended. Laravel's check throws on a hash password_get_info
+// does not call bcrypt ($2a$, $2b$, a broken value); Go compares those as
+// password_verify does (D52), and writes only "$2y$" (D23).
+func (s *Service) CheckPassword(ctx context.Context, u store.User, pw string) bool {
+	return s.checkHash(ctx, u.Password, pw)
 }
 
 // checkHash is Hash::check for any stored bcrypt hash (passwords and
 // recovery codes).
-func (s *Service) checkHash(hash, pw string) bool {
+func (s *Service) checkHash(ctx context.Context, hash, pw string) bool {
 	if hash == "" {
 		return false
 	}
-	return s.compare(hash, []byte(pw))
+	return s.compare(ctx, hash, []byte(pw))
 }
 
 // NeedsRehash is password_needs_rehash at KLOG_BCRYPT_COST: true unless
@@ -178,10 +177,10 @@ func (s *Service) NeedsRehash(hash string) bool {
 // (TimingSafeUserProvider::spendOneHash): a comparison against DummyHash
 // when the configured cost is 12, otherwise one hash of a fixed value at
 // the configured cost.
-func (s *Service) spendOneHash(pw string) {
+func (s *Service) spendOneHash(ctx context.Context, pw string) {
 	if s.NeedsRehash(DummyHash) {
-		_, _ = s.hash([]byte(dummyPassword))
+		_, _ = s.hash(ctx, []byte(dummyPassword))
 		return
 	}
-	s.compare(DummyHash, []byte(pw))
+	s.compare(ctx, DummyHash, []byte(pw))
 }

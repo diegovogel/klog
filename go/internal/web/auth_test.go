@@ -197,7 +197,10 @@ func signedInSessions(t *testing.T, a *testkit.App) int {
 
 // The remember cookie is read only by the auth, throttle and guest steps:
 // /offline and /manifest.webmanifest (Public), an asset and a public file
-// (Static) sign nobody in; /login (Guest) and a Member row do.
+// (Static) sign nobody in; /login (Guest) and a Member row do. D54: PHP
+// still stores the user's id in sessions.user_id on the Public rows (the
+// session handler asks the guard); Go writes it only at a login, so no
+// signed-in session exists after them.
 func TestRemember_OnlyWherePHPResolvesUser(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/diegovogel/klog/internal/auth"
@@ -65,6 +66,24 @@ func write(t *testing.T, a *testkit.App, fn func(tx *store.Tx) error) {
 	if err := a.Store.Write(context.Background(), fn); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// holdWriter takes the single writer in another goroutine until the
+// returned release is called.
+func holdWriter(t *testing.T, a *testkit.App) (release func()) {
+	t.Helper()
+	held, done, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		_ = a.Store.Write(context.Background(), func(*store.Tx) error {
+			close(held)
+			<-done
+			return nil
+		})
+	}()
+	<-held
+	var once sync.Once
+	return func() { once.Do(func() { close(done); <-finished }) }
 }
 
 // revoke is User::revokeSessions with r, keeping nothing: the way a test

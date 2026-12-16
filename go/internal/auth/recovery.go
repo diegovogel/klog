@@ -32,10 +32,10 @@ func (s *Service) GenerateRecoveryCodes() ([]string, error) {
 
 // HashRecoveryCodes is TwoFactorService::hashRecoveryCodes: Hash::make of
 // each code, at KLOG_BCRYPT_COST. Never call it inside a Write.
-func (s *Service) HashRecoveryCodes(codes []string) ([]string, error) {
+func (s *Service) HashRecoveryCodes(ctx context.Context, codes []string) ([]string, error) {
 	out := make([]string, len(codes))
 	for i, c := range codes {
-		h, err := s.HashPassword(c)
+		h, err := s.HashPassword(ctx, c)
 		if err != nil {
 			return nil, err
 		}
@@ -93,7 +93,11 @@ func (s *Service) SpendRecoveryCode(ctx context.Context, u store.User, code stri
 	upper := asciiUpper(code)
 	matched := ""
 	for _, h := range hashes {
-		if s.checkHash(h, upper) {
+		// A request that ended stops comparing (each compare is ~bcrypt).
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if s.checkHash(ctx, h, upper) {
 			matched = h
 			break
 		}

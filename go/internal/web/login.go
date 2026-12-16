@@ -78,9 +78,20 @@ func (s *Server) login(w http.ResponseWriter, rq *Request) error {
 
 // emailError is ValidationException::withMessages(['email' => msg]).
 func emailError(msg string) *ValidationError {
+	return &ValidationError{Bag: "default", Errors: fieldError("email", msg)}
+}
+
+// fieldError is the one message of withErrors([key => msg]).
+func fieldError(key, msg string) validate.Errors {
 	var e validate.Errors
-	e.Add("email", msg)
-	return &ValidationError{Bag: "default", Errors: e}
+	e.Add(key, msg)
+	return e
+}
+
+// flashError is back()->withErrors([key => msg]): the message in the
+// default bag for the next request.
+func flashError(rq *Request, key, msg string) {
+	rq.Session.FlashErrors("default", fieldError(key, msg))
 }
 
 // logout is LoginController::logout: SessionGuard::logout (the remember
@@ -131,9 +142,6 @@ func unqueueCookie(h http.Header, name string) {
 	}
 	h["Set-Cookie"] = kept
 }
-
-// truthyCookie is a cookie value's truth in PHP: neither "" nor "0".
-func truthyCookie(v string) bool { return v != "" && v != "0" }
 
 // demoLogin is DemoLoginController::store: 404 outside demo mode, 503 when
 // the active demo account does not exist, otherwise a login as it (no

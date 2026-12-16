@@ -110,7 +110,7 @@ func (s *Service) Invite(ctx context.Context, in NewInvite, acceptURL func(token
 	if err != nil {
 		return store.UserInvite{}, fmt.Errorf("auth: invite stub password: %w", err)
 	}
-	stubHash, err := s.HashPassword(stub)
+	stubHash, err := s.HashPassword(ctx, stub)
 	if err != nil {
 		return store.UserInvite{}, err
 	}
@@ -287,7 +287,7 @@ func (s *Service) InviteByToken(ctx context.Context, token string) (store.UserIn
 // PHP's accept(UserInvite $invite) does, since the user to update is the
 // invite's user_id.
 func (s *Service) AcceptInvite(ctx context.Context, sess *session.Session, inv store.UserInvite, name, pw string) (store.User, error) {
-	hash, err := s.HashPassword(pw)
+	hash, err := s.HashPassword(ctx, pw)
 	if err != nil {
 		return store.User{}, err
 	}

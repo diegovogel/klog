@@ -54,8 +54,9 @@ type LoginResult struct {
 //
 //  1. The throttle attempt is reserved in its own short Write before any
 //     bcrypt (D18), so a flood of one key costs at most five comparisons a
-//     window. PHP checks, verifies, then counts a failure; a success clears
-//     the key either way, so the counts agree sequentially.
+//     window; a key already blocked is refused without the Write (reserve).
+//     PHP checks, verifies, then counts a failure; a success clears the key
+//     either way, so the counts agree sequentially.
 //  2. Inside the 200 ms timebox: the user by exact email; an unknown email
 //     spends one hash as a known one does (TimingSafeUserProvider); a known
 //     one gets one comparison, and only then the active check, so a
@@ -68,11 +69,7 @@ type LoginResult struct {
 //     a revocation racing the login kills the session at its next request.
 func (s *Service) Login(ctx context.Context, sess *session.Session, in LoginInput) (LoginResult, error) {
 	key := ThrottleKey(in.Email, in.IP)
-	var d store.Decision
-	err := s.o.DB.Write(ctx, func(tx *store.Tx) (err error) {
-		d, err = store.Attempt(tx.Context(), tx, key, loginMaxAttempts, loginDecay, s.o.Now())
-		return err
-	})
+	d, err := s.reserve(ctx, key, loginMaxAttempts, loginDecay)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -81,8 +78,8 @@ func (s *Service) Login(ctx context.Context, sess *session.Session, in LoginInpu
 	}
 
 	start := s.o.Now()
-	res, ok, err := s.attempt(ctx, sess, key, in)
-	if ok && err == nil {
+	res, err := s.attempt(ctx, sess, key, in)
+	if err == nil {
 		return res, nil
 	}
 	// Timebox::call waits out the remainder after a failure, an exception
@@ -90,39 +87,38 @@ func (s *Service) Login(ctx context.Context, sess *session.Session, in LoginInpu
 	if rest := timebox - s.o.Now().Sub(start); rest > 0 {
 		s.o.Sleep(rest)
 	}
+	return LoginResult{}, err
+}
+
+// attempt is the timeboxed part of Login; a refused login is refusal(ctx).
+func (s *Service) attempt(ctx context.Context, sess *session.Session, key string, in LoginInput) (LoginResult, error) {
+	u, found, err := store.UserByEmail(ctx, s.o.DB.Read(), in.Email)
 	if err != nil {
 		return LoginResult{}, err
 	}
-	return LoginResult{}, ErrFailed
-}
-
-// attempt is the timeboxed part of Login. ok false with a nil error is a
-// refused login.
-func (s *Service) attempt(ctx context.Context, sess *session.Session, key string, in LoginInput) (LoginResult, bool, error) {
-	u, found, err := store.UserByEmail(ctx, s.o.DB.Read(), in.Email)
-	if err != nil {
-		return LoginResult{}, false, err
-	}
 	if !found {
-		s.spendOneHash(in.Password)
-		return LoginResult{}, false, nil
+		s.spendOneHash(ctx, in.Password)
+		return LoginResult{}, refusal(ctx)
 	}
-	if !s.CheckPassword(u, in.Password) || u.DeactivatedAt.Valid {
-		return LoginResult{}, false, nil
+	if !s.CheckPassword(ctx, u, in.Password) || u.DeactivatedAt.Valid {
+		return LoginResult{}, refusal(ctx)
 	}
 
 	// rehashPasswordIfRequired: Hash::make of the submitted password, which
 	// a NUL byte makes "Bcrypt hashing not supported." (a 500).
 	var newHash string
 	if s.NeedsRehash(u.Password) {
-		if newHash, err = s.HashPassword(in.Password); err != nil {
-			return LoginResult{}, false, err
+		if newHash, err = s.HashPassword(ctx, in.Password); err != nil {
+			return LoginResult{}, err
 		}
 	}
+	// ensureRememberTokenIsSet writes a token only when the row read holds
+	// none; the cookie is made over the token of the row the password was
+	// checked against, as queueRecallerCookie reads the model.
 	var token string
-	if in.Remember {
+	if in.Remember && tokenEmpty(u.RememberToken) {
 		if token, err = secret.Alphanumeric(s.o.Rand, rememberTokenLength); err != nil {
-			return LoginResult{}, false, fmt.Errorf("auth: new remember token: %w", err)
+			return LoginResult{}, fmt.Errorf("auth: new remember token: %w", err)
 		}
 	}
 
@@ -141,26 +137,39 @@ func (s *Service) attempt(ctx context.Context, sess *session.Session, key string
 				stored.Password = newHash
 			}
 		}
-		if in.Remember {
-			t, err := store.SetRememberTokenIfEmpty(c, tx, u.ID, token)
+		if token != "" {
+			// A token written meanwhile (a revocation cycling it) is left,
+			// and this cookie, made over the empty one, is then dead.
+			set, err := store.SetRememberTokenIfEmpty(c, tx, u.ID, token)
 			if err != nil {
 				return err
 			}
-			stored.RememberToken = store.NewText(t)
+			if set {
+				stored.RememberToken = store.NewText(token)
+			}
 		}
 		// Last: Login changes sess in memory, which a later failing
 		// statement could not roll back.
 		return s.o.Sessions.Login(tx, sess, u.ID, u.SessionEpoch)
 	})
 	if err != nil {
-		return LoginResult{}, false, err
+		return LoginResult{}, err
 	}
 	res := LoginResult{User: u}
 	if in.Remember {
 		// queueRecallerCookie runs after the rehash and the token.
 		res.Remember = s.RememberValue(stored)
 	}
-	return res, true, nil
+	return res, nil
+}
+
+// refusal is a refused login's error: ErrFailed, or ctx's error when the
+// request ended while it waited for bcrypt (no answer is owed then).
+func refusal(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return ErrFailed
 }
 
 // LoginByRemember is SessionGuard::user's recaller fallback

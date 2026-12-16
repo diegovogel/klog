@@ -17,6 +17,8 @@ import (
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Ports of tests/Feature/TwoFactorServiceTest.php, and the two-factor
@@ -242,7 +244,7 @@ func TestTwoFactorService_RecoveryCodes_HashesEachCodeIndividually(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hashed, err := svc.HashRecoveryCodes(codes)
+	hashed, err := svc.HashRecoveryCodes(context.Background(), codes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +253,7 @@ func TestTwoFactorService_RecoveryCodes_HashesEachCodeIndividually(t *testing.T)
 	}
 	for i, h := range hashed {
 		// Hash::info($hash)['algoName'] is bcrypt: PHP's "$2y$" form.
-		if cost, ok := (auth.Bcrypt{}).Cost(h); !strings.HasPrefix(h, "$2y$") || len(h) != 60 || !ok || cost != a.BcryptCost() {
+		if cost, err := bcrypt.Cost([]byte(h)); !strings.HasPrefix(h, "$2y$") || len(h) != 60 || err != nil || cost != a.BcryptCost() {
 			t.Errorf("hash %q (cost %d)", h, cost)
 		}
 		if !(auth.Bcrypt{}).Compare(h, []byte(codes[i])) {
@@ -323,8 +325,12 @@ func TestTwoFactorService_RememberToken_GeneratesAndVerifiesARememberToken(t *te
 	if ok, err := svc.CheckRememberedDevice(ctx, u.ID, token); err != nil || !ok {
 		t.Errorf("check = %v, %v", ok, err)
 	}
-	if got := deviceHashes(t, a, u.ID); len(got) != 1 || got[0] != auth.DeviceHash(token) || got[0] != testkit.DeviceHash(token) {
+	if got := deviceHashes(t, a, u.ID); len(got) != 1 || got[0] != auth.DeviceHash(token) {
 		t.Errorf("stored hashes %v", got)
+	}
+	// hash('sha256', 'abc'): lowercase hex.
+	if got := auth.DeviceHash("abc"); got != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+		t.Errorf("DeviceHash(abc) = %s", got)
 	}
 }
 
@@ -572,7 +578,9 @@ func TestTwoFactorService_RateLimiting_ClearsTheRateLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(t, a, func(tx *store.Tx) error { return svc.ClearChallenge(tx.Context(), tx, u.ID) })
+	if err := svc.ClearChallenge(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
 	if tfaLimited(t, a, u.ID) {
 		t.Error("still limited after the clear")
 	}
@@ -750,13 +758,13 @@ func TestEmailCode_ConstantTimeCompare(t *testing.T) {
 func TestRememberDays_PHPIntCast(t *testing.T) {
 	a, svc := setup(t, testkit.WithEnv("KLOG_TWO_FACTOR_REMEMBER_DAYS=12"))
 	ctx := context.Background()
-	if days, err := svc.RememberDays(ctx); err != nil || days != 12 {
-		t.Errorf("unset: %d, %v", days, err)
+	if days := svc.RememberDays(ctx); days != 12 {
+		t.Errorf("unset: %d", days)
 	}
 	for in, want := range map[string]int{"": 12, "3": 3, " 7 days": 7, "1e2": 100, "abc": 0, "-4": -4, "2.9": 2} {
 		tfaSetSetting(t, a, "two_factor_remember_days", in)
-		if days, err := svc.RememberDays(ctx); err != nil || days != want {
-			t.Errorf("%q: %d, %v; want %d", in, days, err, want)
+		if days := svc.RememberDays(ctx); days != want {
+			t.Errorf("%q: %d; want %d", in, days, want)
 		}
 	}
 	// The device row and the cookie lifetime follow it.

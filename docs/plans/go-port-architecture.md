@@ -17,7 +17,7 @@ Reading order for an agent starting a phase: section 18 (conventions), then the 
 Ground rule: PHP is the reference, and Go matches its observable behavior. A Go-only difference is allowed only
 when it is one of the plan's planned differences, when a PHP fix lands first (a row whose Decision is "Fix in PHP",
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
-requests (D18 to D20, D35, D37), where parity asserts the invariant only. Every other defect is either copied, or
+requests (D18 to D20, D35, D37, D56), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
 no to a PHP fix, and it is always "Copy", except D41, which RE2 makes impossible to copy (D36, the other such row, is settled). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
@@ -83,10 +83,11 @@ added then.
 | D53 | A login or two-factor attempt that ends in an exception (a 500) is not counted by the throttle: PHP counts after the check fails (`RateLimiter::hit` after `Auth::attempt` returns false; the challenge hits after `verify` returns false) | `LoginRequest::authenticate`, `TwoFactorChallengeController::verify` | Go reserves the attempt before the check (D18), so an attempt that ends in a 500 is counted too. Why: the reservation is what keeps parallel requests under the limit, and only a server fault (or D52's hashes in PHP, or an authenticator user without a secret) ends in a 500. Owner to decide (open in section 19) | 4 | Copy |
 | D54 | A request that never resolves the user (a `Public` row such as `/offline`, or a 419 before the `auth` middleware) but carries a valid remember cookie still stores that user's id in `sessions.user_id`: the database session handler asks the guard for the id when it saves, and the guard then reads the recaller cookie. The session holds no `login_web_*` key, so the next request is a guest's | `DatabaseSessionHandler::addUserInformation`, `SessionGuard::user` | Go writes `sessions.user_id` only in `Store.Login`, so such a session row has no user. Why: storage only, nothing reads `user_id` to authenticate, and the row is a guest's on both sides (`TestAuth_RememberCookieOnlyNeverReachesOffline`, `TestAuth_RememberCookieNotReadBeforeCSRF`). Owner to decide (open in section 19) | 4 | Copy |
 | D55 | A revocation that keeps the acting session (password change, log out other devices) writes the new epoch to that session unconditionally, so a request that passed `EnsureUserActive` before another revocation of the same user committed (the `current_password` bcrypt check runs in between) revives its session, and its password is written after the other one | `AccountSettingsController.php`, `User::revokeSessions` | Go moves the kept session only from the epoch just before the revocation (`UPDATE sessions ... WHERE auth_epoch = new - 1`); otherwise `Revoke` returns `session.ErrEpochMoved`, the `Write` rolls back and nothing is written; phase 9 answers it as the kick (`TestRevoke_StaleKeptSessionStaysDead`). Why: a session a revocation ended must stay ended, and this is the same rule that already refuses keeping another user's session. Owner to decide (open in section 19) | 9 | Copy |
+| D56 | Two parallel submits of one valid emailed code in one session both pass: `verifyEmailCode` reads the cached hash, checks it, then forgets it, so both requests see it (PHP: both `302 /`) | `TwoFactorService::verifyEmailCode`, `TwoFactorChallengeController::verify`, manual QA of phase 4 (b3.py, five trials) | Go spends the code in one `Write` (read, constant-time compare, delete), so the second request finds no code: it answers as a wrong code (`302` back to the challenge, an `errors` flash, one counted attempt) while the session already holds `two_factor_ok` from the first. A sequential resubmit answers the same on both. A race between parallel requests (ground rule above): the invariant is that the session passes once and nothing else changes; the user lands on `/` and the challenge page, which would show the flash, redirects home. Parity asserts the invariant only | n/a | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
-to D20, D35, D37), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
+to D20, D35, D37, D56), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
 planned difference, or it waits for its PHP fix.
 
 ---
@@ -1112,7 +1113,11 @@ differs from `KLOG_BCRYPT_COST` (Laravel's `rehash_on_login`; the UPDATE matches
 password changed meanwhile is never overwritten, D51), calls `Store.Login`, sets the remember cookie when
 asked, and redirects to the intended URL or `/`. Before setting the remember cookie it writes a fresh 60-character
 `remember_token` when the stored one is empty, in the same `Write` as the login (`ensureRememberTokenIsSet`), so
-the cookie's HMAC never covers an empty token.
+the cookie's HMAC never covers an empty token. The cookie is made over the token of the row the password was checked
+against, as `queueRecallerCookie` reads the model: a stored token is used as it is, and an empty one is filled only
+while it is still empty (`WHERE remember_token` is empty). A revocation that cycles the token while the login runs
+its bcrypt therefore kills that login's cookie, as in PHP, and it stays dead after a reactivation. Where PHP would
+overwrite the cycle (an empty stored token), Go keeps the cycle and the login's cookie is dead.
 
 ```go
 // The only predicate (EnsureUserActive.php, with D40's fix).
@@ -1283,7 +1288,10 @@ writes after.
   server. It is never taken inside a `Write` and never held across one (4.1): login reserves its throttle attempt
   in a short `Write`, verifies under the semaphore, then writes the result (clear, rehash computed beforehand,
   an empty `remember_token` filled, session) in another short `Write`. Password changes, invite accept,
-  log-out-other-devices and recovery-code generation hash first and write after.
+  log-out-other-devices and recovery-code generation hash first and write after. A request whose context ends
+  (its client went away) while it waits for a slot gives up without running bcrypt, and a recovery-code check stops
+  between compares. The login throttle and the challenge limiter answer a key that is already blocked from the read
+  pool, without the single writer; only an open key takes the reserving `Write`.
 
 ---
 
@@ -1854,10 +1862,9 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
   per request at info, message `request` (the parity harness skips only those records): method, route pattern,
   status, bytes, duration, user id. A path that a row's pattern matches, with any method, logs that pattern even
   when the answer came before the row ran (the maintenance 503, a 405, `OPTIONS`, a 413): such a path can hold a
-  secret (the invite token of `/invites/{token}`), which redaction by attribute name would not catch. The path is
-  also tried cleaned (`path.Clean`: `//`, `/./`, `/../`), so a non-canonical spelling of a row's path logs the
-  pattern too. A path no row matches even cleaned logs only its first segment, and `/...` when more follow, never
-  the query string (`TestRequestLog_NoPathValueOfAMatchedRow`, `TestRequestLog_NoTokenInAnUnmatchedPath`).
+  secret (the invite token of `/invites/{token}`), which redaction by attribute name would not catch. A path no row
+  matches logs only the first segment of its cleaned form (`path.Clean`: `//`, `/./`, `/../`), and `/...` when more
+  follow, never the query string, so a non-canonical spelling of a row's path (`/invites//{token}`) is safe too (`TestRequestLog_NoPathValueOfAMatchedRow`, `TestRequestLog_NoTokenInAnUnmatchedPath`).
 - The JSON handler's `ReplaceAttr` redacts: attributes named `password`, `password_confirmation`,
   `current_password`, `_token`, `token`, `code`, `recovery_code`, `secret`, `cookie`, `authorization`, every
   attribute inside a group with one of those names, and every `secret.Value` print `[redacted]`. Never logged: SQL text with arguments, request bodies, cookies, mail bodies,
@@ -2197,11 +2204,11 @@ database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail si
 `-d max_file_uploads=100` once D32's PHP fix lands, so neither side's PHP CLI defaults (20M here) decide a case.
 Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
 holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`,
-which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D37;
+which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D37, D56;
 section 0), each with its reason or D-number; any other difference fails. A behavior difference never gets a row: a
 planned difference is covered by cases that name its number and state each target's own expected result, and a "Fix
 in PHP" row's cases compare equal once the PHP fix has landed. Concurrency tests stay native (plan: `php -S` answers
-"database is locked" under parallel requests); a parity case that touches D18 to D20, D35 or D37 asserts the
+"database is locked" under parallel requests); a parity case that touches D18 to D20, D35, D37 or D56 asserts the
 invariant only. Specific cases required by this document: the users-row effects table (5.3), flash consumed but not
 shown (D11), remember-cookie-only requests, including one on `offline` (5.3), the generated matrix, mail subjects
 and bodies, and the request limits of 2.5: an oversized chunk (422 `max`), a form and a query string with more than

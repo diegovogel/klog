@@ -12,6 +12,8 @@ import (
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // loginRecorder is the Hasher LoginTimingTest swaps in: it records each
@@ -55,8 +57,6 @@ func (r *loginRecorder) Compare(hash string, pw []byte) bool {
 	}
 	return ok
 }
-
-func (r *loginRecorder) Cost(hash string) (int, bool) { return auth.Bcrypt{}.Cost(hash) }
 
 func (r *loginRecorder) Steps() []string {
 	r.mu.Lock()
@@ -243,10 +243,10 @@ func TestLoginTiming_LoginTiming_StillRehashesAnOutdatedPasswordHashOnLogin(t *t
 		t.Fatal(err)
 	}
 	stored := a.User(t, u.ID)
-	if cost, _ := (auth.Bcrypt{}).Cost(stored.Password); cost != a.BcryptCost() || svc.NeedsRehash(stored.Password) {
+	if cost, _ := bcrypt.Cost([]byte(stored.Password)); cost != a.BcryptCost() || svc.NeedsRehash(stored.Password) {
 		t.Errorf("stored hash %q has cost %d, want %d", stored.Password, cost, a.BcryptCost())
 	}
-	if !svc.CheckPassword(stored, "secret123") {
+	if !svc.CheckPassword(context.Background(), stored, "secret123") {
 		t.Error("the rehashed password does not verify")
 	}
 }

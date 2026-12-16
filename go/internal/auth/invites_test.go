@@ -18,7 +18,8 @@ import (
 
 // The helpers of the invite tests are prefixed "invite".
 
-// inviteURL is the accept link phase 9 will build from KLOG_URL.
+// inviteURL is the accept link phase 9 will build from KLOG_URL alone, never
+// from the request's Host (D50).
 func inviteURL(token string) string { return "http://localhost/invites/" + token }
 
 // inviteInsert is UserInviteFactory: an invite for the user with token,
@@ -124,7 +125,7 @@ func TestInviteAcceptIsAtomic_RejectsASecondConcurrentAcceptOfTheSameInviteToken
 	if fresh.Name != "First" {
 		t.Errorf("name %q after the refused accept", fresh.Name)
 	}
-	if !svc.CheckPassword(fresh, "first-secret-12") || svc.CheckPassword(fresh, "second-secret-12") {
+	if !svc.CheckPassword(context.Background(), fresh, "first-secret-12") || svc.CheckPassword(context.Background(), fresh, "second-secret-12") {
 		t.Error("the first accept's password did not survive the second")
 	}
 }
@@ -559,7 +560,7 @@ func TestInvite_AcceptLogsInWithFreshEpoch(t *testing.T) {
 	}
 	now := store.FormatTime(a.Clock().Now())
 	row := a.User(t, u.ID)
-	if row != got || row.Name != "Renamed" || !svc.CheckPassword(row, "brand-new-pass") ||
+	if row != got || row.Name != "Renamed" || !svc.CheckPassword(context.Background(), row, "brand-new-pass") ||
 		row.EmailVerifiedAt != store.NewText(now) || row.UpdatedAt != store.NewText(now) {
 		t.Fatalf("users row %+v, returned %+v", row, got)
 	}
@@ -599,7 +600,7 @@ func TestInvite_AcceptLongPasswordCutAt72(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !svc.CheckPassword(got, long[:72]) || !svc.CheckPassword(got, long) {
+	if !svc.CheckPassword(context.Background(), got, long[:72]) || !svc.CheckPassword(context.Background(), got, long) {
 		t.Fatal("the first 72 bytes do not sign in")
 	}
 }

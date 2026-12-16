@@ -149,15 +149,15 @@ func TestRequestLog_NoPathValueOfAMatchedRow(t *testing.T) {
 
 // TestRequestLog_NoTokenInAnUnmatchedPath: a path that is not in canonical
 // form, or that adds to /invites/{token}, matches no row and is a 404, but
-// the token is still not logged: the cleaned path logs the row's pattern,
-// and a path nothing matches logs its first segment only.
+// the token is still not logged: a path no row matches logs the first
+// segment of its cleaned form only.
 func TestRequestLog_NoTokenInAnUnmatchedPath(t *testing.T) {
 	token := strings.Repeat("Ab3", 21) + "x"
 	for _, c := range []struct{ path, want string }{
-		{"/invites//" + token, `"route":"/invites/{token}"`},
-		{"//invites/" + token, `"route":"/invites/{token}"`},
-		{"/invites/./" + token, `"route":"/invites/{token}"`},
-		{"/x/../invites/" + token, `"route":"/invites/{token}"`},
+		{"/invites//" + token, `"path":"/invites/..."`},
+		{"//invites/" + token, `"path":"/invites/..."`},
+		{"/invites/./" + token, `"path":"/invites/..."`},
+		{"/x/../invites/" + token, `"path":"/invites/..."`},
 		{"/invites/" + token + "/..", `"path":"/invites"`},
 		{"/invites/" + token + "/extra", `"path":"/invites/..."`},
 		{"/nothing-here", `"path":"/nothing-here"`},

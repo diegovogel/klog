@@ -43,7 +43,6 @@ func (a *App) Deps(t testing.TB) web.Deps {
 		Public:    public.FS,
 		ModTime:   Start,
 		Auth:      a.App.Auth,
-		Mail:      a.App.Mail,
 	}
 }
 

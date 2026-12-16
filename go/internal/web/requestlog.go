@@ -4,7 +4,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -89,32 +88,28 @@ func (s *Server) logRequest(l *logWriter, rq *Request, start time.Time) {
 
 // logPattern is the pattern of the row that ran, or else of a row the path
 // matches with any method: the 503 of maintenance, a 405, OPTIONS, a 413
-// and the other answers that come before a row runs leave rq.Route nil,
-// and their path can still hold a row's secret path value.
+// and the other answers that come before a row runs leave rq.Route nil.
+// This only names the request better: secrecy does not depend on it, as
+// any path without a pattern is logged through unmatchedPath.
 func (s *Server) logPattern(rq *Request) (string, bool) {
 	if rq.Route != nil {
 		return rq.Route.Pattern, true
 	}
 	r := trimTrailingSlashes(rq.R)
-	// The cleaned path too: /invites//{token} or /x/../invites/{token} is
-	// a 404, but it still holds the token.
-	cleanURL := *r.URL
-	cleanURL.Path, cleanURL.RawPath = path.Clean("/"+r.URL.Path), ""
-	for _, u := range []*url.URL{r.URL, &cleanURL} {
-		for _, v := range verbs {
-			probe := *r
-			probe.Method, probe.URL = v, u
-			if h, _ := s.mux.Handler(&probe); isRow(h) {
-				return h.(*rowHandler).route.Pattern, true
-			}
+	for _, v := range verbs {
+		probe := *r
+		probe.Method = v
+		if h, _ := s.mux.Handler(&probe); isRow(h) {
+			return h.(*rowHandler).route.Pattern, true
 		}
 	}
 	return "", false
 }
 
-// unmatchedPath is what the log keeps of a path that no row matches even
-// cleaned: its first segment, and "/..." when more follow, so a secret in a
-// later segment (/invites/{token}/.., /invites/{token}/x) is never logged.
+// unmatchedPath is what the log keeps of a path that no row matches: the
+// first segment of the cleaned path, and "/..." when more follow, so a
+// secret in a later segment (/invites//{token}, /x/../invites/{token},
+// /invites/{token}/x) is never logged.
 func unmatchedPath(p string) string {
 	first, rest, _ := strings.Cut(path.Clean("/" + p)[1:], "/")
 	if rest == "" {

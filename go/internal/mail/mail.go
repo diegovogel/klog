@@ -49,9 +49,9 @@ var ErrAddress = errors.New("mail: invalid address")
 
 // clean removes CR and LF, so no value can end a header line and start
 // another.
-func clean(s string) string {
-	return strings.NewReplacer("\r", "", "\n", "").Replace(s)
-}
+func clean(s string) string { return crlf.Replace(s) }
+
+var crlf = strings.NewReplacer("\r", "", "\n", "")
 
 // parse checks an address with net/mail.ParseAddress and returns it cleaned,
 // with its display name cleaned too. The address must be a bare addr-spec:

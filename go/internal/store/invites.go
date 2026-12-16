@@ -23,13 +23,11 @@ FROM user_invites WHERE user_id = ? LIMIT 1`
 	deleteInviteSQL    = `DELETE FROM user_invites WHERE id = ?`
 	inviteSequencesSQL = `SELECT (SELECT seq FROM sqlite_sequence WHERE name = 'users'),
 (SELECT seq FROM sqlite_sequence WHERE name = 'user_invites')`
-	// The undo of a failed invite send: only the invite this request wrote,
-	// still unaccepted, and only the stub user it wrote, still unchanged.
-	undoInviteSQL     = `DELETE FROM user_invites WHERE id = ?1 AND token = ?2 AND accepted_at IS NULL`
-	undoInviteUserSQL = `DELETE FROM users WHERE id = ?1 AND password = ?2`
-	// Checked before the invite goes: deleting the user first would take the
-	// invite with it (ON DELETE CASCADE) whatever its state.
-	undoInviteStubSQL = `SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND password = ?2)`
+	// The undo of a failed invite send: the stub user this request wrote,
+	// still unchanged, while the invite it wrote still has its token and is
+	// unaccepted. The invite goes with the user (ON DELETE CASCADE).
+	undoInviteSQL = `DELETE FROM users WHERE id = ?1 AND password = ?2 AND EXISTS (
+SELECT 1 FROM user_invites WHERE id = ?3 AND user_id = ?1 AND token = ?4 AND accepted_at IS NULL)`
 	// The sequence goes back to what it was only when no row took a higher
 	// id meanwhile (D35); a table that had no sequence row loses it again.
 	restoreUsersSequenceSQL = `UPDATE sqlite_sequence SET seq = ?1
@@ -107,23 +105,9 @@ func InviteSequences(ctx context.Context, q Querier) (users, invites int64, err 
 // the stub password hash and the invite still has token and is unaccepted,
 // and reports whether both went. When either changed, nothing is deleted.
 func UndoInvite(ctx context.Context, tx *Tx, inviteID int64, token string, userID int64, stubHash string) (bool, error) {
-	var stub bool
-	if err := tx.QueryRowContext(ctx, undoInviteStubSQL, userID, stubHash).Scan(&stub); err != nil {
-		return false, fmt.Errorf("store: undo invited user %d: %w", userID, err)
-	}
-	if !stub {
-		return false, nil
-	}
-	res, err := tx.ExecContext(ctx, undoInviteSQL, inviteID, token)
+	res, err := tx.ExecContext(ctx, undoInviteSQL, userID, stubHash, inviteID, token)
 	if err != nil {
-		return false, fmt.Errorf("store: undo invite %d: %w", inviteID, err)
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return false, err
-	}
-	res, err = tx.ExecContext(ctx, undoInviteUserSQL, userID, stubHash)
-	if err != nil {
-		return false, fmt.Errorf("store: undo invited user %d: %w", userID, err)
+		return false, fmt.Errorf("store: undo invite %d of user %d: %w", inviteID, userID, err)
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err

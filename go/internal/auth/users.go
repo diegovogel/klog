@@ -40,7 +40,7 @@ func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error
 	var hash string
 	if in.Password != "" {
 		var err error
-		if hash, err = s.castHashed(in.Password); err != nil {
+		if hash, err = s.castHashed(ctx, in.Password); err != nil {
 			return store.User{}, err
 		}
 	}
@@ -69,7 +69,7 @@ func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error
 // (`klog user reset-password`): a new hash, a new remember_token, every
 // remembered device forgotten and every session stale, in one Write.
 func (s *Service) ResetPassword(ctx context.Context, userID int64, pw string) error {
-	hash, err := s.castHashed(pw)
+	hash, err := s.castHashed(ctx, pw)
 	if err != nil {
 		return err
 	}

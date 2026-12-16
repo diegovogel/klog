@@ -70,25 +70,19 @@ func userCommand(ctx context.Context, a *app.App, stdio IO, name string, operand
 	// exception does.
 	var notNull auth.NotNullError
 	if errors.Is(err, auth.ErrNulByte) || errors.Is(err, auth.ErrHashConfig) || errors.As(err, &notNull) {
-		return thrown(err.Error())
+		return printed(err.Error())
 	}
 	return err
 }
 
-// failure is a command's refusal: PHP's $this->error line, printed as it is
-// (no "klog user:" prefix) on stdout, where Laravel's error() writes it,
-// with exit status 1.
-type failure string
+// printed is what artisan prints as it is on stdout, with exit status 1:
+// a command's refusal (PHP's $this->error line, which Laravel's error()
+// writes there) or what PHP ends with an exception (Laravel's console
+// kernel renders an uncaught one on the command's output, not Symfony's
+// error output). Neither gets the "klog user:" prefix.
+type printed string
 
-func (f failure) Error() string { return string(f) }
-
-// thrown is what PHP ends with an exception rather than a refusal: printed
-// as it is on stdout, where Laravel's console kernel renders an uncaught
-// exception (on the command's output, not Symfony's error output), with
-// exit status 1.
-type thrown string
-
-func (f thrown) Error() string { return string(f) }
+func (f printed) Error() string { return string(f) }
 
 // userCreate is CreateUserCommand: name, then the email (required, email,
 // unique:users,email; the first message ends the command), then the
@@ -104,20 +98,13 @@ func userCreate(ctx context.Context, a *app.App, p *prompter) error {
 	}
 	if msg, err := createEmailError(ctx, a.Store, email); err != nil || msg != "" {
 		if err == nil {
-			err = failure(msg)
+			err = printed(msg)
 		}
 		return err
 	}
-	password, err := p.secret("Password")
+	password, err := p.newPassword("Password", "Confirm password")
 	if err != nil {
 		return err
-	}
-	confirmation, err := p.secret("Confirm password")
-	if err != nil {
-		return err
-	}
-	if password != confirmation {
-		return failure("Passwords do not match.")
 	}
 	role, err := p.choice("Role", []string{string(store.RoleAdmin), string(store.RoleMember)}, string(store.RoleMember))
 	if err != nil {
@@ -163,23 +150,13 @@ func userResetPassword(ctx context.Context, a *app.App, p *prompter) error {
 	if err != nil {
 		return err
 	}
-	u, ok, err := store.UserByEmail(ctx, a.Store.Read(), email)
+	u, err := userByEmailOrFail(ctx, a, email)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return failure("No user found with email " + email + ".")
-	}
-	password, err := p.secret("New password")
+	password, err := p.newPassword("New password", "Confirm new password")
 	if err != nil {
 		return err
-	}
-	confirmation, err := p.secret("Confirm new password")
-	if err != nil {
-		return err
-	}
-	if password != confirmation {
-		return failure("Passwords do not match.")
 	}
 	// PHP passes the null of an empty answer to changePassword(string), a
 	// TypeError (exit 1, nothing written); Go says it with the NOT NULL
@@ -200,14 +177,11 @@ func userResetPassword(ctx context.Context, a *app.App, p *prompter) error {
 func userChangeRole(ctx context.Context, a *app.App, out io.Writer, email, roleValue string) error {
 	role, err := store.ParseUserRole(roleValue)
 	if err != nil {
-		return failure(fmt.Sprintf("Invalid role '%s'. Valid roles: %s, %s.", roleValue, store.RoleAdmin, store.RoleMember))
+		return printed(fmt.Sprintf("Invalid role '%s'. Valid roles: %s, %s.", roleValue, store.RoleAdmin, store.RoleMember))
 	}
-	u, ok, err := store.UserByEmail(ctx, a.Store.Read(), email)
+	u, err := userByEmailOrFail(ctx, a, email)
 	if err != nil {
 		return err
-	}
-	if !ok {
-		return failure("No user found with email " + email + ".")
 	}
 	if u.Role == role {
 		fmt.Fprintf(out, "%s already has role %s.\n", email, role)
@@ -215,7 +189,7 @@ func userChangeRole(ctx context.Context, a *app.App, out io.Writer, email, roleV
 	}
 	if _, err := a.Auth.ChangeRole(ctx, u.ID, role); err != nil {
 		if errors.Is(err, auth.ErrLastAdmin) {
-			return failure(err.Error())
+			return printed(err.Error())
 		}
 		return err
 	}
@@ -223,9 +197,22 @@ func userChangeRole(ctx context.Context, a *app.App, out io.Writer, email, roleV
 	return nil
 }
 
+// userByEmailOrFail is the user:reset-password and user:change-role lookup:
+// an unknown email ends the command with its refusal.
+func userByEmailOrFail(ctx context.Context, a *app.App, email string) (store.User, error) {
+	u, ok, err := store.UserByEmail(ctx, a.Store.Read(), email)
+	if err != nil {
+		return store.User{}, err
+	}
+	if !ok {
+		return store.User{}, printed("No user found with email " + email + ".")
+	}
+	return u, nil
+}
+
 // errAborted is Symfony's MissingInputException: the input ended before an
 // answer.
-var errAborted = thrown("Aborted.")
+var errAborted = printed("Aborted.")
 
 // prompter asks the questions of Symfony's QuestionHelper: one line per
 // answer, trimmed as PHP's trim() trims, an empty line meaning the default.
@@ -278,6 +265,23 @@ func (p *prompter) secret(label string) (string, error) {
 	return v, err
 }
 
+// newPassword asks for a password and its confirmation; a mismatch ends
+// the command with "Passwords do not match.".
+func (p *prompter) newPassword(label, confirmLabel string) (string, error) {
+	password, err := p.secret(label)
+	if err != nil {
+		return "", err
+	}
+	confirmation, err := p.secret(confirmLabel)
+	if err != nil {
+		return "", err
+	}
+	if password != confirmation {
+		return "", printed("Passwords do not match.")
+	}
+	return password, nil
+}
+
 // hidden reads a password: the end of the input is an empty answer, not
 // "Aborted.", as Laravel's secret (hidden fallback on) reads it.
 func (p *prompter) hidden() (string, error) {
@@ -318,7 +322,7 @@ func (p *prompter) choice(label string, options []string, def string) (string, e
 		}
 		// SymfonyStyle writes the error block to the command's output,
 		// stdout.
-		refused = thrown(fmt.Sprintf("Value \"%s\" is invalid", v))
+		refused = printed(fmt.Sprintf("Value \"%s\" is invalid", v))
 		fmt.Fprintln(p.out, refused)
 	}
 }

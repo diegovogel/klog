@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/diegovogel/klog/internal/store"
 )
 
 // coreSpendHasher records what the Service asks of bcrypt.
@@ -25,8 +28,6 @@ func (h *coreSpendHasher) Compare(hash string, pw []byte) bool {
 	return false
 }
 
-func (h *coreSpendHasher) Cost(string) (int, bool) { return 0, false }
-
 // TestPassword_SpendOneHashFollowsTheCost: an unknown email costs one
 // comparison against DummyHash at cost 12, and one hash of the fixed value
 // at any other cost (TimingSafeUserProvider::spendOneHash).
@@ -38,7 +39,7 @@ func TestPassword_SpendOneHashFollowsTheCost(t *testing.T) {
 	} {
 		h := &coreSpendHasher{}
 		s := New(Options{Now: time.Now, Rand: bytes.NewReader(nil), Cost: cost, Hasher: h})
-		s.spendOneHash("submitted")
+		s.spendOneHash(context.Background(), "submitted")
 		if !slices.Equal(h.calls, want) {
 			t.Errorf("cost %d: calls %v, want %v", cost, h.calls, want)
 		}
@@ -81,7 +82,7 @@ func TestPassword_HashedCastMatchesPHP(t *testing.T) {
 		}
 		h := &coreSpendHasher{}
 		s := New(Options{Now: time.Now, Rand: bytes.NewReader(nil), Cost: 12, Hasher: h})
-		got, err := s.castHashed(c.Value)
+		got, err := s.castHashed(context.Background(), c.Value)
 		switch kind {
 		case "kept":
 			if err != nil || got != c.Value || len(h.calls) != 0 {
@@ -98,5 +99,34 @@ func TestPassword_HashedCastMatchesPHP(t *testing.T) {
 		default:
 			t.Fatalf("%q: unknown outcome %q", c.Value, kind)
 		}
+	}
+}
+
+// TestPassword_EndedRequestGivesUpItsBcryptSlot: a request whose context
+// ends while every bcrypt slot is taken stops waiting: the hash returns the
+// context's error and the compare says no, without running bcrypt.
+func TestPassword_EndedRequestGivesUpItsBcryptSlot(t *testing.T) {
+	h := &coreSpendHasher{}
+	s := New(Options{Now: time.Now, Rand: bytes.NewReader(nil), Cost: 4, Hasher: h, BcryptSlots: 1})
+	s.slots <- struct{}{} // every slot busy
+	ctx, cancel := context.WithCancel(context.Background())
+	type result struct {
+		hashErr error
+		match   bool
+	}
+	done := make(chan result, 1)
+	go func() {
+		_, err := s.HashPassword(ctx, "pw")
+		done <- result{err, s.CheckPassword(ctx, store.User{Password: DummyHash}, "pw")}
+	}()
+	cancel()
+	select {
+	case r := <-done:
+		if !errors.Is(r.hashErr, context.Canceled) || r.match || len(h.calls) != 0 {
+			t.Errorf("hash error %v, match %v, bcrypt calls %v", r.hashErr, r.match, h.calls)
+		}
+	case <-time.After(2 * time.Second):
+		<-s.slots
+		t.Fatal("a cancelled request still waits for a bcrypt slot")
 	}
 }

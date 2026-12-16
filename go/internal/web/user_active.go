@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/diegovogel/klog/internal/auth"
-	"github.com/diegovogel/klog/internal/validate"
 )
 
 // stepUserActive is EnsureUserActive: a deactivated user, or a session
@@ -25,9 +24,7 @@ func (s *Server) stepUserActive(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	rq.User = nil
-	var e validate.Errors
-	e.Add("email", auth.ErrFailed.Error())
-	rq.Session.FlashErrors("default", e)
+	flashError(rq, "email", auth.ErrFailed.Error())
 	s.forgetAuthCookies(w, rq)
 	if err := s.redirect(w, rq, "/login"); err != nil {
 		return err

@@ -2,8 +2,6 @@ package testkit
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -210,7 +208,7 @@ func (a *App) CreateUser(t testing.TB, email string, role store.UserRole, opts .
 		}
 		for _, d := range spec.devices {
 			a.Sensitive(d.token)
-			if err := store.InsertDevice(tx.Context(), tx, id, DeviceHash(d.token), d.expires, now); err != nil {
+			if err := store.InsertDevice(tx.Context(), tx, id, auth.DeviceHash(d.token), d.expires, now); err != nil {
 				return err
 			}
 		}
@@ -220,13 +218,6 @@ func (a *App) CreateUser(t testing.TB, email string, role store.UserRole, opts .
 		t.Fatalf("testkit: CreateUser: %v", err)
 	}
 	return a.User(t, id)
-}
-
-// DeviceHash is how a two_factor_remember cookie value is stored:
-// hash('sha256', $token), lowercase hex.
-func DeviceHash(token string) string {
-	h := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(h[:])
 }
 
 // InviteOption changes the invite CreateInvite writes.

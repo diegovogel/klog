@@ -73,6 +73,7 @@ func TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreat
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Password("secret123"))
 	cl := probeClient(t, a)
 	loginPost(cl, u.Email, "secret123").RedirectsTo("/")
+	signedIn := cl.Session()
 	ctx := context.Background()
 	if err := a.Auth().Deactivate(ctx, u.ID); err != nil {
 		t.Fatal(err)
@@ -80,8 +81,16 @@ func TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreat
 	if err := a.Auth().Reactivate(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.User(t, u.ID).SessionEpoch; got != 1 {
-		t.Fatalf("epoch %d, want 1", got)
+	reactivated := a.User(t, u.ID)
+	if reactivated.SessionEpoch != 1 {
+		t.Fatalf("epoch %d, want 1", reactivated.SessionEpoch)
+	}
+	// Go also deletes the user's sessions rows, which alone would end this
+	// one; the epoch must end it too, as PHP's test (array sessions, no
+	// rows to delete) shows: a session signed in before the deactivation
+	// is stale for the reactivated user.
+	if !auth.Stale(signedIn, reactivated) {
+		t.Error("a session signed in before the deactivation is not stale after the reactivation")
 	}
 	cl.Get("/probe").RedirectsTo("/login")
 	loginSignedInAs(t, cl, 0)

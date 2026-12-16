@@ -17,6 +17,8 @@ import (
 
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/store"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // coreGstr is a golden string: a JSON string, or {"b64": ...} for bytes
@@ -125,8 +127,8 @@ func TestPassword_MatchesPHP(t *testing.T) {
 					t.Errorf("%s: Compare = %v, PHP %v", q, got, c.Verify[q])
 				}
 			}
-			if cost, ok := h.Cost(c.Hash); !ok || cost != c.Cost {
-				t.Errorf("Cost = %d, %v; want %d", cost, ok, c.Cost)
+			if cost, err := bcrypt.Cost([]byte(c.Hash)); err != nil || cost != c.Cost {
+				t.Errorf("cost = %d, %v; want %d", cost, err, c.Cost)
 			}
 			if c.Cost != 4 {
 				return
@@ -153,17 +155,17 @@ func TestPassword_MatchesPHP(t *testing.T) {
 			}
 			// CheckPassword is Laravel's Hash::check where it answers; where
 			// Laravel throws (a hash password_get_info does not call bcrypt)
-			// Go answers as password_verify does (D23). The cost-12 case is
+			// Go answers as password_verify does (D52). The cost-12 case is
 			// left out to spare a second slow comparison.
 			want := c.PasswordVerify
 			var laravel bool
 			if json.Unmarshal(c.LaravelCheck, &laravel) == nil {
 				want = laravel
 			}
-			if cost, _ := h.Cost(c.Hash); cost == 12 {
+			if cost, _ := bcrypt.Cost([]byte(c.Hash)); cost == 12 {
 				return
 			}
-			if got := e.svc.CheckPassword(store.User{Password: c.Hash}, string(c.Password)); got != want {
+			if got := e.svc.CheckPassword(context.Background(), store.User{Password: c.Hash}, string(c.Password)); got != want {
 				t.Errorf("CheckPassword = %v, want %v", got, want)
 			}
 		})
@@ -195,7 +197,7 @@ func TestPassword_NulByteRefused(t *testing.T) {
 		if _, err := (auth.Bcrypt{}).Hash([]byte(c.Password), 4); !errors.Is(err, auth.ErrNulByte) {
 			t.Errorf("Hash(%q): %v, want ErrNulByte", c.Password, err)
 		}
-		_, err := svc.HashPassword(string(c.Password))
+		_, err := svc.HashPassword(context.Background(), string(c.Password))
 		if err == nil || err.Error() != c.LaravelMake.Error.Message || !errors.Is(err, auth.ErrNulByte) {
 			t.Errorf("HashPassword(%q): %v, want Laravel's %q", c.Password, err, c.LaravelMake.Error.Message)
 		}
@@ -211,7 +213,7 @@ func TestPassword_LongPasswordCutAt72(t *testing.T) {
 	}
 	got := coreRead(t, e, u.ID)
 	for candidate, want := range map[string]bool{long: true, long[:72]: true, long[:72] + "different tail": true, long[:71]: false} {
-		if e.svc.CheckPassword(got, candidate) != want {
+		if e.svc.CheckPassword(context.Background(), got, candidate) != want {
 			t.Errorf("CheckPassword(%d bytes) = %v, want %v", len(candidate), !want, want)
 		}
 	}
@@ -255,8 +257,6 @@ func (h *coreHasher) Compare(hash string, pw []byte) bool {
 	return h.compareR
 }
 
-func (h *coreHasher) Cost(string) (int, bool) { return 4, true }
-
 func TestBcrypt_SlotsBounded(t *testing.T) {
 	h := &coreHasher{hold: make(chan struct{})}
 	svc := auth.New(auth.Options{Now: time.Now, Rand: bytes.NewReader(nil), Cost: 4, Hasher: h, BcryptSlots: 2})
@@ -265,7 +265,7 @@ func TestBcrypt_SlotsBounded(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			svc.CheckPassword(store.User{Password: "$2y$04$x"}, "pw")
+			svc.CheckPassword(context.Background(), store.User{Password: "$2y$04$x"}, "pw")
 		}()
 	}
 	// Two calls get a slot; the third waits for one.

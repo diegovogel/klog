@@ -76,6 +76,8 @@ func TestStore_InsertUserEmailIsUnique(t *testing.T) {
 	}
 }
 
+// D51: the login's rehash matches the hash that was verified, so a password
+// changed meanwhile is never overwritten (PHP's UPDATE is unguarded).
 func TestStore_RehashGuardedByOldHash(t *testing.T) {
 	db := storetest.Open(t, sqlite.Default)
 	u := insertUser(t, db, "a@example.com", "", writeNow)
@@ -108,26 +110,27 @@ func TestStore_SetRememberTokenIfEmptyKeepsExisting(t *testing.T) {
 			}
 			return store.CycleRememberToken(ctx, tx, u.ID, stored.V)
 		})
-		var got string
+		var set bool
 		writeTx(t, db, func(ctx context.Context, tx *store.Tx) (err error) {
-			got, err = store.SetRememberTokenIfEmpty(ctx, tx, u.ID, "fresh-token")
+			set, err = store.SetRememberTokenIfEmpty(ctx, tx, u.ID, "fresh-token")
 			return err
 		})
-		want := "fresh-token"
+		want, wantSet := "fresh-token", true
 		if stored.V == "kept-token" {
-			want = "kept-token"
+			want, wantSet = "kept-token", false
 		}
 		row := readUser(t, db, u.ID)
-		if got != want || row.RememberToken != store.NewText(want) || row.UpdatedAt != u.UpdatedAt {
-			t.Errorf("stored %+v: returned %q, row %+v, want %q and updated_at unchanged", stored, got, row.RememberToken, want)
+		if set != wantSet || row.RememberToken != store.NewText(want) || row.UpdatedAt != u.UpdatedAt {
+			t.Errorf("stored %+v: set %v, row %+v, want %q and updated_at unchanged", stored, set, row.RememberToken, want)
 		}
 	}
-	err := db.Write(ctx, func(tx *store.Tx) error {
-		_, err := store.SetRememberTokenIfEmpty(tx.Context(), tx, 999, "t")
+	var set bool
+	err := db.Write(ctx, func(tx *store.Tx) (err error) {
+		set, err = store.SetRememberTokenIfEmpty(tx.Context(), tx, 999, "t")
 		return err
 	})
-	if !errors.Is(err, store.ErrNoUser) {
-		t.Fatalf("unknown user: %v", err)
+	if err != nil || set {
+		t.Fatalf("unknown user: set %v, %v", set, err)
 	}
 }
 

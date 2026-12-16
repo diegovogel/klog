@@ -25,11 +25,11 @@ VALUES (?1, ?2, ?3, ?4, ?4)`
 	// verified guards the row, so a password changed meanwhile stays.
 	rehashPasswordSQL = `UPDATE users SET password = ?1, updated_at = ?2 WHERE id = ?3 AND password = ?4`
 	// ensureRememberTokenIsSet: a token PHP's empty() calls empty (NULL, ""
-	// or "0") is replaced; the token the row then holds is returned.
+	// or "0") is replaced, and only while it still is: a token another
+	// request wrote meanwhile (a revocation's cycle) is never taken over.
 	// updateRememberToken saves with timestamps off, so no updated_at.
-	setRememberTokenIfEmptySQL = `UPDATE users SET remember_token = CASE
-WHEN remember_token IS NULL OR remember_token IN ('', '0') THEN ?1 ELSE remember_token END
-WHERE id = ?2 RETURNING remember_token`
+	setRememberTokenIfEmptySQL = `UPDATE users SET remember_token = ?1
+WHERE id = ?2 AND (remember_token IS NULL OR remember_token IN ('', '0'))`
 	cycleRememberTokenSQL = `UPDATE users SET remember_token = ?1 WHERE id = ?2`
 	// User::revokeSessions: the one statement that moves session_epoch
 	// (archtest TestArch_OneEpochWriter), with session_invalidated_at,
@@ -89,17 +89,15 @@ func RehashPassword(ctx context.Context, tx *Tx, id int64, oldHash, newHash stri
 }
 
 // SetRememberTokenIfEmpty writes token when the stored remember_token is
-// empty and returns the token the row holds afterwards.
-func SetRememberTokenIfEmpty(ctx context.Context, tx *Tx, id int64, token string) (string, error) {
-	var stored string
-	err := tx.QueryRowContext(ctx, setRememberTokenIfEmptySQL, token, id).Scan(&stored)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("store: remember token of user %d: %w", id, ErrNoUser)
-	}
+// empty and reports whether it did (false also for a user that does not
+// exist).
+func SetRememberTokenIfEmpty(ctx context.Context, tx *Tx, id int64, token string) (bool, error) {
+	res, err := tx.ExecContext(ctx, setRememberTokenIfEmptySQL, token, id)
 	if err != nil {
-		return "", fmt.Errorf("store: remember token of user %d: %w", id, err)
+		return false, fmt.Errorf("store: remember token of user %d: %w", id, err)
 	}
-	return stored, nil
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // CycleRememberToken is SessionGuard::cycleRememberToken on logout. It

@@ -53,7 +53,7 @@ func TestRevoke_OneUpdate(t *testing.T) {
 		}
 		return nil
 	})
-	hash, err := e.svc.HashPassword("new-password")
+	hash, err := e.svc.HashPassword(context.Background(), "new-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestRevoke_ActingSessionKept(t *testing.T) {
 	u := coreUser(t, e, "a@example.com", store.RoleMember)
 	acting := coreSignIn(t, e, u)
 	other := coreSignIn(t, e, u)
-	hash, err := e.svc.HashPassword("new-password")
+	hash, err := e.svc.HashPassword(context.Background(), "new-password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestRevoke_DeleteDevicesSparesKeptDevice(t *testing.T) {
 	acting := coreSignIn(t, e, u)
 
 	// Log out other devices: the same password rehashed, the token kept.
-	hash, err := e.svc.HashPassword("password")
+	hash, err := e.svc.HashPassword(context.Background(), "password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestRevoke_StaleKeptSessionStaysDead(t *testing.T) {
 	u := coreUser(t, e, "a@example.com", store.RoleMember)
 	acting := coreSignIn(t, e, u)
 	coreRevoke(t, e, u.ID, everyDevice, auth.Keep{})
-	hash, err := e.svc.HashPassword("attacker-password")
+	hash, err := e.svc.HashPassword(context.Background(), "attacker-password")
 	if err != nil {
 		t.Fatal(err)
 	}

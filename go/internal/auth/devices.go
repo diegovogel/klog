@@ -31,15 +31,17 @@ func DeviceHash(token string) string {
 
 // RememberDays is TwoFactorConfigService::rememberDays: the admin's
 // app_settings.two_factor_remember_days when it is set and not "", read as
-// PHP's (int) cast, else KLOG_TWO_FACTOR_REMEMBER_DAYS. PHP falls back to
-// the config value when the read fails; so does this, and it returns that
-// error too, for the caller to log. days is always the value to use.
-func (s *Service) RememberDays(ctx context.Context) (days int, err error) {
+// PHP's (int) cast, else KLOG_TWO_FACTOR_REMEMBER_DAYS. A failed read is
+// logged and falls back to the config value, as PHP's catch does.
+func (s *Service) RememberDays(ctx context.Context) int {
 	v, ok, err := store.Setting(ctx, s.o.DB.Read(), rememberDaysSetting)
-	if err != nil || !ok || v == "" {
-		return s.o.DefaultRememberDays, err
+	if err != nil {
+		s.o.Logger.WarnContext(ctx, "auth: reading the remember days failed, using the configured default", "error", err)
 	}
-	return int(phpIntCast(v)), nil
+	if err != nil || !ok || v == "" {
+		return s.o.DefaultRememberDays
+	}
+	return int(phpIntCast(v))
 }
 
 // RememberDevice is TwoFactorService::generateRememberToken: a new device
@@ -50,10 +52,7 @@ func (s *Service) RememberDevice(ctx context.Context, userID int64) (token strin
 	if err != nil {
 		return "", 0, err
 	}
-	days, readErr := s.RememberDays(ctx)
-	if readErr != nil {
-		s.o.Logger.WarnContext(ctx, "auth: reading the remember days failed, using the configured default", "error", readErr)
-	}
+	days = s.RememberDays(ctx)
 	now := s.o.Now()
 	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
 		return store.InsertDevice(tx.Context(), tx, userID, DeviceHash(token), now.AddDate(0, 0, days), now)

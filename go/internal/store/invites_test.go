@@ -127,6 +127,16 @@ func TestStore_UndoInviteOnlyWhileUnchanged(t *testing.T) {
 			_, err := store.RehashPassword(ctx, tx, u.ID, u.Password, "$2y$04$other", writeNow)
 			return err
 		}, state{}},
+		// The stub row is unchanged in these two, so only the invite's own
+		// guards keep it.
+		{"claimed, stub unchanged", func(ctx context.Context, tx *store.Tx, u store.User, inv store.UserInvite) error {
+			_, err := store.ClaimInvite(ctx, tx, inv.ID, writeNow)
+			return err
+		}, state{}},
+		{"token replaced, stub unchanged", func(ctx context.Context, tx *store.Tx, u store.User, inv store.UserInvite) error {
+			_, err := tx.ExecContext(ctx, `UPDATE user_invites SET token = 'other' WHERE id = ?`, inv.ID)
+			return err
+		}, state{inviteGone: true}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -155,8 +165,8 @@ func TestStore_UndoInviteOnlyWhileUnchanged(t *testing.T) {
 			if got != c.want {
 				t.Fatalf("after undo: %+v, want %+v", got, c.want)
 			}
-			if n, err := store.CountRows(ctx, db.Read(), "user_invites"); err != nil || (c.name == "resent meanwhile" && n != 1) {
-				t.Fatalf("invite rows = %d, %v; the resent invite must stay", n, err)
+			if n, err := store.CountRows(ctx, db.Read(), "user_invites"); err != nil || (!c.want.undone && n != 1) {
+				t.Fatalf("invite rows = %d, %v; an invite the undo may not take must stay", n, err)
 			}
 		})
 	}

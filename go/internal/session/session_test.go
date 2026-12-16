@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -358,7 +359,7 @@ func TestSession_LoginRotatesIDAndToken(t *testing.T) {
 func seedUser(t *testing.T, db *store.DB, id int64) {
 	t.Helper()
 	if err := db.Write(context.Background(), func(tx *store.Tx) error {
-		return store.ImportUser(context.Background(), tx, store.User{ID: id, Name: "U", Email: "u@example.com", Password: "x", Role: store.RoleMember})
+		return store.ImportUser(context.Background(), tx, store.User{ID: id, Name: "U", Email: "u" + strconv.FormatInt(id, 10) + "@example.com", Password: "x", Role: store.RoleMember})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -567,6 +568,17 @@ func TestSession_MoveEpoch(t *testing.T) {
 	}
 	if row, _ := f.row(other.ID()); row.AuthEpoch != 0 || other.AuthEpoch != 0 {
 		t.Fatalf("a refused move left epoch %d (in memory %d)", row.AuthEpoch, other.AuthEpoch)
+	}
+
+	// The row must be the user's whose epoch moved: a session that says
+	// user 2 in memory while its row is user 1's does not move.
+	seedUser(t, f.db, 2)
+	other.UserID = 2
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.MoveEpoch(tx, other, 1) }); !errors.Is(err, session.ErrEpochMoved) {
+		t.Fatalf("a move of another user's row: %v, want ErrEpochMoved", err)
+	}
+	if row, _ := f.row(other.ID()); row.AuthEpoch != 0 {
+		t.Fatalf("another user's row moved to epoch %d", row.AuthEpoch)
 	}
 }
 
