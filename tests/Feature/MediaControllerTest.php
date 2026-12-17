@@ -98,6 +98,38 @@ describe('media serving', function () {
             ->assertHeader('Content-Disposition', 'inline; filename="family-photo.jpg"');
     });
 
+    it('marks media responses private so shared caches never keep them', function () {
+        $user = User::factory()->create();
+        $media = Media::factory()->video()->create(['disk' => 'local']);
+
+        Storage::disk('local')->put($media->path, str_repeat('x', 1000));
+
+        $this->actingAs($user)
+            ->get(route('media.show', $media->filename))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'private');
+
+        $this->actingAs($user)
+            ->get(route('media.show', $media->filename), ['Range' => 'bytes=0-99'])
+            ->assertStatus(206)
+            ->assertHeader('Cache-Control', 'private');
+    });
+
+    it('turns a carriage return or line feed in the original filename into a space', function () {
+        $user = User::factory()->create();
+        $media = Media::factory()->image()->create([
+            'disk' => 'local',
+            'original_filename' => "a\r\nX-Injected: yes\nb\r.jpg",
+        ]);
+
+        Storage::disk('local')->put($media->path, 'fake-image-content');
+
+        $this->actingAs($user)
+            ->get(route('media.show', $media->filename))
+            ->assertOk()
+            ->assertHeader('Content-Disposition', 'inline; filename="a  X-Injected: yes b .jpg"');
+    });
+
     it('falls back to application/octet-stream for unrecognized mime types', function () {
         $user = User::factory()->create();
         $media = Media::factory()->image()->create([

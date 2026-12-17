@@ -5,8 +5,16 @@ on:
     branches: ['*']
 
 jobs:
+  # Production runs Ubuntu 24.04 (FFmpeg 6.1.1, libheif 1.17.6, ImageMagick
+  # 6.9.12); ubuntu-latest moved to 26.04. The 26.04 leg is the demo server's
+  # stack (FFmpeg 8.0.1, libheif 1.21.2, ImageMagick 7).
   tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout code
@@ -21,8 +29,28 @@ jobs:
 
       # The media optimization tests run the real FFmpeg and ImageMagick on
       # disguised uploads, and fail instead of skipping in CI without them.
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      # libheif-plugin-x265 only lets heif-enc make test fixtures; production
+      # needs the libde265 plugin alone, which libheif1 no longer pulls in.
+      - name: Install FFmpeg and libheif
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-x265
+
+      - name: Print media tool versions
+        run: |
+          lsb_release -ds
+          ffmpeg -hide_banner -version | head -1
+          ffmpeg -hide_banner -filters | grep -E ' (zscale|tonemap) ' || true
+          heif-info --version || true
+          php -r 'echo Imagick::getVersion()["versionString"], PHP_EOL, implode(",", Imagick::queryFormats("HEI*")), PHP_EOL;'
+
+      # Imagick lists HEIC even when no libheif decoder plugin is installed, so
+      # only a decode proves the image tests can run. Fails the job otherwise.
+      - name: Check that Imagick decodes HEIC
+        run: |
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=64x48 -frames:v 1 "$RUNNER_TEMP/probe.png"
+          heif-enc -o "$RUNNER_TEMP/probe.heic" "$RUNNER_TEMP/probe.png"
+          php -r '$image = new Imagick($argv[1]); echo $image->getImageFormat(), " ", $image->getImageWidth(), "x", $image->getImageHeight(), PHP_EOL;' "$RUNNER_TEMP/probe.heic"
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader
@@ -37,8 +65,9 @@ jobs:
 
   # The Go port (docs/plans/go-port.md). Its parity suite starts the PHP app
   # under php -S, so this job needs the same PHP setup as the one above.
+  # Pinned to production's Ubuntu 24.04, like the tests job.
   go:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     # Dependencies come only from go/vendor and the toolchain only from setup-go:
     # nothing is fetched while building or testing (architecture 13.1, section 16).

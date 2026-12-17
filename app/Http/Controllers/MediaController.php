@@ -9,6 +9,16 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class MediaController extends Controller
 {
+    /**
+     * Serve a media file to a signed-in user.
+     *
+     * The response is marked private so shared caches never keep a member's
+     * media (`BinaryFileResponse` marks itself public by default, after any
+     * headers passed in, so only setPrivate() changes it). A CR or LF in the
+     * stored original filename becomes a space: PHP refuses a header holding a
+     * newline, which made the request fail with a 500, and Go's net/http sends
+     * the same spaces (register row D76).
+     */
     public function show(string $filename): BinaryFileResponse
     {
         $media = Media::where('filename', $filename)->firstOrFail();
@@ -18,11 +28,12 @@ class MediaController extends Controller
         abort_unless($disk->exists($media->path), 404);
 
         $contentType = MimeType::tryFrom($media->mime_type)?->value ?? 'application/octet-stream';
-        $disposition = 'inline; filename="'.addcslashes($media->original_filename, '"\\').'"';
+        $displayName = str_replace(["\r", "\n"], ' ', $media->original_filename);
+        $disposition = 'inline; filename="'.addcslashes($displayName, '"\\').'"';
 
         return response()->file($disk->path($media->path), [
             'Content-Type' => $contentType,
             'Content-Disposition' => $disposition,
-        ]);
+        ])->setPrivate();
     }
 }
