@@ -91,8 +91,9 @@ func ParseStoreMemory(in validate.Input, l StoreLookups, maxFileSize int64, now 
 	return parseStoreMemory(prepareStoreMemory(in), storeLookups{child: l.Child, tag: l.Tag}, maxFileSize, now)
 }
 
-// SetBeforeJSONParse runs f each time a JSON body starts to parse.
-func (s *Server) SetBeforeJSONParse(f func()) { s.beforeJSONParse = f }
+// SetBeforeBodyParse runs f each time a urlencoded or JSON body starts to
+// parse.
+func (s *Server) SetBeforeBodyParse(f func()) { s.beforeBodyParse = f }
 
 // BudgetWaiters is how many requests wait on the memory budget.
 func (s *Server) BudgetWaiters() int {

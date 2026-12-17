@@ -116,6 +116,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   included: it rejects any host that resolves to an address in `HostValidator::NON_PUBLIC_SUBNETS` and pins
   the validated IP via `CURLOPT_RESOLVE` to defeat DNS rebinding. The clipping content fetch uses it too:
   send any outbound HTTP to a user-supplied URL through it.
+- **Stored content is printed raw only if it passes the stored-content check** (`HtmlSanitizer::passesStored*Check`,
+  D26 of `docs/plans/go-port-architecture.md`), else escaped and logged. The check accepts exactly what
+  `HtmlSanitizer::sanitize`, `WebClippingContentService` and `DemoSeeder` write: changing what they write means
+  changing the check with it (and its Go port, `go/internal/sanitize/stored.go`), or those rows show as markup.
 - **Optional screenshot add-on** — web clipping screenshots use `spatie/browsershot` + `puppeteer`, installed via
   `php artisan clippings:install-screenshots`. The schedule in `routes/console.php` activates automatically via
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`. The app
@@ -200,6 +204,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   go test ./parity/... -target=go      # parity suite against the Go app; tests above parity/GO_PHASE are skipped
   go run ./tools/testmap check         # every PHP test has a row in go/testmap.tsv
   go run ./tools/golden                # regenerate every golden in testdata/golden from the PHP app (-only=NAME.json for one)
+  go test ./parity -run TestMatrix -update   # regenerate the route matrix parity/testdata/matrix.tsv from the PHP app (PHP 8.5)
   find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +   # must print nothing; vendor is upstream's
   (cd tools/htmloracle && go run . ../../testdata/golden)          # after a sanitize change: HTML5 check of its goldens
   ```
@@ -221,6 +226,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   (`-check` only reports); `TestAssets_SameAsPHP` fails until the copies match.
 - `klog maintenance on|off` is the Go app's `artisan down|up`: it writes or removes `data/maintenance` and needs no
   running server.
+- `klog memories delete [--before=DATE] [--force] [-n]` is the Go app's `artisan memory:delete`. Like artisan, it
+  asks for confirmation even when stdin is not a terminal (end of input answers no, so cron gets "Cancelled."), and
+  `echo yes | klog memories delete` deletes; `-n` deletes without asking.
 
 ## Data Model
 

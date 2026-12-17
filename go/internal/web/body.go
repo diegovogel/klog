@@ -100,37 +100,46 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (validate.Input, error) {
 		}
 		return validate.Input{}, errBodyRead
 	}
-	var in validate.Input
+	// Parsing copies the body into a string and builds strings no longer
+	// than it, so while it parses a body costs up to three times its
+	// bytes. That is reserved before the parse, so a request waiting for
+	// budget holds no copy, and given back after: by then the raw bytes
+	// are garbage and the parsed strings fit in what the bytes hold.
+	bytesHeld := st.memHeld
+	upper := bytesHeld + 2*int64(len(b))
 	if kind == jsonBody {
 		// A JSON body has no field limit (max_input_vars binds forms
 		// only), and its parsed values cost far more than its bytes. PHP's
 		// memory_limit bounds what one worker holds; here each value is
 		// charged to the budget, and a body that could never fit is
-		// refused while it is parsed (D71). The charge is reserved before
-		// the parse, so a request waiting for budget holds no parsed
-		// tree: JSONValuesAtMost bounds the values from the bytes alone,
-		// and once the values are counted the rest is given back.
-		bytesHeld := st.memHeld
-		upper := min(bytesHeld+int64(validate.JSONValuesAtMost(b))*jsonValueCost, s.memory.total)
-		if upper > st.memHeld {
-			s.memory.grow(ctx, &st.memHeld, upper-st.memHeld)
-		}
-		if s.beforeJSONParse != nil {
-			s.beforeJSONParse()
-		}
+		// refused while it is parsed (D71). JSONValuesAtMost bounds the
+		// values from the bytes alone, and once the values are counted the
+		// rest is given back.
+		upper += int64(validate.JSONValuesAtMost(b)) * jsonValueCost
+	}
+	if upper = min(upper, s.memory.total); upper > st.memHeld {
+		s.memory.grow(ctx, &st.memHeld, upper-st.memHeld)
+	}
+	if s.beforeBodyParse != nil {
+		s.beforeBodyParse()
+	}
+	var in validate.Input
+	charge := bytesHeld
+	if kind == jsonBody {
 		var values int
 		var ok bool
 		in, values, ok = validate.ParseJSONLimit(b, int(s.memory.total/jsonValueCost))
 		if !ok {
 			return validate.Input{}, errJSONTooLarge
 		}
-		if charge := min(bytesHeld+int64(values)*jsonValueCost, s.memory.total); st.memHeld > charge {
-			s.memory.release(st.memHeld - charge)
-			st.memHeld = charge
-		}
+		charge = min(bytesHeld+int64(values)*jsonValueCost, s.memory.total)
 	} else {
 		// Fields past the 1,000th are dropped, as PHP drops them.
 		in, _ = validate.ParseForm(b, validate.DefaultLimits)
+	}
+	if st.memHeld > charge {
+		s.memory.release(st.memHeld - charge)
+		st.memHeld = charge
 	}
 	return validate.Clean(in), nil
 }

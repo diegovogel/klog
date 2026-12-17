@@ -935,31 +935,62 @@ func TestBodyBudget_JSONValuesCharged(t *testing.T) {
 	}
 }
 
-// TestBodyBudget_JSONReservationFollowsTheValues (D71): the reservation
-// before the parse is bounded by where values can start, not by the bytes,
-// so a long string reserves two values, not the whole budget.
-func TestBodyBudget_JSONReservationFollowsTheValues(t *testing.T) {
+// TestBodyBudget_ParseReservation: a urlencoded or JSON body reserves its
+// parse before it parses: twice its bytes for the string copy and the
+// parsed strings, and for JSON 1 KiB per place a value can start (D71),
+// so a long string reserves two values, not the whole budget. After the
+// parse it holds its bytes and, for JSON, its counted values.
+func TestBodyBudget_ParseReservation(t *testing.T) {
 	const memory = 1 << 16
-	a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
-	var got validate.Input
-	srv := server(t, a, inputRow(&got, nil))
-	var free []int64
-	srv.SetBeforeJSONParse(func() {
-		m, _ := srv.Budgets()
-		free = append(free, m)
-	})
-	cl := testkit.NewClient(t, a, srv)
-	token := cl.Token()
-	body := `{"a":"` + strings.Repeat("x", 4000) + `"}`
-	r := cl.Request(http.MethodPost, "/in", strings.NewReader(body))
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("X-CSRF-TOKEN", token)
-	cl.Do(r).Status(200)
-	if want := int64(memory - len(body) - 2*1024); len(free) != 1 || free[0] != want {
-		t.Errorf("budget free before the parse %v, want [%d]", free, want)
-	}
-	if v, _ := got.String("a"); len(v) != 4000 {
-		t.Errorf("a has %d bytes", len(v))
+	long := strings.Repeat("x", 4000)
+	for _, c := range []struct {
+		name, contentType string
+		body              func(token string) string
+		values            int
+	}{
+		{"json", "application/json", func(string) string { return `{"a":"` + long + `"}` }, 2},
+		{"form", "application/x-www-form-urlencoded", func(token string) string { return "_token=" + url.QueryEscape(token) + "&a=" + long }, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
+			var got validate.Input
+			gate := make(chan struct{})
+			srv := server(t, a, inputRow(&got, gate))
+			var before []int64
+			srv.SetBeforeBodyParse(func() {
+				m, _ := srv.Budgets()
+				before = append(before, m)
+			})
+			cl := testkit.NewClient(t, a, srv)
+			token := cl.Token()
+			body := c.body(token)
+			r := cl.Request(http.MethodPost, "/in", strings.NewReader(body))
+			r.Header.Set("Content-Type", c.contentType)
+			r.Header.Set("X-CSRF-TOKEN", token)
+			done := make(chan int, 1)
+			go func() { done <- cl.Do(r).Code }()
+			after := int64(memory - len(body) - c.values*1024)
+			deadline := time.Now().Add(5 * time.Second)
+			for m, _ := srv.Budgets(); m != after; m, _ = srv.Budgets() {
+				if time.Now().After(deadline) {
+					t.Fatalf("budget free %d while the handler runs, want %d", m, after)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			close(gate)
+			if code := <-done; code != 200 {
+				t.Fatalf("status %d", code)
+			}
+			if want := int64(memory - 3*len(body) - c.values*1024); len(before) != 1 || before[0] != want {
+				t.Errorf("budget free before the parse %v, want [%d]", before, want)
+			}
+			if v, _ := got.String("a"); len(v) != 4000 {
+				t.Errorf("a has %d bytes", len(v))
+			}
+			if m, s := srv.Budgets(); m != memory || s != 1<<16 {
+				t.Errorf("budgets left at %d and %d", m, s)
+			}
+		})
 	}
 }
 
@@ -980,7 +1011,7 @@ func TestBodyBudget_JSONReservedBeforeParse(t *testing.T) {
 			gate := make(chan struct{})
 			srv := server(t, a, inputRow(&got, gate))
 			var parsed atomic.Int32
-			srv.SetBeforeJSONParse(func() { parsed.Add(1) })
+			srv.SetBeforeBodyParse(func() { parsed.Add(1) })
 			cl := testkit.NewClient(t, a, srv)
 			token := cl.Token()
 			post := func(path, body string) *http.Request {
