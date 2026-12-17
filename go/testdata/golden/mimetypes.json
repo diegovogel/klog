@@ -17,7 +17,7 @@
       "app/Models/Media.php": "7f511ae3b698519235dee0f626fe4ae5a40a2f3611fb59046da75921064f7225",
       "app/Models/Memory.php": "92f52f7e47d9bdd5fb16e96ecd429f437be84ba3c239bee5214295d2d885cf36",
       "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
-      "app/Services/MediaOptimizationService.php": "6338855438492168fc2da4cf5eacbe70b61e804846a299ba745b4366d236cdaf",
+      "app/Services/MediaOptimizationService.php": "97049539b8261bab70fc0743989350408d1ef236de6bb78e7f20dbc8837b9c63",
       "app/Services/MediaStorageService.php": "7e2d0e62f48e2d2032f7de1f4a83ea7b193da52f1d39baace275ee5f2d06c17b",
       "config/klog.php": "6fc0bc7a3f57310f77566c2cef1a8e375dac6c747d7be34b0ff31fb61bbfd790",
       "database/factories/MemoryFactory.php": "39630b03e34ea3294564c41ce1132a0b58064047707fd2c1cb6b65508ed2c474",

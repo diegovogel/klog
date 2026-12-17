@@ -92,9 +92,9 @@ class MediaOptimizationService
      * Convert a HEIC, HEIF or AVIF upload to JPEG (D29).
      *
      * Only image [0] is read: ImageMagick's HEIC coder reads the primary image
-     * first, and for an animated AVIF the first frame. Without the index a file
-     * holding several images would convert its last one. Stored filenames are
-     * UUIDs, so none already ends in a [n] subimage spec.
+     * first. Without the index a file holding several images would convert its
+     * last one. Stored filenames are UUIDs, so none already ends in a [n]
+     * subimage spec.
      */
     public function convertImage(Media $media): void
     {
@@ -144,8 +144,9 @@ class MediaOptimizationService
      *
      * The command maps one picked video stream and at most one decodable audio
      * stream, fits the displayed (rotated, square-pixel) size inside the limit,
-     * always scales to an even size in yuv420p, tone-maps HDR to BT.709 when
-     * zscale exists, and drops every metadata tag and chapter (location included).
+     * always scales to an even size in limited-range yuv420p, tone-maps HDR to
+     * BT.709 when zscale exists, and drops every metadata tag and chapter
+     * (location included).
      * Inputs over 8192x4320 pixels or 3 hours are refused before the encode, and
      * a WebM that ends early (FFmpeg exits 0 with a shorter video) after it.
      */
@@ -275,6 +276,10 @@ class MediaOptimizationService
      * The spike measured the other order (tone map, then scale); real HDR phone
      * samples on the server are the owner's check before the Go phase closes.
      *
+     * The scale also pins limited range (out_range=tv): FFmpeg 8 otherwise keeps
+     * a full-range source (MJPEG, some Android phones) full range, written as
+     * yuvj420p, where 6.1 converts it. A limited-range source is unchanged.
+     *
      * @param  array{0: int, 1: array<string, mixed>}|null  $pickedAudio
      * @return list<string>
      */
@@ -292,7 +297,7 @@ class MediaOptimizationService
         $crf = (string) config('klog.media_optimization.video_crf', 23);
         $preset = (string) config('klog.media_optimization.video_preset', 'ultrafast');
 
-        $filters = ["scale={$width}:{$height}"];
+        $filters = ["scale={$width}:{$height}:out_range=tv"];
 
         if ($toneMap) {
             array_push(
@@ -403,6 +408,7 @@ class MediaOptimizationService
     private static function pickStream(array $streams, string $type, callable $usable): ?array
     {
         $picked = null;
+        $pickedIsDefault = false;
         $ordinal = 0;
 
         foreach ($streams as $stream) {
@@ -412,8 +418,9 @@ class MediaOptimizationService
 
             $isDefault = (int) ($stream['disposition']['default'] ?? 0) === 1;
 
-            if ($usable($stream) && ($picked === null || ($isDefault && (int) ($picked[1]['disposition']['default'] ?? 0) !== 1))) {
+            if ($usable($stream) && ($picked === null || ($isDefault && ! $pickedIsDefault))) {
                 $picked = [$ordinal, $stream];
+                $pickedIsDefault = $isDefault;
             }
 
             $ordinal++;

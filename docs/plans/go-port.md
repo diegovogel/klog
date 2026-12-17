@@ -458,9 +458,10 @@ FFmpeg assembles them correctly only from 8.1. Ubuntu 22.04 ships 4.4, 24.04 shi
   - A rotated phone video came out 1080x1920, past the 1080 px limit, because the limit was computed before the
     rotation was applied. The limit now applies to the displayed size, so a portrait phone video is 608x1080.
   - HDR video (iPhones record it by default) came out as 10-bit H.264, which browsers do not play. Output is now
-    always 8-bit `yuv420p`, and HDR is tone-mapped to BT.709 where FFmpeg has `zscale` (Ubuntu 24.04's package does; checked on the server below). The
-    video is scaled to its output size before the tone mapping, to keep the float work small on one vCPU; the
-    spike checked the other order, on synthetic HLG footage only.
+    always 8-bit limited-range `yuv420p` (FFmpeg 8 keeps a full-range source full range unless the scale pins it),
+    and HDR is tone-mapped to BT.709 where FFmpeg has `zscale` (Ubuntu 24.04's package does in a container; to be
+    confirmed on the server, below). The video is scaled to its output size before the tone mapping, to keep the
+    float work small on one vCPU; the spike checked the other order, on synthetic HLG footage only.
   - Odd frame sizes such as 641x361 failed, and so did a MOV whose first audio track is Apple's `apac` format.
     Sizes are now always even, and only an audio track in a codec FFmpeg may decode is kept.
   - A HEIC holding several images converted one that is not the primary (the last). The primary is now read.

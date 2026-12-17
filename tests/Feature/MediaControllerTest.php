@@ -115,11 +115,11 @@ describe('media serving', function () {
             ->assertHeader('Cache-Control', 'private');
     });
 
-    it('turns a carriage return or line feed in the original filename into a space', function () {
+    it('turns a carriage return or line feed or NUL in the original filename into a space', function () {
         $user = User::factory()->create();
         $media = Media::factory()->image()->create([
             'disk' => 'local',
-            'original_filename' => "a\r\nX-Injected: yes\nb\r.jpg",
+            'original_filename' => "a\r\nX-Injected: yes\nb\r\0.jpg",
         ]);
 
         Storage::disk('local')->put($media->path, 'fake-image-content');
@@ -127,7 +127,7 @@ describe('media serving', function () {
         $this->actingAs($user)
             ->get(route('media.show', $media->filename))
             ->assertOk()
-            ->assertHeader('Content-Disposition', 'inline; filename="a  X-Injected: yes b .jpg"');
+            ->assertHeader('Content-Disposition', 'inline; filename="a  X-Injected: yes b  .jpg"');
     });
 
     it('falls back to application/octet-stream for unrecognized mime types', function () {

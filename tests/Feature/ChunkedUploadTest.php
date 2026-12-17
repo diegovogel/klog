@@ -6,6 +6,7 @@ use App\Models\Media;
 use App\Models\Memory;
 use App\Models\UploadSession;
 use App\Models\User;
+use App\Services\UploadCleanupService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -603,6 +604,30 @@ describe('chunked upload', function () {
                 ->and(Storage::disk('local')->allFiles())->toBe([]);
         });
 
+        it('stores and records nothing when another request holds the session lock', function () {
+            config(['app.debug' => false]);
+            Storage::fake('local');
+            Sleep::fake(syncWithCarbon: true);
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 12, totalChunks: 2);
+            $heldLock = Cache::store('file')->lock('upload:'.$session->id, 60);
+            expect($heldLock->get())->toBeTrue();
+
+            try {
+                $this->actingAs($user)
+                    ->postJson(route('uploads.chunk', $session), [
+                        'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'aaaaaa'),
+                        'chunk_index' => 0,
+                    ])
+                    ->assertServerError();
+            } finally {
+                $heldLock->release();
+            }
+
+            expect($session->refresh()->received_chunk_indices)->toBe([])
+                ->and(Storage::disk('local')->allFiles())->toBe([]);
+        });
+
         it('answers a 404 naming no id when the session is deleted while the chunk waits for its lock', function () {
             config(['app.debug' => false]);
             Storage::fake('local');
@@ -731,7 +756,7 @@ describe('chunked upload', function () {
 
             $thrown = null;
             try {
-                app(UploadController::class)->cancel(CancelUploadRequest::create('/', 'DELETE'), $staleSession);
+                app(UploadController::class)->cancel(CancelUploadRequest::create('/', 'DELETE'), $staleSession, app(UploadCleanupService::class));
             } catch (ModelNotFoundException $exception) {
                 $thrown = $exception;
             }

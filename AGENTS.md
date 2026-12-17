@@ -160,8 +160,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   card UI shows placeholders for processing media and error messages for failures. Config in
   `config/klog.php` under `media_optimization` key. Client-side image resize reads the same config values
   via data attributes on the upload component. The FFmpeg command pins the streams, fits the displayed (rotated)
-  size, always scales to even sizes in `yuv420p`, tone-maps HDR after the scale when `zscale` exists, and strips
-  metadata. Phase 6's Go converter must run the same arguments (register D29), so change both together.
+  size, always scales to even sizes in limited-range `yuv420p`, tone-maps HDR after the scale when `zscale`
+  exists, and strips metadata. Phase 6's Go converter must run the same arguments (register D29), so change both
+  together.
 - **Error email notifications** — a custom Monolog log channel (`email`) in the default logging stack sends
   error-level (and above) log entries to a maintainer via email. Recipient resolution priority:
   (1) admin-configured `app_settings.maintainer_email` from the Settings UI,

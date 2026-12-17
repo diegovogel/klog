@@ -91,6 +91,7 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it counts a part an
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it treats a signed chunk index as the same index	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indices stored as strings as the same integers	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	pending		6
@@ -314,7 +315,7 @@ tests/Feature/MediaControllerTest.php	media serving	it serves video files with c
 tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it marks media responses private so shared caches never keep them	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed in the original filename into a space	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed or NUL in the original filename into a space	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	pending		6
 tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	pending		6
@@ -345,6 +346,7 @@ tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → conv
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an anamorphic video to square pixels at its displayed size	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an odd sized video to the nearest even size	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 4 4 4 video to 4 2 0	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts full range video to limited range yuv420p	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 10 bit HDR video to 8 bit and tone maps it where zscale exists	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it scales to the output size before tone mapping HDR video	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it skips an audio track FFmpeg cannot decode and keeps the next one	pending		6

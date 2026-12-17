@@ -54,11 +54,11 @@ class UploadController extends Controller
      * file cache store (shared by every FPM worker), so an overlapping retry can
      * neither lose an index nor make two requests assemble (register rows D6 and
      * D37). Under the lock the row is read again: a request that passed the first
-     * 409 check can find the set completed by another, and a row a cancel deleted
-     * meanwhile is a 404 whose message names no id. Only the request whose index
-     * completed the set assembles, after the lock is released. A request that
-     * waits more than LOCK_WAIT_SECONDS for the lock fails with a 500, which the
-     * upload script retries.
+     * 409 check can find the set completed by another (the same 409), and a row a
+     * cancel deleted meanwhile is a 404 whose message names no id. Only the
+     * request whose index completed the set assembles, after the lock is
+     * released. A request that waits more than LOCK_WAIT_SECONDS for the lock
+     * fails with a 500, which the upload script retries.
      *
      * The index is cast to an integer (register row D74): the integer rule also
      * accepts "+1" and "-0", which would otherwise name a second part for the
@@ -71,7 +71,7 @@ class UploadController extends Controller
     public function chunk(StoreChunkRequest $request, UploadSession $uploadSession): JsonResponse
     {
         if ($uploadSession->isComplete()) {
-            return response()->json(['error' => 'Upload already complete.'], 409);
+            return $this->alreadyComplete();
         }
 
         $chunkIndex = (int) $request->validated('chunk_index');
@@ -79,11 +79,11 @@ class UploadController extends Controller
 
         $completedNow = $this->uploadLock($uploadSession)->block(
             self::LOCK_WAIT_SECONDS,
-            function () use ($uploadSession, $chunkIndex, $chunk): ?bool {
+            function () use ($uploadSession, $chunkIndex, $chunk): bool {
                 $uploadSession->refresh();
 
                 if ($uploadSession->isComplete()) {
-                    return null;
+                    abort($this->alreadyComplete());
                 }
 
                 $this->ensureWithinDeclaredSize($uploadSession, $chunkIndex, (int) $chunk->getSize());
@@ -108,10 +108,6 @@ class UploadController extends Controller
             },
         );
 
-        if ($completedNow === null) {
-            return response()->json(['error' => 'Upload already complete.'], 409);
-        }
-
         if ($completedNow) {
             $this->assembleFile($uploadSession);
         }
@@ -132,31 +128,35 @@ class UploadController extends Controller
      * files are touched only when this request deleted it: an attach that
      * committed after the route binding loaded the row has deleted it already,
      * and the cancel is then the 404 naming no id (register row D9). The
-     * assembled file is kept while a media row, soft deleted included, uses its
-     * path: a session attached by an earlier version, which kept the row after
-     * attaching, still names a file its media row shows.
+     * assembled file is kept while a media row uses its path (deleteFiles).
+     *
+     * Assembly runs after the completing chunk releases the lock, so a cancel can
+     * land while it runs: assembly then fails on a removed part, leaving its
+     * .part file, or finishes and names its file in a row that is gone. Either
+     * file stays with no row naming it; the upload script never cancels a file
+     * still uploading, and the Go port removes such a file (register row D9).
      *
      * @throws ModelNotFoundException when the row is gone by the time the lock is held.
      * @throws LockTimeoutException when another request holds the session's lock too long.
      */
-    public function cancel(CancelUploadRequest $request, UploadSession $uploadSession): JsonResponse
+    public function cancel(CancelUploadRequest $request, UploadSession $uploadSession, UploadCleanupService $cleanup): JsonResponse
     {
-        $this->uploadLock($uploadSession)->block(self::LOCK_WAIT_SECONDS, function () use ($uploadSession): void {
+        $this->uploadLock($uploadSession)->block(self::LOCK_WAIT_SECONDS, function () use ($uploadSession, $cleanup): void {
             $deleted = UploadSession::whereKey($uploadSession->id)->delete();
 
             if ($deleted !== 1) {
                 throw (new ModelNotFoundException)->setModel(UploadSession::class);
             }
 
-            $disk = Storage::disk(self::DISK);
-            $disk->deleteDirectory($uploadSession->chunksDirectory());
-
-            if ($uploadSession->path && ! UploadCleanupService::mediaUsesPath($uploadSession->path)) {
-                $disk->delete($uploadSession->path);
-            }
+            $cleanup->deleteFiles($uploadSession);
         });
 
         return response()->json([], 204);
+    }
+
+    private function alreadyComplete(): JsonResponse
+    {
+        return response()->json(['error' => 'Upload already complete.'], 409);
     }
 
     /**

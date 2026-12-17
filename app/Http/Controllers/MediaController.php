@@ -14,10 +14,11 @@ class MediaController extends Controller
      *
      * The response is marked private so shared caches never keep a member's
      * media (`BinaryFileResponse` marks itself public by default, after any
-     * headers passed in, so only setPrivate() changes it). A CR or LF in the
-     * stored original filename becomes a space: PHP refuses a header holding a
-     * newline, which made the request fail with a 500, and Go's net/http sends
-     * the same spaces (register row D76).
+     * headers passed in, so only setPrivate() changes it). A CR, LF or NUL in
+     * the stored original filename becomes a space: PHP refuses a header holding
+     * any of them, which made the request fail with a 500. Go maps the same three
+     * (its net/http maps only CR and LF), so both send the same header (register
+     * row D76).
      */
     public function show(string $filename): BinaryFileResponse
     {
@@ -28,7 +29,7 @@ class MediaController extends Controller
         abort_unless($disk->exists($media->path), 404);
 
         $contentType = MimeType::tryFrom($media->mime_type)?->value ?? 'application/octet-stream';
-        $displayName = str_replace(["\r", "\n"], ' ', $media->original_filename);
+        $displayName = str_replace(["\r", "\n", "\0"], ' ', $media->original_filename);
         $disposition = 'inline; filename="'.addcslashes($displayName, '"\\').'"';
 
         return response()->file($disk->path($media->path), [

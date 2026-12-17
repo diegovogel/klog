@@ -11,15 +11,6 @@ use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 /**
- * A one-second 64x48 H.264 clip, written by FFmpeg's own test source.
- */
-function makeTestVideo(string $ffmpeg, string $path): void
-{
-    (new Process([$ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=64x48:rate=5', '-t', '1',
-        '-pix_fmt', 'yuv420p', $path]))->mustRun();
-}
-
-/**
  * Write a test fixture with FFmpeg: $args are its inputs and output options.
  *
  * @param  list<string>  $args
@@ -413,7 +404,7 @@ describe('MediaOptimizationService', function () {
 
             it('refuses a QuickTime upload that is an FFmpeg concat list pointing at another video', function () {
                 $disk = Storage::disk('local');
-                makeTestVideo($this->ffmpeg, $disk->path('uploads/2026/03/victim.mp4'));
+                makeVideo($this->ffmpeg, $disk->path('uploads/2026/03/victim.mp4'), [...testSourceInput('64x48'), '-pix_fmt', 'yuv420p']);
                 $disk->put('uploads/2026/03/attacker.mov', "ffconcat version 1.0\nfile victim.mp4\n");
                 $media = Media::factory()->mov()->create(['filename' => 'attacker', 'path' => 'uploads/2026/03/attacker.mov']);
 
@@ -424,7 +415,7 @@ describe('MediaOptimizationService', function () {
 
             it('still converts a real QuickTime video', function () {
                 $disk = Storage::disk('local');
-                makeTestVideo($this->ffmpeg, $disk->path('uploads/2026/03/clip.mov'));
+                makeVideo($this->ffmpeg, $disk->path('uploads/2026/03/clip.mov'), [...testSourceInput('64x48'), '-pix_fmt', 'yuv420p']);
                 $media = Media::factory()->mov()->create(['filename' => 'clip', 'path' => 'uploads/2026/03/clip.mov']);
 
                 (new MediaOptimizationService)->optimizeVideo($media);
@@ -597,6 +588,20 @@ describe('MediaOptimizationService', function () {
                 ->and($video['profile'])->not->toBe('High 4:4:4 Predictive');
         });
 
+        it('converts full range video to limited range yuv420p', function () {
+            $disk = Storage::disk('local');
+            makeVideo($this->ffmpeg, $disk->path('uploads/2026/03/full-range.mov'), [
+                ...testSourceInput('64x48'), '-pix_fmt', 'yuvj422p', '-c:v', 'mjpeg', '-f', 'mov',
+            ]);
+            $media = Media::factory()->mov()->create(['filename' => 'full-range', 'path' => 'uploads/2026/03/full-range.mov']);
+
+            (new MediaOptimizationService)->optimizeVideo($media);
+
+            $video = streamsOfType(probeVideoFile($this->ffprobe, $disk->path('uploads/2026/03/full-range.mp4')), 'video')[0];
+            expect($video['pix_fmt'])->toBe('yuv420p')
+                ->and($video['color_range'] ?? null)->toBe('tv');
+        });
+
         it('converts 10 bit HDR video to 8 bit and tone maps it where zscale exists', function () {
             if (getenv('CI')) {
                 expect(MediaOptimizationService::hasZscale())->toBeTrue('production\'s FFmpeg has zscale, so CI must too');
@@ -653,7 +658,7 @@ describe('MediaOptimizationService', function () {
             }
 
             expect($args[array_search('-vf', $args, true) + 1])->toBe(
-                'scale=32:24,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius,zscale=t=bt709:m=bt709:r=tv,setsar=1,format=yuv420p',
+                'scale=32:24:out_range=tv,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius,zscale=t=bt709:m=bt709:r=tv,setsar=1,format=yuv420p',
             )->and(array_slice($args, array_search('-color_primaries', $args, true), 6))
                 ->toBe(['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709']);
         });

@@ -17,7 +17,7 @@
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
-      "tests/Feature/ChunkedUploadTest.php": "f597ad1fe241dc28757e5e31b91933b54b65c65e7cc00a83a11a3e176110eb55",
+      "tests/Feature/ChunkedUploadTest.php": "49a729f5cbda176f107f7bf2fe323b4ff3ad00cc32a8c678e567702b9d463f42",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
       "tests/Feature/Commands/FetchClippingContentTest.php": "dfa184266ca2a63aed305b10b67d79d31f9ecb646c75a2aec6719a743d2cbc7a",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
@@ -44,8 +44,8 @@
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
       "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
       "tests/Feature/MaintainerResolverServiceTest.php": "4da39966fd41fc538c54960a0c4a67ae3b592640116283f054a35e75cd6594f0",
-      "tests/Feature/MediaControllerTest.php": "e22015904498d8e27e16f58452273c65600de200d92ffbf518a7f3318753f3b8",
-      "tests/Feature/MediaOptimizationServiceTest.php": "9aad480cf2233c310d99bd8337cd18b6b5f3721aebfd6a019ef3de6388843749",
+      "tests/Feature/MediaControllerTest.php": "f02c1a5c6fe5c18781507ab580fc942977b70b588965b9170e3ef673dd4c7e67",
+      "tests/Feature/MediaOptimizationServiceTest.php": "c915fd991bf9f097d1be1a3f5c73a2782614a9ae81e7ce21d981d38102cd8dcf",
       "tests/Feature/MediaStorageServiceTest.php": "cae411139becd8aa3d1dee9edee4cbe0d1b368c30c5b52e67256ce212c8c84d5",
       "tests/Feature/MemoryCardAuthorEagerLoadingTest.php": "20481bb2894f0f852356db25f7ae28d99c00875071569e5509bb67e54a3da59b",
       "tests/Feature/MemoryCardProcessingTest.php": "94f2282e0d577989205cabbd341b36405767c2735956986d9a5756daf802d095",
@@ -615,6 +615,11 @@
       "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → chunk",
       "it": "it answers a 409 when another request completes the set while the chunk waits for its lock"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it stores and records nothing when another request holds the session lock"
     },
     {
       "file": "tests/Feature/ChunkedUploadTest.php",
@@ -1813,7 +1818,7 @@
     {
       "file": "tests/Feature/MediaControllerTest.php",
       "describe": "media serving",
-      "it": "it turns a carriage return or line feed in the original filename into a space"
+      "it": "it turns a carriage return or line feed or NUL in the original filename into a space"
     },
     {
       "file": "tests/Feature/MediaControllerTest.php",
@@ -1968,6 +1973,11 @@
       "file": "tests/Feature/MediaOptimizationServiceTest.php",
       "describe": "MediaOptimizationService → converting videos",
       "it": "it converts 4 4 4 video to 4 2 0"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it converts full range video to limited range yuv420p"
     },
     {
       "file": "tests/Feature/MediaOptimizationServiceTest.php",
