@@ -2,9 +2,10 @@
 // source, the logger and the store from the configuration and hands them to
 // the services (architecture 1). It is the only package that reads the wall
 // clock or crypto/rand; everything else takes them from here, so tests
-// substitute fixed ones. It builds the data layer, the data folder's root,
-// the session store, the mail sender and the auth service; cli serve hands
-// them to web. There is no worker or scheduler yet.
+// substitute fixed ones. It builds the data layer, the data folder's root
+// and its media/ sub-root, the process's tmp/<pid>/ work folder, the file
+// removals, the session store, the mail sender and the auth service; cli
+// serve hands them to web. There is no worker or scheduler yet.
 package app
 
 import (
@@ -22,6 +23,7 @@ import (
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
 	"github.com/diegovogel/klog/internal/mail"
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/sqlite"
@@ -53,6 +55,11 @@ type Options struct {
 	// database, when another server or an import holds it, and Close
 	// releases it last.
 	Lock bool
+	// Tmp gives the app its own work folder, data/tmp/<pid>/, locked
+	// through its owner.lock for the app's life (architecture 9.2): every
+	// process that writes under tmp/ (the server's request spool, later
+	// conversions) sets it. Close removes the folder.
+	Tmp bool
 	// BcryptCost replaces KLOG_BCRYPT_COST when not 0 (testkit's cost 4,
 	// below what configuration accepts, architecture 5.6).
 	BcryptCost int
@@ -75,7 +82,7 @@ type App struct {
 	// Box seals and opens the 2FA columns (architecture 4.2).
 	Box *secret.Box
 	// Data is the data folder, opened once (architecture 9.2): the
-	// maintenance marker and the request spool under tmp/.
+	// maintenance marker, media/, chunks/ and the work folders under tmp/.
 	Data     *os.Root
 	Sessions *session.Store
 	Demo     demo.Policy
@@ -84,13 +91,21 @@ type App struct {
 	Mail mail.Sender
 	// Auth is the auth service over Store and Sessions.
 	Auth *auth.Service
+	// Media is Data's media/ folder as its own root, for confined reads
+	// (media serving, architecture 9.2).
+	Media *os.Root
+	// Tmp is the app's work folder in Data, "tmp/<pid>" (Options.Tmp), or
+	// "" without one.
+	Tmp string
+	// Removals removes files under media/ and chunks/ beside a media
+	// backup (architecture 4.6). Whoever runs the app drains it: serve
+	// runs it in the background, a CLI command drains it before it ends.
+	Removals *media.Removals
 	// lock is data/klog.lock while held (Options.Lock).
 	lock *os.File
+	// tmpLock is Tmp's owner.lock while held (Options.Tmp).
+	tmpLock *os.File
 }
-
-// spoolDir is where requests spool file parts, one folder per request
-// (web's spool.go writes tmp/http/<request id>/).
-const spoolDir = "tmp/http"
 
 // defaultMaxUploadSize is config/klog.php's max_file_size default outside
 // demo mode: 500 MB.
@@ -139,14 +154,30 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	if o.Lock {
 		// First, before anything in the folder changes.
 		if a.lock, err = config.LockDataDir(root, cfg.DataDir); err != nil {
-			_ = a.close(ctx, false)
+			_ = a.close(ctx, false, true)
 			return nil, err
 		}
 	}
-	if err := root.MkdirAll("tmp", 0o700); err != nil {
-		_ = a.close(ctx, false)
+	if err := root.MkdirAll(tmpRoot, 0o700); err != nil {
+		_ = a.close(ctx, false, true)
 		return nil, fmt.Errorf("creating the data folder's tmp/: %w", err)
 	}
+	if o.Tmp {
+		if a.Tmp, a.tmpLock, err = takeTmp(root, os.Getpid(), a.Rand); err != nil {
+			_ = a.close(ctx, false, true)
+			return nil, fmt.Errorf("taking the data folder's work folder: %w", err)
+		}
+	}
+	// A fresh data folder has no media/, and OpenRoot needs it.
+	if err := root.MkdirAll("media", 0o700); err != nil {
+		_ = a.close(ctx, false, true)
+		return nil, fmt.Errorf("creating the data folder's media/: %w", err)
+	}
+	if a.Media, err = root.OpenRoot("media"); err != nil {
+		_ = a.close(ctx, false, true)
+		return nil, fmt.Errorf("opening the data folder's media/: %w", err)
+	}
+	a.Removals = media.NewRemovals(root, a.Logger)
 
 	drv := sqlite.Default
 	if o.Driver != nil {
@@ -154,7 +185,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	db, err := store.Open(ctx, cfg.DatabasePath(), drv, store.Options{Migrate: o.Migrate, Now: a.Clock.Now})
 	if err != nil {
-		_ = a.close(ctx, false)
+		_ = a.close(ctx, false, true)
 		return nil, fmt.Errorf("opening %s: %w", cfg.DatabasePath(), err)
 	}
 	a.Store = db
@@ -167,7 +198,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	ao, err := a.authOptions(o)
 	if err != nil {
-		_ = a.close(ctx, false)
+		_ = a.close(ctx, false, true)
 		return nil, err
 	}
 	a.Auth = auth.New(ao)
@@ -253,15 +284,13 @@ func CookieSecure(t config.Tri) session.CookieSecure {
 	return session.SecureAuto
 }
 
-// SweepSpool removes request spool files a previous server left behind
-// (a crash, or a request cut at shutdown). Only serve calls it, holding
-// the data folder's lock (Options.Lock) and before it accepts connections:
-// no other process spools in phase 3, and no other server is running.
-func (a *App) SweepSpool() error {
-	if err := a.Data.RemoveAll(spoolDir); err != nil {
-		return fmt.Errorf("clearing %s: %w", spoolDir, err)
+// SpoolDir is where the app's requests spool file parts, one folder per
+// request: http/ in its work folder. It is "" without Options.Tmp.
+func (a *App) SpoolDir() string {
+	if a.Tmp == "" {
+		return ""
 	}
-	return nil
+	return a.Tmp + "/http"
 }
 
 // NewBox builds the column box from KLOG_SECRET and KLOG_PREVIOUS_SECRETS.
@@ -289,26 +318,45 @@ func parseKeys(cfg *config.Config) (current secret.Key, previous []secret.Key, e
 }
 
 // Close checkpoints the WAL (so a stopped data folder is one file, 4.6),
-// closes the database and the data folder, and releases the lock last
-// (architecture 8.3 step 6).
+// closes the database, removes the app's work folder while its lock is
+// still held, closes the data folder, and releases the lock last
+// (architecture 8.3 step 6). Removals still queued are not drained here:
+// the caller drains them with its own deadline first.
 func (a *App) Close(ctx context.Context) error {
-	return a.close(ctx, true)
+	return a.close(ctx, true, true)
 }
 
 // CloseRunning closes without the checkpoint, for a shutdown that left
 // requests running (architecture 8.3 step 5): the -wal file stays and
-// SQLite recovers it at the next open.
+// SQLite recovers it at the next open. The work folder stays too, since a
+// running request may still spool into it; its lock is released, so the
+// next start's sweep removes it.
 func (a *App) CloseRunning() error {
-	return a.close(context.Background(), false)
+	return a.close(context.Background(), false, false)
 }
 
-func (a *App) close(ctx context.Context, checkpoint bool) error {
+// close closes what New opened; removeTmp removes the work folder before
+// its lock is released.
+func (a *App) close(ctx context.Context, checkpoint, removeTmp bool) error {
 	var errs []error
 	if a.Store != nil {
 		if checkpoint {
 			errs = append(errs, a.Store.Checkpoint(ctx))
 		}
 		errs = append(errs, a.Store.Close())
+	}
+	if a.Media != nil {
+		errs = append(errs, a.Media.Close())
+		a.Media = nil
+	}
+	if a.tmpLock != nil {
+		if removeTmp {
+			if err := a.Data.RemoveAll(a.Tmp); err != nil {
+				errs = append(errs, fmt.Errorf("removing %s: %w", a.Tmp, err))
+			}
+		}
+		errs = append(errs, a.tmpLock.Close())
+		a.tmpLock = nil
 	}
 	if a.Data != nil {
 		errs = append(errs, a.Data.Close())

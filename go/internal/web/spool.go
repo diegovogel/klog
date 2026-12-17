@@ -7,21 +7,19 @@ import (
 	"io"
 	"mime/multipart"
 	"os"
+	"strings"
 
 	"github.com/diegovogel/klog/internal/validate"
 )
-
-// spoolRoot is the folder under the data root's tmp/ where requests spool
-// file parts, one folder per request (2.5 step 3, 9.2).
-const spoolRoot = "http"
 
 // errPartTooLarge is PHP's UPLOAD_ERR_INI_SIZE: the part was over
 // KLOG_UPLOAD_PART_MAX_SIZE and its bytes were discarded.
 var errPartTooLarge = errors.New("the file exceeds the upload size limit")
 
-// spoolPart writes a file part to tmp/http/<request id>/<n>.part through
-// the data root. A part over the part limit is discarded and its file
-// holds the failed upload, as PHP keeps the field.
+// spoolPart writes a file part to <Deps.SpoolDir>/<request id>/<n>.part
+// through the data root (2.5 step 3, 9.2); its SpoolName is that path
+// without the leading "tmp/". A part over the part limit is discarded and
+// its file holds the failed upload, as PHP keeps the field.
 func (s *Server) spoolPart(rq *Request, p *multipart.Part, field, filename string) (*validate.UploadedFile, error) {
 	st := rq.st
 	f := &validate.UploadedFile{Field: field, ClientName: filename, ClientType: p.Header.Get("Content-Type")}
@@ -30,7 +28,7 @@ func (s *Server) spoolPart(rq *Request, p *multipart.Part, field, filename strin
 		if _, err := io.ReadFull(s.d.Rand, id); err != nil {
 			return nil, fmt.Errorf("web: spool id: %w", err)
 		}
-		dir := spoolRoot + "/" + hex.EncodeToString(id)
+		dir := strings.TrimPrefix(s.d.SpoolDir, "tmp/") + "/" + hex.EncodeToString(id)
 		if err := s.d.Data.MkdirAll("tmp/"+dir, 0o700); err != nil {
 			return nil, fmt.Errorf("web: spool folder: %w", err)
 		}

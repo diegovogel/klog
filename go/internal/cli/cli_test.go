@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -178,6 +179,15 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "tmp", "http", "left-by-a-crash"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A work folder a killed process left: its owner.lock is not held.
+	orphan := filepath.Join(dir, "tmp", "999999")
+	if err := os.MkdirAll(filepath.Join(orphan, "convert"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(orphan, "owner.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(dir, "tmp", strconv.Itoa(os.Getpid()))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	pr, pw := io.Pipe()
@@ -198,6 +208,12 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "tmp", "http")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the spool a previous run left is still there: %v", err)
+	}
+	if _, err := os.Stat(orphan); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the work folder a killed process left is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(own, "owner.lock")); err != nil {
+		t.Errorf("the server's own work folder: %v", err)
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for path, want := range map[string]int{"/": http.StatusFound, "/login": http.StatusOK, "/robots.txt": http.StatusOK, "/nope": http.StatusNotFound} {
@@ -220,6 +236,9 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("serve did not stop after its context was cancelled")
+	}
+	if _, err := os.Stat(own); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("serve left its work folder: %v", err)
 	}
 	for _, rec := range strings.Split(strings.TrimSpace(errOut.String()), "\n") {
 		if !strings.Contains(rec, `"msg":"request"`) {
@@ -428,11 +447,12 @@ func fileSum(t *testing.T, path string) string {
 // TestServe_SecondServeOnTheSameDataFolderIsRefused is an overlapping
 // restart: a second serve on the running server's data folder and address
 // must refuse on data/klog.lock before it sweeps the running server's
-// request spool or touches the database (architecture 8.1).
+// request spool (in its own tmp/<pid>/; the test runs both in one process)
+// or touches the database (architecture 8.1).
 func TestServe_SecondServeOnTheSameDataFolderIsRefused(t *testing.T) {
 	env, dir := testEnv(t)
 	addr, stop := startServe(t, env)
-	part := filepath.Join(dir, "tmp", "http", "in-flight", "part-1")
+	part := filepath.Join(dir, "tmp", strconv.Itoa(os.Getpid()), "http", "in-flight", "part-1")
 	if err := os.MkdirAll(filepath.Dir(part), 0o700); err != nil {
 		t.Fatal(err)
 	}

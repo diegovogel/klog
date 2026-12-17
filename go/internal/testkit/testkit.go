@@ -145,7 +145,7 @@ func New(t testing.TB, opts ...Option) *App {
 		}
 	}
 	ao := app.Options{
-		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true,
+		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true, Tmp: true,
 		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep,
 	}
 	if !o.realMail {

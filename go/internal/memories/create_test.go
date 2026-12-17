@@ -299,7 +299,7 @@ func TestCreate_RemovesPlacedFilesWhenTheWriteFails(t *testing.T) {
 		_, err := create(a, context.Background(), memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-14",
 			Files: []memories.FileRef{
 				{Spooled: spool(t, a, "1", []byte("a")), ClientName: "a.png", ClientType: "image/png", Detected: "image/png", Size: 1},
-				{Spooled: "tmp/http/test/missing", ClientName: "b.png", ClientType: "image/png", Detected: "image/png", Size: 1},
+				{Spooled: a.SpoolDir() + "/test/missing", ClientName: "b.png", ClientType: "image/png", Detected: "image/png", Size: 1},
 			}})
 		if err == nil {
 			t.Fatal("no error")

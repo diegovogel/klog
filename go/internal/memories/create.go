@@ -100,7 +100,7 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 			return
 		}
 		for _, f := range files {
-			if err := media.Remove(d.Data, f.path); err != nil {
+			if err := d.Removals.Remove(d.Data, "media/"+f.path); err != nil {
 				d.logger().Warn("A placed upload could not be removed after its memory was not stored",
 					"path", f.path, "error", err)
 			}

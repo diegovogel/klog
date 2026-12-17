@@ -303,7 +303,7 @@ func TestInput_FieldsPastThe1000thIgnored(t *testing.T) {
 func spoolEntries(t *testing.T, a *testkit.App) []string {
 	t.Helper()
 	var out []string
-	root := filepath.Join(a.Config.DataDir, "tmp", "http")
+	root := filepath.Join(a.Config.DataDir, a.SpoolDir())
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err == nil && p != root {
 			out = append(out, p)
@@ -568,7 +568,7 @@ func FuzzMultipartPrefix(f *testing.F) {
 		if res := cl.Do(r); res.Code >= 500 {
 			t.Fatalf("status %d: %.300s", res.Code, res.Body)
 		}
-		left, _ := filepath.Glob(filepath.Join(a.Config.DataDir, "tmp", "http", "*", "*"))
+		left, _ := filepath.Glob(filepath.Join(a.Config.DataDir, a.SpoolDir(), "*", "*"))
 		if len(left) != 0 {
 			t.Fatalf("spooled files left: %v", left)
 		}

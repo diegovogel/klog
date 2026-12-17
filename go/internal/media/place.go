@@ -78,19 +78,6 @@ func SyncFolders(root *os.Root, paths []string) error {
 	return nil
 }
 
-// Remove deletes media/<path> from the data folder (a placed file whose row
-// was never written, or a deleted media row's file). A missing file is not
-// an error.
-func Remove(root *os.Root, path string) error {
-	if !localPath(path) {
-		return fmt.Errorf("media: path %q is not inside the media folder", path)
-	}
-	if err := root.Remove("media/" + path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("media: removing %s: %w", path, err)
-	}
-	return nil
-}
-
 // syncFolder is syncDir; a test replaces it to count or fail syncs.
 var syncFolder = syncDir
 

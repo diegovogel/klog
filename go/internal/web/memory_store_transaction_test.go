@@ -56,10 +56,10 @@ func ftsMatch(t *testing.T, a *testkit.App, word string) []int64 {
 	return out
 }
 
-// spoolFolders lists what is left under the data folder's tmp/http.
+// spoolFolders lists what is left in the app's spool folder.
 func spoolFolders(t *testing.T, a *testkit.App) []string {
 	t.Helper()
-	entries, err := fs.ReadDir(a.Data.FS(), "tmp/http")
+	entries, err := fs.ReadDir(a.Data.FS(), a.SpoolDir())
 	if err != nil {
 		return nil
 	}

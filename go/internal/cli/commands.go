@@ -22,10 +22,11 @@ import (
 	"github.com/diegovogel/klog/internal/web/templates"
 )
 
-// runServe takes the data folder's lock, opens and migrates the database,
-// then serves the web app. The lock comes first, so a second server on the
-// same folder (an overlapping restart) refuses before it migrates or sweeps
-// anything, and it is released last (app.Close). It binds first and only
+// runServe takes the data folder's lock, takes its own work folder
+// tmp/<pid>/, opens and migrates the database, then serves the web app. The
+// lock comes first, so a second server on the same folder (an overlapping
+// restart) refuses before it migrates or sweeps anything, and it is
+// released last (app.Close). It binds first and only
 // then prints the address, so a caller that asked for port 0 learns the
 // port this process holds (the harness's readiness protocol), and it logs
 // nothing at start but the request records, since the harness fails on any
@@ -38,7 +39,7 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Migrate: true, Lock: true, LogOut: env.io.Err})
+	a, err := app.New(ctx, cfg, app.Options{Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err})
 	if err != nil {
 		return err
 	}
@@ -57,6 +58,12 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	}
 	base, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
+	removals, stopRemovals := context.WithCancel(context.Background())
+	removalsDone := make(chan struct{})
+	go func() {
+		defer close(removalsDone)
+		a.Removals.Run(removals)
+	}()
 	hs := srv.HTTPServer(cfg.Listen)
 	hs.BaseContext = func(net.Listener) context.Context { return base }
 	fmt.Fprintf(env.io.Out, "listening on http://%s\n", ln.Addr())
@@ -72,6 +79,9 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 			err = serveErr
 		}
 	}
+	stopRemovals()
+	<-removalsDone
+	drainRemovals(a)
 	var closeErr error
 	if running {
 		a.Logger.Warn("requests were still running at shutdown; the WAL is left for the next open")
@@ -85,12 +95,14 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	return err
 }
 
-// startServer clears the spool a previous run left and builds the web
-// server from the app. The caller holds the data folder's lock, so the
-// spool is no other server's.
+// startServer removes the work folders of processes that are gone
+// (architecture 9.2) and builds the web server from the app. The caller
+// holds the data folder's lock and its own work folder's. A folder the
+// sweep could not remove is logged and left for the next sweep.
 func startServer(a *app.App) (*web.Server, error) {
-	if err := a.SweepSpool(); err != nil {
-		return nil, err
+	rep := a.SweepTmp()
+	for _, err := range rep.Errors {
+		a.Logger.Warn("A work folder under tmp/ could not be swept", "error", err.Error())
 	}
 	return web.New(web.Deps{
 		Config:    a.Config,
@@ -99,6 +111,9 @@ func startServer(a *app.App) (*web.Server, error) {
 		Rand:      a.Rand,
 		Logger:    a.Logger,
 		Data:      a.Data,
+		SpoolDir:  a.SpoolDir(),
+		Media:     a.Media,
+		Removals:  a.Removals,
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,
@@ -145,6 +160,22 @@ func shutdown(hs *http.Server, srv *web.Server, cancelBase context.CancelFunc) b
 	cut, cancelCut := context.WithTimeout(context.Background(), shutdownCut)
 	defer cancelCut()
 	return srv.Shutdown(cut) != nil
+}
+
+// removalsDrain is how long a stopping server waits for the removals a
+// media backup deferred (architecture 8.3 step 3).
+var removalsDrain = 5 * time.Second
+
+// drainRemovals removes the deferred removals before the app closes, for
+// up to removalsDrain; what is left is logged and lost (the files are
+// extras no row names, and the upload cleanup sweeps chunk folders).
+func drainRemovals(a *app.App) {
+	ctx, cancel := context.WithTimeout(context.Background(), removalsDrain)
+	defer cancel()
+	if err := a.Removals.Drain(ctx); err != nil {
+		a.Logger.Warn("Deferred file removals were not done before the stop",
+			"names", a.Removals.Pending(), "error", err.Error())
+	}
 }
 
 // maintenanceMarker is the file web checks on every request (8.4).

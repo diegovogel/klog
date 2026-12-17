@@ -1,0 +1,374 @@
+package media
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/diegovogel/klog/internal/config"
+)
+
+// syncBuf is a log sink safe for the removal goroutine.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// removalsRoot is a data root with media/a.jpg, media/b.jpg and a chunk
+// folder chunks/u1/ holding two parts.
+func removalsRoot(t *testing.T) (*os.Root, string) {
+	t.Helper()
+	root, dir := dataRoot(t)
+	for _, d := range []string{"media/uploads", "chunks/u1"} {
+		if err := root.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"media/uploads/a.jpg", "media/uploads/b.jpg", "chunks/u1/0.part", "chunks/u1/1.part"} {
+		if err := root.WriteFile(f, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root, dir
+}
+
+func there(t *testing.T, root *os.Root, name string) bool {
+	t.Helper()
+	_, err := root.Lstat(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+// waitGone waits up to 5 s for name to be removed.
+func waitGone(t *testing.T, root *os.Root, name string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if !there(t, root, name) {
+			return
+		}
+	}
+	t.Fatalf("%s is still there", name)
+}
+
+// holdBackup takes the removal lock exclusively, as `klog backup --media`
+// does, and returns its release.
+func holdBackup(t *testing.T, root *os.Root) func() {
+	t.Helper()
+	release, ok, err := config.TryFlock(root, config.FileRemovalsLock, false)
+	if err != nil || !ok {
+		t.Fatalf("exclusive removal lock: ok %v, %v", ok, err)
+	}
+	var once sync.Once
+	t.Cleanup(func() { once.Do(release) })
+	return func() { once.Do(release) }
+}
+
+// TestRemovals_Remove: a media/ file goes, a chunk folder goes with its
+// parts, a name already missing is not an error, and a name outside
+// media/ and chunks/, or one that could clean to a folder above them, is
+// refused without touching anything.
+func TestRemovals_Remove(t *testing.T) {
+	root, dir := removalsRoot(t)
+	r := NewRemovals(root, nil)
+	for _, name := range []string{"media/uploads/a.jpg", "chunks/u1", "media/uploads/a.jpg", "chunks/u1", "chunks/none/0.part"} {
+		if err := r.Remove(root, name); err != nil {
+			t.Fatalf("Remove(%q): %v", name, err)
+		}
+		if there(t, root, name) {
+			t.Errorf("%s is still there", name)
+		}
+	}
+	if err := root.WriteFile("tmp/keep", []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"", "media", "media/", "chunks", "chunks/", "media/..", "media/../tmp/keep", "chunks/../tmp",
+		"media/./uploads/b.jpg", "media//uploads/b.jpg", "../tmp/keep", "tmp/keep", "tmp",
+		filepath.Join(dir, "media", "uploads", "b.jpg"), `media\..\tmp\keep`, "media/uploads/b.jpg\x00",
+	} {
+		if err := r.Remove(root, name); err == nil {
+			t.Errorf("Remove(%q): want an error", name)
+		}
+		if err := r.RemoveWait(context.Background(), root, name); err == nil {
+			t.Errorf("RemoveWait(%q): want an error", name)
+		}
+	}
+	for _, name := range []string{"tmp/keep", "media/uploads/b.jpg", "media/uploads"} {
+		if !there(t, root, name) {
+			t.Errorf("a refused removal deleted %s", name)
+		}
+	}
+	// A media/ name is one file: a folder there is an error, not removed
+	// with what is in it.
+	if err := r.Remove(root, "media/uploads"); err == nil || !there(t, root, "media/uploads/b.jpg") {
+		t.Errorf("Remove of a media folder: %v", err)
+	}
+}
+
+// TestRemovals_SharedBesideShared: removals take the lock shared, so one
+// held by another removal (another process) does not delay them.
+func TestRemovals_SharedBesideShared(t *testing.T) {
+	root, _ := removalsRoot(t)
+	other, ok, err := config.TryFlock(root, config.FileRemovalsLock, true)
+	if err != nil || !ok {
+		t.Fatalf("ok %v, %v", ok, err)
+	}
+	defer other()
+	r := NewRemovals(root, nil)
+	if err := r.Remove(root, "media/uploads/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := r.RemoveWait(ctx, root, "chunks/u1"); err != nil {
+		t.Fatal(err)
+	}
+	if there(t, root, "media/uploads/a.jpg") || there(t, root, "chunks/u1") {
+		t.Error("a removal beside another shared holder did not happen")
+	}
+	if p := r.Pending(); len(p) != 0 {
+		t.Errorf("queued %v", p)
+	}
+}
+
+// TestRemovals_DeferredWhileBackupHolds: while a backup holds the lock,
+// Remove returns at once and leaves the file; Run removes it as soon as
+// the backup lets go. RemoveWait waits instead.
+func TestRemovals_DeferredWhileBackupHolds(t *testing.T) {
+	root, _ := removalsRoot(t)
+	logs := &syncBuf{}
+	r := NewRemovals(root, slog.New(slog.NewJSONHandler(logs, nil)))
+	ctx, cancel := context.WithCancel(context.Background())
+	ran := make(chan struct{})
+	go func() {
+		defer close(ran)
+		r.Run(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-ran
+	}()
+	release := holdBackup(t, root)
+
+	start := time.Now()
+	for _, name := range []string{"media/uploads/a.jpg", "chunks/u1"} {
+		if err := r.Remove(root, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("Remove waited %v while the backup held the lock", d)
+	}
+	if !there(t, root, "media/uploads/a.jpg") || !there(t, root, "chunks/u1/0.part") {
+		t.Fatal("a file went while the backup held the lock")
+	}
+	if p := r.Pending(); !slices.Equal(p, []string{"media/uploads/a.jpg", "chunks/u1"}) {
+		t.Errorf("Pending %v", p)
+	}
+	if !strings.Contains(logs.String(), "waits for the backup") {
+		t.Errorf("no log line for the deferral: %s", logs.String())
+	}
+
+	waited := make(chan error, 1)
+	go func() { waited <- r.RemoveWait(context.Background(), root, "media/uploads/b.jpg") }()
+	select {
+	case err := <-waited:
+		t.Fatalf("RemoveWait returned while the backup held the lock: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	release()
+	waitGone(t, root, "media/uploads/a.jpg")
+	waitGone(t, root, "chunks/u1")
+	if err := <-waited; err != nil {
+		t.Fatal(err)
+	}
+	if there(t, root, "media/uploads/b.jpg") {
+		t.Error("RemoveWait left its file")
+	}
+	for deadline := time.Now().Add(5 * time.Second); len(r.Pending()) != 0 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if p := r.Pending(); len(p) != 0 {
+		t.Errorf("still queued %v", p)
+	}
+}
+
+// TestRemovals_DrainedAtShutdown: Drain removes what a backup deferred
+// once the lock is free; with the lock still held when its deadline ends
+// it reports how many are left, and those stay queued. A failing deferred
+// removal is logged, not retried forever.
+func TestRemovals_DrainedAtShutdown(t *testing.T) {
+	root, _ := removalsRoot(t)
+	logs := &syncBuf{}
+	r := NewRemovals(root, slog.New(slog.NewJSONHandler(logs, nil)))
+	if err := r.Drain(context.Background()); err != nil {
+		t.Fatalf("Drain with nothing queued: %v", err)
+	}
+	release := holdBackup(t, root)
+	if err := root.WriteFile("media/uploads/c.jpg", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.MkdirAll("media/folder/inner", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"media/uploads/a.jpg", "chunks/u1", "media/folder"} {
+		if err := r.Remove(root, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	err := r.Drain(short)
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "3 deferred removals") {
+		t.Fatalf("Drain with the lock held: %v", err)
+	}
+	if len(r.Pending()) != 3 || !there(t, root, "media/uploads/a.jpg") {
+		t.Fatalf("Pending %v after a Drain that could not run", r.Pending())
+	}
+
+	drained := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		drained <- r.Drain(ctx)
+	}()
+	time.Sleep(20 * time.Millisecond)
+	release()
+	if err := <-drained; err != nil {
+		t.Fatalf("Drain once the lock is free: %v", err)
+	}
+	if there(t, root, "media/uploads/a.jpg") || there(t, root, "chunks/u1") {
+		t.Error("Drain left a file")
+	}
+	if len(r.Pending()) != 0 || !there(t, root, "media/folder/inner") {
+		t.Errorf("Pending %v; the failing removal must be dropped and logged", r.Pending())
+	}
+	if !strings.Contains(logs.String(), "A deferred removal failed") {
+		t.Errorf("no log line for the failed removal: %s", logs.String())
+	}
+}
+
+// TestRemovals_DrainWaitsForRun: a Drain beside Run returns only once the
+// removal Run had started is done.
+func TestRemovals_DrainWaitsForRun(t *testing.T) {
+	root, _ := removalsRoot(t)
+	locked := make(chan struct{})
+	unlock := make(chan struct{})
+	r := &Removals{
+		TryLock: func() (func(), bool, error) { return nil, false, nil },
+		Lock: func(ctx context.Context) (func(), error) {
+			close(locked)
+			<-unlock
+			return func() {}, nil
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go r.Run(ctx)
+	if err := r.Remove(root, "media/uploads/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	<-locked
+	drained := make(chan error, 1)
+	go func() { drained <- r.Drain(context.Background()) }()
+	select {
+	case err := <-drained:
+		t.Fatalf("Drain returned while Run was removing: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(unlock)
+	if err := <-drained; err != nil {
+		t.Fatal(err)
+	}
+	if there(t, root, "media/uploads/a.jpg") {
+		t.Error("the file is still there after Drain")
+	}
+}
+
+// TestRemovals_LockErrors: a lock that fails is the caller's error, and
+// nothing is queued.
+func TestRemovals_LockErrors(t *testing.T) {
+	root, _ := removalsRoot(t)
+	boom := errors.New("boom")
+	r := &Removals{
+		TryLock: func() (func(), bool, error) { return nil, false, boom },
+		Lock:    func(context.Context) (func(), error) { return nil, boom },
+	}
+	if err := r.Remove(root, "media/uploads/a.jpg"); !errors.Is(err, boom) {
+		t.Errorf("Remove: %v", err)
+	}
+	if err := r.RemoveWait(context.Background(), root, "media/uploads/a.jpg"); !errors.Is(err, boom) {
+		t.Errorf("RemoveWait: %v", err)
+	}
+	if !there(t, root, "media/uploads/a.jpg") || len(r.Pending()) != 0 {
+		t.Errorf("file gone or queued: %v", r.Pending())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.Drain(ctx); err != nil {
+		t.Errorf("Drain with nothing queued and a done context: %v", err)
+	}
+}
+
+// TestRemovals_RunRetriesALockError: a lock error in Run (not its context
+// ending) is logged and retried after config.LockRetry, so queued names do
+// not wait for the next deferral to wake Run.
+func TestRemovals_RunRetriesALockError(t *testing.T) {
+	root, _ := removalsRoot(t)
+	var logs syncBuf
+	var mu sync.Mutex
+	calls := 0
+	r := &Removals{
+		TryLock: func() (func(), bool, error) { return nil, false, nil },
+		Lock: func(context.Context) (func(), error) {
+			mu.Lock()
+			defer mu.Unlock()
+			calls++
+			if calls == 1 {
+				return nil, errors.New("too many open files")
+			}
+			return func() {}, nil
+		},
+		Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.Run(ctx)
+	}()
+	if err := r.Remove(root, "media/uploads/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, root, "media/uploads/a.jpg")
+	cancel()
+	<-done
+	if !strings.Contains(logs.String(), "too many open files") || !strings.Contains(logs.String(), "level=WARN") {
+		t.Errorf("the lock error was not logged: %s", logs.String())
+	}
+}
