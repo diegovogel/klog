@@ -31,6 +31,23 @@ function uploadSingleChunk(string $contents, string $claimedMime, string $filena
     return [$session, $response];
 }
 
+/**
+ * Create an upload session of the given size and chunk count for a user.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function createChunkSession(User $user, int $totalSize, int $totalChunks, array $attributes = []): UploadSession
+{
+    return UploadSession::create([
+        'user_id' => $user->id,
+        'original_filename' => 'photo.jpg',
+        'mime_type' => 'image/jpeg',
+        'total_size' => $totalSize,
+        'total_chunks' => $totalChunks,
+        ...$attributes,
+    ]);
+}
+
 describe('chunked upload', function () {
     describe('init', function () {
         it('creates an upload session', function () {
@@ -409,6 +426,201 @@ describe('chunked upload', function () {
                     'chunk_index' => 0,
                 ])
                 ->assertStatus(409);
+        });
+
+        it('rejects a chunk that would take the stored parts past the declared size', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 10, totalChunks: 2);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'aaaaaa'),
+                    'chunk_index' => 0,
+                ])
+                ->assertSuccessful();
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'bbbbbb'),
+                    'chunk_index' => 1,
+                ])
+                ->assertUnprocessable()
+                ->assertExactJson([
+                    'message' => 'The uploaded chunks exceed the file\'s size.',
+                    'errors' => ['chunk' => ['The uploaded chunks exceed the file\'s size.']],
+                ]);
+
+            expect($session->refresh()->received_chunks)->toBe(1)
+                ->and(Storage::disk('local')->allFiles())->toBe([$session->chunksDirectory().'0.part']);
+        });
+
+        it('replaces a retried first chunk instead of counting its bytes twice', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+
+            $jpeg = UploadedFile::fake()->image('photo.jpg', 40, 40)->getContent();
+            $cut = intdiv(strlen($jpeg) * 2, 3);
+            $firstPart = substr($jpeg, 0, $cut);
+            $secondPart = substr($jpeg, $cut);
+            $session = createChunkSession($user, totalSize: strlen($jpeg), totalChunks: 2);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', str_repeat('x', strlen($firstPart))),
+                    'chunk_index' => 0,
+                ])
+                ->assertSuccessful()
+                ->assertJson(['received' => 1, 'complete' => false]);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $firstPart),
+                    'chunk_index' => 0,
+                ])
+                ->assertSuccessful()
+                ->assertJson(['received' => 1, 'complete' => false]);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $secondPart),
+                    'chunk_index' => 1,
+                ])
+                ->assertSuccessful()
+                ->assertJson(['received' => 2, 'complete' => true]);
+
+            $session->refresh();
+            expect(Storage::disk('local')->get($session->path))->toBe($jpeg)
+                ->and(Storage::disk('local')->allFiles())->toBe([$session->path]);
+        });
+
+        it('counts a part another request stored but has not recorded yet', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 10, totalChunks: 2);
+            Storage::disk('local')->put($session->chunksDirectory().'0.part', 'aaaaaa');
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'bbbbbb'),
+                    'chunk_index' => 1,
+                ])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors(['chunk' => 'The uploaded chunks exceed the file\'s size.']);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'bbbb'),
+                    'chunk_index' => 1,
+                ])
+                ->assertSuccessful()
+                ->assertJson(['received' => 1, 'complete' => false]);
+        });
+
+        it('treats a signed chunk index as the same index', function (string $index, int $sameAs) {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 12, totalChunks: 2);
+
+            foreach ([(string) $sameAs, $index] as $sentIndex) {
+                $this->actingAs($user)
+                    ->post(route('uploads.chunk', $session), [
+                        'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'aaaaaa'),
+                        'chunk_index' => $sentIndex,
+                    ], ['Accept' => 'application/json'])
+                    ->assertSuccessful()
+                    ->assertJson(['received' => 1, 'complete' => false]);
+            }
+
+            expect($session->refresh()->received_chunk_indices)->toBe([$sameAs])
+                ->and(Storage::disk('local')->allFiles())->toBe([$session->chunksDirectory().$sameAs.'.part']);
+        })->with([
+            'a plus sign' => ['+1', 1],
+            'a leading space' => [' 1', 1],
+            'a trailing space' => ['1 ', 1],
+            'a leading newline' => ["\n1", 1],
+            'a negative zero' => ['-0', 0],
+        ]);
+
+        it('reads chunk indices stored as strings as the same integers', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 12, totalChunks: 3, attributes: [
+                'received_chunks' => 1,
+                'received_chunk_indices' => ['0'],
+            ]);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'aaaa'),
+                    'chunk_index' => 0,
+                ])
+                ->assertSuccessful()
+                ->assertJson(['received' => 1, 'complete' => false]);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'bbbb'),
+                    'chunk_index' => 1,
+                ])
+                ->assertSuccessful()
+                ->assertJson(['received' => 2, 'complete' => false]);
+
+            expect($session->refresh()->received_chunk_indices)->toBe([0, 1]);
+        });
+
+        it('answers a 409 when another request completes the set while the chunk waits for its lock', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 12, totalChunks: 2);
+
+            $completed = false;
+            UploadSession::retrieved(function (UploadSession $retrieved) use (&$completed): void {
+                if (! $completed) {
+                    $completed = true;
+                    UploadSession::whereKey($retrieved->id)->update([
+                        'received_chunks' => 2,
+                        'received_chunk_indices' => json_encode([0, 1]),
+                    ]);
+                }
+            });
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'aaaaaa'),
+                    'chunk_index' => 0,
+                ])
+                ->assertStatus(409)
+                ->assertExactJson(['error' => 'Upload already complete.']);
+
+            expect($completed)->toBeTrue()
+                ->and(Storage::disk('local')->allFiles())->toBe([]);
+        });
+
+        it('answers a 404 naming no id when the session is deleted while the chunk waits for its lock', function () {
+            config(['app.debug' => false]);
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 12, totalChunks: 2);
+
+            $deleted = false;
+            UploadSession::retrieved(function (UploadSession $retrieved) use (&$deleted): void {
+                if (! $deleted) {
+                    $deleted = true;
+                    UploadSession::whereKey($retrieved->id)->delete();
+                }
+            });
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'aaaaaa'),
+                    'chunk_index' => 0,
+                ])
+                ->assertNotFound()
+                ->assertExactJson(['message' => 'No query results for model [App\\Models\\UploadSession].']);
+
+            expect($deleted)->toBeTrue()
+                ->and(Storage::disk('local')->allFiles())->toBe([]);
         });
     });
 

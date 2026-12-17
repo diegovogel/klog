@@ -7,8 +7,11 @@ use App\Http\Requests\CancelUploadRequest;
 use App\Http\Requests\InitUploadRequest;
 use App\Http\Requests\StoreChunkRequest;
 use App\Models\UploadSession;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\File;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +19,16 @@ use Illuminate\Validation\ValidationException;
 class UploadController extends Controller
 {
     private const DISK = 'local';
+
+    /**
+     * Seconds a session's lock lives, so a request killed while holding it cannot wedge the session.
+     */
+    private const LOCK_SECONDS = 60;
+
+    /**
+     * Seconds a chunk request waits for its session's lock before failing with a 500.
+     */
+    private const LOCK_WAIT_SECONDS = 10;
 
     public function init(InitUploadRequest $request): JsonResponse
     {
@@ -32,33 +45,72 @@ class UploadController extends Controller
         return response()->json(['upload_id' => $session->id], 201);
     }
 
+    /**
+     * Store one chunk, and assemble the file when this chunk completes the set.
+     *
+     * Storing the part and recording its index run under a per-session lock of the
+     * file cache store (shared by every FPM worker), so an overlapping retry can
+     * neither lose an index nor make two requests assemble (register rows D6 and
+     * D37). Under the lock the row is read again: a request that passed the first
+     * 409 check can find the set completed by another, and a row a cancel deleted
+     * meanwhile is a 404 whose message names no id. Only the request whose index
+     * completed the set assembles, after the lock is released. A request that
+     * waits more than LOCK_WAIT_SECONDS for the lock fails with a 500, which the
+     * upload script retries.
+     *
+     * The index is cast to an integer (register row D74): the integer rule also
+     * accepts "+1" and "-0", which would otherwise name a second part for the
+     * same index and leave assembly without its "1.part". Indices stored by
+     * earlier versions are strings, read as integers for the same reason.
+     *
+     * @throws ValidationException when the stored parts and this chunk exceed the declared size.
+     * @throws LockTimeoutException when another request holds the session's lock too long.
+     */
     public function chunk(StoreChunkRequest $request, UploadSession $uploadSession): JsonResponse
     {
         if ($uploadSession->isComplete()) {
             return response()->json(['error' => 'Upload already complete.'], 409);
         }
 
-        $chunkIndex = $request->validated('chunk_index');
+        $chunkIndex = (int) $request->validated('chunk_index');
+        $chunk = $request->file('chunk');
 
-        Storage::disk(self::DISK)->putFileAs(
-            $uploadSession->chunksDirectory(),
-            $request->file('chunk'),
-            $chunkIndex.'.part',
+        $completedNow = $this->uploadLock($uploadSession)->block(
+            self::LOCK_WAIT_SECONDS,
+            function () use ($uploadSession, $chunkIndex, $chunk): ?bool {
+                $uploadSession->refresh();
+
+                if ($uploadSession->isComplete()) {
+                    return null;
+                }
+
+                $this->ensureWithinDeclaredSize($uploadSession, $chunkIndex, (int) $chunk->getSize());
+
+                Storage::disk(self::DISK)->putFileAs(
+                    $uploadSession->chunksDirectory(),
+                    $chunk,
+                    $chunkIndex.'.part',
+                );
+
+                $receivedIndices = array_map('intval', $uploadSession->received_chunk_indices);
+
+                if (! in_array($chunkIndex, $receivedIndices, true)) {
+                    $receivedIndices[] = $chunkIndex;
+                    $uploadSession->update([
+                        'received_chunks' => count($receivedIndices),
+                        'received_chunk_indices' => $receivedIndices,
+                    ]);
+                }
+
+                return $uploadSession->isComplete();
+            },
         );
 
-        $receivedIndices = $uploadSession->received_chunk_indices;
-
-        if (! in_array($chunkIndex, $receivedIndices, true)) {
-            $receivedIndices[] = $chunkIndex;
-            $uploadSession->update([
-                'received_chunks' => count($receivedIndices),
-                'received_chunk_indices' => $receivedIndices,
-            ]);
+        if ($completedNow === null) {
+            return response()->json(['error' => 'Upload already complete.'], 409);
         }
 
-        $uploadSession->refresh();
-
-        if ($uploadSession->isComplete()) {
+        if ($completedNow) {
             $this->assembleFile($uploadSession);
         }
 
@@ -81,6 +133,47 @@ class UploadController extends Controller
         $uploadSession->delete();
 
         return response()->json([], 204);
+    }
+
+    /**
+     * The lock that serializes the requests writing one upload session.
+     *
+     * It lives in the file cache store, not the default one (the array store in
+     * the tests, whatever CACHE_STORE says in production): the file store's lock
+     * holds across FPM workers on one server and is the one demo:reset already
+     * relies on. Its TTL frees a session whose request died while holding it.
+     */
+    private function uploadLock(UploadSession $session): Lock
+    {
+        return Cache::store('file')->lock('upload:'.$session->id, self::LOCK_SECONDS);
+    }
+
+    /**
+     * Refuse a chunk that would take the session's stored bytes past its declared size.
+     *
+     * Every part stored in the chunk folder counts, recorded or not (another
+     * request may have stored one without recording its index yet), except the
+     * part this chunk replaces, so a retried index never counts twice.
+     *
+     * @throws ValidationException when the stored parts and this chunk exceed the declared size.
+     */
+    private function ensureWithinDeclaredSize(UploadSession $session, int $chunkIndex, int $chunkSize): void
+    {
+        $disk = Storage::disk(self::DISK);
+        $replacedPart = $session->chunksDirectory().$chunkIndex.'.part';
+        $storedBytes = 0;
+
+        foreach ($disk->files($session->chunksDirectory()) as $part) {
+            if ($part !== $replacedPart && str_ends_with($part, '.part')) {
+                $storedBytes += $disk->size($part);
+            }
+        }
+
+        if ($storedBytes + $chunkSize > $session->total_size) {
+            throw ValidationException::withMessages([
+                'chunk' => 'The uploaded chunks exceed the file\'s size.',
+            ]);
+        }
     }
 
     /**
