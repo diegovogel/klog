@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/app"
@@ -30,8 +31,8 @@ import (
 // sweeps anything, and it is released last. The address is printed once
 // HTTP accepts, so a caller that asked for port 0 learns the port this
 // process holds (the harness's readiness protocol), and serve logs nothing
-// at start but the request records, since the harness fails on any other
-// output.
+// at start but the media conversion report (app.StartMedia) and then the
+// request records, since the harness fails on any other output.
 func runServe(ctx context.Context, env *environment, args []string) error {
 	if _, err := parseFlags(flag.NewFlagSet("serve", flag.ContinueOnError), args, 0); err != nil {
 		return err
@@ -57,6 +58,13 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 		_ = a.Close(context.Background())
 		return err
 	}
+	// After the listener, so a taken port fails before the programs run;
+	// before Serve, whose recovery runs the job's failure hook.
+	if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
+		_ = ln.Close()
+		_ = a.Close(context.Background())
+		return err
+	}
 	if beforeServe != nil {
 		beforeServe(a)
 	}
@@ -67,6 +75,16 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 		Grace:    shutdownGrace,
 		Cut:      shutdownCut,
 	})
+}
+
+// envValue is the value of name in a process environment, "" when unset.
+func envValue(env []string, name string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], name+"="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 // beforeServe, when set, gets the app just before Serve (tests: job

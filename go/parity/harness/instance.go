@@ -248,8 +248,10 @@ func (i *Instance) ServerLog() string { return readFile(i.serverLogPath()) }
 
 // AppLog is what the app logged besides normal traffic: Laravel's
 // storage/logs/laravel.log on PHP, and on Go every line of its stderr except
-// the readiness line and the one request record per request (architecture 10),
-// so a JSON error record and a plain-text panic both count.
+// the readiness line, the media conversion report serve logs at start (info,
+// or warning when a program is missing: PHP finds out per job) and the one
+// request record per request (architecture 10), so a JSON error record and a
+// plain-text panic both count.
 func (i *Instance) AppLog() string {
 	if i.Target != TargetPHP {
 		return goAppLog(i.ServerLog())
@@ -268,7 +270,8 @@ func goAppLog(serverLog string) string {
 			Level string `json:"level"`
 			Msg   string `json:"msg"`
 		}
-		if json.Unmarshal([]byte(line), &rec) == nil && rec.Level == "INFO" && rec.Msg == GoRequestLogMsg {
+		if json.Unmarshal([]byte(line), &rec) == nil && (rec.Level == "INFO" && rec.Msg == GoRequestLogMsg ||
+			(rec.Level == "INFO" || rec.Level == "WARN") && rec.Msg == GoMediaReportMsg) {
 			continue
 		}
 		b.WriteString(line)
@@ -280,6 +283,10 @@ func goAppLog(serverLog string) string {
 // GoRequestLogMsg is the message of the Go app's per-request info record.
 // web/requestlog.go writes that record with this message.
 const GoRequestLogMsg = "request"
+
+// GoMediaReportMsg is the message of the media conversion report serve
+// logs once at start (app.MediaReportMsg).
+const GoMediaReportMsg = "Media conversion"
 
 // CreateUser writes a user fixture and returns its id.
 func (i *Instance) CreateUser(u User) int64 {

@@ -45,3 +45,11 @@ var (
 	FullBox  = fullBox
 	HEIFFile = heifFile
 )
+
+// SetSyncFile replaces the converted file's sync until the returned
+// restore runs.
+func SetSyncFile(f func(root *os.Root, name string) error) (restore func()) {
+	old := syncFile
+	syncFile = f
+	return func() { syncFile = old }
+}

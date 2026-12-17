@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
@@ -598,12 +599,16 @@ func TestTemplate_RemoveIsPrompt(t *testing.T) {
 }
 
 func TestGoAppLog_KeepsEverythingButReadinessAndRequests(t *testing.T) {
-	log := "listening on http://127.0.0.1:5000\n" +
+	log := `{"time":"x","level":"WARN","msg":"Media conversion","report":"image engine: none"}` + "\n" +
+		`{"time":"x","level":"INFO","msg":"Media conversion","report":"image engine: libheif"}` + "\n" +
+		`{"time":"x","level":"ERROR","msg":"Media conversion"}` + "\n" +
+		"listening on http://127.0.0.1:5000\n" +
 		`{"time":"x","level":"INFO","msg":"request","status":200}` + "\n" +
 		`{"time":"x","level":"INFO","msg":"settings saved"}` + "\n" +
 		`{"time":"x","level":"ERROR","msg":"request","err":"boom"}` + "\n" +
 		"http: panic serving 127.0.0.1:1234: oops\n\n"
-	want := `{"time":"x","level":"INFO","msg":"settings saved"}` + "\n" +
+	want := `{"time":"x","level":"ERROR","msg":"Media conversion"}` + "\n" +
+		`{"time":"x","level":"INFO","msg":"settings saved"}` + "\n" +
 		`{"time":"x","level":"ERROR","msg":"request","err":"boom"}` + "\n" +
 		"http: panic serving 127.0.0.1:1234: oops\n"
 	if got := goAppLog(log); got != want {
@@ -611,6 +616,9 @@ func TestGoAppLog_KeepsEverythingButReadinessAndRequests(t *testing.T) {
 	}
 	if got := goAppLog("listening on http://127.0.0.1:5000\n"); got != "" {
 		t.Errorf("readiness alone gave %q", got)
+	}
+	if GoMediaReportMsg != app.MediaReportMsg {
+		t.Errorf("GoMediaReportMsg %q, the app logs %q", GoMediaReportMsg, app.MediaReportMsg)
 	}
 }
 

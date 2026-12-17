@@ -4,7 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/jobs"
+	"github.com/diegovogel/klog/internal/media"
 )
 
 // maxDrainedJobs stops DrainJobs on a queue that never empties (a handler
@@ -36,4 +38,16 @@ func DrainJobs(t testing.TB, ctx context.Context, w *jobs.Worker) int {
 	}
 	t.Fatalf("testkit: DrainJobs: still jobs ready after %d attempts", maxDrainedJobs)
 	return maxDrainedJobs
+}
+
+// StartMediaOn starts the app's media conversions as serve does
+// (app.StartMedia), with the programs found on searchPath ("" finds none)
+// and run through the real runner, and returns the engine report.
+func (a *App) StartMediaOn(t testing.TB, searchPath string) media.EngineReport {
+	t.Helper()
+	rep, err := a.StartMedia(context.Background(), app.MediaOptions{SearchPath: searchPath})
+	if err != nil {
+		t.Fatalf("testkit: StartMedia: %v", err)
+	}
+	return rep
 }

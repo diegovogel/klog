@@ -9,14 +9,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 )
 
 // Ports of MemoryStoreTransactionTest (D10): the store is one Write, and
-// files placed for it are removed when it does not commit. Row 388 (the
-// optimization job runs after the commit) is phase 6's: Go queues the job
-// in the same Write, so it cannot run before.
+// files placed for it are removed when it does not commit. Go queues the
+// optimization job in the same Write, so it cannot run before the commit.
 
 const unknownUpload = "9b2f0c3e-5d1a-4c7b-8e6f-0a1b2c3d4e5f"
 
@@ -188,5 +188,53 @@ func TestMemoryStoreTransaction_MemoryStoreTransaction_StillStoresAndIndexesEver
 		if got := ftsMatch(t, a, term); !slices.Equal(got, []int64{m.ID}) {
 			t.Errorf("%s finds %v, want [%d]", term, got, m.ID)
 		}
+	}
+}
+
+// imageOnly is a converter whose image conversion is a test's function;
+// a video conversion fails the test.
+type imageOnly struct {
+	t     *testing.T
+	image func(ctx context.Context, in, out string) (media.ImageResult, error)
+}
+
+func (c imageOnly) Image(ctx context.Context, in, out string) (media.ImageResult, error) {
+	return c.image(ctx, in, out)
+}
+
+func (c imageOnly) Video(context.Context, string, string, string) (media.VideoResult, error) {
+	c.t.Error("a video conversion ran")
+	return media.VideoResult{}, fmt.Errorf("no video here")
+}
+
+// PHP mocks convertImage to record DB::transactionLevel(); here the fake
+// converter records whether it runs inside a Write, and that the memory
+// and its media row are already committed.
+func TestMemoryStoreTransaction_MemoryStoreTransaction_RunsTheOptimizationJobOnlyAfterTheMemoryTransactionCommits(t *testing.T) {
+	a, cl, u := storeApp(t)
+	id := "3a4b5c6d-7e8f-4a0b-9c1d-2e3f4a5b6c7d"
+	path := storeTransactionUpload(t, a, u.ID, id, "image/heic", "heic")
+	type call struct {
+		inWrite   bool
+		committed int
+	}
+	var calls []call
+	a.RegisterMediaJobs(imageOnly{t: t, image: func(ctx context.Context, in, out string) (media.ImageResult, error) {
+		calls = append(calls, call{store.InWrite(ctx), countRows(t, a,
+			`SELECT count(*) FROM media JOIN memories ON memories.id = media.mediable_id WHERE media.path = ? AND memories.title = 'Optimized later'`, path)})
+		if err := a.Data.WriteFile(out, []byte("converted"), 0o600); err != nil {
+			return media.ImageResult{}, err
+		}
+		return media.ImageResult{Size: 9}, nil
+	}})
+
+	cl.Post("/memories", url.Values{"title": {"Optimized later"}, "memory_date": {"2026-03-13"}, "uploads[]": {id}}).RedirectsTo("/")
+	if len(calls) != 0 {
+		t.Fatalf("the conversion ran during the request: %+v", calls)
+	}
+	a.DrainJobs(t)
+
+	if len(calls) != 1 || calls[0].inWrite || calls[0].committed != 1 {
+		t.Errorf("calls %+v, want one outside a Write that sees the committed row", calls)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -246,9 +247,12 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 		t.Errorf("serve left its work folder: %v", err)
 	}
 	for _, rec := range strings.Split(strings.TrimSpace(errOut.String()), "\n") {
-		if !strings.Contains(rec, `"msg":"request"`) {
-			t.Errorf("serve logged something other than a request record: %q", rec)
+		if !strings.Contains(rec, `"msg":"request"`) && !strings.Contains(rec, `"msg":"`+app.MediaReportMsg+`"`) {
+			t.Errorf("serve logged something other than a request record or the media report: %q", rec)
 		}
+	}
+	if !strings.Contains(errOut.String(), `"msg":"`+app.MediaReportMsg+`"`) {
+		t.Error("serve did not log the media conversion report")
 	}
 	if v, err := store.SchemaVersion(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default); err != nil || v != 1 {
 		t.Errorf("serve did not migrate: %d, %v", v, err)
@@ -562,5 +566,35 @@ func TestServe_ReleasesTheLockAtShutdown(t *testing.T) {
 	_, stop = startServe(t, env)
 	if code, stderr := stop(); code != 0 {
 		t.Errorf("second serve exited %d: %s", code, stderr)
+	}
+}
+
+// TestServe_FindsTheProgramsOnItsPATH: serve looks the conversion programs
+// up on the process's PATH (the last PATH entry wins, as the environment
+// does), so the report does not call ffmpeg missing when it is there.
+func TestServe_FindsTheProgramsOnItsPATH(t *testing.T) {
+	bin := t.TempDir()
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env, _ := testEnv(t, "PATH="+bin)
+	_, stop := startServe(t, env)
+	code, stderr := stop()
+	if code != 0 {
+		t.Fatalf("serve exited %d: %s", code, stderr)
+	}
+	var report string
+	for _, rec := range strings.Split(strings.TrimSpace(stderr), "\n") {
+		var r map[string]any
+		if json.Unmarshal([]byte(rec), &r) == nil && r["msg"] == app.MediaReportMsg {
+			report, _ = r["report"].(string)
+		}
+	}
+	_, missing, _ := strings.Cut(report, "missing: ")
+	missing, _, _ = strings.Cut(missing, ";")
+	if report == "" || !strings.Contains(missing, "heif-dec") || strings.Contains(missing, "ffmpeg") || strings.Contains(missing, "ffprobe") {
+		t.Errorf("report %q", report)
 	}
 }
