@@ -38,15 +38,16 @@ func (s *Server) storeMemory(w http.ResponseWriter, rq *Request) error {
 		child: func(raw any) (bool, error) { return store.ChildExistsWithTrashed(ctx, q, raw) },
 		tag:   func(raw any) (bool, error) { return store.TagExists(ctx, q, raw) },
 	}
-	in, err := parseStoreMemory(rq.Input, l, s.d.Config.Uploads.MaxFileSize, rq.Now)
+	// prepareForValidation's merge() writes into the FormRequest's own copy
+	// of a form body, but into the json() bag it shares with the base
+	// request for a JSON body, so only then does the flashed old input see
+	// it.
+	prepared := prepareStoreMemory(rq.Input)
+	if bodyKindOf(rq.R) == jsonBody {
+		rq.Input = prepared
+	}
+	in, err := parseStoreMemory(prepared, l, s.d.Config.Uploads.MaxFileSize, rq.Now)
 	if err != nil {
-		// Laravel flashes the base request's input. prepareForValidation
-		// merged into the FormRequest's own copy of a form body, but into
-		// the json() bag the two requests share for a JSON body.
-		var ve *ValidationError
-		if errors.As(err, &ve) && bodyKindOf(rq.R) != jsonBody {
-			ve.Input = rq.Input
-		}
 		return err
 	}
 	in.UserID = rq.User.ID
@@ -86,7 +87,7 @@ func (s *Server) sniffMedia(in validate.Input) error {
 }
 
 func (s *Server) sniffSpooled(f *validate.UploadedFile) (string, error) {
-	fh, err := s.d.Data.Open("tmp/" + f.SpoolName)
+	fh, err := s.d.Data.Open(spoolPath(f))
 	if err != nil {
 		return "", fmt.Errorf("web: open spooled upload: %w", err)
 	}
@@ -98,18 +99,15 @@ func (s *Server) sniffSpooled(f *validate.UploadedFile) (string, error) {
 	return t, nil
 }
 
-// mediaMaxKiB is the max of each media[] file in KiB: the upload size cap,
-// at most the 100 MB a single request can practically carry
-// (StoreMemoryRequest's min(max_file_size / 1024, 102400)).
-func mediaMaxKiB(maxFileSize int64) int64 { return min(maxFileSize/1024, 102400) }
+// spoolPath is a spooled file's path under the data root.
+func spoolPath(f *validate.UploadedFile) string { return "tmp/" + f.SpoolName }
 
-// parseStoreMemory is StoreMemoryRequest over the cleaned input:
-// prepareForValidation, the rules (D67: memory_date is a Y-m-d no later
+// parseStoreMemory is StoreMemoryRequest over the input prepareStoreMemory
+// prepared: the rules (D67: memory_date is a Y-m-d no later
 // than today), the after hook, then the validated values as the route
 // reads them. A list field that is null (sent empty) means none (D44). A
 // lookup error is returned as it is, never as a validation message.
 func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now time.Time) (memories.CreateInput, error) {
-	in = prepareStoreMemory(in)
 	var lookupErr error
 	exists := func(check func(any) (bool, error)) func(validate.Value) bool {
 		return func(v validate.Value) bool {
@@ -125,7 +123,10 @@ func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now 
 			return found
 		}
 	}
-	maxKiB := mediaMaxKiB(maxFileSize)
+	// The max of each media[] file in KiB: the upload size cap, at most the
+	// 100 MB a single request can practically carry (StoreMemoryRequest's
+	// min(max_file_size / 1024, 102400)).
+	maxKiB := min(maxFileSize/1024, 102400)
 	v := validate.New(in)
 	v.Clock(now)
 	v.Field("title", validate.Nullable, validate.String, validate.Max(255))
@@ -161,7 +162,7 @@ func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now 
 		errs.Add("media", "You may upload a maximum of 20 files.")
 	}
 	if !errs.Empty() {
-		return memories.CreateInput{}, &ValidationError{Bag: "default", Errors: errs, Input: in}
+		return memories.CreateInput{}, &ValidationError{Bag: "default", Errors: errs}
 	}
 
 	out := memories.CreateInput{
@@ -176,7 +177,7 @@ func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now 
 	for _, e := range listEntries(in, "media") {
 		if f := e.File; e.Kind == validate.KindFile && f != nil {
 			out.Files = append(out.Files, memories.FileRef{
-				Spooled: "tmp/" + f.SpoolName, ClientName: f.ClientName, ClientType: f.ClientType, Detected: f.Type, Size: f.Size,
+				Spooled: spoolPath(f), ClientName: f.ClientName, ClientType: f.ClientType, Detected: f.Type, Size: f.Size,
 			})
 		}
 	}
@@ -278,9 +279,10 @@ func onlyFiles(v validate.Value) bool {
 }
 
 // boundValue is a validated value as Laravel binds it to the exists
-// query: a string as itself, a bool, a JSON number as the int or float
-// json_decode made of it. An array never gets here (the integer rule
-// stopped it).
+// query: a string as itself, a bool, a JSON number json_decode made an int
+// as that int, and one it made a float as the float's (string) form, which
+// is how PDO binds it. An array never gets here (the integer rule stopped
+// it).
 func boundValue(v validate.Value) (any, bool) {
 	switch v.Kind {
 	case validate.KindString:
@@ -288,11 +290,10 @@ func boundValue(v validate.Value) (any, bool) {
 	case validate.KindBool:
 		return v.Bool, true
 	case validate.KindNumber:
-		if n, ok := phpInt(v); ok {
+		if n, ok := validate.PHPInt(v); ok {
 			return n, true
 		}
-		f, err := strconv.ParseFloat(v.Str, 64)
-		return f, err == nil
+		return validate.PHPString(v), true
 	}
 	return nil, false
 }
@@ -330,16 +331,14 @@ func listStrings(in validate.Input, key string) []string {
 	return out
 }
 
-// listInts is (int) of each value of a validated integer list. The
-// integer rule passed, so each is [+-]digits once " \t\r\v\n" is trimmed
-// from its string form (filter_var's FILTER_VALIDATE_INT).
+// listInts is (int) of each value of a validated integer list: the integer
+// rule passed, so each is the integer filter_var read.
 func listInts(in validate.Input, key string) ([]int64, error) {
 	var out []int64
 	for _, v := range listEntries(in, key) {
-		s := strings.TrimPrefix(strings.Trim(validate.PHPString(v), " \t\r\v\n"), "+")
-		n, err := strconv.ParseInt(s, 10, 64)
-		if err != nil {
-			return nil, fmt.Errorf("web: validated %s value %q is not an integer: %w", key, s, err)
+		n, ok := validate.FilterInt(v)
+		if !ok {
+			return nil, fmt.Errorf("web: validated %s value %q is not an integer", key, validate.PHPString(v))
 		}
 		out = append(out, n)
 	}

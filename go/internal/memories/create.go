@@ -125,6 +125,13 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 		}
 		files = append(files, placedFile{ref: ref, mime: mime, uuid: id, path: path})
 	}
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.path
+	}
+	if err := media.SyncFolders(d.Data, paths); err != nil {
+		return 0, err
+	}
 
 	var memoryID int64
 	err := d.DB.Write(ctx, func(tx *store.Tx) error {
@@ -168,8 +175,8 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 				return err
 			}
 		}
-		for _, url := range in.Clippings {
-			if _, err := store.AddClipping(c, tx, memoryID, url, now); err != nil {
+		if len(in.Clippings) > 0 {
+			if err := store.AddClippings(c, tx, memoryID, in.Clippings, now); err != nil {
 				return err
 			}
 		}
@@ -224,11 +231,14 @@ func addMedia(ctx context.Context, tx *store.Tx, m store.NewMedia, now time.Time
 }
 
 // uniqueIDs is Collection::unique() on ints: the first of each id, in
-// order.
+// order. A set keeps it linear, so a request with many ids costs no more
+// than PHP's array_unique.
 func uniqueIDs(ids []int64) []int64 {
 	var out []int64
+	seen := make(map[int64]struct{}, len(ids))
 	for _, id := range ids {
-		if !slices.Contains(out, id) {
+		if _, dup := seen[id]; !dup {
+			seen[id] = struct{}{}
 			out = append(out, id)
 		}
 	}

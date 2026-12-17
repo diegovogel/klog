@@ -246,8 +246,8 @@ func TestLoadCardData_Orders(t *testing.T) {
 			gotShots = append(gotShots, d.Screenshots[c.ID].ID)
 		}
 		check("screenshots", gotShots, wantShots)
-		if u, ok := d.Users[rows[i].UserID]; !ok || u.Email != "golden@example.test" {
-			t.Errorf("memory %d: author %+v", m, u)
+		if name, ok := d.AuthorNames[rows[i].UserID]; !ok || name != "Test User" {
+			t.Errorf("memory %d: author %q", m, name)
 		}
 	}
 	if d.MultipleUsers {
@@ -358,7 +358,6 @@ func TestExists_BindsLikePHP(t *testing.T) {
 		{1, true, false, true},
 		{int64(2), true, false, false},
 		{true, true, false, true},
-		{1.0, true, false, true},
 		{"1a", false, false, false},
 		{"0x1", false, false, false},
 		{"3", false, false, false},

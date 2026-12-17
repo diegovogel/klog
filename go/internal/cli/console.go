@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/diegovogel/klog/internal/sanitize"
 )
 
 // consoleFormatter is Symfony's OutputFormatter as artisan runs it on a
@@ -193,7 +195,7 @@ func consoleTags(s string) []consoleTag {
 // "key=value" pairs separated by ";" where every key is fg, bg, href or
 // options; anything else is no style (ok false), so the tag prints as text.
 func (f *consoleFormatter) styleFromString(s string) (consoleStyle, bool, error) {
-	if st, ok := consoleNamedStyles[asciiLower(s)]; ok {
+	if st, ok := consoleNamedStyles[sanitize.LowerASCII(s)]; ok {
 		return st, true, nil
 	}
 	pairs := consolePairs(s)
@@ -202,13 +204,13 @@ func (f *consoleFormatter) styleFromString(s string) (consoleStyle, bool, error)
 	}
 	var st consoleStyle
 	for _, kv := range pairs {
-		switch asciiLower(kv[0]) {
+		switch sanitize.LowerASCII(kv[0]) {
 		case "fg", "bg":
-			code, err := f.color(asciiLower(kv[1]), asciiLower(kv[0]) == "bg")
+			code, err := f.color(sanitize.LowerASCII(kv[1]), sanitize.LowerASCII(kv[0]) == "bg")
 			if err != nil {
 				return consoleStyle{}, false, err
 			}
-			if asciiLower(kv[0]) == "bg" {
+			if sanitize.LowerASCII(kv[0]) == "bg" {
 				st.bg = code
 			} else {
 				st.fg = code
@@ -217,7 +219,7 @@ func (f *consoleFormatter) styleFromString(s string) (consoleStyle, bool, error)
 			url := consoleUnescapeHref(kv[1])
 			st.href = &url
 		case "options":
-			for _, o := range strings.FieldsFunc(asciiLower(kv[1]), func(r rune) bool { return r == ',' || r == ';' }) {
+			for _, o := range strings.FieldsFunc(sanitize.LowerASCII(kv[1]), func(r rune) bool { return r == ',' || r == ';' }) {
 				if _, ok := consoleOptions[o]; !ok {
 					return consoleStyle{}, false, printed(fmt.Sprintf("Invalid option specified: \"%s\". Expected one of (%s).", o, strings.Join(consoleOptionNames, ", ")))
 				}
@@ -353,7 +355,7 @@ func (f *consoleFormatter) colorMode() int {
 		if !ok {
 			continue
 		}
-		v = asciiLower(v)
+		v = sanitize.LowerASCII(v)
 		if strings.Contains(v, "truecolor") {
 			return 24
 		}
@@ -406,15 +408,4 @@ func phpIntval(s string) int64 {
 		return -n
 	}
 	return n
-}
-
-// asciiLower is PHP 8's strtolower: ASCII letters only, other bytes kept.
-func asciiLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
 }

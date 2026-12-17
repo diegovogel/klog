@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/validate"
 )
 
 // CardView is components/memory-card for one memory (MemoryCard and
@@ -34,10 +34,10 @@ type CardView struct {
 
 // ClippingView is one web clipping of a card. Link is the whole anchor,
 // built by sanitize.Link as Blade prints it (D64); the text is the title,
-// or the URL when the title is NULL.
+// or the URL when the title is NULL. ScreenshotURL is "" without a
+// screenshot.
 type ClippingView struct {
 	Link          sanitize.HTML
-	HasScreenshot bool
 	ScreenshotURL string
 	HasContent    bool
 	Content       sanitize.HTML
@@ -71,7 +71,7 @@ func (s *Server) cardView(rq *Request, c memories.Card, csrf string) (CardView, 
 		Author:     c.Author,
 		CSRF:       csrf,
 	}
-	if phpTruthyText(m.Content) {
+	if store.Truthy(m.Content) {
 		html, ok := sanitize.StoredMemory(m.Content.V)
 		if !ok {
 			s.storedContentEscaped(rq, "memory_id", m.ID)
@@ -93,9 +93,9 @@ func (s *Server) cardView(rq *Request, c memories.Card, csrf string) (CardView, 
 			if err != nil {
 				return CardView{}, err
 			}
-			cv.HasScreenshot, cv.ScreenshotURL = true, u
+			cv.ScreenshotURL = u
 		}
-		if phpTruthyText(clip.Content) {
+		if store.Truthy(clip.Content) {
 			html, ok := sanitize.StoredClipping(clip.Content.V)
 			if !ok {
 				s.storedContentEscaped(rq, "web_clipping_id", clip.ID)
@@ -150,19 +150,11 @@ func (s *Server) mediaURL(md store.Media) (string, error) {
 	return s.routePath("media.show", md.Filename)
 }
 
-// phpTruthyText is a nullable text column in a PHP condition: not NULL,
-// not "" and not "0".
-func phpTruthyText(t store.Text) bool { return t.Valid && t.V != "" && t.V != "0" }
-
 // phpDate is Carbon's toDateString() ("Y-m-d"), or format('M j, Y') when
 // human, in the time's own zone. PHP's "Y" is at least four digits, with a
 // "-" before a year BCE ("-0001").
 func phpDate(t time.Time, human bool) string {
-	y := t.Year()
-	year := fmt.Sprintf("%04d", y)
-	if y < 0 {
-		year = fmt.Sprintf("-%04d", -y)
-	}
+	year := validate.PHPYear(t)
 	if human {
 		return t.Format("Jan") + " " + strconv.Itoa(t.Day()) + ", " + year
 	}

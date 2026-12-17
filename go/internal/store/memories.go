@@ -113,6 +113,23 @@ func AddClipping(ctx context.Context, tx *Tx, memoryID int64, url string, now ti
 	return id, reindex(ctx, tx, memoryID)
 }
 
+// AddClippings is AddClipping for each url in order, reindexing the
+// memory once at the end rather than after every clipping: the row is
+// recomputed from the final state, so it is the same, and a request with
+// many clippings costs one reindex instead of one each.
+func AddClippings(ctx context.Context, tx *Tx, memoryID int64, urls []string, now time.Time) error {
+	if err := memoryExists(ctx, tx, memoryID, "add a web clipping"); err != nil {
+		return err
+	}
+	stamp := FormatTime(now)
+	for _, url := range urls {
+		if _, err := tx.ExecContext(ctx, insertClippingSQL, memoryID, url, stamp); err != nil {
+			return fmt.Errorf("store: insert web clipping of memory %d: %w", memoryID, err)
+		}
+	}
+	return reindex(ctx, tx, memoryID)
+}
+
 // SoftDeleteClipping is $clipping->delete() and reindexes its memory. No
 // route calls it; tests and the seed do.
 func SoftDeleteClipping(ctx context.Context, tx *Tx, clippingID int64, now time.Time) error {

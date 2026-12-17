@@ -13,7 +13,7 @@ import (
 // live clippings, media the live media.
 func Types(content store.Text, clippings int, media []store.Media) []string {
 	types := []string{}
-	if content.Valid && content.V != "" && content.V != "0" {
+	if store.Truthy(content) {
 		types = append(types, "text")
 	}
 	if clippings > 0 {

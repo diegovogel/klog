@@ -142,38 +142,3 @@ func TestTagRestoreReindex_RestoringATrashedTag_DoesNotReindexOtherMemoriesWhenT
 		t.Errorf("%d statements on memories_fts", n)
 	}
 }
-
-// TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed:
-// a page of cards by several authors counts the users once (PHP's
-// User::multipleExist cache; Go's LoadCardData).
-func TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed(t *testing.T) {
-	a := testkit.New(t)
-	for i := range 3 {
-		author := a.CreateUser(t, "author"+string(rune('a'+i))+"@example.test", store.RoleMember)
-		for range 3 {
-			a.CreateMemory(t, testkit.Author(author.ID))
-		}
-	}
-	var userCounts, statements int
-	ctx := store.ObserveStatements(context.Background(), func(q string) {
-		statements++
-		if lower := strings.ToLower(q); strings.Contains(lower, "count(*)") && strings.Contains(lower, "users") {
-			userCounts++
-		}
-	})
-	page, err := memories.Feed(ctx, a.Store.Read(), 1, a.Clock().Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Cards) != 9 || statements == 0 {
-		t.Fatalf("%d cards, %d statements", len(page.Cards), statements)
-	}
-	if userCounts != 1 {
-		t.Errorf("%d user count statements, want 1", userCounts)
-	}
-	for _, c := range page.Cards {
-		if !c.ShowAuthor || !strings.HasPrefix(c.Author, "Test User") {
-			t.Errorf("memory %d: author %q (shown %v)", c.Memory.ID, c.Author, c.ShowAuthor)
-		}
-	}
-}

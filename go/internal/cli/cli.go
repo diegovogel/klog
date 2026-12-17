@@ -45,7 +45,7 @@ commands:
   user create                            create a user (asks for name, email, password and role)
   user reset-password                    set a user's password and sign out every device
   user change-role EMAIL admin|member    change a user's role
-  memories delete [--before=DATE] [--force]  delete memories (and their media and clippings)`
+  memories delete [--before=DATE] [--force] [-n]  delete memories (and their media and clippings)`
 
 // errUsage is a usage error: exit 2 with the usage text.
 var errUsage = errors.New("usage")

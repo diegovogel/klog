@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/sanitize"
@@ -452,5 +453,57 @@ func TestCreate_RefusesAnUnvalidatedDate(t *testing.T) {
 	}
 	if !exists(t, a, spooled) || len(mediaFiles(t, a)) != 0 {
 		t.Error("a file was placed")
+	}
+}
+
+// TestCreate_ReindexesAConstantNumberOfTimes: the clippings of a request
+// are indexed with one reindex, not one each, so the work under the write
+// lock does not grow with the square of their number.
+func TestCreate_ReindexesAConstantNumberOfTimes(t *testing.T) {
+	a := testkit.New(t)
+	user := a.CreateUser(t, "me@example.test", store.RoleMember)
+	var clippings []string
+	for i := range 25 {
+		clippings = append(clippings, fmt.Sprintf("https://example.com/%d", i))
+	}
+	var inserts int
+	ctx := store.ObserveStatements(context.Background(), func(q string) {
+		if strings.HasPrefix(q, "INSERT INTO memories_fts") {
+			inserts++
+		}
+	})
+	id, err := create(a, ctx, memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-14", Clippings: clippings, NewTags: []string{"sun"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inserts > 3 {
+		t.Errorf("%d search row inserts for one memory, want at most 3", inserts)
+	}
+	r, ok, err := store.SearchRowByID(context.Background(), a.Store.Read(), id)
+	if err != nil || !ok {
+		t.Fatalf("search row: %v %v", ok, err)
+	}
+	if r.ClippingURLs.V != strings.Join(clippings, " ") || r.TagNames.V != "sun" {
+		t.Errorf("search row %+v", r)
+	}
+}
+
+// TestUniqueIDs_LinearAndFirstWins: first occurrences in order, and a
+// request with many distinct ids does not take quadratic time (100,000
+// took seconds before; PHP's array_unique sorts).
+func TestUniqueIDs_LinearAndFirstWins(t *testing.T) {
+	if got := memories.UniqueIDs([]int64{3, 1, 3, 2, 1}); !slices.Equal(got, []int64{3, 1, 2}) {
+		t.Errorf("UniqueIDs = %v", got)
+	}
+	ids := make([]int64, 100_000)
+	for i := range ids {
+		ids[i] = int64(i)
+	}
+	start := time.Now()
+	if got := memories.UniqueIDs(ids); len(got) != len(ids) {
+		t.Fatalf("%d ids", len(got))
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("UniqueIDs of %d distinct ids took %s", len(ids), d)
 	}
 }

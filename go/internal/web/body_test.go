@@ -883,3 +883,53 @@ func TestMultipart_BoundaryAsPHPFindsIt(t *testing.T) {
 		})
 	}
 }
+
+// TestBodyBudget_JSONValuesCharged (D71): a JSON body holds the memory
+// budget for its bytes and 1 KiB for each value it parsed into, while the
+// request runs; one whose values could never fit the budget is a 500
+// before the session starts, parsed no further. Both give everything back.
+func TestBodyBudget_JSONValuesCharged(t *testing.T) {
+	const memory = 1 << 16 // 64 values
+	a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
+	var got validate.Input
+	gate := make(chan struct{})
+	srv := server(t, a, inputRow(&got, gate))
+	cl := testkit.NewClient(t, a, srv)
+	token := cl.Token()
+	post := func(body string) *http.Request {
+		r := cl.Request(http.MethodPost, "/in", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-TOKEN", token)
+		return r
+	}
+
+	// The object, its "a" list and 10 numbers: 12 values.
+	body := `{"a":[0,1,2,3,4,5,6,7,8,9]}`
+	done := make(chan int, 1)
+	go func() { done <- cl.Do(post(body)).Code }()
+	deadline := time.Now().Add(5 * time.Second)
+	want := int64(memory - len(body) - 12*1024)
+	for {
+		if m, _ := srv.Budgets(); m == want {
+			break
+		}
+		if time.Now().After(deadline) {
+			m, _ := srv.Budgets()
+			t.Fatalf("budget free %d while the request runs, want %d", m, want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(gate)
+	if code := <-done; code != 200 {
+		t.Fatalf("status %d", code)
+	}
+
+	r := cl.Do(post(`{"a":[` + strings.Repeat("0,", 64) + `0]}`))
+	r.Status(500)
+	if r.Header.Get("Set-Cookie") != "" || r.Header.Get("X-Frame-Options") != "" {
+		t.Errorf("headers %v", r.Header)
+	}
+	if m, s := srv.Budgets(); m != memory || s != 1<<16 {
+		t.Errorf("budgets left at %d and %d", m, s)
+	}
+}

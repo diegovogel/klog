@@ -62,7 +62,17 @@ var (
 	// input's keys add up to more than 20 MiB.
 	errKeysTooLarge = errors.New("web: input keys over 20 MiB")
 	errBodyRead     = &HTTPError{Status: http.StatusBadRequest, Message: "Bad Request"}
+	// errJSONTooLarge is a JSON body whose parsed values would cost more
+	// than the whole memory budget: PHP's "Allowed memory size exhausted"
+	// (D71).
+	errJSONTooLarge = errors.New("web: JSON body has more values than KLOG_BODY_MEMORY_BUDGET allows")
 )
+
+// jsonValueCost is what one value of a JSON body costs in memory once it is
+// parsed, cleaned, merged and validated as list items (measured about 1 KiB
+// on memories.store), charged to the memory budget on top of the raw bytes
+// (D71).
+const jsonValueCost = 1024
 
 // readBody reads a urlencoded or JSON body into memory within the memory
 // budget and the 30 s read deadline, and parses and cleans it (TrimStrings
@@ -92,7 +102,18 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (validate.Input, error) {
 	}
 	var in validate.Input
 	if kind == jsonBody {
-		in = validate.ParseJSON(b)
+		// A JSON body has no field limit (max_input_vars binds forms
+		// only), and its parsed values cost far more than its bytes. PHP's
+		// memory_limit bounds what one worker holds; here each value is
+		// charged to the budget, and a body that could never fit is
+		// refused while it is parsed (D71).
+		var values int
+		var ok bool
+		in, values, ok = validate.ParseJSONLimit(b, int(s.memory.total/jsonValueCost))
+		if !ok {
+			return validate.Input{}, errJSONTooLarge
+		}
+		s.memory.grow(ctx, &st.memHeld, int64(values)*jsonValueCost)
 	} else {
 		// Fields past the 1,000th are dropped, as PHP drops them.
 		in, _ = validate.ParseForm(b, validate.DefaultLimits)

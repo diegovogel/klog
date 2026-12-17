@@ -88,5 +88,5 @@ type StoreLookups struct{ Child, Tag func(raw any) (bool, error) }
 // ParseStoreMemory is StoreMemoryRequest over the cleaned input, with the
 // upload size cap in bytes and the clock of before_or_equal:today.
 func ParseStoreMemory(in validate.Input, l StoreLookups, maxFileSize int64, now time.Time) (memories.CreateInput, error) {
-	return parseStoreMemory(in, storeLookups{child: l.Child, tag: l.Tag}, maxFileSize, now)
+	return parseStoreMemory(prepareStoreMemory(in), storeLookups{child: l.Child, tag: l.Tag}, maxFileSize, now)
 }

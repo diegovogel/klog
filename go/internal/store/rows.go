@@ -8,6 +8,10 @@ import "database/sql"
 // Text is a nullable TEXT column.
 type Text = sql.Null[string]
 
+// Truthy is a nullable text column in a PHP condition: not NULL, not ""
+// and not "0".
+func Truthy(t Text) bool { return t.Valid && t.V != "" && t.V != "0" }
+
 // Int is a nullable INTEGER column.
 type Int = sql.Null[int64]
 

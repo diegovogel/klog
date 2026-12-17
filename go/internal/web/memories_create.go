@@ -1,9 +1,9 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/diegovogel/klog/internal/media"
@@ -149,20 +149,18 @@ func (s *Server) uploadView() (UploadView, error) {
 	for i, g := range groups {
 		u.Formats = append(u.Formats, FormatGroup{Type: tmplUcfirst(g.Type), Labels: strings.Join(g.Labels, ", "), Last: i == len(groups)-1})
 	}
-	var err error
-	for _, r := range []struct {
-		dst    *string
-		name   string
-		params []any
-	}{
-		{&u.InitURL, "uploads.init", nil},
-		{&u.ChunkURL, "uploads.chunk", []any{"__ID__"}},
-		{&u.CancelURL, "uploads.cancel", []any{"__ID__"}},
-		{&u.URLCheckURL, "url-check", nil},
-	} {
-		if *r.dst, err = s.routePath(r.name, r.params...); err != nil {
-			return UploadView{}, err
-		}
+	var errs []error
+	path := func(name string, params ...any) string {
+		p, err := s.routePath(name, params...)
+		errs = append(errs, err)
+		return p
+	}
+	u.InitURL = path("uploads.init")
+	u.ChunkURL = path("uploads.chunk", "__ID__")
+	u.CancelURL = path("uploads.cancel", "__ID__")
+	u.URLCheckURL = path("url-check")
+	if err := errors.Join(errs...); err != nil {
+		return UploadView{}, err
 	}
 	return u, nil
 }
@@ -179,7 +177,7 @@ func oldScalars(old validate.Input, key string) []validate.Value {
 	for _, e := range v.Map.Entries() {
 		if e.Value.Kind == validate.KindString {
 			out = append(out, e.Value)
-		} else if _, isInt := phpInt(e.Value); isInt {
+		} else if _, isInt := validate.PHPInt(e.Value); isInt {
 			out = append(out, e.Value)
 		}
 	}
@@ -196,16 +194,6 @@ func scalarTexts(vals []validate.Value) []string {
 	return out
 }
 
-// phpInt reports whether v is a PHP int: a JSON number json_decode gives
-// as an int (no fraction or exponent, within int64).
-func phpInt(v validate.Value) (int64, bool) {
-	if v.Kind != validate.KindNumber || strings.ContainsAny(v.Str, ".eE") {
-		return 0, false
-	}
-	n, err := strconv.ParseInt(v.Str, 10, 64)
-	return n, err == nil
-}
-
 // looseContains is in_array($id, $list) with PHP's loose ==.
 func looseContains(list []validate.Value, id int64) bool {
 	for _, v := range list {
@@ -217,65 +205,10 @@ func looseContains(list []validate.Value, id int64) bool {
 }
 
 // looseEqualsID is PHP 8's $id == $v for an int id and a string or int v:
-// an int compares as an int; a numeric string (whitespace around it
-// allowed) as a number, an int when it is one and fits, else a float; any
-// other string as a string, which a decimal id never equals.
+// an int compares as an int, a string as compare_longs_to_string does.
 func looseEqualsID(id int64, v validate.Value) bool {
-	if n, ok := phpInt(v); ok {
+	if n, ok := validate.PHPInt(v); ok {
 		return n == id
 	}
-	if v.Kind != validate.KindString {
-		return false
-	}
-	s := strings.Trim(v.Str, " \t\n\r\v\f")
-	if !numericString(s) {
-		return false
-	}
-	if !strings.ContainsAny(s, ".eE") {
-		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
-			return n == id
-		}
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	return err == nil && f == float64(id)
-}
-
-// numericString is PHP's numeric-string syntax once the surrounding
-// whitespace is trimmed: an optional sign, digits with an optional point
-// (at least one digit in all), an optional exponent.
-func numericString(s string) bool {
-	i := 0
-	if i < len(s) && (s[i] == '+' || s[i] == '-') {
-		i++
-	}
-	digits := 0
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		i++
-		digits++
-	}
-	if i < len(s) && s[i] == '.' {
-		i++
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			i++
-			digits++
-		}
-	}
-	if digits == 0 {
-		return false
-	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		j := i + 1
-		if j < len(s) && (s[j] == '+' || s[j] == '-') {
-			j++
-		}
-		k := j
-		for k < len(s) && s[k] >= '0' && s[k] <= '9' {
-			k++
-		}
-		if k == j {
-			return false
-		}
-		i = k
-	}
-	return i == len(s)
+	return v.Kind == validate.KindString && validate.CompareLongToString(id, v.Str) == 0
 }

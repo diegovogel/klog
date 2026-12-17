@@ -157,12 +157,7 @@ func deleteLineDate(m store.Memory, now time.Time) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("memory %d: could not parse the memory_date %q", m.ID, m.MemoryDate.V)
 	}
-	y := t.Year()
-	year := fmt.Sprintf("%04d", y)
-	if y < 0 {
-		year = fmt.Sprintf("-%04d", -y)
-	}
-	return year + t.Format("-01-02"), nil
+	return validate.PHPYear(t) + t.Format("-01-02"), nil
 }
 
 // consoleWriter is artisan's output: each message through the formatter,

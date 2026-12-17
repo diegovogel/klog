@@ -433,3 +433,20 @@ func TestPrompter_CancelEndsTheRead(t *testing.T) {
 		t.Fatal("the prompt kept waiting after the cancel")
 	}
 }
+
+// TestUserCommands_MessagesGoThroughTheFormatter: $this->info and
+// $this->error print through Symfony's formatter, so a style tag in an
+// email typed on the command line is read as markup, and an unknown colour
+// ends the command with the formatter's exception, as in PHP.
+func TestUserCommands_MessagesGoThroughTheFormatter(t *testing.T) {
+	a := testkit.New(t)
+	a.CreateUser(t, "jane@example.com", store.RoleAdmin)
+	code, out, errOut := userRun(t, a, "", "change-role", "<fg=red>nobody@example.com</>", "admin")
+	wantRun(t, code, out, errOut, 1, "No user found with email nobody@example.com.")
+	code, out, errOut = userRun(t, a, "", "change-role", "<fg=nope>x@example.com", "admin")
+	wantRun(t, code, out, errOut, 1, `Invalid "nope" color; expected one of (black, red, green, yellow, blue, magenta, cyan, white, default, gray, bright-red, bright-green, bright-yellow, bright-blue, bright-magenta, bright-cyan, bright-white).`)
+	code, out, errOut = userRun(t, a, "", "change-role", "jane@example.com", "<info>wizard")
+	wantRun(t, code, out, errOut, 1, "Invalid role 'wizard'. Valid roles: admin, member.")
+	code, out, errOut = userRun(t, a, answers("Max", "max@example.com", "secret123", "secret123", ""), "create")
+	wantRun(t, code, out, errOut, 0, "User max@example.com created.")
+}

@@ -49,61 +49,17 @@ func currentPage(in validate.Input) int {
 	if !ok {
 		return 1
 	}
-	n, ok := filterValidateInt(validate.PHPString(v))
+	n, ok := validate.FilterInt(v)
 	if !ok || n < 1 {
 		return 1
 	}
-	return n
-}
-
-// filterValidateInt is filter_var($s, FILTER_VALIDATE_INT) without flags
-// (ext/filter logical_filters.c): the string trimmed of space, tab, CR, LF
-// and VT; then "0", or an optional sign and a digit 1 to 9 followed by
-// digits, within int64 ("+0" and "-0" are 0). A leading zero, a fraction,
-// an exponent or anything else is refused.
-func filterValidateInt(s string) (int, bool) {
-	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\v' || c == '\n' }
-	for len(s) > 0 && isSpace(s[0]) {
-		s = s[1:]
-	}
-	for len(s) > 0 && isSpace(s[len(s)-1]) {
-		s = s[:len(s)-1]
-	}
-	switch {
-	case s == "":
-		return 0, false
-	case s[0] == '0':
-		return 0, s == "0"
-	}
-	digits := s
-	if digits[0] == '+' || digits[0] == '-' {
-		digits = digits[1:]
-	}
-	if digits == "0" {
-		return 0, true
-	}
-	if digits == "" || digits[0] < '1' || digits[0] > '9' {
-		return 0, false
-	}
-	for i := 1; i < len(digits); i++ {
-		if digits[i] < '0' || digits[i] > '9' {
-			return 0, false
-		}
-	}
-	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return 0, false
-	}
-	return int(n), true
+	return int(n)
 }
 
 // pageURL is the paginator's url($page) as a path: PHP writes
 // http://host?page=N, which the parity client reads as the same path and
 // query.
 func pageURL(page int) string {
-	if page <= 0 {
-		page = 1
-	}
 	return "/?page=" + strconv.Itoa(page)
 }
 

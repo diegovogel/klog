@@ -15,7 +15,7 @@
         <div class="memory-card__clipping">
             {{.Link.Template}}
 
-            {{- if .HasScreenshot}}
+            {{- if .ScreenshotURL}}
                 <button type="button" class="memory-card__clipping-screenshot-btn" onclick="const d=this.nextElementSibling;d.showModal();document.body.classList.add('scroll-disabled')">
                     <img src="{{.ScreenshotURL}}"
                          alt="A screenshot of the URL"

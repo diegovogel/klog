@@ -56,6 +56,16 @@ func parseNumber(text string) number {
 	return number{f: f}
 }
 
+// PHPInt reports whether v is a PHP int, a JSON number json_decode gives
+// as an int (no fraction or exponent, within int64), and that int.
+func PHPInt(v Value) (int64, bool) {
+	if v.Kind != KindNumber {
+		return 0, false
+	}
+	n := parseNumber(v.Str)
+	return n.i, n.isInt
+}
+
 // String is PHP's (string) cast: precision 14 for a float.
 func (n number) String() string {
 	if n.isInt {
@@ -198,31 +208,37 @@ func isNumericString(s string) bool {
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
-// filterInt is filter_var($value, FILTER_VALIDATE_INT) !== false for the
-// string form of a value: surrounding " \t\r\v\n" allowed, an optional sign,
-// no leading zeros, within int64.
-func filterInt(s string) bool {
-	s = strings.Trim(s, " \t\r\v\n")
+// FilterInt is filter_var($value, FILTER_VALIDATE_INT) without flags, which
+// reads a scalar as its string form: surrounding " \t\r\v\n" allowed, an
+// optional sign, no leading zeros, within int64. ok is false where it
+// returns false, for null and arrays too.
+func FilterInt(v Value) (int64, bool) {
+	switch v.Kind {
+	case KindString, KindNumber, KindBool:
+	default:
+		return 0, false
+	}
+	s := strings.Trim(phpString(v), " \t\r\v\n")
 	if s == "" {
-		return false
+		return 0, false
 	}
 	d := s
 	if d[0] == '+' || d[0] == '-' {
 		d = d[1:]
 	}
 	if d == "" {
-		return false
+		return 0, false
 	}
 	for i := 0; i < len(d); i++ {
 		if !isDigit(d[i]) {
-			return false
+			return 0, false
 		}
 	}
 	if d[0] == '0' && len(d) > 1 {
-		return false
+		return 0, false
 	}
-	_, err := strconv.ParseInt(strings.TrimPrefix(s, "+"), 10, 64)
-	return err == nil
+	n, err := strconv.ParseInt(strings.TrimPrefix(s, "+"), 10, 64)
+	return n, err == nil
 }
 
 // FilterBool is filter_var($value, FILTER_VALIDATE_BOOLEAN), which is what

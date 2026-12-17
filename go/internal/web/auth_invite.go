@@ -34,7 +34,7 @@ func parseAcceptInvite(in validate.Input) (acceptForm, error) {
 	v.Field("name", validate.Required, validate.String, validate.Max(255))
 	v.Field("password", validate.Required, validate.Confirmed, validate.Password(8))
 	if v.Fails() {
-		return acceptForm{}, &ValidationError{Bag: "default", Errors: v.Errors(), Input: in}
+		return acceptForm{}, &ValidationError{Bag: "default", Errors: v.Errors()}
 	}
 	name, _ := in.String("name")
 	password, _ := in.String("password")

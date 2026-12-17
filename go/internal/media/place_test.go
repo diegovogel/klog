@@ -2,10 +2,12 @@ package media
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,27 +142,38 @@ func TestPlace_RefusesEscapes(t *testing.T) {
 	}
 }
 
-// TestPlace_FailureAfterTheRenameLeavesNoFile: when the folder cannot be
-// synced after the Rename, Place fails and removes the file it placed,
-// whose path the caller never gets.
-func TestPlace_FailureAfterTheRenameLeavesNoFile(t *testing.T) {
-	root, dir := dataRoot(t)
-	if err := root.WriteFile("tmp/http/req/0.part", []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	synced := 0
-	syncFolder = func(*os.Root, string) error {
-		synced++
-		return errors.New("sync failed")
+// TestSyncFolders_OncePerFolder: placing three files syncs nothing, and
+// SyncFolders then syncs their one month folder once (it was once per
+// file); a sync failure is returned.
+func TestSyncFolders_OncePerFolder(t *testing.T) {
+	root, _ := dataRoot(t)
+	var synced []string
+	syncFolder = func(_ *os.Root, dir string) error {
+		synced = append(synced, dir)
+		return nil
 	}
 	t.Cleanup(func() { syncFolder = syncDir })
-	path, err := Place(root, "tmp/http/req/0.part", time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC), testUUID, "png")
-	if err == nil || synced != 1 {
-		t.Fatalf("Place gave %q, %v after %d syncs; want the sync error", path, err, synced)
+	var paths []string
+	for i, id := range []string{testUUID, "11111111-2222-4333-8444-555555555555", "66666666-7777-4888-9999-aaaaaaaaaaaa"} {
+		name := fmt.Sprintf("tmp/http/req/%d.part", i)
+		if err := root.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		path, err := Place(root, name, time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC), id, "png")
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, path)
 	}
-	entries, err := os.ReadDir(filepath.Join(dir, "media", "uploads", "2026", "01"))
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("the month folder after the failure: %v, %v", entries, err)
+	if err := SyncFolders(root, paths); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"media/uploads/2026/01"}; !slices.Equal(synced, want) {
+		t.Errorf("synced %q, want %q", synced, want)
+	}
+	syncFolder = func(*os.Root, string) error { return errors.New("sync failed") }
+	if err := SyncFolders(root, paths); err == nil {
+		t.Error("a failed sync was not returned")
 	}
 }
 

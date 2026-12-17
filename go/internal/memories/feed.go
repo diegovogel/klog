@@ -80,9 +80,9 @@ func Feed(ctx context.Context, q store.Querier, page int, now time.Time) (FeedPa
 		if !ok {
 			return FeedPage{}, fmt.Errorf("memories: memory %d: memory_date %q does not parse", m.ID, m.MemoryDate.V)
 		}
-		author, hasAuthor := data.Users[m.UserID]
+		author, hasAuthor := data.AuthorNames[m.UserID]
 		c := Card{
-			Memory: m, Date: date, Author: author.Name, ShowAuthor: data.MultipleUsers && hasAuthor,
+			Memory: m, Date: date, Author: author, ShowAuthor: data.MultipleUsers && hasAuthor,
 			Types:    Types(m.Content, len(data.Clippings[m.ID]), data.Media[m.ID]),
 			Children: data.Children[m.ID], Tags: data.Tags[m.ID],
 		}

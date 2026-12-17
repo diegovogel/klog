@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 )
 
 // Readers of memories and what a memory card shows. Orders that PHP leaves
@@ -51,9 +50,9 @@ WHERE tags.deleted_at IS NULL AND memory_tag.memory_id IN (?) ORDER BY memory_ta
 	cardChildrenSQL = `SELECT child_memory.memory_id, children.id, children.name, children.created_at, children.updated_at,
 children.deleted_at FROM child_memory JOIN children ON children.id = child_memory.child_id
 WHERE children.deleted_at IS NULL AND child_memory.memory_id IN (?) ORDER BY child_memory.memory_id, child_memory.id`
-	cardUsersSQL = `SELECT id, name, email, email_verified_at, password, remember_token, created_at, updated_at,
-two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, role, deactivated_at,
-session_invalidated_at, session_epoch FROM users WHERE id IN (?)`
+	// Only the name: the card prints nothing else, and the hashes and
+	// secrets of the other columns have no reason to be read here.
+	cardUsersSQL = `SELECT id, name FROM users WHERE id IN (?)`
 
 	childrenByNameSQL = `SELECT id, name, created_at, updated_at, deleted_at FROM children WHERE deleted_at IS NULL ORDER BY name, id`
 	tagsByNameSQL     = `SELECT id, name, slug, created_at, updated_at, deleted_at FROM tags WHERE deleted_at IS NULL ORDER BY name, id`
@@ -135,7 +134,7 @@ func scanChild(r rowScanner, lead ...any) (Child, error) {
 
 // queryRows runs query and scans each row with scan; the rows are closed
 // before it returns (architecture 4.1).
-func queryRows[T any](ctx context.Context, q Querier, what, query string, scan func(*sql.Rows) (T, error), args ...any) ([]T, error) {
+func queryRows[T any](ctx context.Context, q Querier, what, query string, scan func(rowScanner) (T, error), args ...any) ([]T, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: %s: %w", what, err)
@@ -156,14 +155,14 @@ func queryRows[T any](ctx context.Context, q Querier, what, query string, scan f
 }
 
 func queryIDs(ctx context.Context, q Querier, what, query string, args ...any) ([]int64, error) {
-	return queryRows(ctx, q, what, query, func(r *sql.Rows) (id int64, err error) {
+	return queryRows(ctx, q, what, query, func(r rowScanner) (id int64, err error) {
 		err = r.Scan(&id)
 		return id, err
 	}, args...)
 }
 
 func queryStrings(ctx context.Context, q Querier, query string, args ...any) ([]string, error) {
-	return queryRows(ctx, q, "strings", query, func(r *sql.Rows) (s string, err error) {
+	return queryRows(ctx, q, "strings", query, func(r rowScanner) (s string, err error) {
 		err = r.Scan(&s)
 		return s, err
 	}, args...)
@@ -193,7 +192,7 @@ func FeedPage(ctx context.Context, q Querier, perPage, page int) (rows []Memory,
 		return nil, total, fmt.Errorf("%w (page %d, %d per page)", ErrFeedPageOverflow, page, perPage)
 	}
 	offset := int64(page-1) * int64(perPage)
-	rows, err = queryRows(ctx, q, "feed page", feedPageSQL, func(r *sql.Rows) (Memory, error) { return scanMemory(r) },
+	rows, err = queryRows(ctx, q, "feed page", feedPageSQL, scanMemory,
 		perPage, offset)
 	return rows, total, err
 }
@@ -206,7 +205,7 @@ type CardData struct {
 	Screenshots   map[int64]Media         // by clipping id: its first live media row, by id
 	Tags          map[int64][]Tag         // by memory id: live tags, by tag id
 	Children      map[int64][]Child       // by memory id: live children, in the order they were attached
-	Users         map[int64]User          // authors, by id
+	AuthorNames   map[int64]string        // authors' names, by user id
 	MultipleUsers bool                    // more than one users row (User::multipleExist: every user counts)
 }
 
@@ -218,7 +217,7 @@ type CardData struct {
 func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, error) {
 	d := CardData{
 		Media: map[int64][]Media{}, Clippings: map[int64][]WebClipping{}, Screenshots: map[int64]Media{},
-		Tags: map[int64][]Tag{}, Children: map[int64][]Child{}, Users: map[int64]User{},
+		Tags: map[int64][]Tag{}, Children: map[int64][]Child{}, AuthorNames: map[int64]string{},
 	}
 	if len(memories) == 0 {
 		return d, nil
@@ -236,7 +235,7 @@ func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, 
 	slices.Sort(ids)
 	slices.Sort(userIDs)
 
-	media, err := queryRows(ctx, q, "card media", inList(cardMediaSQL, len(ids)), scanMediaRows,
+	media, err := queryRows(ctx, q, "card media", inList(cardMediaSQL, len(ids)), scanMedia,
 		int64Args(ids, string(MediableMemory))...)
 	if err != nil {
 		return CardData{}, err
@@ -245,14 +244,14 @@ func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, 
 		d.Media[m.MediableID] = append(d.Media[m.MediableID], m)
 	}
 	clippings, err := queryRows(ctx, q, "card clippings", inList(cardClippingsSQL, len(ids)),
-		func(r *sql.Rows) (WebClipping, error) { return scanClipping(r) }, int64Args(ids)...)
+		scanClipping, int64Args(ids)...)
 	if err != nil {
 		return CardData{}, err
 	}
 	for _, c := range clippings {
 		d.Clippings[c.MemoryID] = append(d.Clippings[c.MemoryID], c)
 	}
-	shots, err := queryRows(ctx, q, "card screenshots", inList(cardScreenshotsSQL, len(ids)), scanMediaRows,
+	shots, err := queryRows(ctx, q, "card screenshots", inList(cardScreenshotsSQL, len(ids)), scanMedia,
 		int64Args(ids, string(MediableWebClipping))...)
 	if err != nil {
 		return CardData{}, err
@@ -266,7 +265,7 @@ func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, 
 		memoryID int64
 		v        T
 	}
-	tags, err := queryRows(ctx, q, "card tags", inList(cardTagsSQL, len(ids)), func(r *sql.Rows) (o owned[Tag], err error) {
+	tags, err := queryRows(ctx, q, "card tags", inList(cardTagsSQL, len(ids)), func(r rowScanner) (o owned[Tag], err error) {
 		o.v, err = scanTag(r, &o.memoryID)
 		return o, err
 	}, int64Args(ids)...)
@@ -276,7 +275,7 @@ func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, 
 	for _, t := range tags {
 		d.Tags[t.memoryID] = append(d.Tags[t.memoryID], t.v)
 	}
-	children, err := queryRows(ctx, q, "card children", inList(cardChildrenSQL, len(ids)), func(r *sql.Rows) (o owned[Child], err error) {
+	children, err := queryRows(ctx, q, "card children", inList(cardChildrenSQL, len(ids)), func(r rowScanner) (o owned[Child], err error) {
 		o.v, err = scanChild(r, &o.memoryID)
 		return o, err
 	}, int64Args(ids)...)
@@ -286,15 +285,19 @@ func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, 
 	for _, c := range children {
 		d.Children[c.memoryID] = append(d.Children[c.memoryID], c.v)
 	}
-	users, err := queryRows(ctx, q, "card authors", inList(cardUsersSQL, len(userIDs)), func(r *sql.Rows) (User, error) {
-		u, _, err := scanUser(r, "card author")
-		return u, err
+	type author struct {
+		id   int64
+		name string
+	}
+	authors, err := queryRows(ctx, q, "card authors", inList(cardUsersSQL, len(userIDs)), func(r rowScanner) (author, error) {
+		var a author
+		return a, r.Scan(&a.id, &a.name)
 	}, int64Args(userIDs)...)
 	if err != nil {
 		return CardData{}, err
 	}
-	for _, u := range users {
-		d.Users[u.ID] = u
+	for _, a := range authors {
+		d.AuthorNames[a.id] = a.name
 	}
 	var n int
 	if err := q.QueryRowContext(ctx, countUsersSQL).Scan(&n); err != nil {
@@ -303,8 +306,6 @@ func LoadCardData(ctx context.Context, q Querier, memories []Memory) (CardData, 
 	d.MultipleUsers = n > 1
 	return d, nil
 }
-
-func scanMediaRows(r *sql.Rows) (Media, error) { return scanMedia(r) }
 
 // LatestMemoryDate is Memory::max('memory_date'): the stored text of the
 // latest live memory_date, NULL when there is none.
@@ -319,18 +320,19 @@ func LatestMemoryDate(ctx context.Context, q Querier) (Text, error) {
 // ChildrenByName lists the live children, ORDER BY name, id (architecture
 // 4.2; names are unique, so id never decides today).
 func ChildrenByName(ctx context.Context, q Querier) ([]Child, error) {
-	return queryRows(ctx, q, "children by name", childrenByNameSQL, func(r *sql.Rows) (Child, error) { return scanChild(r) })
+	return queryRows(ctx, q, "children by name", childrenByNameSQL, func(r rowScanner) (Child, error) { return scanChild(r) })
 }
 
 // TagsByName lists the live tags, ORDER BY name, id.
 func TagsByName(ctx context.Context, q Querier) ([]Tag, error) {
-	return queryRows(ctx, q, "tags by name", tagsByNameSQL, func(r *sql.Rows) (Tag, error) { return scanTag(r) })
+	return queryRows(ctx, q, "tags by name", tagsByNameSQL, func(r rowScanner) (Tag, error) { return scanTag(r) })
 }
 
 // existsArg binds a validated value as Laravel's Connection::bindValues
 // does: an int as INTEGER, a bool as the int prepareBindings casts it to, a
-// string as TEXT, a float as TEXT in PHP's (string) form. SQLite's affinity on the
-// INTEGER id column then gives PHP's answer for " 1", "+2" and "1.0".
+// string as TEXT (a float comes as its PHP (string) form, the caller's
+// job). SQLite's affinity on the INTEGER id column then gives PHP's answer
+// for " 1", "+2" and "1.0".
 func existsArg(raw any) (any, error) {
 	switch v := raw.(type) {
 	case string:
@@ -344,24 +346,8 @@ func existsArg(raw any) (any, error) {
 			return int64(1), nil
 		}
 		return int64(0), nil
-	case float64:
-		return phpFloatString(v), nil
 	}
 	return nil, fmt.Errorf("store: cannot bind %T as a validated value", raw)
-}
-
-// phpFloatString is PHP's (string) of a float for the floats that pass the
-// integer rule: integral and below 1e15 in size, written as an integer
-// ("1" for 1.0, "-0" for -0.0). Any other float is written in Go's shortest
-// form; no validated value reaches that.
-func phpFloatString(f float64) string {
-	if f == math.Trunc(f) && math.Abs(f) < 1e15 {
-		if f == 0 && math.Signbit(f) {
-			return "-0"
-		}
-		return strconv.FormatInt(int64(f), 10)
-	}
-	return strconv.FormatFloat(f, 'g', -1, 64)
 }
 
 func countExists(ctx context.Context, q Querier, what, query string, raw any) (bool, error) {
@@ -438,14 +424,13 @@ func CompletedUploadForUser(ctx context.Context, q Querier, id string, userID in
 // before matches nothing (D65). The Go column is TEXT, so the rule is
 // applied here: a before that is a SQLite numeric literal returns no rows.
 func MemoriesForDelete(ctx context.Context, q Querier, before *string) ([]Memory, error) {
-	scan := func(r *sql.Rows) (Memory, error) { return scanMemory(r) }
 	if before == nil {
-		return queryRows(ctx, q, "memories to delete", memoriesForDeleteSQL, scan)
+		return queryRows(ctx, q, "memories to delete", memoriesForDeleteSQL, scanMemory)
 	}
 	if sqliteNumeric(*before) {
 		return nil, nil
 	}
-	return queryRows(ctx, q, "memories to delete", memoriesBeforeSQL, scan, *before)
+	return queryRows(ctx, q, "memories to delete", memoriesBeforeSQL, scanMemory, *before)
 }
 
 // sqliteNumeric reports whether SQLite's numeric affinity turns s into a

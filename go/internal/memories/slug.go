@@ -4,6 +4,8 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"github.com/diegovogel/klog/internal/sanitize"
 )
 
 // Slug is Str::slug($s) with Laravel's defaults (separator "-", language
@@ -21,7 +23,7 @@ func Slug(s string) string {
 	t = replaceRuns(t, func(c byte) bool { return c == '_' }, "-")
 	// The dictionary: '@' becomes "-at-".
 	t = strings.ReplaceAll(t, "@", "-at-")
-	t = asciiLower(t)
+	t = sanitize.LowerASCII(t)
 	// preg_replace('![^-\pL\pN\s]+!u', ''): keep the separator, letters,
 	// digits and whitespace.
 	t = replaceRuns(t, func(c byte) bool { return !(c == '-' || isAlnum(c) || isPCRESpace(c)) }, "")
@@ -56,17 +58,6 @@ func isAlnum(c byte) bool {
 // isPCRESpace is \s for an ASCII byte: tab, newline, vertical tab, form
 // feed, carriage return and space.
 func isPCRESpace(c byte) bool { return c == ' ' || '\t' <= c && c <= '\r' }
-
-// asciiLower is mb_strtolower on an ASCII string.
-func asciiLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
-}
 
 // toASCII is Str::ascii($s, 'en'), voku/portable-ascii's to_ascii with
 // remove_unsupported_chars on and the other flags off, as voku 2.1.1 runs

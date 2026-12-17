@@ -129,7 +129,6 @@ func isTar(b []byte) bool {
 // fromOct is is_tar.c's from_oct over the 8-byte checksum field (field
 // holds the field and the byte after it, which the space skip can reach).
 func fromOct(field []byte) int {
-	isSpace := func(c byte) bool { return c == ' ' || (c >= '\t' && c <= '\r') }
 	digs, w := 8, 0
 	for isSpace(field[w]) {
 		w++

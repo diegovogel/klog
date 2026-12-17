@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -269,37 +270,52 @@ const jsonMaxDepth = 512
 // scalar becomes the array [0 => value], as PHP's (array) cast does, and null
 // an empty one. Numbers keep their text.
 func ParseJSON(body []byte) Input {
-	s := string(body)
-	if s == "" || s == "0" {
-		return Input{}
-	}
-	if !utf8.ValidString(s) {
-		return Input{}
-	}
-	p := jsonParser{s: s}
-	p.skipSpace()
-	v, ok := p.value(0)
-	if !ok {
-		return Input{}
-	}
-	p.skipSpace()
-	if p.i != len(p.s) {
-		return Input{}
-	}
-	switch v.Kind {
-	case KindMap:
-		return *v.Map
-	case KindNull:
-		return Input{}
-	}
-	var in Input
-	in.Set("0", v)
+	in, _, _ := ParseJSONLimit(body, math.MaxInt)
 	return in
 }
 
+// ParseJSONLimit is ParseJSON that stops once the body holds more than
+// maxValues values (every scalar, array and object counts one): ok is
+// false then, whether or not the rest would decode, and in is empty.
+// values is how many the body held, the measure of what its parsed input
+// costs in memory.
+func ParseJSONLimit(body []byte, maxValues int) (in Input, values int, ok bool) {
+	s := string(body)
+	if s == "" || s == "0" {
+		return Input{}, 0, true
+	}
+	if !utf8.ValidString(s) {
+		return Input{}, 0, true
+	}
+	p := jsonParser{s: s, max: maxValues}
+	p.skipSpace()
+	v, ok := p.value(0)
+	if p.over {
+		return Input{}, p.values, false
+	}
+	if !ok {
+		return Input{}, p.values, true
+	}
+	p.skipSpace()
+	if p.i != len(p.s) {
+		return Input{}, p.values, true
+	}
+	switch v.Kind {
+	case KindMap:
+		return *v.Map, p.values, true
+	case KindNull:
+		return Input{}, p.values, true
+	}
+	in.Set("0", v)
+	return in, p.values, true
+}
+
 type jsonParser struct {
-	s string
-	i int
+	s      string
+	i      int
+	values int  // values met so far
+	max    int  // the most values allowed
+	over   bool // more than max were met
 }
 
 func (p *jsonParser) skipSpace() {
@@ -315,6 +331,10 @@ func (p *jsonParser) skipSpace() {
 
 func (p *jsonParser) value(depth int) (Value, bool) {
 	if p.i >= len(p.s) {
+		return Value{}, false
+	}
+	if p.values++; p.values > p.max {
+		p.over = true
 		return Value{}, false
 	}
 	switch c := p.s[p.i]; {
@@ -627,7 +647,7 @@ func MergeFiles(input, files Input) Input {
 		switch {
 		case !ok || cur.Kind == KindNull:
 			out.Set(e.Key, e.Value.clone())
-		case blank(cur):
+		case Blank(cur):
 			out.Set(e.Key, e.Value.clone())
 		case cur.Kind == KindMap && e.Value.Kind == KindMap:
 			m := MergeFiles(*cur.Map, *e.Value.Map)
@@ -637,8 +657,9 @@ func MergeFiles(input, files Input) Input {
 	return out
 }
 
-// blank is Laravel's blank() for an input value.
-func blank(v Value) bool {
+// Blank is Laravel's blank() for an input value: null, a string PHP's
+// trim() leaves empty, or an empty array.
+func Blank(v Value) bool {
 	switch v.Kind {
 	case KindNull:
 		return true

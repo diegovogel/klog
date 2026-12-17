@@ -2,6 +2,7 @@ package validate
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -263,4 +264,13 @@ func carbonParse(s string, now time.Time) (time.Time, bool) {
 		return d.at, true
 	}
 	return d.at.In(time.FixedZone("", d.offset)), true
+}
+
+// PHPYear is PHP's date format "Y" of t: at least four digits, with a "-"
+// before a year BCE ("-0001").
+func PHPYear(t time.Time) string {
+	if y := t.Year(); y < 0 {
+		return fmt.Sprintf("-%04d", -y)
+	}
+	return fmt.Sprintf("%04d", t.Year())
 }

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/store"
 )
 
@@ -130,7 +131,7 @@ func LabelsByMediaType() []TypeLabels {
 // its canonical value.
 func Normalize(mime string) string {
 	base, _, _ := strings.Cut(mime, ";")
-	base = asciiLower(strings.Trim(base, " \t\n\r\x00\x0B"))
+	base = sanitize.LowerASCII(strings.Trim(base, " \t\n\r\x00\x0B"))
 	for _, a := range aliases {
 		if a.from == base {
 			return a.to
@@ -204,16 +205,5 @@ func GuessExtension(mime string) string {
 	if ext, ok := extensions[mime]; ok {
 		return ext
 	}
-	return extensions[asciiLower(mime)]
-}
-
-// asciiLower is PHP's strtolower: ASCII letters only.
-func asciiLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
-		}
-	}
-	return string(b)
+	return extensions[sanitize.LowerASCII(mime)]
 }

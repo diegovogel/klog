@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -20,8 +21,9 @@ import (
 // and must be a regular file, not a symlink; id must be a lowercase UUID and
 // ext ASCII letters and digits, so the stored name never comes from the
 // client. An existing file at the destination is an error, never
-// overwritten. On any error no file is left under media/: a failure after
-// the Rename removes the placed file, which the caller never learns of.
+// overwritten. On any error no file is placed. Place does not sync the
+// folder: the caller syncs the folders of everything it placed once, with
+// SyncFolders, before it writes rows that point at them.
 func Place(root *os.Root, spooled string, now time.Time, id, ext string) (string, error) {
 	if !localPath(spooled) || !strings.HasPrefix(spooled, "tmp/") {
 		return "", fmt.Errorf("media: spooled path %q is not inside the data folder's tmp/", spooled)
@@ -55,11 +57,25 @@ func Place(root *os.Root, spooled string, now time.Time, id, ext string) (string
 	if err := root.Rename(spooled, "media/"+rel); err != nil {
 		return "", fmt.Errorf("media: placing the upload: %w", err)
 	}
-	if err := syncFolder(root, "media/"+dir); err != nil {
-		_ = root.Remove("media/" + rel)
-		return "", err
-	}
 	return rel, nil
+}
+
+// SyncFolders fsyncs the folder of each placed path (relative to media/)
+// once, so the new names are on disk. A request's files all land in one
+// month folder, so it syncs that folder once, not once per file.
+func SyncFolders(root *os.Root, paths []string) error {
+	var done []string
+	for _, p := range paths {
+		dir := "media/" + p[:strings.LastIndexByte(p, '/')+1]
+		if slices.Contains(done, dir) {
+			continue
+		}
+		done = append(done, dir)
+		if err := syncFolder(root, strings.TrimSuffix(dir, "/")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Remove deletes media/<path> from the data folder (a placed file whose row
@@ -75,7 +91,7 @@ func Remove(root *os.Root, path string) error {
 	return nil
 }
 
-// syncFolder is syncDir; a test replaces it to fail after the Rename.
+// syncFolder is syncDir; a test replaces it to count or fail syncs.
 var syncFolder = syncDir
 
 // syncDir fsyncs a folder, so the new name in it is on disk. The file's

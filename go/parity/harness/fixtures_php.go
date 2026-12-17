@@ -147,10 +147,11 @@ func insertSQL(table string, row map[string]any) (string, error) {
 }
 
 // CreateMemory inserts what the create form stores: the memory row, its tags
-// (found by slug or created, a trashed one restored, as
-// Tag::findOrCreateByName does), the pivot rows and the search index row.
-// A restored tag's other live memories get their tag_names back, as Tag's
-// restored event reindexes them (D21).
+// (found by slug or created, as Tag::findOrCreateByName does), the pivot
+// rows and the search index row. A tag whose slug belongs to a trashed tag
+// is refused, as appView refuses values the form would store differently:
+// the form would restore it and reindex its other memories (D21), which a
+// test does through the form itself.
 func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 	if m.UserID == 0 {
 		return 0, fmt.Errorf("CreateMemory: UserID is required")
@@ -158,6 +159,21 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 	app, err := w.appView(m)
 	if err != nil {
 		return 0, err
+	}
+	if len(m.Tags) > 0 {
+		slugs := make([]string, len(m.Tags))
+		for i, tag := range m.Tags {
+			if slugs[i], err = lit(tag.Slug); err != nil {
+				return 0, err
+			}
+		}
+		trashed, err := w.run("SELECT slug FROM tags WHERE deleted_at IS NOT NULL AND slug IN (" + strings.Join(slugs, ", ") + ");")
+		if err != nil {
+			return 0, err
+		}
+		if trashed != "" {
+			return 0, fmt.Errorf("CreateMemory: the tag slug %q belongs to a trashed tag, which the form would restore", trashed)
+		}
 	}
 	now := time.Now()
 	if m.Date.IsZero() {
@@ -171,7 +187,7 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 		content = m.Content
 	}
 	var sql strings.Builder
-	sql.WriteString("BEGIN;\nCREATE TEMP TABLE fixture_id (id INTEGER);\nCREATE TEMP TABLE fixture_restored (id INTEGER);\n")
+	sql.WriteString("BEGIN;\nCREATE TEMP TABLE fixture_id (id INTEGER);\n")
 	stmt, err := insertSQL("memories", map[string]any{
 		"user_id": m.UserID, "title": title, "content": content,
 		"memory_date": m.Date.UTC().Format(time.DateOnly) + " 00:00:00",
@@ -194,8 +210,6 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 		}
 		fmt.Fprintf(&sql, "INSERT INTO tags (name, slug, created_at, updated_at) SELECT %s, %s, %s, %s WHERE NOT EXISTS (SELECT 1 FROM tags WHERE slug = %s);\n",
 			name, slug, ts, ts, slug)
-		fmt.Fprintf(&sql, "INSERT INTO fixture_restored SELECT id FROM tags WHERE slug = %s AND deleted_at IS NOT NULL;\n", slug)
-		fmt.Fprintf(&sql, "UPDATE tags SET deleted_at = NULL, updated_at = %s WHERE slug = %s AND deleted_at IS NOT NULL;\n", ts, slug)
 		fmt.Fprintf(&sql, "INSERT OR IGNORE INTO memory_tag (memory_id, tag_id, created_at, updated_at) SELECT (SELECT id FROM fixture_id), id, %s, %s FROM tags WHERE slug = %s;\n",
 			ts, ts, slug)
 	}
@@ -209,10 +223,6 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 	fmt.Fprintf(&sql, `INSERT INTO memories_fts (rowid, title, content, tag_names, clipping_urls) VALUES ((SELECT id FROM fixture_id), %s, %s,
   coalesce((SELECT group_concat(name, ' ') FROM (SELECT tags.name FROM tags INNER JOIN memory_tag ON tags.id = memory_tag.tag_id
     WHERE memory_tag.memory_id = (SELECT id FROM fixture_id) AND tags.deleted_at IS NULL)), ''), '');
-UPDATE memories_fts SET tag_names = coalesce((SELECT group_concat(name, ' ') FROM (SELECT tags.name FROM tags INNER JOIN memory_tag ON tags.id = memory_tag.tag_id
-    WHERE memory_tag.memory_id = memories_fts.rowid AND tags.deleted_at IS NULL)), '')
-  WHERE rowid IN (SELECT memory_tag.memory_id FROM memory_tag INNER JOIN memories ON memories.id = memory_tag.memory_id
-    WHERE memory_tag.tag_id IN (SELECT id FROM fixture_restored) AND memories.deleted_at IS NULL AND memories.id != (SELECT id FROM fixture_id));
 SELECT id FROM fixture_id;
 COMMIT;`, ftsTitle, ftsText)
 	out, err := w.run(sql.String())

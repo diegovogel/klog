@@ -125,6 +125,21 @@ func TestAuth_ChangeRoleLastAdmin(t *testing.T) {
 	}
 }
 
+// The user commands' messages go through Symfony's formatter, so a style
+// tag typed in an email is read as markup, not printed.
+func TestAuth_UserCommandMessagesAreFormatted(t *testing.T) {
+	harness.GoFrom(t, 5)
+	t.Parallel()
+	app := harness.New(t, harness.Options{})
+	app.CreateUser(harness.User{Email: "ana@example.test", Role: "admin"})
+	out, errOut, code := app.CommandInput("", "user:change-role", "<fg=red>nobody@example.test</>", "admin")
+	wantCommand(t, "unknown user", out, errOut, code, 1, "No user found with email nobody@example.test.\n")
+	out, errOut, code = app.CommandInput("", "user:change-role", "ana@example.test", "<comment>wizard</comment>")
+	wantCommand(t, "invalid role", out, errOut, code, 1, "Invalid role 'wizard'. Valid roles: admin, member.\n")
+	out, errOut, code = app.CommandInput("", "user:change-role", "<info>ana@example.test</info>", "admin")
+	wantCommand(t, "unknown user with tags", out, errOut, code, 1, "No user found with email ana@example.test.\n")
+}
+
 // The end of the input, and what PHP ends with an exception: both on stdout
 // with exit 1, as artisan's console kernel renders it, and nothing written.
 // PHP also reports each exception (the log and the error mail), which Go's

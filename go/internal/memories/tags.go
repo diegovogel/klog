@@ -2,13 +2,11 @@ package memories
 
 import (
 	"context"
-	"math"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/validate"
 )
 
 // FindOrCreateTag is Tag::findOrCreateByName: the name is trimmed (PHP's
@@ -105,100 +103,5 @@ func uniqueLoose(values []string) []string {
 }
 
 // looseEqual is PHP 8's == between two strings (zendi_smart_str_equals):
-// numeric strings are equal when their numbers are, integers compared as
-// integers; two integers that overflow to the same side, and two doubles
-// that are the same infinity, are compared as text.
-func looseEqual(a, b string) bool {
-	if a == b {
-		return true
-	}
-	ia, fa, intA, overA, okA := phpNumeric(a)
-	ib, fb, intB, overB, okB := phpNumeric(b)
-	if !okA || !okB {
-		return false
-	}
-	if overA != 0 && overA == overB && fa == fb {
-		return false
-	}
-	switch {
-	case intA && intB:
-		return ia == ib
-	case intA:
-		if overB != 0 {
-			return false
-		}
-		fa = float64(ia)
-	case intB:
-		if overA != 0 {
-			return false
-		}
-		fb = float64(ib)
-	case fa == fb && math.IsInf(fa, 0):
-		return false
-	}
-	return fa == fb
-}
-
-// phpNumeric is is_numeric_string_ex with allow_errors false: leading
-// whitespace (space, \t, \n, \r, \v, \f), an optional sign, digits with an
-// optional fraction or a fraction alone, an optional exponent, trailing
-// whitespace. An integer without fraction or exponent that fits an int64 is
-// an integer; one that does not is a double with overflow -1 or 1, its
-// sign.
-func phpNumeric(s string) (i int64, f float64, isInt bool, overflow int, ok bool) {
-	space := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' }
-	digit := func(c byte) bool { return '0' <= c && c <= '9' }
-	start, end := 0, len(s)
-	for start < end && space(s[start]) {
-		start++
-	}
-	for end > start && space(s[end-1]) {
-		end--
-	}
-	t := s[start:end]
-	p := 0
-	if p < len(t) && (t[p] == '+' || t[p] == '-') {
-		p++
-	}
-	digits, integral := 0, true
-	for p < len(t) && digit(t[p]) {
-		p, digits = p+1, digits+1
-	}
-	if p < len(t) && t[p] == '.' {
-		integral = false
-		p++
-		for p < len(t) && digit(t[p]) {
-			p, digits = p+1, digits+1
-		}
-	}
-	if digits == 0 {
-		return 0, 0, false, 0, false
-	}
-	if p < len(t) && (t[p] == 'e' || t[p] == 'E') {
-		q := p + 1
-		if q < len(t) && (t[q] == '+' || t[q] == '-') {
-			q++
-		}
-		if q < len(t) && digit(t[q]) {
-			integral = false
-			for q < len(t) && digit(t[q]) {
-				q++
-			}
-			p = q
-		}
-	}
-	if p != len(t) {
-		return 0, 0, false, 0, false
-	}
-	f, _ = strconv.ParseFloat(strings.TrimPrefix(t, "+"), 64)
-	if integral {
-		if n, err := strconv.ParseInt(t, 10, 64); err == nil {
-			return n, f, true, 0, true
-		}
-		overflow = 1
-		if t[0] == '-' {
-			overflow = -1
-		}
-	}
-	return 0, f, false, overflow, true
-}
+// numeric strings are equal when their numbers are.
+func looseEqual(a, b string) bool { return validate.SmartStrcmp(a, b) == 0 }

@@ -233,3 +233,38 @@ func normalizeHTML(s string) string {
 	s = htmlSpaceBeforeTag.ReplaceAllString(s, "<")
 	return strings.TrimSpace(htmlSpaceRun.ReplaceAllString(s, " "))
 }
+
+// TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed:
+// the whole GET / request for a page of cards by several authors counts
+// the users once (PHP's User::multipleExist cache; Go's LoadCardData).
+func TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed(t *testing.T) {
+	a := testkit.New(t)
+	var authors []store.User
+	for i := range 3 {
+		author := a.CreateUser(t, fmt.Sprintf("author%d@example.test", i), store.RoleMember)
+		authors = append(authors, author)
+		for range 3 {
+			a.CreateMemory(t, testkit.Author(author.ID))
+		}
+	}
+	cl := a.Client(t)
+	cl.ActingAs(authors[0])
+	var userCounts, statements int
+	r := cl.Request("GET", "/", nil)
+	r = r.WithContext(store.ObserveStatements(r.Context(), func(q string) {
+		statements++
+		if lower := strings.ToLower(q); strings.Contains(lower, "count(*)") && strings.Contains(lower, "users") {
+			userCounts++
+		}
+	}))
+	res := cl.Do(r).Status(200)
+	if statements == 0 {
+		t.Fatal("no statements observed")
+	}
+	if userCounts != 1 {
+		t.Errorf("%d user count statements, want 1", userCounts)
+	}
+	if n := strings.Count(string(res.Body), `class="memory-card__author"`); n != 9 {
+		t.Errorf("%d author labels, want 9", n)
+	}
+}

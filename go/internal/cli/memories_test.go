@@ -409,7 +409,7 @@ func TestMemoriesDelete_UsageErrors(t *testing.T) {
 		{"memories", "delete", "--before"}, {"memories", "delete", "-n", "x"}, {"memories", "delete", "--force=maybe"},
 	} {
 		code, out, errOut := run(t, env, args...)
-		if code != 2 || out != "" || !strings.Contains(errOut, "usage:") || !strings.Contains(errOut, "memories delete [--before=DATE] [--force]") {
+		if code != 2 || out != "" || !strings.Contains(errOut, "usage:") || !strings.Contains(errOut, "memories delete [--before=DATE] [--force] [-n]") {
 			t.Errorf("%v: exit %d, out %q, err %q", args, code, out, errOut)
 		}
 	}

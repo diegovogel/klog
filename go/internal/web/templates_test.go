@@ -99,7 +99,7 @@ func feedModel(page web.Page, text, content, url string) web.FeedPage {
 	card := web.CardView{
 		ID: 7, Title: text, Types: text, HasContent: true, Content: stored,
 		Clippings: []web.ClippingView{{
-			Link: sanitize.Link(url, text), HasScreenshot: true, ScreenshotURL: "/media/" + text,
+			Link: sanitize.Link(url, text), ScreenshotURL: "/media/" + text,
 			HasContent: true, Content: clipped, DialogTitle: text,
 		}},
 		Audio: media[:1], Images: media, Videos: media,
