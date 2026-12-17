@@ -1,13 +1,12 @@
 <?php
 
-use App\Models\UploadSession;
 use App\Services\ScreenshotFeatureService;
 use App\Services\TwoFactorService;
+use App\Services\UploadCleanupService;
 use App\Services\UserInviteService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-use Illuminate\Support\Facades\Storage;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -39,22 +38,7 @@ if (class_exists(\Spatie\Browsershot\Browsershot::class)) {
 }
 
 // Clean up orphaned and expired upload sessions
-Schedule::call(function () {
-    $ttlHours = config('klog.uploads.session_ttl', 24);
-
-    // Delete incomplete sessions older than TTL
-    UploadSession::where('created_at', '<', now()->subHours($ttlHours))
-        ->whereNull('completed_at')
-        ->each(function (UploadSession $session) {
-            Storage::disk('local')->deleteDirectory($session->chunksDirectory());
-            $session->delete();
-        });
-
-    // Delete completed sessions older than 7 days (media records already created)
-    UploadSession::whereNotNull('completed_at')
-        ->where('completed_at', '<', now()->subWeek())
-        ->delete();
-})->dailyAt('03:00');
+Schedule::call(fn () => app(UploadCleanupService::class)->run())->dailyAt('03:00');
 
 Schedule::call(function () {
     app(TwoFactorService::class)->pruneExpiredRememberedDevices();

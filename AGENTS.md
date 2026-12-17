@@ -144,8 +144,11 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   JPEG 0.85) before upload. Files start uploading eagerly on add (not on form submit) for parallel processing
   while the user composes the memory. `UploadSession` model tracks chunk progress; assembled files go to the
   same `uploads/YYYY/MM/` path as direct uploads. The form submits upload UUIDs as hidden inputs instead of raw
-  files. Orphaned sessions are cleaned up daily at 03:00. Config in `config/klog.php` under `uploads` key.
-  Traditional multipart upload still works as fallback (no-JS).
+  files. Attaching an upload deletes its `upload_sessions` row, so an upload id is claimed once (D9). The 03:00
+  `UploadCleanupService` deletes expired sessions, and a completed session's file unless a media row (trashed
+  included) has that path; a cancel keeps such a file too. Chunk bytes are bounded by `total_size`, and a chunk
+  and a cancel run under the session's `upload:<id>` lock of the file cache store (D6). Config in `config/klog.php`
+  under `uploads` key. Traditional multipart upload still works as fallback (no-JS).
 - **Server-side media optimization** — HEIC/HEIF/AVIF images are converted to JPEG and MOV/WebM videos
   are re-encoded to H.264 MP4 via queued `OptimizeMedia` jobs. Requires PHP Imagick extension (with HEIC
   delegates) and FFmpeg/FFprobe binaries. `MediaOptimizationService` handles conversion logic.
@@ -156,7 +159,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   decoder from the contents, and a playlist or SVG upload could then read other files. The memory
   card UI shows placeholders for processing media and error messages for failures. Config in
   `config/klog.php` under `media_optimization` key. Client-side image resize reads the same config values
-  via data attributes on the upload component.
+  via data attributes on the upload component. The FFmpeg command pins the streams, fits the displayed (rotated)
+  size, always scales to even sizes in limited-range `yuv420p`, tone-maps HDR after the scale when `zscale`
+  exists, and strips metadata. Phase 6's Go converter must run the same arguments (register D29), so change both
+  together.
 - **Error email notifications** — a custom Monolog log channel (`email`) in the default logging stack sends
   error-level (and above) log entries to a maintainer via email. Recipient resolution priority:
   (1) admin-configured `app_settings.maintainer_email` from the Settings UI,
@@ -298,6 +304,11 @@ issue comment (not a review) starting with "Codex Review: Didn't find any major 
 - `RefreshDatabase` trait for test isolation
 - Feature tests for models, seeders, auth, and commands in `tests/Feature/`
 - Factories available for all models in `database/factories/`
+- CI runs the PHP tests on ubuntu-24.04 (production: FFmpeg 6.1, libheif 1.17, ImageMagick 6) and ubuntu-26.04
+  (the demo server: FFmpeg 8.0, libheif 1.21, ImageMagick 7). Media tests need `ffmpeg`, `ffprobe`, `heif-enc`,
+  `heif-info` and Imagick that decodes HEIC: through `requireTool()` they skip locally without them and fail in CI.
+  Imagick lists HEIC even with no libheif decoder plugin, so only a real decode proves it works. Media fixtures
+  are generated at test time, never committed
 
 ## Project Structure
 
@@ -313,7 +324,7 @@ app/Logging/          — Custom Monolog handlers (EmailLogHandler)
 app/Listeners/        — Event listeners (StampAuthEpoch for the session-epoch comparison)
 app/Mail/             — Mailable classes (ErrorOccurred, TwoFactorCodeMail, UserInvited)
 app/Jobs/             — Queued jobs (OptimizeMedia, InstallScreenshotsJob, UninstallScreenshotsJob)
-app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer)
+app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer, UploadCleanupService)
 database/migrations/  — Schema definitions
 database/factories/   — Test data factories
 database/seeders/     — Database seeders

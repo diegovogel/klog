@@ -66,6 +66,11 @@ class MediaStorageService
     /**
      * Attach completed upload sessions as Media to the given Memory.
      *
+     * Each session's row is deleted once its media row exists, so the file is
+     * claimed (register row D9): the same id attached again, to this memory or
+     * another, is a 404, and a cancel of it finds no row. The caller's
+     * transaction (memories.store) keeps the row when the store fails.
+     *
      * @param  array<int, string>  $uploadIds
      * @return array<int, Media>
      */
@@ -94,6 +99,7 @@ class MediaStorageService
             ]);
 
             $this->dispatchOptimizationIfNeeded($media);
+            $session->delete();
             $mediaRecords[] = $media;
         }
 

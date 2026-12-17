@@ -85,11 +85,25 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps an audio c
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for another user session	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunk index out of range	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for already completed sessions	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a chunk that would take the stored parts past the declared size	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it replaces a retried first chunk instead of counting its bytes twice	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it counts a part another request stored but has not recorded yet	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it treats a signed chunk index as the same index	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indices stored as strings as the same integers	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it keeps the file of a session attached before claims deleted the row	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it removes nothing when an attach took the session while the cancel waited	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it deletes the upload session when the memory takes its file	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects attaching the same upload to a second memory	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it answers 404 to a cancel after the upload was attached and keeps the file	pending		6
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	go	internal/cli.TestDeleteMemories_MemoryDelete_SoftDeletesAllMemoriesAndTheirRelations	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
@@ -300,6 +314,8 @@ tests/Feature/MediaControllerTest.php	media serving	it returns 404 when file is 
 tests/Feature/MediaControllerTest.php	media serving	it serves video files with correct content type	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it marks media responses private so shared caches never keep them	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed or NUL in the original filename into a space	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	pending		6
 tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	pending		6
 tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	pending		6
@@ -324,6 +340,23 @@ tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → need
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it refuses a QuickTime upload that is an FFmpeg concat list pointing at another video	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it still converts a real QuickTime video	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose	it refuses a HEIC upload that is really an SVG	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting images	it converts the primary image of a HEIC holding several	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it strips location and other metadata from the converted video	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it fits a rotated video into the size limit by its displayed size	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an anamorphic video to square pixels at its displayed size	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an odd sized video to the nearest even size	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 4 4 4 video to 4 2 0	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts full range video to limited range yuv420p	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 10 bit HDR video to 8 bit and tone maps it where zscale exists	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it scales to the output size before tone mapping HDR video	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it skips an audio track FFmpeg cannot decode and keeps the next one	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts without sound and logs a warning when no audio track can be decoded	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it downmixes more than two audio channels to stereo	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a truncated WebM	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video of more than 8192x4320 pixels before converting it	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it drops a frame over 8192x4320 pixels that the stream header did not declare	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video that states no length and runs past three hours	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video longer than three hours before converting it	pending		6
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	pending		6
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	pending		6
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it preserves the original filename	pending		6
@@ -746,6 +779,10 @@ tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms a
 tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	pending		6
 tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	pending		6
 tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes the file of a completed session no media row uses	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a media row still uses	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a soft deleted media row uses	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps a completed session newer than 7 days and its file	pending		6
 tests/Feature/UrlCheckControllerTest.php		it redirects guests to login	pending		8
 tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports ok for a 2xx response	pending		8
 tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it follows redirects and reports the final status	pending		8

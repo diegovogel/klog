@@ -73,7 +73,8 @@ describe('memory store transaction', function () {
             ->assertNotFound();
 
         expect(storeTransactionRowCounts())->toBe($before)
-            ->and(Memory::withTrashed()->where('title', 'Half saved')->exists())->toBeFalse();
+            ->and(Memory::withTrashed()->where('title', 'Half saved')->exists())->toBeFalse()
+            ->and(UploadSession::find($upload->id))->not->toBeNull();
     });
 
     it('removes directly uploaded files when a later step rolls the memory back', function () {

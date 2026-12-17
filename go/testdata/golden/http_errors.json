@@ -27,7 +27,7 @@
       "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
       "app/Providers/AppServiceProvider.php": "f80a5bf138e993e9e4cd093cfd4ec45185ceeb05a27b2ed005d034cbe5481569",
       "app/Services/HtmlSanitizer.php": "1d0404818f28b18ebf867149cb1c8c60b70a31247bd3c9d99f7cd09788d6d495",
-      "app/Services/MediaStorageService.php": "41d2f8e24f655a3f1dfeb88e3d9991b48b6bd87603085101ab12497cffbc058a",
+      "app/Services/MediaStorageService.php": "7e2d0e62f48e2d2032f7de1f4a83ea7b193da52f1d39baace275ee5f2d06c17b",
       "bootstrap/app.php": "88d737eec7af372d81e253abd4951e690f6142b230261e8bfc1b50001531cc92",
       "config/app.php": "78dcd36b226fd7b24057cb95f567cb6e96561c2406653892d8aef6dcea8461e4",
       "config/session.php": "f2e75e189021597e29940c0859c00c3088ec591e403768fff5143c5687a80f59",
