@@ -1698,6 +1698,15 @@ Contract with `resources/js/lib/chunked-upload.js` and `media-upload.js` (unchan
 | Attach | `uploads[]` hidden inputs on `POST /memories` | Per id, inside the memory transaction: row with that id, owner and `completed_at` not null, else 404 for the whole request (nothing written). Create the `media` row (filename = basename without extension, path, type from the MIME table, order), enqueue `optimize_media` when the MIME type needs conversion, and from phase 6 delete the `upload_sessions` row (D9; phase 5 leaves it, as PHP did before its fix) |
 | Cleanup 03:00 | | Section 8.2 |
 
+The per-session mutex is the keyed mutex of `media.Uploads`, one value per process (`App.Uploads`, which the cleanup
+shares). A chunk or a cancel waits for it at most 10 s (`LockWait`, PHP's `LOCK_WAIT_SECONDS`), then fails with a
+500. Both ignore the request's end, as PHP-FPM finishes a request whose client left: the upload script aborts a chunk
+and sends the cancel when a file is removed mid-upload, and that must neither log an error nor leave a part stored
+but not recorded. As in PHP, a chunk folder init cannot make, or a file a cancel cannot remove, is logged at warning
+and the answer is still 201 or 204 (the chunk route makes the folder again). One difference: a row deleted while
+its assembly ran outside the mutex makes Go remove the assembled file and answer the 404 naming no id, where PHP
+leaves the file in `uploads/Y/m` with no row naming it (no HTTP answer shows it).
+
 The no-JS path (`media[]` files in the memory form) streams to `data/tmp/<pid>/http/`, then moves each file into
 `uploads/YYYY/MM/` inside the same request (a `Rename` on the data root, before the memory `Write`; a failed
 `Write` removes the moved files), using the same `media.Store` function as assembly. Allowed MIME types and

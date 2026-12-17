@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/validate"
 )
@@ -101,3 +102,14 @@ func (s *Server) BudgetWaiters() int {
 	defer s.memory.mu.Unlock()
 	return len(s.memory.waiters)
 }
+
+// PrepareInitUpload is prepareInitUpload.
+func PrepareInitUpload(in validate.Input) validate.Input { return prepareInitUpload(in) }
+
+// ParseInitUpload is parseInitUpload.
+func ParseInitUpload(in validate.Input, maxFileSize int64) (media.InitInput, error) {
+	return parseInitUpload(in, maxFileSize)
+}
+
+// PathExtension is pathExtension.
+func PathExtension(path string) string { return pathExtension(path) }

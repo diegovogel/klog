@@ -103,6 +103,9 @@ type App struct {
 	// backup (architecture 4.6). Whoever runs the app drains it: serve
 	// runs it in the background, a CLI command drains it before it ends.
 	Removals *media.Removals
+	// Uploads stores chunks, assembles them and cancels upload sessions
+	// (architecture 9.3); its per-session locks are the process's.
+	Uploads *media.Uploads
 	// JobHandlers are the worker's handlers by job kind (architecture
 	// 8.1). A job of a kind with none fails at once.
 	JobHandlers map[string]jobs.Handler
@@ -196,6 +199,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		return nil, fmt.Errorf("opening %s: %w", cfg.DatabasePath(), err)
 	}
 	a.Store = db
+	a.Uploads = &media.Uploads{DB: db, Data: root, Now: a.Clock.Now, Rand: a.Rand, Logger: a.Logger, Removals: a.Removals}
 	a.Sessions = session.NewStore(db, session.Options{
 		Lifetime: cfg.SessionLifetime, Secure: CookieSecure(cfg.SecureCookie), Now: a.Clock.Now, Rand: a.Rand,
 	})

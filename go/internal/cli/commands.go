@@ -91,6 +91,7 @@ func newWebServer(a *app.App) (*web.Server, error) {
 		SpoolDir:  a.SpoolDir(),
 		Media:     a.Media,
 		Removals:  a.Removals,
+		Uploads:   a.Uploads,
 		JobsWake:  a.WakeJobs,
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,

@@ -9,7 +9,8 @@ import (
 )
 
 // TestDeps_SpoolDirInsideTmp: New refuses a spool folder that is not a
-// clean path to a folder inside tmp/, and Deps without Media or Removals.
+// clean path to a folder inside tmp/, and Deps without Media, Removals or
+// Uploads.
 func TestDeps_SpoolDirInsideTmp(t *testing.T) {
 	a := testkit.New(t)
 	for _, dir := range []string{"", "tmp", "tmp/", "tmp/..", "tmp/../x", "tmp/a/../b", "tmp/./a", "tmp/a/", "/tmp/a", "media/a", "tmpx/a"} {
@@ -27,8 +28,9 @@ func TestDeps_SpoolDirInsideTmp(t *testing.T) {
 		}
 	}
 	d := a.Deps(t)
-	d.Media, d.Removals = nil, nil
-	if _, err := web.New(d); err == nil || !strings.Contains(err.Error(), "Media") || !strings.Contains(err.Error(), "Removals") {
-		t.Errorf("without Media and Removals: %v", err)
+	d.Media, d.Removals, d.Uploads = nil, nil, nil
+	if _, err := web.New(d); err == nil || !strings.Contains(err.Error(), "Media") || !strings.Contains(err.Error(), "Removals") ||
+		!strings.Contains(err.Error(), "Uploads") {
+		t.Errorf("without Media, Removals and Uploads: %v", err)
 	}
 }

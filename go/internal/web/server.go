@@ -54,6 +54,8 @@ type Deps struct {
 	// Removals removes files under Data's media/ and chunks/ (architecture
 	// 4.6).
 	Removals *media.Removals
+	// Uploads serves the uploads routes (architecture 9.3).
+	Uploads *media.Uploads
 	// JobsWake, when set, is called after a memories.store commit with
 	// media, which may have queued jobs, so the worker starts them without
 	// waiting for its next poll.
@@ -120,6 +122,7 @@ func (d *Deps) check() error {
 		"Logger": d.Logger == nil, "Data": d.Data == nil, "Sessions": d.Sessions == nil,
 		"Templates": d.Templates == nil, "Assets": d.Assets == nil, "Public": d.Public == nil,
 		"Auth": d.Auth == nil, "Media": d.Media == nil, "Removals": d.Removals == nil,
+		"Uploads": d.Uploads == nil,
 	} {
 		if nilValue {
 			missing = append(missing, name)

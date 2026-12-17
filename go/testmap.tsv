@@ -66,38 +66,38 @@ tests/Feature/ChildModelTest.php		it trims whitespace when finding or creating	g
 tests/Feature/ChildModelTest.php		it belongs to many memories	go	internal/memories.TestChildModel_BelongsToManyMemories	
 tests/Feature/ChildModelTest.php		it supports soft deletes	go	internal/memories.TestChildModel_SupportsSoftDeletes	
 tests/Feature/ChildModelTest.php		it restores a soft deleted child when finding or creating by name	go	internal/memories.TestChildModel_RestoresASoftDeletedChildWhenFindingOrCreatingByName	
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it creates an upload session	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects unsupported MIME types	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it strips codec parameters from MIME types	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it normalizes the audio x m4a type macOS reports for m4a files	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it infers the MIME type from the extension when the browser reports none	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it returns validation errors instead of crashing on non string fields	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects an empty MIME type with an unsupported extension	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects files exceeding the configured max size	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it requires authentication	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it accepts a chunk and stores it	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it increments received chunks counter	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it handles duplicate chunk indices idempotently	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it assembles the file when all chunks are received	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a file whose contents are not a supported format_whatever type it claims	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores the type the contents show_not the one the client claimed	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps an audio claim for an audio only WebM_which finfo calls video	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for another user session	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunk index out of range	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for already completed sessions	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a chunk that would take the stored parts past the declared size	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it replaces a retried first chunk instead of counting its bytes twice	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it counts a part another request stored but has not recorded yet	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it treats a signed chunk index as the same index	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indices stored as strings as the same integers	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it keeps the file of a session attached before claims deleted the row	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it removes nothing when an attach took the session while the cancel waited	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it creates an upload session	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_CreatesAnUploadSession	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects unsupported MIME types	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RejectsUnsupportedMIMETypes	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it strips codec parameters from MIME types	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_StripsCodecParametersFromMIMETypes	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it normalizes the audio x m4a type macOS reports for m4a files	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_NormalizesTheAudioXM4aTypeMacOSReportsForM4aFiles	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it infers the MIME type from the extension when the browser reports none	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_InfersTheMIMETypeFromTheExtensionWhenTheBrowserReportsNone	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it returns validation errors instead of crashing on non string fields	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_ReturnsValidationErrorsInsteadOfCrashingOnNonStringFields	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects an empty MIME type with an unsupported extension	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RejectsAnEmptyMIMETypeWithAnUnsupportedExtension	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects files exceeding the configured max size	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RejectsFilesExceedingTheConfiguredMaxSize	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it requires authentication	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RequiresAuthentication	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it accepts a chunk and stores it	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AcceptsAChunkAndStoresIt	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it increments received chunks counter	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_IncrementsReceivedChunksCounter	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it handles duplicate chunk indices idempotently	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_HandlesDuplicateChunkIndicesIdempotently	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it assembles the file when all chunks are received	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AssemblesTheFileWhenAllChunksAreReceived	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a file whose contents are not a supported format_whatever type it claims	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsAFileWhoseContentsAreNotASupportedFormatWhateverTypeItClaims	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores the type the contents show_not the one the client claimed	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_StoresTheTypeTheContentsShowNotTheOneTheClientClaimed	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps an audio claim for an audio only WebM_which finfo calls video	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_KeepsAnAudioClaimForAnAudioOnlyWebMWhichFinfoCallsVideo	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for another user session	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsChunksForAnotherUserSession	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunk index out of range	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsChunkIndexOutOfRange	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for already completed sessions	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsChunksForAlreadyCompletedSessions	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a chunk that would take the stored parts past the declared size	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsAChunkThatWouldTakeTheStoredPartsPastTheDeclaredSize	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it replaces a retried first chunk instead of counting its bytes twice	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_ReplacesARetriedFirstChunkInsteadOfCountingItsBytesTwice	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it counts a part another request stored but has not recorded yet	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_CountsAPartAnotherRequestStoredButHasNotRecordedYet	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it treats a signed chunk index as the same index	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_TreatsASignedChunkIndexAsTheSameIndex	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indices stored as strings as the same integers	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_ReadsChunkIndicesStoredAsStringsAsTheSameIntegers	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AnswersA409WhenAnotherRequestCompletesTheSetWhileTheChunkWaitsForItsLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_StoresAndRecordsNothingWhenAnotherRequestHoldsTheSessionLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AnswersA404NamingNoIdWhenTheSessionIsDeletedWhileTheChunkWaitsForItsLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_DeletesChunksAndSessionOnCancel	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_RejectsCancellationOfAnotherUserSession	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_LeavesTheSessionAndItsChunksWhenAnotherRequestHoldsTheSessionLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it keeps the file of a session attached before claims deleted the row	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_KeepsTheFileOfASessionAttachedBeforeClaimsDeletedTheRow	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it removes nothing when an attach took the session while the cancel waited	go	internal/media.TestChunkedUpload_ChunkedUpload_Cancel_RemovesNothingWhenAnAttachTookTheSessionWhileTheCancelWaited	
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	pending		6
