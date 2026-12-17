@@ -98,12 +98,12 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancell
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_LeavesTheSessionAndItsChunksWhenAnotherRequestHoldsTheSessionLock	
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it keeps the file of a session attached before claims deleted the row	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_KeepsTheFileOfASessionAttachedBeforeClaimsDeletedTheRow	
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it removes nothing when an attach took the session while the cancel waited	go	internal/media.TestChunkedUpload_ChunkedUpload_Cancel_RemovesNothingWhenAnAttachTookTheSessionWhileTheCancelWaited	
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it deletes the upload session when the memory takes its file	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects attaching the same upload to a second memory	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it answers 404 to a cancel after the upload was attached and keeps the file	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_CreatesAMemoryWithPreUploadedFilesViaUploadIDs	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsUploadIDsBelongingToAnotherUser	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsIncompleteUploadIDs	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it deletes the upload session when the memory takes its file	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_DeletesTheUploadSessionWhenTheMemoryTakesItsFile	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects attaching the same upload to a second memory	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsAttachingTheSameUploadToASecondMemory	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it answers 404 to a cancel after the upload was attached and keeps the file	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_Answers404ToACancelAfterTheUploadWasAttachedAndKeepsTheFile	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	go	internal/cli.TestDeleteMemories_MemoryDelete_SoftDeletesAllMemoriesAndTheirRelations	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
@@ -357,20 +357,20 @@ tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → conv
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it drops a frame over 8192x4320 pixels that the stream header did not declare	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video that states no length and runs past three hours	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video longer than three hours before converting it	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it preserves the original filename	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores files in the uploads_year_ month_ path	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it assigns order based on array position	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it attaches media to the correct memory via morph relationship	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image type from MIME	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		6
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresAFileToTheLocalDisk	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	go	internal/memories.TestMediaStorageService_MediaStorageService_GeneratesAUUIDBasedFilename	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it preserves the original filename	go	internal/memories.TestMediaStorageService_MediaStorageService_PreservesTheOriginalFilename	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores files in the uploads_year_ month_ path	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresFilesInTheUploadsYearMonthPath	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it assigns order based on array position	go	internal/memories.TestMediaStorageService_MediaStorageService_AssignsOrderBasedOnArrayPosition	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it attaches media to the correct memory via morph relationship	go	internal/memories.TestMediaStorageService_MediaStorageService_AttachesMediaToTheCorrectMemoryViaMorphRelationship	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image type from MIME	go	internal/memories.TestMediaStorageService_MediaStorageService_DerivesImageTypeFromMIME	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioWebmWhenClientReportsAudioButFinfoDetectsVideoWebm	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioMp4WhenClientReportsAudioButFinfoDetectsVideoMp4	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresM4aFilesDetectedAsAudioXM4aAsAudioMp4	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		8
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed	
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	pending		7
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	pending		6
@@ -448,14 +448,14 @@ tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing whe
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it rethrows exceptions to allow queue retries	pending		6
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it sets status to failed via failed_ after all retries exhausted	pending		6
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it transitions from pending to processing before conversion	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for HEIC uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for MOV uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for JPEG uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for MP4 uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for audio uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it sets processing_status to pending when dispatching	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it leaves processing_status as complete for non optimizable files	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches for chunked uploads via attachUploadSessions	pending		6
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for HEIC uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesOptimizeMediaForHEICUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for MOV uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesOptimizeMediaForMOVUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for JPEG uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DoesNotDispatchOptimizeMediaForJPEGUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for MP4 uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DoesNotDispatchOptimizeMediaForMP4Uploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for audio uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DoesNotDispatchOptimizeMediaForAudioUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it sets processing_status to pending when dispatching	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_SetsProcessingStatusToPendingWhenDispatching	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it leaves processing_status as complete for non optimizable files	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_LeavesProcessingStatusAsCompleteForNonOptimizableFiles	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches for chunked uploads via attachUploadSessions	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesForChunkedUploadsViaAttachUploadSessions	
 tests/Feature/PublicHttpClientTest.php		it connects to the address it checked	pending		8
 tests/Feature/PublicHttpClientTest.php		it follows a redirect to a public host	pending		8
 tests/Feature/PublicHttpClientTest.php		it stops at a redirect to a non public host_even when the caller turns redirects on	pending		8
@@ -776,13 +776,13 @@ tests/Feature/TwoFactorSettingsTest.php	authenticator setup	it returns 404 when 
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation without a session secret	pending		9
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation with wrong code	pending		9
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms authenticator with valid code	pending		9
-tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes the file of a completed session no media row uses	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a media row still uses	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a soft deleted media row uses	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps a completed session newer than 7 days and its file	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesIncompleteSessionsOlderThanTheConfiguredTTL	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_PreservesIncompleteSessionsNewerThanTheConfiguredTTL	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesCompletedSessionsOlderThan7Days	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes the file of a completed session no media row uses	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesTheFileOfACompletedSessionNoMediaRowUses	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a media row still uses	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionAMediaRowStillUses	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a soft deleted media row uses	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionASoftDeletedMediaRowUses	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps a completed session newer than 7 days and its file	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsACompletedSessionNewerThan7DaysAndItsFile	
 tests/Feature/UrlCheckControllerTest.php		it redirects guests to login	pending		8
 tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports ok for a 2xx response	pending		8
 tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it follows redirects and reports the final status	pending		8

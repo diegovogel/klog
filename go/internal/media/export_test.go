@@ -29,3 +29,11 @@ func SetSyncFolder(f func(root *os.Root, name string) error) (restore func()) {
 	syncFolder = f
 	return func() { syncFolder = old }
 }
+
+// SetCleanupPage sets how many expired sessions Cleanup lists per query
+// until the returned restore runs.
+func SetCleanupPage(n int) (restore func()) {
+	old := cleanupPage
+	cleanupPage = n
+	return func() { cleanupPage = old }
+}

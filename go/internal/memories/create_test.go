@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -372,22 +375,46 @@ func TestCreate_DuplicateIdsAttachOnce(t *testing.T) {
 	}
 }
 
-// TestCreate_SameUploadTwiceMakesTwoRows: today's PHP attaches a completed
-// upload each time it is named, and leaves its session (D9 is phase 6).
-func TestCreate_SameUploadTwiceMakesTwoRows(t *testing.T) {
+// TestCreate_SameUploadTwiceIs404 (D9): an attach deletes the session it
+// takes, so the same id named twice in one request is ErrUploadNotFound
+// with nothing stored (the session kept by the rollback), and a later
+// request naming it again is ErrUploadNotFound too.
+func TestCreate_SameUploadTwiceIs404(t *testing.T) {
 	a := testkit.New(t)
 	user := a.CreateUser(t, "me@example.test", store.RoleMember)
 	const up = "0196a1b2-0000-7000-8000-000000000001"
-	completedUpload(t, a, up, user.ID, "image/jpeg", "uploads/2026/01/up.jpg")
-	if _, err := create(a, context.Background(), memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-14", Uploads: []string{up, up}}); err != nil {
+	completedUpload(t, a, up, user.ID, "image/heic", "uploads/2026/01/up.heic")
+	before := tableCounts(t, a.Store.Read())
+	_, err := create(a, context.Background(), memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-14", Uploads: []string{up, up}})
+	if !errors.Is(err, memories.ErrUploadNotFound) {
+		t.Fatalf("one request naming it twice: %v, want ErrUploadNotFound", err)
+	}
+	if after := tableCounts(t, a.Store.Read()); !maps.Equal(after, before) {
+		t.Errorf("rows %v, before %v", after, before)
+	}
+	if n := count(t, a.Store.Read(), `SELECT count(*) FROM upload_sessions WHERE id = ?`, up); n != 1 {
+		t.Fatalf("%d upload sessions after the rollback, want 1", n)
+	}
+
+	if _, err := create(a, context.Background(), memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-14", Uploads: []string{up}}); err != nil {
 		t.Fatal(err)
 	}
+	if n := count(t, a.Store.Read(), `SELECT count(*) FROM upload_sessions`); n != 0 {
+		t.Errorf("%d upload sessions after the attach, want 0", n)
+	}
+	_, err = create(a, context.Background(), memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-15", Uploads: []string{up}})
+	if !errors.Is(err, memories.ErrUploadNotFound) {
+		t.Fatalf("a second request: %v, want ErrUploadNotFound", err)
+	}
 	rows := mediaRows(t, a)
-	if len(rows) != 2 || rows[0].Order != 0 || rows[1].Order != 1 || rows[0].Path != rows[1].Path || rows[0].Filename != "up" {
+	if len(rows) != 1 || rows[0].Path != "uploads/2026/01/up.heic" || rows[0].Filename != "up" {
 		t.Errorf("media %+v", rows)
 	}
-	if n := count(t, a.Store.Read(), `SELECT count(*) FROM upload_sessions`); n != 1 {
-		t.Errorf("%d upload sessions", n)
+	if n := count(t, a.Store.Read(), `SELECT count(*) FROM memories`); n != 1 {
+		t.Errorf("%d memories, want 1", n)
+	}
+	if n := count(t, a.Store.Read(), `SELECT count(*) FROM jobs`); n != 1 {
+		t.Errorf("%d jobs, want the first attach's only", n)
 	}
 }
 
@@ -526,4 +553,67 @@ func TestUniqueIDs_LinearAndFirstWins(t *testing.T) {
 		}
 	}
 	t.Errorf("UniqueIDs of %d ids took %s at best, %.0f times its %s for %d: not linear", 64*n, bestLarge, float64(bestLarge)/float64(bestSmall), bestSmall, n)
+}
+
+// TestCleanup_RacingAttachNeverRemovesALiveFile (D9): the upload cleanup
+// and an attach of one expired completed session at once, 200 rounds:
+// either the attach wins and a media row names a file that exists, or the
+// cleanup wins, the attach is ErrUploadNotFound and the file is gone.
+// (Here, not in internal/media, whose tests may not import memories.)
+func TestCleanup_RacingAttachNeverRemovesALiveFile(t *testing.T) {
+	a := testkit.New(t)
+	user := a.CreateUser(t, "me@example.test", store.RoleMember)
+	ttl := a.Config.Uploads.SessionTTL
+	attached, cleaned := 0, 0
+	for round := range 200 {
+		path := fmt.Sprintf("uploads/2026/01/race-%d.jpg", round)
+		s := a.CreateUploadSession(t, testkit.UploadOpts{
+			ID: fmt.Sprintf("0190a1b2-0000-7000-8000-%012d", round), UserID: user.ID, OriginalFilename: "p.jpg",
+			MimeType: "image/jpeg", TotalSize: 4, TotalChunks: 1, Indices: []int64{0},
+			CompletedAt: a.Clock().Now().AddDate(0, 0, -8), Path: path, File: []byte("live"),
+		})
+		// Both start together, each after its own jitter, so either can
+		// reach the writer first.
+		var createErr, cleanupErr error
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		wg.Go(func() {
+			<-start
+			// The cleanup reads the expired list before its Write, so the
+			// attach waits longer on average.
+			time.Sleep(time.Duration(rand.IntN(3000)) * time.Microsecond)
+			_, createErr = create(a, context.Background(), memories.CreateInput{UserID: user.ID, MemoryDate: "2026-01-14",
+				Uploads: []string{s.ID}})
+		})
+		wg.Go(func() {
+			<-start
+			time.Sleep(time.Duration(rand.IntN(400)) * time.Microsecond)
+			_, cleanupErr = a.App.Uploads.Cleanup(context.Background(), ttl)
+		})
+		close(start)
+		wg.Wait()
+		if cleanupErr != nil {
+			t.Fatalf("round %d: cleanup: %v", round, cleanupErr)
+		}
+		inUse := count(t, a.Store.Read(), `SELECT count(*) FROM media WHERE path = ?`, path) == 1
+		fileThere := exists(t, a, "media/"+path)
+		switch {
+		case createErr == nil:
+			attached++
+			if !inUse || !fileThere {
+				t.Fatalf("round %d: attached, but media row %v, file %v", round, inUse, fileThere)
+			}
+		case errors.Is(createErr, memories.ErrUploadNotFound):
+			cleaned++
+			if inUse || fileThere {
+				t.Fatalf("round %d: cleaned up, but media row %v, file %v", round, inUse, fileThere)
+			}
+		default:
+			t.Fatalf("round %d: create: %v", round, createErr)
+		}
+		if n := count(t, a.Store.Read(), `SELECT count(*) FROM upload_sessions`); n != 0 {
+			t.Fatalf("round %d: %d sessions left", round, n)
+		}
+	}
+	t.Logf("%d of 200 rounds attached, %d cleaned up", attached, cleaned)
 }

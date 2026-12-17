@@ -949,14 +949,6 @@ func TestUploads_CancelRacingAttachNeverRemovesALiveFile(t *testing.T) {
 	attach := func(id string) *testkit.Response {
 		return storer.Post("/memories", url.Values{"memory_date": {"2026-03-01"}, "uploads[]": {id}}, "Accept", jsonAccept)
 	}
-	// The race is only safe once an attach claims the session (D9, slice
-	// G7): until memories.Create deletes the row it takes, a cancel after an
-	// attach still removes the attached file.
-	probe, _ := completed(999)
-	attach(probe).Status(http.StatusFound)
-	if _, ok := uploadSession(t, a, probe); ok {
-		t.Skip("memories.Create does not claim the upload session yet (D9 attach claim, slice G7)")
-	}
 	attached := 0
 	for round := range 200 {
 		id, path := completed(round)
