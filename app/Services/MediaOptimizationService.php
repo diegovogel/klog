@@ -88,6 +88,14 @@ class MediaOptimizationService
         return isset(self::FFMPEG_FORMATS[$media->mime_type]);
     }
 
+    /**
+     * Convert a HEIC, HEIF or AVIF upload to JPEG (D29).
+     *
+     * Only image [0] is read: ImageMagick's HEIC coder reads the primary image
+     * first, and for an animated AVIF the first frame. Without the index a file
+     * holding several images would convert its last one. Stored filenames are
+     * UUIDs, so none already ends in a [n] subimage spec.
+     */
     public function convertImage(Media $media): void
     {
         $disk = Storage::disk($media->disk);
@@ -97,7 +105,7 @@ class MediaOptimizationService
         $quality = config('klog.media_optimization.image_quality', 85);
 
         $imagick = new Imagick;
-        $imagick->readImage(self::IMAGICK_FORMATS[$media->mime_type].':'.$absolutePath);
+        $imagick->readImage(self::IMAGICK_FORMATS[$media->mime_type].':'.$absolutePath.'[0]');
         $imagick->autoOrient();
 
         $width = $imagick->getImageWidth();

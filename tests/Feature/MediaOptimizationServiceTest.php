@@ -6,6 +6,7 @@ use App\Services\MediaOptimizationService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Exception\ProcessFailedException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -117,6 +118,167 @@ function markFirstAudioTrackAsApac(string $path): void
     $bytes = substr_replace($bytes, 'apac', $sampleEntry, 4);
     $bytes = substr_replace($bytes, 'xxxx', strpos($bytes, 'esds', $sampleEntry), 4);
     file_put_contents($path, $bytes);
+}
+
+/**
+ * Whether a command-line tool is there and starts: a Homebrew libheif whose
+ * shared libraries are missing is on the PATH but dies at load.
+ */
+function toolRuns(?string $path, string $argument): bool
+{
+    if ($path === null) {
+        return false;
+    }
+
+    try {
+        return (new Process([$path, $argument]))->run() === 0;
+    } catch (ProcessSignaledException) {
+        return false;
+    }
+}
+
+/**
+ * Read a big-endian unsigned integer of 2 or 4 bytes.
+ */
+function readBigEndian(string $bytes, int $offset, int $width): int
+{
+    return unpack($width === 2 ? 'n' : 'N', $bytes, $offset)[1];
+}
+
+/**
+ * The ISO BMFF boxes directly inside $bytes between $start and $end, in order:
+ * each box's type, and the offsets of its contents and of its end.
+ *
+ * @return array<int, array{type: string, body: int, end: int}>
+ */
+function isoBoxes(string $bytes, int $start, int $end): array
+{
+    $boxes = [];
+
+    for ($offset = $start; $offset + 8 <= $end; $offset = $boxEnd) {
+        $size = readBigEndian($bytes, $offset, 4);
+        $body = $offset + 8;
+
+        if ($size === 1) {
+            $size = unpack('J', $bytes, $body)[1];
+            $body += 8;
+        } elseif ($size === 0) {
+            $size = $end - $offset;
+        }
+
+        $boxEnd = $offset + $size;
+
+        if ($boxEnd < $body || $boxEnd > $end) {
+            throw new RuntimeException('Malformed box at offset '.$offset);
+        }
+
+        $boxes[] = ['type' => substr($bytes, $offset + 4, 4), 'body' => $body, 'end' => $boxEnd];
+    }
+
+    return $boxes;
+}
+
+/**
+ * The child boxes of a HEIF file's meta box, by type. Each type appears once.
+ *
+ * @return array<string, array{type: string, body: int, end: int}>
+ */
+function heifMetaBoxes(string $bytes): array
+{
+    $meta = collect(isoBoxes($bytes, 0, strlen($bytes)))->firstWhere('type', 'meta');
+
+    return collect(isoBoxes($bytes, $meta['body'] + 4, $meta['end']))->keyBy('type')->all();
+}
+
+/**
+ * Where a HEIF file names its primary image (the offset and width of the
+ * item id in its pitm box) and the ids of its top level images: image items
+ * that are not a thumbnail, an auxiliary image (alpha, depth) or a grid tile.
+ *
+ * @return array{offset: int, width: int, primary: int, images: list<int>}
+ */
+function heifImages(string $bytes): array
+{
+    $boxes = heifMetaBoxes($bytes);
+
+    $pitm = $boxes['pitm'];
+    $width = ord($bytes[$pitm['body']]) === 0 ? 2 : 4;
+    $offset = $pitm['body'] + 4;
+
+    $iinf = $boxes['iinf'];
+    $countWidth = ord($bytes[$iinf['body']]) === 0 ? 2 : 4;
+    $types = [];
+
+    foreach (isoBoxes($bytes, $iinf['body'] + 4 + $countWidth, $iinf['end']) as $infe) {
+        $version = ord($bytes[$infe['body']]);
+
+        if ($infe['type'] !== 'infe' || $version < 2) {
+            throw new RuntimeException('Unexpected item info entry: '.$infe['type'].' version '.$version);
+        }
+
+        $idWidth = $version === 2 ? 2 : 4;
+        $id = readBigEndian($bytes, $infe['body'] + 4, $idWidth);
+        $types[$id] = substr($bytes, $infe['body'] + 4 + $idWidth + 2, 4);
+    }
+
+    $notTopLevel = [];
+
+    if (isset($boxes['iref'])) {
+        $iref = $boxes['iref'];
+        $idWidth = ord($bytes[$iref['body']]) === 0 ? 2 : 4;
+
+        foreach (isoBoxes($bytes, $iref['body'] + 4, $iref['end']) as $reference) {
+            $from = readBigEndian($bytes, $reference['body'], $idWidth);
+            $count = readBigEndian($bytes, $reference['body'] + $idWidth, 2);
+            $to = [];
+
+            for ($index = 0; $index < $count; $index++) {
+                $to[] = readBigEndian($bytes, $reference['body'] + $idWidth + 2 + $index * $idWidth, $idWidth);
+            }
+
+            $notTopLevel = [...$notTopLevel, ...match ($reference['type']) {
+                'thmb', 'auxl' => [$from],
+                'dimg' => $to,
+                default => [],
+            }];
+        }
+    }
+
+    $imageTypes = ['hvc1', 'av01', 'avc1', 'vvc1', 'jpeg', 'j2k1', 'unci', 'grid', 'iden', 'iovl'];
+    $images = array_keys(array_filter($types, fn (string $type): bool => in_array($type, $imageTypes, true)));
+
+    return [
+        'offset' => $offset,
+        'width' => $width,
+        'primary' => readBigEndian($bytes, $offset, $width),
+        'images' => array_values(array_diff($images, $notTopLevel)),
+    ];
+}
+
+/**
+ * Write a 64x48 PNG of one colour, with no alpha channel (heif-enc would
+ * store alpha as an extra image).
+ */
+function makeSolidPng(string $path, string $colour): void
+{
+    $image = new Imagick;
+    $image->newImage(64, 48, new ImagickPixel($colour));
+    $image->writeImage('PNG24:'.$path);
+    $image->destroy();
+}
+
+/**
+ * The red, green and blue of a JPEG's centre pixel, 0 to 255.
+ *
+ * @return array{r: int, g: int, b: int}
+ */
+function centrePixel(string $path): array
+{
+    $image = new Imagick($path);
+    $colour = $image->getImagePixelColor(intdiv($image->getImageWidth(), 2), intdiv($image->getImageHeight(), 2))->getColor();
+    $image->destroy();
+
+    return ['r' => $colour['r'], 'g' => $colour['g'], 'b' => $colour['b']];
 }
 
 describe('MediaOptimizationService', function () {
@@ -285,6 +447,59 @@ describe('MediaOptimizationService', function () {
             expect(fn () => (new MediaOptimizationService)->convertImage($media))->toThrow(ImagickException::class)
                 ->and($disk->exists('uploads/2026/03/drawing.jpg'))->toBeFalse();
         });
+    });
+
+    describe('converting images', function () {
+        beforeEach(function () {
+            Storage::fake('local');
+            Storage::disk('local')->makeDirectory('uploads/2026/03');
+
+            $finder = new ExecutableFinder;
+            $this->heifEnc = $finder->find('heif-enc');
+            $this->heifInfo = $finder->find('heif-info');
+            requireTool(
+                extension_loaded('imagick') && Imagick::queryFormats('HEIC') !== []
+                    && toolRuns($this->heifEnc, '--version') && toolRuns($this->heifInfo, '--version'),
+                'Imagick with HEIC, heif-enc and heif-info',
+            );
+        });
+
+        it('converts the primary image of a HEIC holding several', function (bool $primarySecond, string $colour) {
+            $disk = Storage::disk('local');
+            makeSolidPng($disk->path('red.png'), 'red');
+            makeSolidPng($disk->path('blue.png'), 'blue');
+            $heic = $disk->path('uploads/2026/03/multi.heic');
+            (new Process([$this->heifEnc, '-q', '50', '-o', $heic, $disk->path('red.png'), $disk->path('blue.png')]))->mustRun();
+
+            $bytes = file_get_contents($heic);
+            $images = heifImages($bytes);
+            expect($images['images'])->toHaveCount(2)->toContain($images['primary']);
+
+            if ($primarySecond) {
+                $second = array_values(array_diff($images['images'], [$images['primary']]))[0];
+                $bytes = substr_replace($bytes, pack($images['width'] === 2 ? 'n' : 'N', $second), $images['offset'], $images['width']);
+                file_put_contents($heic, $bytes);
+
+                $info = (new Process([$this->heifInfo, $heic]))->mustRun()->getOutput();
+                expect(heifImages($bytes)['primary'])->toBe($second)
+                    ->and($info)->toMatch('/\(id='.$second.'\), primary\b/');
+            }
+
+            $media = Media::factory()->heic()->create(['filename' => 'multi', 'path' => 'uploads/2026/03/multi.heic']);
+
+            (new MediaOptimizationService)->convertImage($media);
+
+            $pixel = centrePixel($disk->path('uploads/2026/03/multi.jpg'));
+            $main = $colour === 'red' ? 'r' : 'b';
+            $other = $colour === 'red' ? 'b' : 'r';
+            expect($media->fresh()->path)->toBe('uploads/2026/03/multi.jpg')
+                ->and($pixel[$main])->toBeGreaterThan(200)
+                ->and($pixel[$other])->toBeLessThan(55)
+                ->and($pixel['g'])->toBeLessThan(55);
+        })->with([
+            'primary first' => [false, 'red'],
+            'primary second' => [true, 'blue'],
+        ]);
     });
 
     describe('converting videos', function () {
