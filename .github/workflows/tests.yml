@@ -99,8 +99,18 @@ jobs:
           coverage: none
 
       # The parity fixtures write into each test server's database with the sqlite3 CLI.
-      - name: Install sqlite3
-        run: sudo apt-get update && sudo apt-get install -y sqlite3
+      # The converter's real-tool tests need production's media tools: they fail here,
+      # not skip, when one is missing (testkit.RequireTool reads CI).
+      - name: Install sqlite3, FFmpeg and libheif
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sqlite3 ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-x265
+
+      - name: Print media tool versions
+        run: |
+          ffmpeg -hide_banner -version | head -1
+          ffmpeg -hide_banner -filters | grep -E ' (zscale|tonemap) ' || true
+          heif-info --version || true
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader

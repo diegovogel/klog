@@ -37,3 +37,11 @@ func SetCleanupPage(n int) (restore func()) {
 	cleanupPage = n
 	return func() { cleanupPage = old }
 }
+
+// Builders of ISOBMFF bytes from convert_internal_test.go, for the
+// converter's external tests.
+var (
+	BoxBytes = boxBytes
+	FullBox  = fullBox
+	HEIFFile = heifFile
+)

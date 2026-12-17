@@ -19,7 +19,7 @@ when it is one of the plan's planned differences, when a PHP fix lands first (a 
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
 requests (D18 to D20, D35, D37, D56 to D58), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
-no to a PHP fix, and it is always "Copy", except D41, which RE2 makes impossible to copy (D36 and D67, the other such rows, are settled). D68 to D73, D75, D77 and D78 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. Rows marked "plan"
+no to a PHP fix, and it is always "Copy", except D41, which RE2 makes impossible to copy (D36 and D67, the other such rows, are settled). D68 to D73, D77 to D79 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. D75 is one the owner accepted (2026-12-17). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
 
 This document cannot list every framework detail. The parity suite is the final judge: a difference it finds that
@@ -102,10 +102,11 @@ added then.
 | D72 | A NUL byte in a memory title, a tag name or a child name is printed raw by Blade's `e()` (`htmlspecialchars` leaves it); Go's `html/template` escaper replaces it with U+FFFD, so the bytes differ everywhere. Browsers drop a NUL from element text but show U+FFFD for it in attribute values and in `<title>`, so the only visible difference is in text content, where Go shows a replacement character and PHP shows nothing. Only a hand-crafted request sends one: no form or browser input types a NUL | `htmlspecialchars` in Blade's `e()`, `html/template`'s escaper (`htmlReplacementTable`) | Owner to decide (section 19). Recommended: accept as a Go-only planned difference; the escaper cannot be told to keep a NUL, and a page that prints U+FFFD for a forged byte shows nothing wrong. The alternative is to strip NUL on input in PHP first and port that | n/a | n/a |
 | D73 | `memory:delete`'s `{--before=}` takes an optional value (`VALUE_OPTIONAL`), so a bare `--before` reads as no filter: with `-n` it deletes every memory (`--before -n` and `-n --before` alike: Symfony does not take a next token that starts with `-` as the value), and without `-n` it asks about every memory, scope "all". Verified 2026-12-16 with `php artisan memory:delete` on a scratch database through the parity harness. Go's `flag` package needs a value: a bare `--before` at the end is a usage error (exit 2, usage on stderr), and a separate value is taken whatever it is, so `--before -n` filters on the text `-n`, which matches nothing ("No memories found matching the criteria.", nothing deleted) | `DeleteMemoriesCommand.php` signature, Symfony `ArgvInput::addLongOption`, `go/internal/cli/memories.go` | Owner to decide (section 19). Recommended: keep Go's refusal as a planned difference (it never deletes where artisan deletes everything), or fix PHP to validate `--before` as `Y-m-d`, which would also settle D65's text case (`--before=garbage`) | n/a | n/a |
 | D74 | `chunk_index` passes the `integer` rule with a sign (`+1`, `-0`: `filter_var` accepts one), so each named a second part for the same index (`+1.part`), counted as a new index, and assembly then missed `1.part`: a 500, a stray part in `uploads/Y/m`, the session stuck at 409. `filter_var` also accepts ` 1`, `1 ` and `\n1`, but `TrimStrings` trims them before validation, so in the HTTP stack only the signed forms reached the controller | `UploadController::chunk`, `StoreChunkRequest.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Built: the validated index is cast to an integer, and stored indices are read with `intval` (production rows hold strings, `["0","1"]`, because the script posts multipart; new rows store JSON integers). PHP tests: a signed index is the same index (dataset `+1`, ` 1`, `1 `, `\n1`, `-0`), and string indices read as the same integers. Go parses the index to an integer after trimming as `TrimStrings` does, so all five forms store one `<n>.part` and count once. A legacy row holding both `"1"` and `"+1"` reads as `[1, 1]` and counts 2 in both apps: such a session was already broken, the script never sends a sign, and neither app deduplicates | done | n/a |
-| D75 | Go's converter refuses or fails inputs PHP converts or retries: a box that runs past the file's end (vendor trailers such as Samsung's `SEFH...SEFT` tolerated), an image over 100 MP, a `Warning:` line from `heif-dec`, the output checks (H.264, `yuv420p`, index first) and the `prlimit` output size bounds (9.5), and a missing ffmpeg, which fails the job at once with no second attempt | ffmpeg-media spike, 9.5 | Owner to decide (section 19). Recommended: accept as Go-only hardening; none of them changes the output of a file both apps convert. The video refusals PHP adopted with D29 (pixels, duration, a WebM that ends early) are not in this row | n/a | n/a |
+| D75 | Go's converter refuses or fails inputs PHP converts or retries: a box that runs past the file's end (vendor trailers such as Samsung's `SEFH...SEFT` tolerated) and a file of more than 65536 top-level boxes, an image over 100 MP (any `ispe`, and the output size in a grid's or overlay's item data, which libheif decodes at whatever its `ispe` says; a grid or overlay whose size cannot be read is refused too), a `Warning:` line from `heif-dec`, the output checks (H.264, `yuv420p`, index first) and the `prlimit` output size bounds (9.5), and a missing tool, which fails the job at once with no second attempt: ffmpeg, ffprobe, `prlimit` on Linux, no working image engine (HEIC, HEIF and AVIF jobs), no AVIF decoder (AVIF jobs) | ffmpeg-media spike, 9.5; the grid case found by the phase 6 verifier (libheif 1.17 decodes a 151 MP grid whose `ispe` says 1024x512) | Accepted by the owner as Go-only hardening (2026-12-17); none of them changes the output of a file both apps convert. The video refusals PHP adopted with D29 (pixels, duration, a WebM that ends early) are not in this row | n/a | n/a |
 | D76 | A CR, LF or NUL in `original_filename` (init accepts any string up to 255 characters) made `GET /media/{filename}` a 500: PHP's `header()` refuses a header holding a newline or a NUL (seen under `php -S`, logged at ERROR; no header was injected) | `MediaController.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Built: each CR, LF and NUL in the `Content-Disposition` filename becomes a space (the owner chose to map NUL in both apps); `MediaControllerTest` pins the exact header. Go must map all three itself: `net/http` turns only CR and LF into spaces (`headerNewlineToSpace`) and would send a NUL raw. Other control characters (tab, `\x01`) are sent as they are by both | done | n/a |
 | D77 | `GET /media/{filename}` reads the row's stored `path` through Laravel's local disk, which follows any path: a `path` naming a folder or holding `..` is a 500 (`exists()` is true, then `BinaryFileResponse` or the disk throws), and a symlink in the media folder that points outside it is served (a 200 with the outside file). A FIFO, or a file behind a folder the server may not search, is a 404 (`exists()` is false); a file it may not read is a 500. Only a hand-made row or file reaches any of these | `MediaController.php`, Flysystem `LocalFilesystemAdapter`, Symfony `BinaryFileResponse`; probed against PHP in phase 6 (G5) | Go opens the path through the media folder's `os.Root`, which refuses `..` and a symlink that leaves it: those, and a folder, are Go's 404 (accepted in the phase 6 design, 3.2: no code writes such a row, and the symlink case is hardening). The rest is copied: the file is opened `O_NONBLOCK`, so a FIFO is a 404 at once instead of an open that waits for a writer, and a permission error is a 404 when the path cannot be stat'ed, a 500 when it can. `TestMediaShow_PathsThatNameNoFile`, `TestMediaShow_SymlinkOutsideRootIs404`, `TestMediaShow_FIFOIs404`, `TestMediaShow_UnsearchableFolderIs404`, `TestMediaShow_UnreadableFileIs500` | n/a | n/a |
 | D78 | Laravel matches routes against the decoded path (`rawurldecode`); Go's `ServeMux` matches the escaped path and decodes only the wildcard's value. So an escaped slash or dot segment routes differently: `/memories%2Fcreate` is the create page in PHP and Go's route 404; `/media/a%2Fb` is PHP's route 404 ("The route media/a%2Fb could not be found.") and Go's model 404; `/media/.` is PHP's model 404 and Go's route 404. Every route with a parameter is affected alike. The status is 404 in both but for `/memories%2Fcreate`; no link either app prints holds an escaped slash, and each handler uses the value only as a database key | Laravel `Request::decodedPath`, Go `net/http.ServeMux`; found and checked against PHP in phase 6 (G5) | Owner to decide (section 19). Recommended: match routes against the decoded path in the pipeline's dispatch, as Laravel does. Until then the `media_headers.json` case for `/media/a%2Fb` is skipped on Go (`mediaGoldenDifferences`) | n/a | n/a |
+| D79 | At `KLOG_IMAGE_QUALITY` 90 or more, ImageMagick's JPEG writer turns chroma subsampling off (4:4:4); Go's `image/jpeg` always writes 4:2:0. The quantization tables match at every quality, so at the default 85 both write 4:2:0 with the same tables; at 90 or more Go's JPEG has half the colour resolution | ImageMagick `coders/jpeg.c` (`sampling_factor` by quality), Go `image/jpeg` writer; `TestConvert_JPEGMatchesImagickQuantTables`; found in phase 6 (G8) | Owner to decide (section 19). Recommended: accept as a Go-only difference (production runs the default 85, and `image/jpeg` cannot write 4:4:4); the alternative is to resize to a JPEG with FFmpeg's `mjpeg` encoder, whose tables differ | n/a | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -1771,16 +1772,27 @@ quotes, backslashes and non-ASCII names, each range case above, HEAD with `Range
 
 ```go
 type Converter struct {
-    FFmpeg, FFprobe string // absolute paths; empty = unavailable
-    HeifDec, HeifInfo string // libheif's tools; empty when the FFmpeg engine is used
-    Prlimit string         // absolute path on Linux; empty on macOS (output size checked after the run)
-    Run    proc.Runner
-    Limits ConvertLimits   // from KLOG_IMAGE_*, KLOG_VIDEO_*
+    Tools                // ffmpeg, ffprobe, heif-dec (or heif-convert), heif-info, prlimit: absolute, "" = missing
+    Run     proc.Runner
+    Limits  ConvertLimits // from KLOG_IMAGE_*, KLOG_VIDEO_*
+    Root    *os.Root      // the data folder; DataDir is its absolute path
+    DataDir string
+    Engine  Engine        // libheif, ffmpeg or none, picked by NewConverter
+    AVIF, Zscale, HeifDecLegacy bool
 }
-func (c *Converter) Probe(ctx context.Context, in string) (Probe, error)
-func (c *Converter) Image(ctx context.Context, in, out string) error // HEIC, HEIF, AVIF to JPEG
-func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, WebM to H.264 MP4
+func NewConverter(ctx context.Context, cfg ConverterConfig) (*Converter, EngineReport, error)
+// in is data-root-relative under media/, out under tmp/; out is written 0600.
+func (c *Converter) Image(ctx context.Context, in, out string) (ImageResult, error)            // HEIC, HEIF, AVIF to JPEG
+func (c *Converter) Video(ctx context.Context, in, out, mime string) (VideoResult, error)      // MOV, WebM to H.264 MP4
 ```
+
+The results carry what the job writes to the row (JPEG size and dimensions; video width, height and duration)
+and, for a video, the codecs of audio tracks FFmpeg cannot decode, which PHP logs as a warning before encoding
+(set even when the encode then fails). A missing program, no working engine and no AVIF decoder are errors
+wrapping `media.ErrToolMissing`, with the `last_error` text as their message. Images: libheif (or FFmpeg 8.1+)
+decodes the primary picture to PNG, FFmpeg resizes it, and Go writes the JPEG with `image/jpeg` at
+`KLOG_IMAGE_QUALITY` (libjpeg's quantization tables at the same quality, so ImageMagick's), dropping alpha
+without blending as ImageMagick does.
 
 - Arguments, the forced demuxer, the protocol whitelist, size and dimension checks and the decision rules belong to
   the ffmpeg-media spike and start from its `media/` package, with its defaults changed to PHP's output (plan,
@@ -1798,8 +1810,10 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
   by what its input can legitimately produce, never by the upload cap, since a well-compressed upload expands: a
   program writing an image (the `heif-dec` PNG, the resized JPEG) gets width x height x 8 bytes + 1 MiB from the
   dimensions checked before it runs (16-bit RGBA; at most about 800 MB under the 100 MP check, and 385 MB for a
-  48 MP photo whose PNG is about 146 MB); an ffmpeg video run gets the probed duration x 100 Mbit/s + 16 MiB, far
-  above any 1080p H.264 at the encode settings. The phase 6 corpus checks that no real input comes near either
+  48 MP photo whose PNG is about 146 MB); an ffmpeg video run gets the probed duration (the longer of the container's and the
+  video stream's, as the duration refusal reads it) x 100 Mbit/s + 16 MiB, far above any 1080p H.264 at the
+  encode settings, or, for a file that states no length (a MediaRecorder WebM), 32 times its size and at least
+  1 GiB. The phase 6 corpus checks that no real input comes near either
   bound. PHP has no such limit, so the bound only stops a runaway program from filling the disk. ffmpeg's own `-fs`
   is ignored with `-movflags +faststart`, which every video conversion uses, so on Linux every converter program
   runs as `prlimit --fsize=<bound> -- <program> <args>` (the spike's exact commands; `prlimit` is util-linux's,
@@ -1809,10 +1823,16 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
   the conversion above the same bound. No `RLIMIT_AS` (it breaks ffmpeg's threads). The heavy-program gate means
   ffmpeg never runs beside Chromium. Go sets no process priority or OOM score: the standard library has no
   way to set them before `exec`, and setting them after start is racy (Linux applies nice per thread).
-- ffmpeg missing: the job fails at once with a clear `last_error`; the card shows the PHP failure text.
+- ffmpeg missing: the job fails at once with a clear `last_error`; the card shows the PHP failure text. So do the
+  other missing tools of D75.
+- Memory: Go decodes the resized PNG and writes the JPEG in the server process, about 32 MB at the default
+  `KLOG_IMAGE_MAX_DIMENSION` of 2048 and about 540 MB at the allowed 8192. The 100 MP check counts declared sizes
+  only: a HEVC stream coded larger than its `ispe` is not caught by it (PHP's Imagick has the same
+  exposure); the output size bound and the heavy-program gate are what limit it.
 - The video arguments are the fixed PHP's (D29, `MediaOptimizationService::videoCommand`), argument for argument:
   the stream picks, the size rule, the HDR chain after the scale and the refusals, so both apps write the same bytes
-  on one FFmpeg build. Change both together; `TestCommand` pins the same `-vf` string as the PHP test. The refusals
+  on one FFmpeg build. Change both together; `TestVideoArgs_MatchPHP` pins the whole argument list, with the same `-vf` string as the
+  PHP test. The refusals
   only Go makes are D75.
 
 ### 9.6 Outbound HTTP (`netguard`)
@@ -2560,9 +2580,10 @@ Riskiest three, in order:
 | D68 to D70: accept Go's gaps (finfo collisions rarer than 1 in 16M; stored `memory_date` forms only timelib reads; numeric `memory_date` values, which sort and compare as text in Go), or port more. Each needs a hand-edited or imported row, or a file that collides with another format. Two other ways out, raised in the phase 5 review: fix D68 in PHP first (resolve a type from the extension's expected signature before finfo), and settle D65 and D70 together by giving Go's `memory_date` NUMERIC affinity as Laravel's has (a schema change) | Accept, as built in phase 5; the importer lists the D69 and D70 rows | Cutover |
 | D71: accept the 500 for a JSON body with more values than `KLOG_BODY_MEMORY_BUDGET` / 1 KiB (PHP decodes it), or raise the cost model. Process-level limits (`GOMEMLIMIT`, systemd `MemoryMax`) are defense in depth either way and go in the unit's environment, since the binary reads only `KLOG_*` names | Accept, as built in phase 5 | Cutover |
 | D72 and D73: accept as Go-only planned differences (a NUL byte in a title, tag or child name shows as U+FFFD in Go and nothing in PHP; a bare `--before` is a usage error in Go and no filter in artisan, which with `-n` deletes every memory, while Go's `--before -n` deletes nothing), or remove them in PHP first (strip NUL on input; validate `--before` as `Y-m-d`, which also settles D65's text case) | Accept, as built in phase 5 | Cutover |
-| D75: accept Go's converter refusals PHP lacks (a box past the file's end with vendor trailers tolerated, images over 100 MP, a `heif-dec` `Warning:` line, output checks and `prlimit` size bounds, a missing ffmpeg failing at once with no second attempt), or port them to PHP | Accept as Go-only hardening | Phase 6 |
+| D75: accept Go's converter refusals PHP lacks (a box past the file's end with vendor trailers tolerated, images over 100 MP, a `heif-dec` `Warning:` line, output checks and `prlimit` size bounds, a missing ffmpeg failing at once with no second attempt), or port them to PHP | Decided 2026-12-17: accept as Go-only hardening, as built in phase 6 | Done |
 | D76's NUL case: a NUL byte in `original_filename` was a 500 in PHP (logged at ERROR) and would be a 200 with the raw NUL in Go. Accept as a Go-only difference, map NUL to a space in both apps (as CR and LF now are), or refuse control characters at init | Decided 2026-12-16: map NUL to a space in both apps, fixed in PHP before phase 6 (D76) | Done |
 | D77 and D78: accept Go's 404 for a stored media `path` naming a folder, holding `..` or a symlink out of the media folder (PHP: 500, 500, the outside file); and decide the escaped-slash routing difference (Laravel routes the decoded path, Go the escaped one) | D77: accept, as built. D78: open; recommended fix is decoded-path dispatch in the pipeline | Cutover |
+| D79: accept that Go's converted JPEG is 4:2:0 at `KLOG_IMAGE_QUALITY` 90 or more, where ImageMagick writes 4:4:4, or change how Go writes the JPEG | Accept, as built in phase 6 | Cutover |
 | Fix-first answers for D4 (body cap), D5, D22, D30, D33, D38, D39, D41, D48 (D7, D31, D34, D40 and D42: fixed in phase 4a; D10, D21, D26, D32 and the phase 5 rows: fixed in PR 61; D2, D6, D9, D29, D74 and D76: fixed before phase 6) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |
 | PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Read 2026-12-15 (PHP 8.5 FPM): `post_max_size` 64M and `upload_max_filesize` 64M, now the defaults of `KLOG_MAX_REQUEST_SIZE` and `KLOG_UPLOAD_PART_MAX_SIZE`; `max_input_vars` unset, so 1,000 (2.5 unchanged); `max_file_uploads` 20, raised to 100 on both servers (D32, 2026-12-16); nginx `client_max_body_size` 64M. The parity target's `php -S` gets the same values with `-d`, and already runs with `max_file_uploads=100` (D32, `TestUploadLimits_MemoryFileCount`) | Done |
