@@ -22,7 +22,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_KeepsDeviceAVe
 
 	cl := tfaPending(t, a, u)
 	cl.SetCookie(auth.DeviceCookie, deviceA)
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 }
 
 // Logout is reachable from the challenge: it sits at the Auth level, below
@@ -35,7 +35,7 @@ func TestTwoFactorChallenge_TwoFactorChallenge_LogoutAccess_AllowsLogoutWithoutC
 	if id := cl.Session().UserID; id != 0 {
 		t.Errorf("still signed in as user %d", id)
 	}
-	cl.Get("/probe").RedirectsTo("/login")
+	cl.Get("/").RedirectsTo("/login")
 }
 
 // Logout and the user-active kick forget klog_remember only when the
@@ -61,7 +61,7 @@ func TestRemember_ForgottenOnlyWhenItParses(t *testing.T) {
 		{"999" + stale[strings.IndexByte(stale, '|'):], true},
 	}
 	for _, c := range cases {
-		cl := probeClient(t, a)
+		cl := client(t, a)
 		cl.ActingAs(u)
 		cl.SetCookie(auth.RememberCookie, c.value)
 		res := cl.Post("/logout", nil).RedirectsTo("/login")
@@ -70,10 +70,10 @@ func TestRemember_ForgottenOnlyWhenItParses(t *testing.T) {
 			t.Errorf("logout with %q: Set-Cookie %v, want forgotten %v", c.value, ck, c.forgotten)
 		}
 
-		kicked := probeClient(t, a)
+		kicked := client(t, a)
 		kicked.ActingAs(u, testkit.AuthEpoch(-1))
 		kicked.SetCookie(auth.RememberCookie, c.value)
-		res = kicked.Get("/probe").RedirectsTo("/login")
+		res = kicked.Get("/").RedirectsTo("/login")
 		if ck, ok := res.Cookie(auth.RememberCookie); ok != c.forgotten {
 			t.Errorf("kick with %q: Set-Cookie %v, want forgotten %v", c.value, ck, c.forgotten)
 		}

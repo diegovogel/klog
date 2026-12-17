@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 )
 
 // Errors is Laravel's MessageBag: messages per key, keys in the order their
@@ -35,12 +37,50 @@ func (e *Errors) Add(key, message string) {
 // Has reports whether key holds a message.
 func (e Errors) Has(key string) bool { return len(e.messages[key]) > 0 }
 
-// First is the first message under key, or "".
+// First is MessageBag::first: the first message under key, or, when key
+// is no key of the bag and holds a "*", the first message of the first key
+// it matches (Str::is), keys in the order they were added; else "".
 func (e Errors) First(key string) string {
 	if list := e.messages[key]; len(list) > 0 {
 		return list[0]
 	}
+	if strings.Contains(key, "*") {
+		for _, k := range e.keys {
+			if list := e.messages[k]; len(list) > 0 && strIs(key, k) {
+				return list[0]
+			}
+		}
+	}
 	return ""
+}
+
+// strIs is Str::is for one pattern: value matches when each "*" of the
+// pattern stands for any run of bytes, newlines included. Its regex has
+// the /u flag, so a value that is not valid UTF-8 matches no wildcard.
+func strIs(pattern, value string) bool {
+	if pattern == "*" || pattern == value {
+		return true
+	}
+	if !utf8.ValidString(value) {
+		return false
+	}
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return false
+	}
+	if !strings.HasPrefix(value, parts[0]) {
+		return false
+	}
+	value = value[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, p := range parts[1 : len(parts)-1] {
+		i := strings.Index(value, p)
+		if i < 0 {
+			return false
+		}
+		value = value[i+len(p):]
+	}
+	return len(value) >= len(last) && strings.HasSuffix(value, last)
 }
 
 // Get lists the messages under key.

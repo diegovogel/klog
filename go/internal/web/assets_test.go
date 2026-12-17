@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 	"github.com/diegovogel/klog/internal/web"
 	"github.com/diegovogel/klog/internal/web/assets"
@@ -200,33 +201,29 @@ func TestAssetRoute_AssetRoute_Returns404ForAPathThatIsNotAnAssetFile(t *testing
 }
 
 func TestAssetRoute_LayoutAssetTags_LinksTheVersionedStylesheetAndModuleScript(t *testing.T) {
-	a := testkit.New(t)
-	s := server(t, a)
-	for _, c := range []struct{ name, layout string }{
-		{"public layout, login page", "components/layouts/public"},
-		{"app layout, feed", "components/layouts/app"},
+	for _, c := range []struct {
+		name     string
+		signedIn bool
+		page     string
+	}{
+		{"public layout, login page", false, "/login"},
+		{"app layout, feed", true, "/"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			b, err := s.Render(c.layout, web.Page{AppName: "Klog", Locale: "en", Assets: s.Assets()})
-			if err != nil {
-				t.Fatal(err)
+			a := testkit.New(t)
+			s := server(t, a)
+			cl := testkit.NewClient(t, a, s)
+			if c.signedIn {
+				cl.ActingAs(a.CreateUser(t, "ana@example.test", store.RoleMember))
 			}
-			html := string(b)
-			for _, want := range []string{
-				`<link rel="stylesheet" href="` + s.Assets().URL("css/app.css") + `">`,
-				`<script type="module" src="` + s.Assets().URL("js/app.js") + `"></script>`,
-			} {
-				if !strings.Contains(html, want) {
-					t.Errorf("lacks %s", want)
-				}
-			}
-			if strings.Contains(html, "/build/") {
+			res := cl.Get(c.page).Status(200).
+				Contains(`<link rel="stylesheet" href="` + s.Assets().URL("css/app.css") + `">`).
+				Contains(`<script type="module" src="` + s.Assets().URL("js/app.js") + `"></script>`)
+			if strings.Contains(res.Text(), "/build/") {
 				t.Error("links /build/")
 			}
 		})
 	}
-	// The login page itself, through the route.
-	testkit.NewClient(t, a, s).Get("/login").Status(200).Contains(`<link rel="stylesheet" href="` + s.Assets().URL("css/app.css") + `">`)
 }
 
 func TestAssets_SameAsPHP(t *testing.T) {

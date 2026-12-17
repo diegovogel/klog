@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -879,6 +880,196 @@ func TestMultipart_BoundaryAsPHPFindsIt(t *testing.T) {
 			cl.Do(r).Status(200)
 			if v, _ := got.String("email"); v != c.want {
 				t.Errorf("email %q, want %q (input %v)", v, c.want, got.Keys())
+			}
+		})
+	}
+}
+
+// TestBodyBudget_JSONValuesCharged (D71): a JSON body holds the memory
+// budget for its bytes and 1 KiB for each value it parsed into, while the
+// request runs; one whose values could never fit the budget is a 500
+// before the session starts, parsed no further. Both give everything back.
+func TestBodyBudget_JSONValuesCharged(t *testing.T) {
+	const memory = 1 << 16 // 64 values
+	a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
+	var got validate.Input
+	gate := make(chan struct{})
+	srv := server(t, a, inputRow(&got, gate))
+	cl := testkit.NewClient(t, a, srv)
+	token := cl.Token()
+	post := func(body string) *http.Request {
+		r := cl.Request(http.MethodPost, "/in", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-CSRF-TOKEN", token)
+		return r
+	}
+
+	// The object, its "a" list and 10 numbers: 12 values.
+	body := `{"a":[0,1,2,3,4,5,6,7,8,9]}`
+	done := make(chan int, 1)
+	go func() { done <- cl.Do(post(body)).Code }()
+	deadline := time.Now().Add(5 * time.Second)
+	want := int64(memory - len(body) - 12*1024)
+	for {
+		if m, _ := srv.Budgets(); m == want {
+			break
+		}
+		if time.Now().After(deadline) {
+			m, _ := srv.Budgets()
+			t.Fatalf("budget free %d while the request runs, want %d", m, want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(gate)
+	if code := <-done; code != 200 {
+		t.Fatalf("status %d", code)
+	}
+
+	r := cl.Do(post(`{"a":[` + strings.Repeat("0,", 64) + `0]}`))
+	r.Status(500)
+	if r.Header.Get("Set-Cookie") != "" || r.Header.Get("X-Frame-Options") != "" {
+		t.Errorf("headers %v", r.Header)
+	}
+	if m, s := srv.Budgets(); m != memory || s != 1<<16 {
+		t.Errorf("budgets left at %d and %d", m, s)
+	}
+}
+
+// TestBodyBudget_ParseReservation: a urlencoded or JSON body reserves its
+// parse before it parses: twice its bytes for the string copy and the
+// parsed strings, and for JSON 1 KiB per place a value can start (D71),
+// so a long string reserves two values, not the whole budget. After the
+// parse it holds its bytes and, for JSON, its counted values.
+func TestBodyBudget_ParseReservation(t *testing.T) {
+	const memory = 1 << 16
+	long := strings.Repeat("x", 4000)
+	for _, c := range []struct {
+		name, contentType string
+		body              func(token string) string
+		values            int
+	}{
+		{"json", "application/json", func(string) string { return `{"a":"` + long + `"}` }, 2},
+		{"form", "application/x-www-form-urlencoded", func(token string) string { return "_token=" + url.QueryEscape(token) + "&a=" + long }, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
+			var got validate.Input
+			gate := make(chan struct{})
+			srv := server(t, a, inputRow(&got, gate))
+			var before []int64
+			srv.SetBeforeBodyParse(func() {
+				m, _ := srv.Budgets()
+				before = append(before, m)
+			})
+			cl := testkit.NewClient(t, a, srv)
+			token := cl.Token()
+			body := c.body(token)
+			r := cl.Request(http.MethodPost, "/in", strings.NewReader(body))
+			r.Header.Set("Content-Type", c.contentType)
+			r.Header.Set("X-CSRF-TOKEN", token)
+			done := make(chan int, 1)
+			go func() { done <- cl.Do(r).Code }()
+			after := int64(memory - len(body) - c.values*1024)
+			deadline := time.Now().Add(5 * time.Second)
+			for m, _ := srv.Budgets(); m != after; m, _ = srv.Budgets() {
+				if time.Now().After(deadline) {
+					t.Fatalf("budget free %d while the handler runs, want %d", m, after)
+				}
+				time.Sleep(time.Millisecond)
+			}
+			close(gate)
+			if code := <-done; code != 200 {
+				t.Fatalf("status %d", code)
+			}
+			if want := int64(memory - 3*len(body) - c.values*1024); len(before) != 1 || before[0] != want {
+				t.Errorf("budget free before the parse %v, want [%d]", before, want)
+			}
+			if v, _ := got.String("a"); len(v) != 4000 {
+				t.Errorf("a has %d bytes", len(v))
+			}
+			if m, s := srv.Budgets(); m != memory || s != 1<<16 {
+				t.Errorf("budgets left at %d and %d", m, s)
+			}
+		})
+	}
+}
+
+// TestBodyBudget_JSONReservedBeforeParse (D71): a JSON body reserves the
+// most its values could cost (1 KiB per place a value can start, at most the whole budget)
+// before it parses, so a body waiting for budget has built no parsed tree;
+// once granted it parses and gives back what its values do not cost. The
+// login form, read before any session or gate, waits the same way.
+func TestBodyBudget_JSONReservedBeforeParse(t *testing.T) {
+	const memory = 1 << 16 // 64 values
+	for _, c := range []struct{ name, path string }{
+		{"a public row", "/in"},
+		{"the login form", "/login"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
+			var got validate.Input
+			gate := make(chan struct{})
+			srv := server(t, a, inputRow(&got, gate))
+			var parsed atomic.Int32
+			srv.SetBeforeBodyParse(func() { parsed.Add(1) })
+			cl := testkit.NewClient(t, a, srv)
+			token := cl.Token()
+			post := func(path, body string) *http.Request {
+				r := cl.Request(http.MethodPost, path, strings.NewReader(body))
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("X-CSRF-TOKEN", token)
+				return r
+			}
+			list := func(key string, n int) string {
+				items := make([]string, n)
+				for i := range items {
+					items[i] = "0"
+				}
+				return `{"` + key + `":[` + strings.Join(items, ",") + `]}`
+			}
+
+			// The first holds its bytes and 42 values (the object, the list,
+			// 40 numbers) inside its handler.
+			first := list("a", 40)
+			firstDone := make(chan int, 1)
+			go func() { firstDone <- cl.Do(post("/in", first)).Code }()
+			deadline := time.Now().Add(5 * time.Second)
+			for m, _ := srv.Budgets(); m != int64(memory-len(first)-42*1024); m, _ = srv.Budgets() {
+				if time.Now().After(deadline) {
+					t.Fatalf("budget free %d while the first request runs", m)
+				}
+				time.Sleep(time.Millisecond)
+			}
+
+			// The second could cost more than is free, so it waits, unparsed.
+			second := list("email", 30)
+			secondDone := make(chan int, 1)
+			go func() { secondDone <- cl.Do(post(c.path, second)).Code }()
+			for srv.BudgetWaiters() != 1 {
+				if time.Now().After(deadline) {
+					t.Fatal("the second request never waited for budget")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if n := parsed.Load(); n != 1 {
+				t.Fatalf("%d JSON bodies parsed while the second waits, want 1", n)
+			}
+
+			close(gate)
+			if code := <-firstDone; code != 200 {
+				t.Fatalf("first status %d", code)
+			}
+			if code := <-secondDone; code >= 500 {
+				t.Fatalf("second status %d", code)
+			}
+			if n := parsed.Load(); n != 2 {
+				t.Errorf("%d JSON bodies parsed, want 2", n)
+			}
+			if c.path == "/in" && !slices.Contains(got.Keys(), "email") {
+				t.Errorf("second input %v", got.Keys())
+			}
+			if m, s := srv.Budgets(); m != memory || s != 1<<16 {
+				t.Errorf("budgets left at %d and %d", m, s)
 			}
 		})
 	}

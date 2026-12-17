@@ -69,8 +69,9 @@ func TestDemoMode_OneClickDemoLogin_ShowsTheOneClickPanelOnceTheDemoAccountExist
 func TestDemoLogin_RedirectsIntended(t *testing.T) {
 	a := testkit.New(t, testkit.WithDemo())
 	a.CreateUser(t, a.Config.Demo.Email, store.RoleAdmin)
-	cl := probeClient(t, a)
-	cl.Get("/probe").RedirectsTo("/login")
-	cl.Post("/demo/login", nil).RedirectsTo("/probe")
-	cl.Get("/probe").Status(200)
+	cl := client(t, a)
+	// A query string keeps the intended URL apart from the "/" default.
+	cl.Get("/?x=1").RedirectsTo("/login")
+	cl.Post("/demo/login", nil).RedirectsTo("/?x=1")
+	cl.Get("/?x=1").Status(200)
 }

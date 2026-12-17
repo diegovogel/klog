@@ -17,13 +17,14 @@ import (
 // which the Go app seals with its own key (secret.Box, "k1:") instead of
 // Laravel's encrypter.
 type goWriter struct {
-	sql *phpWriter // the sqlite3 runner and INSERT builder only
+	sql *phpWriter // the sqlite3 runner, the INSERT builder and CreateMemory
 	box *secret.Box
 }
 
 // newGoWriter writes to the Go database at dbPath, sealing with the Go
-// app's KLOG_SECRET (standard base64 of 32 bytes).
-func newGoWriter(dbPath, klogSecret string) (*goWriter, error) {
+// app's KLOG_SECRET (standard base64 of 32 bytes). repo is the PHP
+// checkout whose code checks a memory fixture's values (phpWriter.appView).
+func newGoWriter(dbPath, klogSecret, repo string) (*goWriter, error) {
 	key, err := secret.ParseKey(secret.New(klogSecret))
 	if err != nil {
 		return nil, fmt.Errorf("the Go fixture writer's KLOG_SECRET: %w", err)
@@ -32,7 +33,7 @@ func newGoWriter(dbPath, klogSecret string) (*goWriter, error) {
 	if err != nil {
 		return nil, err
 	}
-	run, err := newPHPWriter(dbPath, "", "")
+	run, err := newPHPWriter(dbPath, "", repo)
 	if err != nil {
 		return nil, err
 	}
@@ -45,9 +46,12 @@ func (w *goWriter) Exec(sql string) (string, error) { return w.sql.Exec(sql) }
 // Rows runs a query and returns its rows as column maps.
 func (w *goWriter) Rows(query string) ([]map[string]any, error) { return w.sql.Rows(query) }
 
-// CreateMemory waits for phase 5: the memory create form decides what a
-// fixture may hold.
-func (w *goWriter) CreateMemory(Memory) (int64, error) { return 0, ErrGoMemoryFixtures }
+// CreateMemory writes the rows phpWriter writes. The memory tables, their
+// search index row included, have the same shape and the same stored values
+// on both targets (TestGoWriter_WritesMemories checks the Go app reads them
+// as its own), and the values are still checked by the PHP app's code, which
+// the Go form matches (TestMemories_FixtureWriterMatchesForm).
+func (w *goWriter) CreateMemory(m Memory) (int64, error) { return w.sql.CreateMemory(m) }
 
 // CreateUser inserts a user and returns its id. The row is the one
 // phpWriter writes, with the same PHP $2y$ hash (Go verifies it as is);

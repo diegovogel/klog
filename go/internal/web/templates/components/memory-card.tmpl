@@ -1,0 +1,110 @@
+<article class="memory-card">
+    <header class="memory-card__header">
+        <h1 class="memory-card__title">{{.Title}}</h1>
+
+        <span class="memory-card__types">
+            {{.Types}}
+        </span>
+    </header>
+
+    {{- if .HasContent}}
+        <div class="memory-card__text">{{.Content.Template}}</div>
+    {{- end}}
+
+    {{- range .Clippings}}
+        <div class="memory-card__clipping">
+            {{.Link.Template}}
+
+            {{- if .ScreenshotURL}}
+                <button type="button" class="memory-card__clipping-screenshot-btn" onclick="const d=this.nextElementSibling;d.showModal();document.body.classList.add('scroll-disabled')">
+                    <img src="{{.ScreenshotURL}}"
+                         alt="A screenshot of the URL"
+                         class="memory-card__clipping-thumbnail">
+                </button>
+                <dialog class="clipping-screenshot-dialog" onclick="if(event.target===this)this.close()" onclose="document.body.classList.remove('scroll-disabled')">
+                    <button type="button" class="clipping-screenshot-dialog__close" onclick="this.closest('dialog').close()">Close</button>
+                    <div class="clipping-screenshot-dialog__body">
+                        <img src="{{.ScreenshotURL}}"
+                             alt="A screenshot of the URL">
+                    </div>
+                </dialog>
+            {{- end}}
+
+            {{- if .HasContent}}
+                <button type="button" class="memory-card__clipping-archived-btn" onclick="this.nextElementSibling.showModal()">Archived text</button>
+                <dialog class="clipping-content-dialog">
+                    <header class="clipping-content-dialog__header">
+                        <h2>{{.DialogTitle}}</h2>
+                        <button type="button" onclick="this.closest('dialog').close()">Close</button>
+                    </header>
+                    <div class="clipping-content-dialog__body">{{.Content.Template}}</div>
+                </dialog>
+            {{- end}}
+        </div>
+    {{- end}}
+
+    {{- if .Audio}}
+        <div class="memory-card__audio-clips">
+            {{- range .Audio}}
+                <audio controls>
+                    <source src="{{.URL}}" type="{{.MimeType}}">
+                    Your browser does not support the audio element.
+                </audio>
+            {{- end}}
+        </div>
+    {{- end}}
+
+    {{- if .Images}}
+        <div class="memory-card__images">
+            {{- range .Images}}
+                {{- if .Processing}}
+                    <div class="memory-card__media-processing">Processing image…</div>
+                {{- else if .Failed}}
+                    <div class="memory-card__media-failed">Image processing failed</div>
+                {{- else}}
+                    <img src="{{.URL}}">
+                {{- end}}
+            {{- end}}
+        </div>
+    {{- end}}
+
+    {{- if .Videos}}
+        <div class="memory-card__videos">
+            {{- range .Videos}}
+                {{- if .Processing}}
+                    <div class="memory-card__media-processing">Processing video…</div>
+                {{- else if .Failed}}
+                    <div class="memory-card__media-failed">Video processing failed</div>
+                {{- else}}
+                    <video src="{{.URL}}"
+                           controls>Your browser does not support the video element.
+                    </video>
+                {{- end}}
+            {{- end}}
+        </div>
+    {{- end}}
+
+    <footer class="memory-card__footer">
+        <div class="memory-card__footer-left">
+            <time datetime="{{.DateISO}}">{{.DateHuman}}</time>
+            {{- if .ShowAuthor}}
+                <span class="memory-card__footer-pipe">|</span>
+                <span class="memory-card__author">by {{.Author}}</span>
+            {{- end}}
+            {{- if .Children}}
+                <span class="memory-card__footer-pipe">|</span>
+                {{- range .Children}}
+                    <span class="memory-card__child-label">{{.}}</span>
+                {{- end}}
+            {{- end}}
+        </div>
+        <form method="POST" action="{{route "memories.destroy" .ID}}" data-confirm-delete>
+            <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+            <input type="hidden" name="_method" value="DELETE">
+            <button type="submit" class="memory-card__delete-btn">Delete</button>
+        </form>
+        {{- if .HasTags}}
+            <div class="memory-card__tags">Tags: {{.Tags}}</div>
+        {{- end}}
+    </footer>
+</article>

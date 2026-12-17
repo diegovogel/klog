@@ -14,6 +14,7 @@ import (
 	"math/rand/v2"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,6 +68,8 @@ type App struct {
 	// cost is the bcrypt cost of the app's auth service and of the
 	// password hashes CreateUser writes.
 	cost int
+	// fixtures numbers the authors and media the memory fixtures make.
+	fixtures atomic.Int64
 }
 
 // DefaultBcryptCost is the bcrypt cost tests run at (architecture 5.6:
@@ -156,11 +159,15 @@ func New(t testing.TB, opts ...Option) *App {
 	// Registered first, so it runs last: after the test's own cleanups
 	// and the close.
 	t.Cleanup(func() { ta.scanLogs(t) })
+	forgetAtEnd(t)
 	t.Cleanup(func() {
 		if err := a.Close(context.Background()); err != nil {
 			t.Errorf("testkit: closing the app: %v", err)
 		}
 	})
+	// Registered after the close, so it runs before it, and after the
+	// test's own cleanups (architecture 4.5).
+	t.Cleanup(func() { ta.checkSearchIndex(t) })
 	return ta
 }
 

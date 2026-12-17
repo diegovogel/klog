@@ -198,9 +198,7 @@ func signInOnTheWeb(t *testing.T, a *testkit.App, email, pw string) *testkit.Cli
 	t.Helper()
 	cl := a.Client(t)
 	cl.Post("/login", url.Values{"email": {email}, "password": {pw}}).RedirectsTo("/")
-	// A signed-in user without 2FA is sent home from the challenge page; a
-	// guest or a killed session goes to /login.
-	cl.Get("/two-factor/challenge").RedirectsTo("/")
+	cl.Get("/").Status(200)
 	return cl
 }
 
@@ -225,8 +223,8 @@ func TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndR
 		`SELECT count(*) FROM two_factor_remembered_devices WHERE user_id = ?`, u.ID).Scan(&devices); err != nil || devices != 0 {
 		t.Errorf("%d remembered devices (%v)", devices, err)
 	}
-	device.Get("/two-factor/challenge").RedirectsTo("/login")
-	device.Get("/two-factor/challenge").RedirectsTo("/login") // a guest now
+	device.Get("/").RedirectsTo("/login")
+	device.Get("/").RedirectsTo("/login") // a guest now
 }
 
 func TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset(t *testing.T) {
@@ -236,14 +234,14 @@ func TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset
 
 	before := a.Client(t)
 	before.SetCookie(auth.RememberCookie, recaller)
-	before.Get("/two-factor/challenge").RedirectsTo("/") // the cookie signs in
+	before.Get("/").Status(200) // the cookie signs in
 
 	code, out, errOut := userRun(t, a, answers("jane@example.com", "new-secret-1234", "new-secret-1234"), "reset-password")
 	wantRun(t, code, out, errOut, 0, "Password updated for jane@example.com.")
 
 	after := a.Client(t)
 	after.SetCookie(auth.RememberCookie, recaller)
-	after.Get("/two-factor/challenge").RedirectsTo("/login")
+	after.Get("/").RedirectsTo("/login")
 }
 
 // The answers are lines trimmed as PHP's trim() trims; a role is also
@@ -434,4 +432,21 @@ func TestPrompter_CancelEndsTheRead(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the prompt kept waiting after the cancel")
 	}
+}
+
+// TestUserCommands_MessagesGoThroughTheFormatter: $this->info and
+// $this->error print through Symfony's formatter, so a style tag in an
+// email typed on the command line is read as markup, and an unknown colour
+// ends the command with the formatter's exception, as in PHP.
+func TestUserCommands_MessagesGoThroughTheFormatter(t *testing.T) {
+	a := testkit.New(t)
+	a.CreateUser(t, "jane@example.com", store.RoleAdmin)
+	code, out, errOut := userRun(t, a, "", "change-role", "<fg=red>nobody@example.com</>", "admin")
+	wantRun(t, code, out, errOut, 1, "No user found with email nobody@example.com.")
+	code, out, errOut = userRun(t, a, "", "change-role", "<fg=nope>x@example.com", "admin")
+	wantRun(t, code, out, errOut, 1, `Invalid "nope" color; expected one of (black, red, green, yellow, blue, magenta, cyan, white, default, gray, bright-red, bright-green, bright-yellow, bright-blue, bright-magenta, bright-cyan, bright-white).`)
+	code, out, errOut = userRun(t, a, "", "change-role", "jane@example.com", "<info>wizard")
+	wantRun(t, code, out, errOut, 1, "Invalid role 'wizard'. Valid roles: admin, member.")
+	code, out, errOut = userRun(t, a, answers("Max", "max@example.com", "secret123", "secret123", ""), "create")
+	wantRun(t, code, out, errOut, 0, "User max@example.com created.")
 }

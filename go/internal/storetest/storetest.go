@@ -446,14 +446,21 @@ func kv(t *testing.T, drv sqlite.Driver) {
 func searchTokenizer(t *testing.T, drv sqlite.Driver) {
 	db := Open(t, drv)
 	ctx := context.Background()
+	var memoryID int64
 	write(t, db, func(tx *store.Tx) error {
-		return store.ImportSearchRow(ctx, tx, store.SearchRow{MemoryID: 7, Title: store.NewText("Café dishes Nguyễn"), Content: store.NewText("birthday")})
+		user, err := store.InsertUser(ctx, tx, store.NewUserRow{Name: "Ana", Email: "ana@example.test", Password: "x"}, Now)
+		if err != nil {
+			return err
+		}
+		memoryID, err = store.CreateMemory(ctx, tx, store.NewMemory{UserID: user, Title: store.NewText("Café dishes Nguyễn"),
+			Content: store.NewText("birthday"), MemoryDate: store.NewText("2026-01-14 00:00:00")}, Now)
+		return err
 	})
 	// "Nguyễn" carries two marks on one letter; remove_diacritics 1 keeps
 	// such a letter, 2 folds it as PHP's index does.
 	for _, q := range []string{"cafe", "CAFÉ", "dish", "birth*", "nguyen"} {
 		var id int64
-		if err := db.Read().QueryRowContext(ctx, `SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?`, q).Scan(&id); err != nil || id != 7 {
+		if err := db.Read().QueryRowContext(ctx, `SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?`, q).Scan(&id); err != nil || id != memoryID {
 			t.Errorf("MATCH %q: id %d, %v", q, id, err)
 		}
 	}

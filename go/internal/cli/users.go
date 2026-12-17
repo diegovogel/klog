@@ -50,19 +50,31 @@ func runUser(ctx context.Context, env *environment, args []string) error {
 	return err
 }
 
-// userCommand runs one user subcommand against an open app.
+// userCommand runs one user subcommand against an open app. Its messages
+// ($this->info) and refusals ($this->error) go through Symfony's formatter
+// (consoleFormatter), as in PHP, so markup in an email typed on the command
+// line is read as markup there too.
 func userCommand(ctx context.Context, a *app.App, stdio IO, name string, operands []string) error {
 	p := newPrompter(ctx, stdio)
+	out := &consoleWriter{w: stdio.Out, f: &consoleFormatter{env: stdio.Env}}
 	var err error
 	switch name {
 	case "create":
-		err = userCreate(ctx, a, p)
+		err = userCreate(ctx, a, p, out)
 	case "reset-password":
-		err = userResetPassword(ctx, a, p)
+		err = userResetPassword(ctx, a, p, out)
 	case "change-role":
-		err = userChangeRole(ctx, a, stdio.Out, operands[0], operands[1])
+		err = userChangeRole(ctx, a, out, operands[0], operands[1])
 	default:
 		return errUsage
+	}
+	var refusal errorLine
+	if errors.As(err, &refusal) {
+		line, ferr := out.f.format("<error>" + string(refusal) + "</error>")
+		if ferr != nil {
+			return ferr
+		}
+		return printed(line)
 	}
 	// What the hashed cast and the INSERT throw in PHP (Laravel's
 	// "Bcrypt hashing not supported.", "Could not verify the hashed value's
@@ -84,10 +96,16 @@ type printed string
 
 func (f printed) Error() string { return string(f) }
 
+// errorLine is a refusal PHP writes with $this->error: printed as it is
+// once the formatter has read it.
+type errorLine string
+
+func (e errorLine) Error() string { return string(e) }
+
 // userCreate is CreateUserCommand: name, then the email (required, email,
 // unique:users,email; the first message ends the command), then the
 // password twice, then the role (member by default).
-func userCreate(ctx context.Context, a *app.App, p *prompter) error {
+func userCreate(ctx context.Context, a *app.App, p *prompter, out *consoleWriter) error {
 	name, err := p.ask("Name")
 	if err != nil {
 		return err
@@ -98,7 +116,7 @@ func userCreate(ctx context.Context, a *app.App, p *prompter) error {
 	}
 	if msg, err := createEmailError(ctx, a.Store, email); err != nil || msg != "" {
 		if err == nil {
-			err = printed(msg)
+			err = errorLine(msg)
 		}
 		return err
 	}
@@ -115,8 +133,7 @@ func userCreate(ctx context.Context, a *app.App, p *prompter) error {
 	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Name: name, Email: email, Password: password, Role: store.UserRole(role)}); err != nil {
 		return err
 	}
-	fmt.Fprintf(p.out, "User %s created.\n", email)
-	return nil
+	return out.writeln("<info>User " + email + " created.</info>")
 }
 
 // createEmailError is the first message of CreateUserCommand's email rules,
@@ -145,7 +162,7 @@ func createEmailError(ctx context.Context, db *store.DB, email string) (string, 
 // userResetPassword is ResetPasswordCommand: the email (an unknown one ends
 // the command before any password is asked), the new password twice, then
 // User::changePassword with no session to keep.
-func userResetPassword(ctx context.Context, a *app.App, p *prompter) error {
+func userResetPassword(ctx context.Context, a *app.App, p *prompter, out *consoleWriter) error {
 	email, err := p.ask("Email")
 	if err != nil {
 		return err
@@ -167,34 +184,31 @@ func userResetPassword(ctx context.Context, a *app.App, p *prompter) error {
 	if err := a.Auth.ResetPassword(ctx, u.ID, password); err != nil {
 		return err
 	}
-	fmt.Fprintf(p.out, "Password updated for %s.\n", email)
-	return nil
+	return out.writeln("<info>Password updated for " + email + ".</info>")
 }
 
 // userChangeRole is ChangeUserRoleCommand, in its order: the role, the
 // user, the same role (exit 0, checked before the Write as PHP does), then
 // auth.ChangeRole with the last-admin guard.
-func userChangeRole(ctx context.Context, a *app.App, out io.Writer, email, roleValue string) error {
+func userChangeRole(ctx context.Context, a *app.App, out *consoleWriter, email, roleValue string) error {
 	role, err := store.ParseUserRole(roleValue)
 	if err != nil {
-		return printed(fmt.Sprintf("Invalid role '%s'. Valid roles: %s, %s.", roleValue, store.RoleAdmin, store.RoleMember))
+		return errorLine(fmt.Sprintf("Invalid role '%s'. Valid roles: %s, %s.", roleValue, store.RoleAdmin, store.RoleMember))
 	}
 	u, err := userByEmailOrFail(ctx, a, email)
 	if err != nil {
 		return err
 	}
 	if u.Role == role {
-		fmt.Fprintf(out, "%s already has role %s.\n", email, role)
-		return nil
+		return out.writeln("<info>" + email + " already has role " + string(role) + ".</info>")
 	}
 	if _, err := a.Auth.ChangeRole(ctx, u.ID, role); err != nil {
 		if errors.Is(err, auth.ErrLastAdmin) {
-			return printed(err.Error())
+			return errorLine(err.Error())
 		}
 		return err
 	}
-	fmt.Fprintf(out, "Role for %s changed to %s.\n", email, role)
-	return nil
+	return out.writeln("<info>Role for " + email + " changed to " + string(role) + ".</info>")
 }
 
 // userByEmailOrFail is the user:reset-password and user:change-role lookup:
@@ -205,7 +219,7 @@ func userByEmailOrFail(ctx context.Context, a *app.App, email string) (store.Use
 		return store.User{}, err
 	}
 	if !ok {
-		return store.User{}, printed("No user found with email " + email + ".")
+		return store.User{}, errorLine("No user found with email " + email + ".")
 	}
 	return u, nil
 }

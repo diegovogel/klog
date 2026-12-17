@@ -1,0 +1,66 @@
+{{define "content"}}
+
+    <h1 class="page-title">New Memory</h1>
+
+    <form method="POST"
+          action="{{route "memories.store"}}"
+          enctype="multipart/form-data"
+          class="memory-form">
+        <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+
+        {{- if .Errors.Any}}
+            <div class="alert alert--error" role="alert">
+                There were problems with some of the memory info. Please see below.
+            </div>
+        {{- end}}
+
+        <div class="form-group">
+            <label for="title" class="form-label">Title</label>
+            <input
+                id="title"
+                name="title"
+                type="text"
+                class="form-input"
+                value="{{.TitleValue}}"
+                autofocus
+            >
+            {{- if .Errors.Has "title"}}
+            <p class="form-error">{{.Errors.First "title"}}</p>
+            {{- end}}
+        </div>
+
+        <div class="form-group">
+            <label for="memory_date" class="form-label">Date</label>
+            <input
+                id="memory_date"
+                name="memory_date"
+                type="date"
+                class="form-input"
+                value="{{.DateValue}}"
+                {{if .LatestDate}} data-latest-memory-date="{{.LatestDate}}" {{end}}
+            >
+            <small id="memory-date-warning" class="form-hint" hidden>
+                Heads up! There are memories after this date, so this memory won't be at the top of the feed.
+            </small>
+            {{- if .Errors.Has "memory_date"}}
+            <p class="form-error">{{.Errors.First "memory_date"}}</p>
+            {{- end}}
+        </div>
+
+        {{template "components/rich-editor" .}}
+
+        {{template "components/media-upload" .}}
+
+        {{template "components/web-clippings" .}}
+
+        {{template "components/child-selector" .}}
+
+        {{template "components/tag-input" .}}
+
+        <div class="memory-form__submit">
+            <button type="submit" class="btn btn--primary btn--block">Save Memory</button>
+        </div>
+    </form>
+
+{{end}}
+{{- template "components/layouts/app" .}}

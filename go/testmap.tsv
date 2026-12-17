@@ -36,7 +36,7 @@ tests/Feature/AssetRouteTest.php	asset route	it keeps serving assets while the a
 tests/Feature/AssetRouteTest.php	asset route	it does not let an error be cached	go	internal/web.TestAssetRoute_AssetRoute_DoesNotLetAnErrorBeCached	
 tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a version that is not the current one	go	internal/web.TestAssetRoute_AssetRoute_Returns404ForAVersionThatIsNotTheCurrentOne	
 tests/Feature/AssetRouteTest.php	asset route	it returns 404 for a path that is not an asset file	go	internal/web.TestAssetRoute_AssetRoute_Returns404ForAPathThatIsNotAnAssetFile	
-tests/Feature/AssetRouteTest.php	layout asset tags	it links the versioned stylesheet and module script	go	internal/web.TestAssetRoute_LayoutAssetTags_LinksTheVersionedStylesheetAndModuleScript	phase 5: the app-layout case renders the layout directly; switch it to a signed-in GET / when the feed lands
+tests/Feature/AssetRouteTest.php	layout asset tags	it links the versioned stylesheet and module script	go	internal/web.TestAssetRoute_LayoutAssetTags_LinksTheVersionedStylesheetAndModuleScript	
 tests/Feature/Auth/InviteControllerTest.php	show	it renders the form for a usable invite	go	internal/web.TestInviteController_Show_RendersTheFormForAUsableInvite	
 tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an expired invite	go	internal/web.TestInviteController_Show_404sForAnExpiredInvite	
 tests/Feature/Auth/InviteControllerTest.php	show	it 404s for an already accepted invite	go	internal/web.TestInviteController_Show_404sForAnAlreadyAcceptedInvite	
@@ -59,13 +59,13 @@ tests/Feature/AuthTest.php	login	it should require email and password	go	interna
 tests/Feature/AuthTest.php	login	it should render an empty email field when the old email is an array	go	internal/web.TestAuth_Login_ShouldRenderAnEmptyEmailFieldWhenTheOldEmailIsAnArray	
 tests/Feature/AuthTest.php	login	it should throttle after 5 failed attempts	go	internal/web.TestAuth_Login_ShouldThrottleAfter5FailedAttempts	
 tests/Feature/AuthTest.php	logout	it should log out an authenticated user	go	internal/web.TestAuth_Logout_ShouldLogOutAnAuthenticatedUser	
-tests/Feature/ChildModelTest.php		it creates a child with a name	pending		5
-tests/Feature/ChildModelTest.php		it enforces unique names	pending		5
-tests/Feature/ChildModelTest.php		it finds or creates a child by name	pending		5
-tests/Feature/ChildModelTest.php		it trims whitespace when finding or creating	pending		5
-tests/Feature/ChildModelTest.php		it belongs to many memories	pending		5
-tests/Feature/ChildModelTest.php		it supports soft deletes	pending		5
-tests/Feature/ChildModelTest.php		it restores a soft deleted child when finding or creating by name	pending		5
+tests/Feature/ChildModelTest.php		it creates a child with a name	go	internal/memories.TestChildModel_CreatesAChildWithAName	
+tests/Feature/ChildModelTest.php		it enforces unique names	go	internal/memories.TestChildModel_EnforcesUniqueNames	
+tests/Feature/ChildModelTest.php		it finds or creates a child by name	go	internal/memories.TestChildModel_FindsOrCreatesAChildByName	
+tests/Feature/ChildModelTest.php		it trims whitespace when finding or creating	go	internal/memories.TestChildModel_TrimsWhitespaceWhenFindingOrCreating	
+tests/Feature/ChildModelTest.php		it belongs to many memories	go	internal/memories.TestChildModel_BelongsToManyMemories	
+tests/Feature/ChildModelTest.php		it supports soft deletes	go	internal/memories.TestChildModel_SupportsSoftDeletes	
+tests/Feature/ChildModelTest.php		it restores a soft deleted child when finding or creating by name	go	internal/memories.TestChildModel_RestoresASoftDeletedChildWhenFindingOrCreatingByName	
 tests/Feature/ChunkedUploadTest.php	chunked upload → init	it creates an upload session	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects unsupported MIME types	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → init	it strips codec parameters from MIME types	pending		6
@@ -90,13 +90,13 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancell
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	pending		6
 tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	pending		6
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	pending		5
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	pending		5
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	pending		5
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	pending		5
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	pending		5
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	pending		5
-tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it deletes every matching memory when more than a thousand match	pending		5
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	go	internal/cli.TestDeleteMemories_MemoryDelete_SoftDeletesAllMemoriesAndTheirRelations	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	go	internal/cli.TestDeleteMemories_MemoryDelete_ShowsMessageWhenNoMemoriesMatch	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	go	internal/cli.TestDeleteMemories_MemoryDelete_AsksForConfirmationInInteractiveMode	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	go	internal/cli.TestDeleteMemories_MemoryDelete_ProceedsWhenConfirmationIsAccepted	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it deletes every matching memory when more than a thousand match	go	internal/cli.TestDeleteMemories_MemoryDelete_DeletesEveryMatchingMemoryWhenMoreThanAThousandMatch	
 tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it reports when all clippings already have content	pending		8
 tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches nothing for a clipping on a private address_and logs no error	pending		8
 tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches content for clippings without it	pending		8
@@ -154,49 +154,49 @@ tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipelin
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
 tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	pending		8
 tests/Feature/CorsTest.php	CORS	it answers a preflight on api_ as any unknown path_without CORS headers	go	internal/web.TestCors_CORS_AnswersAPreflightOnApiAsAnyUnknownPathWithoutCORSHeaders	
-tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with a title	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it attributes new memories to the authenticated user	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without a title	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects a title longer than 255 characters	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores the submitted memory_date	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it defaults memory_date to today on the create form	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it requires memory_date	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects a future memory_date	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it accepts only a Y m d memory_date	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content but no title	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects content longer than 65535 characters	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it sanitizes HTML content before storing	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it renders content as HTML on the feed	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it shows the content editor on the create form	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it renders accessible rich editor attributes	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it shows the media upload on the create form	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it lists the m4a extension in the media input accept attribute	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with an m4a file detected as audio x m4a	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with an uploaded image	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores multiple media files with correct ordering	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores files in the uploads path	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects files with unsupported MIME types	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects files exceeding the maximum size	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects more than 20 files	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without media files	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it derives correct media type from video MIME	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a captured WebM video	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a captured WebM audio recording	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it shows the web clippings repeater on the create form	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with web clippings	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without clippings	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects invalid clipping URLs	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it rejects clipping URLs exceeding 2048 characters	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it strips empty clipping rows before validation	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it succeeds when all clipping rows are empty	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it shows a global error banner when validation fails	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it does not show the error banner on a fresh create form	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it renders the create form when old input has the wrong shape	pending		5
-tests/Feature/CreateMemoryTest.php	create memory	it numbers media from zero whatever the field keys	pending		5
+tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	go	internal/web.TestCreateMemory_CreateMemory_ShowsTheCreateFormToAuthenticatedUsers	
+tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	go	internal/web.TestCreateMemory_CreateMemory_RedirectsGuestsToLogin	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with a title	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithATitle	
+tests/Feature/CreateMemoryTest.php	create memory	it attributes new memories to the authenticated user	go	internal/web.TestCreateMemory_CreateMemory_AttributesNewMemoriesToTheAuthenticatedUser	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without a title	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithoutATitle	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects a title longer than 255 characters	go	internal/web.TestCreateMemory_CreateMemory_RejectsATitleLongerThan255Characters	
+tests/Feature/CreateMemoryTest.php	create memory	it stores the submitted memory_date	go	internal/web.TestCreateMemory_CreateMemory_StoresTheSubmittedMemoryDate	
+tests/Feature/CreateMemoryTest.php	create memory	it defaults memory_date to today on the create form	go	internal/web.TestCreateMemory_CreateMemory_DefaultsMemoryDateToTodayOnTheCreateForm	
+tests/Feature/CreateMemoryTest.php	create memory	it requires memory_date	go	internal/web.TestCreateMemory_CreateMemory_RequiresMemoryDate	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects a future memory_date	go	internal/web.TestCreateMemory_CreateMemory_RejectsAFutureMemoryDate	
+tests/Feature/CreateMemoryTest.php	create memory	it accepts only a Y m d memory_date	go	internal/web.TestCreateMemory_CreateMemory_AcceptsOnlyAYMDMemoryDate	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithContent	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with content but no title	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithContentButNoTitle	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects content longer than 65535 characters	go	internal/web.TestCreateMemory_CreateMemory_RejectsContentLongerThan65535Characters	
+tests/Feature/CreateMemoryTest.php	create memory	it sanitizes HTML content before storing	go	internal/web.TestCreateMemory_CreateMemory_SanitizesHTMLContentBeforeStoring	
+tests/Feature/CreateMemoryTest.php	create memory	it renders content as HTML on the feed	go	internal/web.TestCreateMemory_CreateMemory_RendersContentAsHTMLOnTheFeed	
+tests/Feature/CreateMemoryTest.php	create memory	it shows the content editor on the create form	go	internal/web.TestCreateMemory_CreateMemory_ShowsTheContentEditorOnTheCreateForm	
+tests/Feature/CreateMemoryTest.php	create memory	it renders accessible rich editor attributes	go	internal/web.TestCreateMemory_CreateMemory_RendersAccessibleRichEditorAttributes	
+tests/Feature/CreateMemoryTest.php	create memory	it shows the media upload on the create form	go	internal/web.TestCreateMemory_CreateMemory_ShowsTheMediaUploadOnTheCreateForm	
+tests/Feature/CreateMemoryTest.php	create memory	it lists the m4a extension in the media input accept attribute	go	internal/web.TestCreateMemory_CreateMemory_ListsTheM4aExtensionInTheMediaInputAcceptAttribute	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with an m4a file detected as audio x m4a	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithAnM4aFileDetectedAsAudioXM4a	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with an uploaded image	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithAnUploadedImage	
+tests/Feature/CreateMemoryTest.php	create memory	it stores multiple media files with correct ordering	go	internal/web.TestCreateMemory_CreateMemory_StoresMultipleMediaFilesWithCorrectOrdering	
+tests/Feature/CreateMemoryTest.php	create memory	it stores files in the uploads path	go	internal/web.TestCreateMemory_CreateMemory_StoresFilesInTheUploadsPath	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects files with unsupported MIME types	go	internal/web.TestCreateMemory_CreateMemory_RejectsFilesWithUnsupportedMIMETypes	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects files exceeding the maximum size	go	internal/web.TestCreateMemory_CreateMemory_RejectsFilesExceedingTheMaximumSize	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects more than 20 files	go	internal/web.TestCreateMemory_CreateMemory_RejectsMoreThan20Files	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without media files	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithoutMediaFiles	
+tests/Feature/CreateMemoryTest.php	create memory	it derives correct media type from video MIME	go	internal/web.TestCreateMemory_CreateMemory_DerivesCorrectMediaTypeFromVideoMIME	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a captured WebM video	go	internal/web.TestCreateMemory_CreateMemory_StoresACapturedWebMVideo	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a captured WebM audio recording	go	internal/web.TestCreateMemory_CreateMemory_StoresACapturedWebMAudioRecording	
+tests/Feature/CreateMemoryTest.php	create memory	it shows the web clippings repeater on the create form	go	internal/web.TestCreateMemory_CreateMemory_ShowsTheWebClippingsRepeaterOnTheCreateForm	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with web clippings	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithWebClippings	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory without clippings	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithoutClippings	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects invalid clipping URLs	go	internal/web.TestCreateMemory_CreateMemory_RejectsInvalidClippingURLs	
+tests/Feature/CreateMemoryTest.php	create memory	it rejects clipping URLs exceeding 2048 characters	go	internal/web.TestCreateMemory_CreateMemory_RejectsClippingURLsExceeding2048Characters	
+tests/Feature/CreateMemoryTest.php	create memory	it strips empty clipping rows before validation	go	internal/web.TestCreateMemory_CreateMemory_StripsEmptyClippingRowsBeforeValidation	
+tests/Feature/CreateMemoryTest.php	create memory	it succeeds when all clipping rows are empty	go	internal/web.TestCreateMemory_CreateMemory_SucceedsWhenAllClippingRowsAreEmpty	
+tests/Feature/CreateMemoryTest.php	create memory	it shows a global error banner when validation fails	go	internal/web.TestCreateMemory_CreateMemory_ShowsAGlobalErrorBannerWhenValidationFails	
+tests/Feature/CreateMemoryTest.php	create memory	it does not show the error banner on a fresh create form	go	internal/web.TestCreateMemory_CreateMemory_DoesNotShowTheErrorBannerOnAFreshCreateForm	
+tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithClippingsAndMediaTogether	
+tests/Feature/CreateMemoryTest.php	create memory	it renders the create form when old input has the wrong shape	go	internal/web.TestCreateMemory_CreateMemory_RendersTheCreateFormWhenOldInputHasTheWrongShape	
+tests/Feature/CreateMemoryTest.php	create memory	it numbers media from zero whatever the field keys	go	internal/web.TestCreateMemory_CreateMemory_NumbersMediaFromZeroWhateverTheFieldKeys	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes same origin and none	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesSameOriginAndNone	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses any other value even with a valid token	go	internal/web.TestCsrf_CSRF_SecFetchSite_RefusesAnyOtherValueEvenWithAValidToken	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes a cross site request whose Origin is exactly APP_URL	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesACrossSiteRequestWhoseOriginIsExactlyAPPURL	
@@ -338,8 +338,8 @@ tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a
 tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		6
 tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		6
 tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		6
-tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	pending		5
-tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	pending		5
+tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed	
+tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	pending		7
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	pending		6
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for processing videos	pending		6
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	pending		6
@@ -347,67 +347,67 @@ tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it 
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it renders normal img tag for complete images	pending		6
 tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	pending		8
 tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	pending		8
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows the child selector on the create form	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows existing children as options on the create form	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with existing children	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with new children	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with both existing and new children	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory without any children	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it rejects invalid child IDs	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it rejects new child names exceeding 100 characters	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it does not duplicate existing children when creating via new_children	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it displays children on the memory card	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it does not show child labels when no children are tagged	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it restores a soft deleted child when submitted as new_children	pending		5
-tests/Feature/MemoryChildTaggingTest.php	child tagging	it preserves new_children after validation failure	pending		5
-tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it soft deletes a memory and its relations	pending		5
-tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it redirects with success message	pending		5
-tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it returns 404 for non existent memory	pending		5
-tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it requires authentication	pending		5
-tests/Feature/MemoryModelTest.php		it should have many media items	pending		5
-tests/Feature/MemoryModelTest.php		it belongs to a user	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should return empty array when no content_media_or web clippings exist	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should include text when memory has content	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should include photo when memory has image media	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should include video when memory has video media	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should include audio when memory has audio media	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should include webclip when memory has web clippings	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should include multiple types when memory has content_media_and web clippings	pending		5
-tests/Feature/MemoryModelTest.php	derived types	it should not duplicate types when multiple media of same type exist	pending		5
-tests/Feature/MemoryModelTest.php		it should have many web clippings	pending		5
-tests/Feature/MemoryModelTest.php		it should have many tags	pending		5
-tests/Feature/MemoryModelTest.php	syncTagNames method	it should create new tags if they do not exist	pending		5
-tests/Feature/MemoryModelTest.php	syncTagNames method	it should associate existing tags without creating new ones	pending		5
-tests/Feature/MemoryModelTest.php	syncTagNames method	it should remove tags not included in sync list	pending		5
-tests/Feature/MemoryModelTest.php	attachTagNames method	it should create new tags if they do not exist	pending		5
-tests/Feature/MemoryModelTest.php	attachTagNames method	it should associate existing tags without creating new ones	pending		5
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it leaves no rows behind when an upload id is unknown	pending		5
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it removes directly uploaded files when a later step rolls the memory back	pending		5
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it keeps directly uploaded files when the memory is stored	pending		5
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it never runs an optimization job for a media row that was rolled back	pending		5
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it runs the optimization job only after the memory transaction commits	pending		5
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it still stores and indexes every part of a valid memory	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it shows the tag input on the create form	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it shows existing tags in the datalist	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with existing tags	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with new tags	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with both existing and new tags	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory without any tags	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects invalid tag IDs	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects soft deleted tag IDs	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects new tag names exceeding 100 characters	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it does not duplicate existing tags when creating via new_tags	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it treats tags with different casing as the same tag	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it displays tags on the memory card	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it does not show tags label when no tags exist	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it preserves new_tags after validation failure	pending		5
-tests/Feature/MemoryTaggingTest.php	memory tagging	it restores a soft deleted tag when submitted as new_tags	pending		5
-tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into the DELETE it names in a urlencoded body	go	internal/web.TestMethodOverride_MethodOverride_TurnsAPOSTIntoTheDELETEItNamesInAUrlencodedBody	phase 5: a test-only DELETE row (/mo/{id}) stands in for memories.destroy; switch to DELETE /memories/{memory} with the soft-delete assertion when it lands
-tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into PATCH or PUT	go	internal/web.TestMethodOverride_MethodOverride_TurnsAPOSTIntoPATCHOrPUT	phase 5: a test-only DELETE row (/mo/{id}) stands in for memories.destroy; switch to DELETE /memories/{memory} with the soft-delete assertion when it lands
-tests/Feature/MethodOverrideTest.php	_method override	it keeps a POST a POST for any other value	go	internal/web.TestMethodOverride_MethodOverride_KeepsAPOSTAPOSTForAnyOtherValue	phase 5: a test-only DELETE row (/mo/{id}) stands in for memories.destroy; switch to DELETE /memories/{memory} with the soft-delete assertion when it lands
-tests/Feature/MethodOverrideTest.php	_method override	it reads_ method from a JSON body	go	internal/web.TestMethodOverride_MethodOverride_ReadsMethodFromAJSONBody	phase 5: a test-only DELETE row (/mo/{id}) stands in for memories.destroy; switch to DELETE /memories/{memory} with the soft-delete assertion when it lands
-tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywhere but a string field of a urlencoded or JSON body	go	internal/web.TestMethodOverride_MethodOverride_IgnoresMethodAnywhereButAStringFieldOfAUrlencodedOrJSONBody	phase 5: a test-only DELETE row (/mo/{id}) stands in for memories.destroy; switch to DELETE /memories/{memory} with the soft-delete assertion when it lands
-tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	go	internal/web.TestMethodOverride_MethodOverride_OverridesOnlyAPOST	phase 5: a test-only DELETE row (/mo/{id}) stands in for memories.destroy; switch to DELETE /memories/{memory} with the soft-delete assertion when it lands
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows the child selector on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsTheChildSelectorOnTheCreateForm	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows existing children as options on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsExistingChildrenAsOptionsOnTheCreateForm	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with existing children	go	internal/web.TestMemoryChildTagging_ChildTagging_StoresAMemoryWithExistingChildren	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with new children	go	internal/web.TestMemoryChildTagging_ChildTagging_StoresAMemoryWithNewChildren	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with both existing and new children	go	internal/web.TestMemoryChildTagging_ChildTagging_StoresAMemoryWithBothExistingAndNewChildren	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory without any children	go	internal/web.TestMemoryChildTagging_ChildTagging_StoresAMemoryWithoutAnyChildren	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it rejects invalid child IDs	go	internal/web.TestMemoryChildTagging_ChildTagging_RejectsInvalidChildIDs	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it rejects new child names exceeding 100 characters	go	internal/web.TestMemoryChildTagging_ChildTagging_RejectsNewChildNamesExceeding100Characters	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it does not duplicate existing children when creating via new_children	go	internal/web.TestMemoryChildTagging_ChildTagging_DoesNotDuplicateExistingChildrenWhenCreatingViaNewChildren	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it displays children on the memory card	go	internal/web.TestMemoryChildTagging_ChildTagging_DisplaysChildrenOnTheMemoryCard	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it does not show child labels when no children are tagged	go	internal/web.TestMemoryChildTagging_ChildTagging_DoesNotShowChildLabelsWhenNoChildrenAreTagged	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it restores a soft deleted child when submitted as new_children	go	internal/web.TestMemoryChildTagging_ChildTagging_RestoresASoftDeletedChildWhenSubmittedAsNewChildren	
+tests/Feature/MemoryChildTaggingTest.php	child tagging	it preserves new_children after validation failure	go	internal/web.TestMemoryChildTagging_ChildTagging_PreservesNewChildrenAfterValidationFailure	
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it soft deletes a memory and its relations	go	internal/web.TestMemoryDeletion_DELETEMemoriesMemory_SoftDeletesAMemoryAndItsRelations	
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it redirects with success message	go	internal/web.TestMemoryDeletion_DELETEMemoriesMemory_RedirectsWithSuccessMessage	
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it returns 404 for non existent memory	go	internal/web.TestMemoryDeletion_DELETEMemoriesMemory_Returns404ForNonExistentMemory	
+tests/Feature/MemoryDeletionTest.php	DELETE_memories_memory 	it requires authentication	go	internal/web.TestMemoryDeletion_DELETEMemoriesMemory_RequiresAuthentication	
+tests/Feature/MemoryModelTest.php		it should have many media items	go	internal/memories.TestMemoryModel_ShouldHaveManyMediaItems	
+tests/Feature/MemoryModelTest.php		it belongs to a user	go	internal/memories.TestMemoryModel_BelongsToAUser	
+tests/Feature/MemoryModelTest.php	derived types	it should return empty array when no content_media_or web clippings exist	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldReturnEmptyArrayWhenNoContentMediaOrWebClippingsExist	
+tests/Feature/MemoryModelTest.php	derived types	it should include text when memory has content	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldIncludeTextWhenMemoryHasContent	
+tests/Feature/MemoryModelTest.php	derived types	it should include photo when memory has image media	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldIncludePhotoWhenMemoryHasImageMedia	
+tests/Feature/MemoryModelTest.php	derived types	it should include video when memory has video media	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldIncludeVideoWhenMemoryHasVideoMedia	
+tests/Feature/MemoryModelTest.php	derived types	it should include audio when memory has audio media	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldIncludeAudioWhenMemoryHasAudioMedia	
+tests/Feature/MemoryModelTest.php	derived types	it should include webclip when memory has web clippings	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldIncludeWebclipWhenMemoryHasWebClippings	
+tests/Feature/MemoryModelTest.php	derived types	it should include multiple types when memory has content_media_and web clippings	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldIncludeMultipleTypesWhenMemoryHasContentMediaAndWebClippings	
+tests/Feature/MemoryModelTest.php	derived types	it should not duplicate types when multiple media of same type exist	go	internal/memories.TestMemoryModel_DerivedTypes_ShouldNotDuplicateTypesWhenMultipleMediaOfSameTypeExist	
+tests/Feature/MemoryModelTest.php		it should have many web clippings	go	internal/memories.TestMemoryModel_ShouldHaveManyWebClippings	
+tests/Feature/MemoryModelTest.php		it should have many tags	go	internal/memories.TestMemoryModel_ShouldHaveManyTags	
+tests/Feature/MemoryModelTest.php	syncTagNames method	it should create new tags if they do not exist	go	internal/memories.TestMemoryModel_SyncTagNamesMethod_ShouldCreateNewTagsIfTheyDoNotExist	
+tests/Feature/MemoryModelTest.php	syncTagNames method	it should associate existing tags without creating new ones	go	internal/memories.TestMemoryModel_SyncTagNamesMethod_ShouldAssociateExistingTagsWithoutCreatingNewOnes	
+tests/Feature/MemoryModelTest.php	syncTagNames method	it should remove tags not included in sync list	go	internal/memories.TestMemoryModel_SyncTagNamesMethod_ShouldRemoveTagsNotIncludedInSyncList	
+tests/Feature/MemoryModelTest.php	attachTagNames method	it should create new tags if they do not exist	go	internal/memories.TestMemoryModel_AttachTagNamesMethod_ShouldCreateNewTagsIfTheyDoNotExist	
+tests/Feature/MemoryModelTest.php	attachTagNames method	it should associate existing tags without creating new ones	go	internal/memories.TestMemoryModel_AttachTagNamesMethod_ShouldAssociateExistingTagsWithoutCreatingNewOnes	
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it leaves no rows behind when an upload id is unknown	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_LeavesNoRowsBehindWhenAnUploadIdIsUnknown	
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it removes directly uploaded files when a later step rolls the memory back	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_RemovesDirectlyUploadedFilesWhenALaterStepRollsTheMemoryBack	
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it keeps directly uploaded files when the memory is stored	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_KeepsDirectlyUploadedFilesWhenTheMemoryIsStored	
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it never runs an optimization job for a media row that was rolled back	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_NeverRunsAnOptimizationJobForAMediaRowThatWasRolledBack	
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it runs the optimization job only after the memory transaction commits	pending		6
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it still stores and indexes every part of a valid memory	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_StillStoresAndIndexesEveryPartOfAValidMemory	the search page is phase 7: checks the memory's FTS row and a memories_fts MATCH (PHP's token* form) for each term the PHP test searches; may switch to GET /search then
+tests/Feature/MemoryTaggingTest.php	memory tagging	it shows the tag input on the create form	go	internal/web.TestMemoryTagging_MemoryTagging_ShowsTheTagInputOnTheCreateForm	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it shows existing tags in the datalist	go	internal/web.TestMemoryTagging_MemoryTagging_ShowsExistingTagsInTheDatalist	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with existing tags	go	internal/web.TestMemoryTagging_MemoryTagging_StoresAMemoryWithExistingTags	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with new tags	go	internal/web.TestMemoryTagging_MemoryTagging_StoresAMemoryWithNewTags	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory with both existing and new tags	go	internal/web.TestMemoryTagging_MemoryTagging_StoresAMemoryWithBothExistingAndNewTags	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it stores a memory without any tags	go	internal/web.TestMemoryTagging_MemoryTagging_StoresAMemoryWithoutAnyTags	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects invalid tag IDs	go	internal/web.TestMemoryTagging_MemoryTagging_RejectsInvalidTagIDs	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects soft deleted tag IDs	go	internal/web.TestMemoryTagging_MemoryTagging_RejectsSoftDeletedTagIDs	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it rejects new tag names exceeding 100 characters	go	internal/web.TestMemoryTagging_MemoryTagging_RejectsNewTagNamesExceeding100Characters	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it does not duplicate existing tags when creating via new_tags	go	internal/web.TestMemoryTagging_MemoryTagging_DoesNotDuplicateExistingTagsWhenCreatingViaNewTags	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it treats tags with different casing as the same tag	go	internal/web.TestMemoryTagging_MemoryTagging_TreatsTagsWithDifferentCasingAsTheSameTag	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it displays tags on the memory card	go	internal/web.TestMemoryTagging_MemoryTagging_DisplaysTagsOnTheMemoryCard	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it does not show tags label when no tags exist	go	internal/web.TestMemoryTagging_MemoryTagging_DoesNotShowTagsLabelWhenNoTagsExist	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it preserves new_tags after validation failure	go	internal/web.TestMemoryTagging_MemoryTagging_PreservesNewTagsAfterValidationFailure	
+tests/Feature/MemoryTaggingTest.php	memory tagging	it restores a soft deleted tag when submitted as new_tags	go	internal/web.TestMemoryTagging_MemoryTagging_RestoresASoftDeletedTagWhenSubmittedAsNewTags	
+tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into the DELETE it names in a urlencoded body	go	internal/web.TestMethodOverride_MethodOverride_TurnsAPOSTIntoTheDELETEItNamesInAUrlencodedBody	
+tests/Feature/MethodOverrideTest.php	_method override	it turns a POST into PATCH or PUT	go	internal/web.TestMethodOverride_MethodOverride_TurnsAPOSTIntoPATCHOrPUT	
+tests/Feature/MethodOverrideTest.php	_method override	it keeps a POST a POST for any other value	go	internal/web.TestMethodOverride_MethodOverride_KeepsAPOSTAPOSTForAnyOtherValue	
+tests/Feature/MethodOverrideTest.php	_method override	it reads_ method from a JSON body	go	internal/web.TestMethodOverride_MethodOverride_ReadsMethodFromAJSONBody	
+tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywhere but a string field of a urlencoded or JSON body	go	internal/web.TestMethodOverride_MethodOverride_IgnoresMethodAnywhereButAStringFieldOfAUrlencodedOrJSONBody	
+tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	go	internal/web.TestMethodOverride_MethodOverride_OverridesOnlyAPOST	
 tests/Feature/MethodOverrideTest.php	_method override	it answers 405 to an overridden method the route does not have	go	internal/web.TestMethodOverride_MethodOverride_Answers405ToAnOverriddenMethodTheRouteDoesNotHave	
 tests/Feature/MethodOverrideTest.php	_method override	it cannot skip the CSRF token with_ method GET	go	internal/web.TestMethodOverride_MethodOverride_CannotSkipTheCSRFTokenWithMethodGET	
 tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media does not exist	pending		6
@@ -434,7 +434,7 @@ tests/Feature/PwaTest.php	PWA manifest	it includes required manifest fields	go	i
 tests/Feature/PwaTest.php	PWA manifest	it includes all four icon entries	go	internal/web.TestPwa_PWAManifest_IncludesAllFourIconEntries	
 tests/Feature/PwaTest.php	PWA offline page	it is accessible without authentication	go	internal/web.TestPwa_PWAOfflinePage_IsAccessibleWithoutAuthentication	
 tests/Feature/PwaTest.php	PWA offline page	it includes a reload button	go	internal/web.TestPwa_PWAOfflinePage_IncludesAReloadButton	
-tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the authenticated layout	go	internal/web.TestPwa_PWAMetaTags_IncludesPWAMetaTagsInTheAuthenticatedLayout	phase 5: renders the app layout directly; switch to a signed-in GET / when the feed lands
+tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the authenticated layout	go	internal/web.TestPwa_PWAMetaTags_IncludesPWAMetaTagsInTheAuthenticatedLayout	
 tests/Feature/PwaTest.php	PWA meta tags	it includes PWA meta tags in the public layout	go	internal/web.TestPwa_PWAMetaTags_IncludesPWAMetaTagsInThePublicLayout	
 tests/Feature/PwaTest.php	PWA static assets	it serves the service worker file	go	internal/web.TestPwa_PWAStaticAssets_ServesTheServiceWorkerFile	
 tests/Feature/PwaTest.php	PWA static assets	it serves favicon svg	go	internal/web.TestPwa_PWAStaticAssets_ServesFaviconSvg	
@@ -510,7 +510,7 @@ tests/Feature/SearchServiceTest.php	filters without query	it filters by type web
 tests/Feature/SearchServiceTest.php	filters without query	it combines type filters with OR logic	pending		7
 tests/Feature/SearchServiceTest.php	query combined with filters	it intersects fts match with eloquent filters	pending		7
 tests/Feature/SearchServiceTest.php	pagination	it paginates results	pending		7
-tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on all responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnAllResponses	phase 5: requests /offline and a 404 signed in; add the signed-in GET / when the feed lands
+tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on all responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnAllResponses	also checks /offline and a 404, signed in
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on guest responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnGuestResponses	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXFrameOptionsDENY	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Referrer Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsReferrerPolicy	
@@ -534,7 +534,7 @@ tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates w
 tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	pending		10
 tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	pending		10
 tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a revocation races the login_so the session dies at its next request	go	internal/web.TestSessionEpoch_Login_KeepsTheCheckedRowEpochWhenARevocationRacesTheLoginSoTheSessionDiesAtItsNextRequest	
-tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated	
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowItAuthenticated	
 tests/Feature/SessionEpochTest.php	revocation	it increments the epoch in the same update that writes session_invalidated_at	go	internal/auth.TestSessionEpoch_Revocation_IncrementsTheEpochInTheSameUpdateThatWritesSessionInvalidatedAt	
 tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after a password change	pending		9
@@ -542,8 +542,8 @@ tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive 
 tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	pending		9
 tests/Feature/SessionEpochTest.php	revocation	it kills every session of a deactivated user_even one created in the same second	go	internal/web.TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreatedInTheSameSecond	
 tests/Feature/SessionEpochTest.php	revocation	it keeps the acting device remember cookie working after a logged out device makes a request	pending		9
-tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	go	internal/cli.TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndRememberedDevices	phase 5: GET /two-factor/challenge stands in for GET /; switch to GET / when the feed lands
-tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	go	internal/cli.TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset	phase 5: GET /two-factor/challenge stands in for GET /; switch to GET / when the feed lands
+tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	go	internal/cli.TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndRememberedDevices	
+tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	go	internal/cli.TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset	
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	pending		9
 tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	pending		9
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	pending		9
@@ -561,7 +561,7 @@ tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it saves a new 
 tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it does not retroactively change existing remembered devices	pending		9
 tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it rejects out of range values	pending		9
 tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php		it cycles the remember_token on deactivate_killing legacy remember me cookies	go	internal/auth.TestDeactivateCyclesRememberToken_CyclesTheRememberTokenOnDeactivateKillingLegacyRememberMeCookies	
-tests/Feature/Settings/DeactivationEnforcementTest.php		it logs out an already authenticated user once they are deactivated	go	internal/web.TestDeactivationEnforcement_LogsOutAnAlreadyAuthenticatedUserOnceTheyAreDeactivated	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/Settings/DeactivationEnforcementTest.php		it logs out an already authenticated user once they are deactivated	go	internal/web.TestDeactivationEnforcement_LogsOutAnAlreadyAuthenticatedUserOnceTheyAreDeactivated	
 tests/Feature/Settings/DeactivationEnforcementTest.php		it rejects accepting an invite when the underlying user has been deactivated	go	internal/web.TestDeactivationEnforcement_RejectsAcceptingAnInviteWhenTheUnderlyingUserHasBeenDeactivated	
 tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessions for the deactivated user when using the database session driver	go	internal/auth.TestDeactivationEnforcement_ClearsDatabaseSessionsForTheDeactivatedUserWhenUsingTheDatabaseSessionDriver	
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	pending		9
@@ -596,7 +596,7 @@ tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it allows demoting 
 tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks demoting the last active admin	pending		9
 tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	dropped		auth.created_at fallback, D40 and architecture 14
-tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	go	internal/web.TestSameSecondLoginAfterInvalidation_DoesNotKickAFreshLoginThatLandsInTheSameSecondAsAPriorInvalidation	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	go	internal/web.TestSameSecondLoginAfterInvalidation_DoesNotKickAFreshLoginThatLandsInTheSameSecondAsAPriorInvalidation	
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		8
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	pending		8
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		8
@@ -651,45 +651,45 @@ tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it reactiva
 tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers POST_PUT and OPTIONS on_storage x like any other unknown path	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_AnswersPOSTPUTAndOPTIONSOnStorageXLikeAnyOtherUnknownPath	
 tests/Feature/StorageRoutesTest.php	local disk serve routes	it does not register the framework storage routes	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_DoesNotRegisterTheFrameworkStorageRoutes	
 tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers GET_storage x like any other unknown path	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_AnswersGETStorageXLikeAnyOtherUnknownPath	
-tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts https clipping URLs	pending		5
-tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	pending		5
-tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	pending		5
-tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects data_clipping URLs	pending		5
-tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects scalar clippings and uploads with a validation message	pending		5
-tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it stores the memory when list fields are sent empty	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts the shapes the memory writers produce	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for memories	it rejects anything else	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts everything the sanitizer writes	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts the shapes the extractor produces	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it rejects anything else	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts everything the extractor writes	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it has the writers keep only the name of an end tag	pending		5
-tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it never accepts content that swallows the markup after it	pending		5
-tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that passes the check as HTML	pending		5
-tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that fails the check escaped and logs the memory id	pending		5
-tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	pending		5
-tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that passes the check as HTML	pending		5
-tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that fails the check escaped and logs the clipping id	pending		5
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts https clipping URLs	go	internal/web.TestStoreMemoryRequest_StoreMemoryRequestValidation_AcceptsHttpsClippingURLs	
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it accepts http clipping URLs	go	internal/web.TestStoreMemoryRequest_StoreMemoryRequestValidation_AcceptsHttpClippingURLs	
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects javascript_clipping URLs	go	internal/web.TestStoreMemoryRequest_StoreMemoryRequestValidation_RejectsJavascriptClippingURLs	
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects data_clipping URLs	go	internal/web.TestStoreMemoryRequest_StoreMemoryRequestValidation_RejectsDataClippingURLs	
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it rejects scalar clippings and uploads with a validation message	go	internal/web.TestStoreMemoryRequest_StoreMemoryRequestValidation_RejectsScalarClippingsAndUploadsWithAValidationMessage	
+tests/Feature/StoreMemoryRequestTest.php	StoreMemoryRequest validation	it stores the memory when list fields are sent empty	go	internal/web.TestStoreMemoryRequest_StoreMemoryRequestValidation_StoresTheMemoryWhenListFieldsAreSentEmpty	
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts the shapes the memory writers produce	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckForMemories_AcceptsTheShapesTheMemoryWritersProduce	
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it rejects anything else	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckForMemories_RejectsAnythingElse	
+tests/Feature/StoredContentCheckTest.php	stored content check for memories	it accepts everything the sanitizer writes	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckForMemories_AcceptsEverythingTheSanitizerWrites	
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts the shapes the extractor produces	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckForWebClippings_AcceptsTheShapesTheExtractorProduces	
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it rejects anything else	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckForWebClippings_RejectsAnythingElse	
+tests/Feature/StoredContentCheckTest.php	stored content check for web clippings	it accepts everything the extractor writes	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckForWebClippings_AcceptsEverythingTheExtractorWrites	
+tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it has the writers keep only the name of an end tag	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckAgainstABrowser_HasTheWritersKeepOnlyTheNameOfAnEndTag	
+tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it never accepts content that swallows the markup after it	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckAgainstABrowser_NeverAcceptsContentThatSwallowsTheMarkupAfterIt	
+tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that passes the check as HTML	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsMemoryContentThatPassesTheCheckAsHTML	
+tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that fails the check escaped and logs the memory id	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsMemoryContentThatFailsTheCheckEscapedAndLogsTheMemoryId	
+tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	pending		7
+tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that passes the check as HTML	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsClippingContentThatPassesTheCheckAsHTML	
+tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that fails the check escaped and logs the clipping id	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsClippingContentThatFailsTheCheckEscapedAndLogsTheClippingId	
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it leaves clean and empty clipping content alone	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)
-tests/Feature/TagModelTest.php		it should be tied to many memories	pending		5
-tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when POST_memories restores it from new_tags	pending		5
-tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when findOrCreateByName restores it	pending		5
-tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when the tag is restored directly	pending		5
-tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it rolls back the restore and the reindex with the caller s transaction	pending		5
-tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex trashed memories	pending		5
-tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex other memories when the tag was never trashed	pending		5
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsUsersWithout2faToAccessProtectedRoutes	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWhenSessionHasTwoFactorConfirmed	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access with a valid remember cookie	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWithAValidRememberCookie	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects with an invalid remember cookie	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsWithAnInvalidRememberCookie	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it keeps device A verified after device B logs in with remember	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_KeepsDeviceAVerifiedAfterDeviceBLogsInWithRemember	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TagModelTest.php		it should be tied to many memories	go	internal/memories.TestTagModel_ShouldBeTiedToManyMemories	
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when POST_memories restores it from new_tags	go	internal/web.TestTagRestoreReindex_RestoringATrashedTag_ReindexesTheTagSOtherMemoriesWhenPOSTMemoriesRestoresItFromNewTags	the search page is phase 7: checks the FTS rows and a memories_fts MATCH (PHP's token* form) for the tag name; may switch to GET /search then
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when findOrCreateByName restores it	go	internal/memories.TestTagRestoreReindex_RestoringATrashedTag_ReindexesTheTagSOtherMemoriesWhenFindOrCreateByNameRestoresIt	SearchService is phase 7: asserts the FTS rows its searches read (store.SearchRowByID and a memories_fts MATCH helper)
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it reindexes the tag s other memories when the tag is restored directly	go	internal/memories.TestTagRestoreReindex_RestoringATrashedTag_ReindexesTheTagSOtherMemoriesWhenTheTagIsRestoredDirectly	SearchService is phase 7: asserts the FTS rows its searches read (store.SearchRowByID and a memories_fts MATCH helper)
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it rolls back the restore and the reindex with the caller s transaction	go	internal/memories.TestTagRestoreReindex_RestoringATrashedTag_RollsBackTheRestoreAndTheReindexWithTheCallerSTransaction	SearchService is phase 7: asserts the FTS rows its searches read (store.SearchRowByID and a memories_fts MATCH helper)
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex trashed memories	go	internal/memories.TestTagRestoreReindex_RestoringATrashedTag_DoesNotReindexTrashedMemories	SearchService is phase 7: asserts the FTS rows its searches read (store.SearchRowByID and a memories_fts MATCH helper)
+tests/Feature/TagRestoreReindexTest.php	restoring a trashed tag	it does not reindex other memories when the tag was never trashed	go	internal/memories.TestTagRestoreReindex_RestoringATrashedTag_DoesNotReindexOtherMemoriesWhenTheTagWasNeverTrashed	SearchService is phase 7: asserts the FTS rows its searches read (store.SearchRowByID and a memories_fts MATCH helper)
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects users with 2fa enabled to the challenge page	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsUsersWith2faEnabledToTheChallengePage	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows users without 2fa to access protected routes	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsUsersWithout2faToAccessProtectedRoutes	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access when session has two_factor_confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWhenSessionHasTwoFactorConfirmed	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it allows access with a valid remember cookie	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_AllowsAccessWithAValidRememberCookie	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it redirects with an invalid remember cookie	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_RedirectsWithAnInvalidRememberCookie	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → middleware redirect	it keeps device A verified after device B logs in with remember	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_MiddlewareRedirect_KeepsDeviceAVerifiedAfterDeviceBLogsInWithRemember	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for email 2fa users	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_ShowsTheChallengePageForEmail2faUsers	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it shows the challenge page for authenticator users without sending email	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_ShowsTheChallengePageForAuthenticatorUsersWithoutSendingEmail	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if 2fa is not enabled	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_RedirectsToHomeIf2faIsNotEnabled	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge	it redirects to home if already confirmed	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_ShowChallenge_RedirectsToHomeIfAlreadyConfirmed	
-tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid email code and redirects to home	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidEmailCodeAndRedirectsToHome	phase 5: GET /probe stands in for GET /; switch to GET / when the feed lands
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid email code and redirects to home	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidEmailCodeAndRedirectsToHome	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rejects an invalid code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_RejectsAnInvalidCode	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid recovery code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidRecoveryCode	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it sets a remember cookie when requested	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_SetsARememberCookieWhenRequested	

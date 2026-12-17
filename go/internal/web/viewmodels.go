@@ -32,9 +32,14 @@ type FlashView struct{ Status, Success, Error string }
 // ErrorsView is the default error bag ($errors in Blade).
 type ErrorsView struct{ e validate.Errors }
 
-func (v ErrorsView) Has(key string) bool     { return v.e.Has(key) }
+// Has is MessageBag::has: whether First finds a message.
+func (v ErrorsView) Has(key string) bool { return v.First(key) != "" }
+
+// First is MessageBag::first (validate.Errors.First, wildcards included):
+// @error('tags.*') prints it.
 func (v ErrorsView) First(key string) string { return v.e.First(key) }
-func (v ErrorsView) Any() bool               { return !v.e.Empty() }
+
+func (v ErrorsView) Any() bool { return !v.e.Empty() }
 
 // OldView is the flashed old input (old() in Blade).
 type OldView struct{ in validate.Input }

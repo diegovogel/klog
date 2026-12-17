@@ -37,14 +37,13 @@ func TestSessionEpoch_Login_StoresTheEpochOfTheRowItAuthenticated(t *testing.T) 
 	}
 }
 
-// The stand-in for GET / is /probe.
 func TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.RememberToken("recaller-token"))
 	revokeVia(t, a, u.ID)
 	revokeVia(t, a, u.ID)
 	cl, _ := rememberClient(t, a, u)
-	cl.Get("/probe").Status(200)
+	cl.Get("/").Status(200)
 	if s := cl.Session(); s.UserID != u.ID || s.AuthEpoch != 2 {
 		t.Errorf("session user %d at epoch %d, want %d at 2", s.UserID, s.AuthEpoch, u.ID)
 	}
@@ -59,19 +58,19 @@ func TestSessionEpoch_Login_KeepsTheCheckedRowEpochWhenARevocationRacesTheLoginS
 	var once sync.Once
 	h.afterCompare = func() { once.Do(func() { revokeVia(t, a, u.ID) }) }
 
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	loginPost(cl, u.Email, "secret123").RedirectsTo("/")
 	if s, row := cl.Session(), a.User(t, u.ID); s.AuthEpoch != 0 || row.SessionEpoch != 1 {
 		t.Fatalf("session epoch %d, row epoch %d", s.AuthEpoch, row.SessionEpoch)
 	}
-	cl.Get("/probe").RedirectsTo("/login")
+	cl.Get("/").RedirectsTo("/login")
 	loginSignedInAs(t, cl, 0)
 }
 
 func TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreatedInTheSameSecond(t *testing.T) {
 	a := testkit.New(t)
 	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Password("secret123"))
-	cl := probeClient(t, a)
+	cl := client(t, a)
 	loginPost(cl, u.Email, "secret123").RedirectsTo("/")
 	signedIn := cl.Session()
 	ctx := context.Background()
@@ -92,6 +91,6 @@ func TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreat
 	if !auth.Stale(signedIn, reactivated) {
 		t.Error("a session signed in before the deactivation is not stale after the reactivation")
 	}
-	cl.Get("/probe").RedirectsTo("/login")
+	cl.Get("/").RedirectsTo("/login")
 	loginSignedInAs(t, cl, 0)
 }

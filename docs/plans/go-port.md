@@ -145,6 +145,9 @@ See "Data import" for what the importer does. Its tests:
 - Every media file exists at its new path with the same checksum.
 - Search results on the import match PHP for a fixed query list.
 - Running the importer twice, or onto a non-empty target, refuses.
+- The report lists, by memory id, every `memory_date` Go reads differently from PHP: NULL (register D63), stored as
+  a number in the Laravel database (D70), or a form `validate.ParseStoredDateTime` refuses (D69). The seeded source
+  holds one of each.
 - The source database and folder are byte-for-byte unchanged afterwards.
 - Final check, local only and never committed: import a copy of the production data and read the importer's
   verification report.
@@ -193,7 +196,11 @@ Schema decisions (phase 3):
   columns, defaults, indexes and foreign keys. `TestSchema_MatchesLaravel` compares it with
   `testdata/golden/schema.json`, which PHP writes from a freshly migrated database.
 - Columns Laravel declares `datetime` or `date` are declared `TEXT`. SQLite stored them as text already. The values
-  stay Laravel's strings, such as `2026-01-15 00:00:00`.
+  stay Laravel's strings, such as `2026-01-15 00:00:00`. The declared type also gave those columns NUMERIC
+  affinity in PHP's database, which changes how a bound text that reads as a number compares (register D65): a Go
+  query that compares such a column with user text copies PHP's result, as `memory:delete --before` does. Phase 7's
+  search date filters (`scopeFilterByDateRange`) are the next place it matters. A value stored as a number differs
+  too (D70).
 - `media.disk` and `upload_sessions.disk` are dropped. Both were always `local`.
 - `media.mediable_type` holds `memory` or `web_clipping`. Any other value stops the import.
 - The framework tables are not created. Go adds `sessions`, `kv`, `jobs` and `schema_versions`. Go's `sessions` and
@@ -209,9 +216,9 @@ Schema decisions (phase 3):
 - The importer refuses a database whose `migrations` table differs from the Laravel migrations Go knows
   (`store.LaravelMigrations`, checked against `schema.json`). Go starts from the final schema, so a Laravel data
   migration that never ran would never run. This is why the strip-attributes migration's PHP tests are dropped.
-- Until store's reindex and `CheckSearchIndex` land (phase 5 builds the index writes, phase 7 the reindex), the
-  importer copies the search rows as PHP wrote them instead of rebuilding them. It already runs the stored-content
-  check and lists the rows that fail it.
+- The importer rebuilds the search index from the imported rows instead of copying PHP's, and checks it with
+  `CheckSearchIndex`, in the transaction that copies the rows (phase 5). It also runs the stored-content check and
+  lists the rows that fail it.
 
 The importer is temporary. It is removed in a PR after cutover, which takes the Laravel decryption code out of the
 long-term binary. The last version that contains it gets a tag, in case anyone else runs the PHP app.
@@ -304,7 +311,7 @@ green.
 | 2 | Harness: parity runner with both targets, fixture API, SMTP sink, `testmap.tsv` gate, golden generator, CI job | A sample parity test passes against PHP and fails against an empty Go server |
 | 3 | Foundation: config, database, schema, importer skeleton, sessions, CSRF, layout templates, assets, security headers, health check, PWA routes | Schema decisions recorded in "Data import" |
 | 4 | Auth: login, logout, remember me, throttling, session epoch, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invites, user subcommands | Auth parity tests pass |
-| 5 | Memories: feed, create (including the no-JS form), delete, tags, children, sanitizer, memory card | |
+| 5 | Memories: feed, create (including the no-JS form), delete, tags, children, sanitizer, memory card | Done: memory parity tests pass on both targets (`GO_PHASE` 5) |
 | 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Real-file conversion tests pass |
 | 7 | Search: indexer, service, filters, reindex | Result lists match PHP for the fixed queries |
 | 8 | Web clippings: URL check and host validation, content fetch, screenshots | |

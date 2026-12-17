@@ -623,17 +623,12 @@ func TestInvite_PurgeExpired(t *testing.T) {
 	acc := inviteInsert(t, a, accepted.ID, inviteToken('s'), expired)
 	live := inviteMember(t, a, "live@example.test")
 	inviteInsert(t, a, live.ID, inviteToken('t'), now.Add(time.Hour))
-	stamp := store.FormatTime(now)
 	write(t, a, func(tx *store.Tx) error {
-		if _, err := store.ClaimInvite(tx.Context(), tx, acc.ID, now); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(tx.Context(), `INSERT INTO memories (user_id, created_at, updated_at, deleted_at) VALUES (?1, ?2, ?2, ?2)`, trashed.ID, stamp); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(tx.Context(), `INSERT INTO memories (user_id, created_at, updated_at) VALUES (?1, ?2, ?2)`, author.ID, stamp)
+		_, err := store.ClaimInvite(tx.Context(), tx, acc.ID, now)
 		return err
 	})
+	a.CreateMemory(t, testkit.Author(trashed.ID), testkit.Trashed())
+	a.CreateMemory(t, testkit.Author(author.ID))
 
 	n, err := svc.PurgeExpiredInvites(context.Background())
 	if err != nil {

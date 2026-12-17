@@ -56,7 +56,7 @@ func parseChallenge(in validate.Input) (challengeForm, error) {
 	v.Field("recovery", validate.Sometimes, validate.Boolean)
 	v.Field("remember", validate.Sometimes, validate.Boolean)
 	if v.Fails() {
-		return challengeForm{}, &ValidationError{Bag: "default", Errors: v.Errors(), Input: in}
+		return challengeForm{}, &ValidationError{Bag: "default", Errors: v.Errors()}
 	}
 	code, _ := in.String("code")
 	recovery, _ := in.Get("recovery")

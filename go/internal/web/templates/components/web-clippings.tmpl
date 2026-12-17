@@ -1,0 +1,21 @@
+{{- /* x-web-clippings (name "clippings"). */ -}}
+<div class="form-group">
+    <label class="form-label">Web Clippings</label>
+    <div
+        data-web-clippings
+        data-url-check-url="{{.Upload.URLCheckURL}}"
+        class="web-clippings"
+    >
+        <div data-web-clippings-list class="web-clippings__list"></div>
+
+        <button type="button" data-web-clippings-add class="web-clippings__add">
+            + Add Clipping
+        </button>
+    </div>
+    {{- if .Errors.Has "clippings"}}
+    <p class="form-error">{{.Errors.First "clippings"}}</p>
+    {{- end}}
+    {{- if .Errors.Has "clippings.*"}}
+    <p class="form-error">{{.Errors.First "clippings.*"}}</p>
+    {{- end}}
+</div>

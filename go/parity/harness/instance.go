@@ -140,7 +140,7 @@ func (i *Instance) startGo() (*process, error) {
 	i.env = goEnv(goEnvSpec{dataDir: dataDir, mailPort: i.Mail.Port, demo: i.opts.Demo})
 	maps.Copy(i.env, goOverrides(i.opts.Env))
 	// The app creates the database as it starts; the writer is used after.
-	w, err := newGoWriter(filepath.Join(dataDir, "klog.sqlite"), i.env["KLOG_SECRET"])
+	w, err := newGoWriter(filepath.Join(dataDir, "klog.sqlite"), i.env["KLOG_SECRET"], i.tpl.repo)
 	if err != nil {
 		return nil, err
 	}

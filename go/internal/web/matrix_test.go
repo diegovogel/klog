@@ -286,10 +286,12 @@ func matrixSend(cl *testkit.Client, method, path, token string) *testkit.Respons
 }
 
 // TestMatrix_RoutesMatchTable runs every line of the table against the Go
-// server. A line above GO_PHASE must still be the 500 of a handler a later
+// server. A line above GO_PHASE may still be the 500 of a handler a later
 // phase ports: its gates answered as the line's state lets through, so the
-// mark hides nothing else. Every row of the table is in the matrix, and the
-// PHP route Go does not register (planned difference 2) is a 404.
+// mark hides nothing else. Once that handler is ported (a phase in
+// progress ports its handlers before GO_PHASE moves), the line must match.
+// Every row of the table is in the matrix, and the PHP route Go does not
+// register (planned difference 2) is a 404.
 func TestMatrix_RoutesMatchTable(t *testing.T) {
 	lines := matrixRead(t)
 	goPhase := matrixGoPhase(t)
@@ -323,13 +325,12 @@ func TestMatrix_RoutesMatchTable(t *testing.T) {
 				cl, token := m.prepare(state, method != http.MethodGet)
 				before := strings.Count(m.a.Logs(), matrixNotPortedLog)
 				r := matrixSend(cl, method, l.Path, token)
-				if l.Phase > goPhase {
-					if r.Code != http.StatusInternalServerError || strings.Count(m.a.Logs(), matrixNotPortedLog) != before+1 {
-						t.Errorf("%s %s (phase %d): got %d, want the 500 of a handler not ported yet",
-							state, l.Route, l.Phase, r.Code)
-					}
+				notPorted := r.Code == http.StatusInternalServerError && strings.Count(m.a.Logs(), matrixNotPortedLog) == before+1
+				if l.Phase > goPhase && notPorted {
 					continue
 				}
+				// A handler of the phase in progress may be ported before
+				// GO_PHASE reaches it; it must then answer as the line says.
 				got := matrixLine{Status: r.Code, Location: matrixLocation(r.Header), Cookies: matrixCookies(r.Header)}
 				if got.Status != l.Status || got.Location != l.Location || got.Cookies != l.Cookies {
 					t.Errorf("%s %s\n got: %d %q %q\nwant: %d %q %q", state, l.Route,

@@ -346,3 +346,25 @@ func TestValidationMessages_SameAsPHP(t *testing.T) {
 		t.Errorf("missing line: %q", got)
 	}
 }
+
+// TestParseJSONLimit counts every value and stops past the limit.
+func TestParseJSONLimit(t *testing.T) {
+	for _, c := range []struct {
+		body   string
+		max    int
+		values int
+		ok     bool
+		keys   int
+	}{
+		{`{"a":[1,2,{"b":null}],"c":"x"}`, 7, 7, true, 2},
+		{`{"a":[1,2,{"b":null}],"c":"x"}`, 6, 7, false, 0},
+		{`[1,2,3`, 10, 4, true, 0},
+		{`[1,2,3`, 2, 3, false, 0},
+		{``, 0, 0, true, 0},
+	} {
+		in, values, ok := ParseJSONLimit([]byte(c.body), c.max)
+		if values != c.values || ok != c.ok || in.Len() != c.keys {
+			t.Errorf("ParseJSONLimit(%q, %d) = %d keys, %d values, %v; want %d, %d, %v", c.body, c.max, in.Len(), values, ok, c.keys, c.values, c.ok)
+		}
+	}
+}

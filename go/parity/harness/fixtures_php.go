@@ -147,8 +147,11 @@ func insertSQL(table string, row map[string]any) (string, error) {
 }
 
 // CreateMemory inserts what the create form stores: the memory row, its tags
-// (found by slug or created, a trashed one restored, as
-// Tag::findOrCreateByName does), the pivot rows and the search index row.
+// (found by slug or created, as Tag::findOrCreateByName does), the pivot
+// rows and the search index row. A tag whose slug belongs to a trashed tag
+// is refused, as appView refuses values the form would store differently:
+// the form would restore it and reindex its other memories (D21), which a
+// test does through the form itself.
 func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 	if m.UserID == 0 {
 		return 0, fmt.Errorf("CreateMemory: UserID is required")
@@ -156,6 +159,21 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 	app, err := w.appView(m)
 	if err != nil {
 		return 0, err
+	}
+	if len(m.Tags) > 0 {
+		slugs := make([]string, len(m.Tags))
+		for i, tag := range m.Tags {
+			if slugs[i], err = lit(tag.Slug); err != nil {
+				return 0, err
+			}
+		}
+		trashed, err := w.run("SELECT slug FROM tags WHERE deleted_at IS NOT NULL AND slug IN (" + strings.Join(slugs, ", ") + ");")
+		if err != nil {
+			return 0, err
+		}
+		if trashed != "" {
+			return 0, fmt.Errorf("CreateMemory: the tag slug %q belongs to a trashed tag, which the form would restore", trashed)
+		}
 	}
 	now := time.Now()
 	if m.Date.IsZero() {
@@ -192,7 +210,6 @@ func (w *phpWriter) CreateMemory(m Memory) (int64, error) {
 		}
 		fmt.Fprintf(&sql, "INSERT INTO tags (name, slug, created_at, updated_at) SELECT %s, %s, %s, %s WHERE NOT EXISTS (SELECT 1 FROM tags WHERE slug = %s);\n",
 			name, slug, ts, ts, slug)
-		fmt.Fprintf(&sql, "UPDATE tags SET deleted_at = NULL, updated_at = %s WHERE slug = %s AND deleted_at IS NOT NULL;\n", ts, slug)
 		fmt.Fprintf(&sql, "INSERT OR IGNORE INTO memory_tag (memory_id, tag_id, created_at, updated_at) SELECT (SELECT id FROM fixture_id), id, %s, %s FROM tags WHERE slug = %s;\n",
 			ts, ts, slug)
 	}

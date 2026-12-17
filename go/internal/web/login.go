@@ -40,7 +40,7 @@ func parseLogin(in validate.Input) (loginForm, error) {
 	v.Field("password", validate.Required, validate.String)
 	v.Field("remember", validate.Sometimes)
 	if v.Fails() {
-		return loginForm{}, &ValidationError{Bag: "default", Errors: v.Errors(), Input: in}
+		return loginForm{}, &ValidationError{Bag: "default", Errors: v.Errors()}
 	}
 	email, _ := in.String("email")
 	password, _ := in.String("password")

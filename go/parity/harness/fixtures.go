@@ -1,9 +1,6 @@
 package harness
 
-import (
-	"errors"
-	"time"
-)
+import "time"
 
 // Fixtures writes test data straight into a running instance's database, in
 // the schema of its target, and reads rows back for assertions. Time-based
@@ -20,10 +17,6 @@ type Fixtures interface {
 	// Rows runs a query and returns its rows as column maps.
 	Rows(query string) ([]map[string]any, error)
 }
-
-// ErrGoMemoryFixtures is what CreateMemory returns on the Go target until
-// phase 5 ports the memory create form whose stored values it must match.
-var ErrGoMemoryFixtures = errors.New("memory fixtures on the Go target: not implemented until phase 5")
 
 // User is a user fixture. Zero values give an active member without 2FA.
 type User struct {

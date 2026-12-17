@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/validate"
 )
 
@@ -18,6 +19,12 @@ func (s *Server) Back(w http.ResponseWriter, rq *Request) error { return s.back(
 // Redirect is redirect() for a test row.
 func (s *Server) Redirect(w http.ResponseWriter, rq *Request, to string) error {
 	return s.redirect(w, rq, to)
+}
+
+// DestroyMemory is the memories.destroy handler, for a test row that
+// changes the memory between the binding and the handler.
+func (s *Server) DestroyMemory(w http.ResponseWriter, rq *Request) error {
+	return s.destroyMemory(w, rq)
 }
 
 // Render executes a page or a base-set template through the server's views.
@@ -72,3 +79,25 @@ func (s *Server) SetIdleTimeout(d time.Duration) { s.idle = d }
 
 // ClientIP is the client IP and HTTPS flag 2.6 derives for r.
 func (s *Server) ClientIP(r *http.Request) (netip.Addr, bool) { return s.clientIP(r) }
+
+// StoreLookups are the exists queries ParseStoreMemory runs: a child id
+// (trashed children count) and a live tag id, each given the value as
+// Laravel binds it.
+type StoreLookups struct{ Child, Tag func(raw any) (bool, error) }
+
+// ParseStoreMemory is StoreMemoryRequest over the cleaned input, with the
+// upload size cap in bytes and the clock of before_or_equal:today.
+func ParseStoreMemory(in validate.Input, l StoreLookups, maxFileSize int64, now time.Time) (memories.CreateInput, error) {
+	return parseStoreMemory(prepareStoreMemory(in), storeLookups{child: l.Child, tag: l.Tag}, maxFileSize, now)
+}
+
+// SetBeforeBodyParse runs f each time a urlencoded or JSON body starts to
+// parse.
+func (s *Server) SetBeforeBodyParse(f func()) { s.beforeBodyParse = f }
+
+// BudgetWaiters is how many requests wait on the memory budget.
+func (s *Server) BudgetWaiters() int {
+	s.memory.mu.Lock()
+	defer s.memory.mu.Unlock()
+	return len(s.memory.waiters)
+}

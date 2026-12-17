@@ -11,18 +11,22 @@
 // is whether SecurityHeaders ran (2.2 step 6). Statuses without a route in
 // the app (401, 402, 403, 429, 500 and the model 404) come from routes this
 // script registers under /__golden/, in the web group, and nowhere else. The
-// clock is frozen, so Retry-After is stable.
+// clock is frozen, so Retry-After is stable. One case runs only as a script
+// asks: the memory store's 404 for an unknown upload (the form posts it as
+// JSON from the chunked-upload path).
 
 declare(strict_types=1);
 
 require_once __DIR__.'/lib.php';
 
 use App\Models\Memory;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
 return golden_script(function (): array {
@@ -118,6 +122,47 @@ return golden_script(function (): array {
                 'headers_in' => (object) $headersIn] + $send($method, $path, $headersIn, $fields, $server);
         }
     }
+
+    // A memory store naming an upload that does not exist, as a script
+    // asks: attachUploadSessions' firstOrFail() is a 404 whose message names
+    // the model and no ids. It needs a signed-in user and a session whose
+    // CSRF token the form carries: a first request starts the session (the
+    // array driver keeps it in this process), then the post sends its cookie.
+    $member = User::factory()->create(['name' => 'Golden', 'email' => 'golden@example.test']);
+    $start = Request::create('http://localhost/login', 'GET', [], [], [], $html);
+    $started = $kernel->handle($start);
+    $kernel->terminate($start, $started);
+    $cookies = [];
+    foreach ($started->headers->getCookies() as $cookie) {
+        $cookies[$cookie->getName()] = $cookie->getValue();
+    }
+    if (! isset($cookies[config('session.cookie')])) {
+        throw new RuntimeException('GET /login set no session cookie');
+    }
+    $token = app('session')->driver()->token();
+    $upload = '9b2f0c3e-5d1a-4c7b-8e6f-0a1b2c3d4e5f';
+    Auth::guard('web')->setUser($member);
+    $store = Request::create('http://localhost/memories', 'POST',
+        ['_token' => $token, 'memory_date' => '2026-01-15', 'uploads' => [$upload]], $cookies, [],
+        ['CONTENT_TYPE' => 'application/x-www-form-urlencoded', 'HTTP_ACCEPT' => $json['Accept']]);
+    $stored = $kernel->handle($store);
+    ob_start();
+    $stored->sendContent();
+    $storedBody = (string) ob_get_clean();
+    $kernel->terminate($store, $stored);
+    Auth::guard('web')->forgetUser();
+    $storedHeaders = [];
+    foreach (['Content-Type', 'Allow', 'Retry-After', 'Cache-Control', 'Location', 'X-RateLimit-Limit', 'X-RateLimit-Remaining'] as $name) {
+        if ($stored->headers->has($name)) {
+            $storedHeaders[$name] = $stored->headers->get($name);
+        }
+    }
+    if (Memory::query()->withTrashed()->exists()) {
+        throw new RuntimeException('the failed memory store left a memory behind');
+    }
+    $cases[] = ['name' => '404 unknown upload on the memory store (json)', 'method' => 'POST', 'path' => '/memories',
+        'headers_in' => (object) $json, 'status' => $stored->getStatusCode(), 'headers' => (object) $storedHeaders,
+        'security_headers' => $stored->headers->has('X-Frame-Options'), 'body' => $storedBody];
 
     // `artisan down --retry=5` writes storage/framework/down, inside the
     // scratch folder (boot.php checked storage_path()), with the file driver.

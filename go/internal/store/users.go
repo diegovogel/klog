@@ -30,7 +30,7 @@ func UserByEmail(ctx context.Context, q Querier, email string) (User, bool, erro
 	return scanUser(q.QueryRowContext(ctx, userByEmailSQL, email), "user by email")
 }
 
-func scanUser(row *sql.Row, what string) (User, bool, error) {
+func scanUser(row rowScanner, what string) (User, bool, error) {
 	var u User
 	var role string
 	err := row.Scan(&u.ID, &u.Name, &u.Email, &u.EmailVerifiedAt, &u.Password, &u.RememberToken, &u.CreatedAt,

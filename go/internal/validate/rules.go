@@ -345,14 +345,10 @@ func booleanValue(val Value) bool {
 	return false
 }
 
-// integerValue is filter_var($value, FILTER_VALIDATE_INT) !== false, which
-// reads every scalar as its string form.
+// integerValue is filter_var($value, FILTER_VALIDATE_INT) !== false.
 func integerValue(val Value) bool {
-	switch val.Kind {
-	case KindString, KindNumber, KindBool:
-		return filterInt(phpString(val))
-	}
-	return false
+	_, ok := FilterInt(val)
+	return ok
 }
 
 func validFile(val Value) bool {

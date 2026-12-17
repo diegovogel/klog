@@ -25,12 +25,12 @@ func (e *HTTPError) Error() string { return fmt.Sprintf("http %d: %s", e.Status,
 // ErrNotPorted is what the handlers of later phases answer: a 500.
 var ErrNotPorted = errors.New("web: this route is ported in a later phase")
 
-// ValidationError is a failed form: back with the errors and the old input
-// (without password fields), or 422 JSON when the request expects JSON.
+// ValidationError is a failed form: back with the errors and the request's
+// input as old input (without password fields), or 422 JSON when the
+// request expects JSON.
 type ValidationError struct {
 	Bag    string
 	Errors validate.Errors
-	Input  validate.Input
 }
 
 func (e *ValidationError) Error() string { return "validation failed: " + validate.Summary(e.Errors) }
@@ -49,6 +49,13 @@ func modelNotFound(binding, key string) *HTTPError {
 	return &HTTPError{Status: http.StatusNotFound, Message: "No query results for model [" + modelClasses[binding] + "] " + key}
 }
 
+// modelNotFoundNoKey is the 404 of a firstOrFail on a query: "No query
+// results for model [App\Models\UploadSession]." (no ids, so a period
+// ends it).
+func modelNotFoundNoKey(binding string) *HTTPError {
+	return &HTTPError{Status: http.StatusNotFound, Message: "No query results for model [" + modelClasses[binding] + "]."}
+}
+
 // dontFlash is the Handler's $dontFlash: never flashed as old input.
 var dontFlash = []string{"current_password", "password", "password_confirmation"}
 
@@ -61,6 +68,13 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error) {
 		s.tooLarge(w, rq, msgPostTooLarge)
 	case errors.Is(err, errKeysTooLarge):
 		s.tooLarge(w, rq, "The cumulative size of the input keys is too large.")
+	case errors.Is(err, errJSONTooLarge):
+		// PHP runs out of memory in TrimStrings, before SecurityHeaders and
+		// StartSession, as for the 413s below.
+		s.logError(rq, err)
+		clear(w.Header())
+		rq.st.noSession = true
+		s.respondError(w, rq, http.StatusInternalServerError, "Server Error", nil)
 	case errors.As(err, &he):
 		if he.Status >= 500 {
 			s.logError(rq, err)
@@ -105,11 +119,7 @@ func (s *Server) failValidation(w http.ResponseWriter, rq *Request, ve *Validati
 	if v, ok := rq.Input.Get("_error_bag"); ok && v.Kind == validate.KindString {
 		bag = v.Str
 	}
-	in := ve.Input
-	if in.Len() == 0 {
-		in = rq.Input
-	}
-	in = in.Except(dontFlash...)
+	in := rq.Input.Except(dontFlash...)
 	rq.Session.FlashInput(in.WithoutFiles())
 	rq.Session.FlashErrors(bag, ve.Errors)
 	_ = s.back(w, rq)
