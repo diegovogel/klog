@@ -17,7 +17,7 @@
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
-      "tests/Feature/ChunkedUploadTest.php": "ca5835e1016f8b3cf03264af310f8fcc08443f51b22997077c7ba905e04defc7",
+      "tests/Feature/ChunkedUploadTest.php": "f597ad1fe241dc28757e5e31b91933b54b65c65e7cc00a83a11a3e176110eb55",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
       "tests/Feature/Commands/FetchClippingContentTest.php": "dfa184266ca2a63aed305b10b67d79d31f9ecb646c75a2aec6719a743d2cbc7a",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
@@ -44,8 +44,8 @@
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
       "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
       "tests/Feature/MaintainerResolverServiceTest.php": "4da39966fd41fc538c54960a0c4a67ae3b592640116283f054a35e75cd6594f0",
-      "tests/Feature/MediaControllerTest.php": "3c255fb45c342f94cf89902e42f1c23a4586256834194855404c003782398178",
-      "tests/Feature/MediaOptimizationServiceTest.php": "300bdb32e7938834627efb40a0c93af9b463611e645fd1d17c3869602e7cde23",
+      "tests/Feature/MediaControllerTest.php": "e22015904498d8e27e16f58452273c65600de200d92ffbf518a7f3318753f3b8",
+      "tests/Feature/MediaOptimizationServiceTest.php": "9aad480cf2233c310d99bd8337cd18b6b5f3721aebfd6a019ef3de6388843749",
       "tests/Feature/MediaStorageServiceTest.php": "cae411139becd8aa3d1dee9edee4cbe0d1b368c30c5b52e67256ce212c8c84d5",
       "tests/Feature/MemoryCardAuthorEagerLoadingTest.php": "20481bb2894f0f852356db25f7ae28d99c00875071569e5509bb67e54a3da59b",
       "tests/Feature/MemoryCardProcessingTest.php": "94f2282e0d577989205cabbd341b36405767c2735956986d9a5756daf802d095",
@@ -53,7 +53,7 @@
       "tests/Feature/MemoryChildTaggingTest.php": "522b10921af6210d8818036caab81e01a21cb5bf918663f8fb46d820265bfec3",
       "tests/Feature/MemoryDeletionTest.php": "92efd0d6373eafa4bb169bcf843bf64ec51fb395740092d0153db73d8592d651",
       "tests/Feature/MemoryModelTest.php": "8b65314519bf519c2042ac772f60f2b5b549a0feddc467caab0d673cd7dc1870",
-      "tests/Feature/MemoryStoreTransactionTest.php": "00550b69d758079c9342a02c804f472b0bd67a4dcc44d8e1ecc44e6ebbb89eed",
+      "tests/Feature/MemoryStoreTransactionTest.php": "7378f77c1ebb8857b3ff90d7b75e4cdf96f68bb9fdf2b0e2091433ce08513874",
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
       "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
       "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
@@ -114,7 +114,7 @@
       "tests/Feature/TwoFactorChallengeTest.php": "6f16ad2942f7c03a3f12cf7bf0fb61e9cb8ac404cbe7ab9024b0b35b35592fed",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
       "tests/Feature/TwoFactorSettingsTest.php": "cf9bedb4206c12bab074ecef5e29a9a80d1986ef739f25805bffd10b89bb53d9",
-      "tests/Feature/UploadCleanupTest.php": "ba3711927aa9a1044b502701b37ccca3264bc2aab5e3103035954b165ea102eb",
+      "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "48f79090ee9c1efd93bf4def8b8310cf6a6025fa9211f2520ccf67c1d6aeb10b",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
       "tests/Feature/WebClippingContentServiceTest.php": "f3b386da9831ebea91d3675b233377812da3afda7f1bd00a86c43e04b2db34a2",
@@ -581,6 +581,48 @@
     },
     {
       "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it rejects a chunk that would take the stored parts past the declared size"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it replaces a retried first chunk instead of counting its bytes twice"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it counts a part another request stored but has not recorded yet"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it treats a signed chunk index as the same index",
+      "datasets": [
+        "a plus sign",
+        "a leading space",
+        "a trailing space",
+        "a leading newline",
+        "a negative zero"
+      ]
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it reads chunk indices stored as strings as the same integers"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it answers a 409 when another request completes the set while the chunk waits for its lock"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it answers a 404 naming no id when the session is deleted while the chunk waits for its lock"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → cancel",
       "it": "it deletes chunks and session on cancel"
     },
@@ -588,6 +630,21 @@
       "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → cancel",
       "it": "it rejects cancellation of another user session"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → cancel",
+      "it": "it leaves the session and its chunks when another request holds the session lock"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → cancel",
+      "it": "it keeps the file of a session attached before claims deleted the row"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → cancel",
+      "it": "it removes nothing when an attach took the session while the cancel waited"
     },
     {
       "file": "tests/Feature/ChunkedUploadTest.php",
@@ -603,6 +660,21 @@
       "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → memory store integration",
       "it": "it rejects incomplete upload IDs"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → memory store integration",
+      "it": "it deletes the upload session when the memory takes its file"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → memory store integration",
+      "it": "it rejects attaching the same upload to a second memory"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → memory store integration",
+      "it": "it answers 404 to a cancel after the upload was attached and keeps the file"
     },
     {
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
@@ -1736,6 +1808,16 @@
     {
       "file": "tests/Feature/MediaControllerTest.php",
       "describe": "media serving",
+      "it": "it marks media responses private so shared caches never keep them"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
+      "it": "it turns a carriage return or line feed in the original filename into a space"
+    },
+    {
+      "file": "tests/Feature/MediaControllerTest.php",
+      "describe": "media serving",
       "it": "it falls back to application octet stream for unrecognized mime types"
     },
     {
@@ -1852,6 +1934,85 @@
       "file": "tests/Feature/MediaOptimizationServiceTest.php",
       "describe": "MediaOptimizationService → decoders a file cannot choose",
       "it": "it refuses a HEIC upload that is really an SVG"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting images",
+      "it": "it converts the primary image of a HEIC holding several",
+      "datasets": [
+        "primary first",
+        "primary second"
+      ]
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it strips location and other metadata from the converted video"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it fits a rotated video into the size limit by its displayed size"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it converts an anamorphic video to square pixels at its displayed size"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it converts an odd sized video to the nearest even size"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it converts 4 4 4 video to 4 2 0"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it converts 10 bit HDR video to 8 bit and tone maps it where zscale exists"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it scales to the output size before tone mapping HDR video"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it skips an audio track FFmpeg cannot decode and keeps the next one"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it converts without sound and logs a warning when no audio track can be decoded"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it downmixes more than two audio channels to stereo"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it refuses a truncated WebM"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it refuses a video of more than 8192x4320 pixels before converting it"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it drops a frame over 8192x4320 pixels that the stream header did not declare"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it refuses a video longer than three hours before converting it"
     },
     {
       "file": "tests/Feature/MediaStorageServiceTest.php",
@@ -4135,6 +4296,26 @@
       "file": "tests/Feature/UploadCleanupTest.php",
       "describe": "upload cleanup",
       "it": "it deletes completed sessions older than 7 days"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it deletes the file of a completed session no media row uses"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it keeps the file of a completed session a media row still uses"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it keeps the file of a completed session a soft deleted media row uses"
+    },
+    {
+      "file": "tests/Feature/UploadCleanupTest.php",
+      "describe": "upload cleanup",
+      "it": "it keeps a completed session newer than 7 days and its file"
     },
     {
       "file": "tests/Feature/UrlCheckControllerTest.php",

@@ -291,9 +291,15 @@ binary running. nginx proxies to the binary on a local port.
 
 The server needs `ffmpeg`, `libheif-examples` and `libheif-plugin-libde265` from apt, installed by name so apt
 never removes them as unused (see "Spike results"), and a Chromium for screenshots. On 2026-12-15 it ran Ubuntu
-24.04 (x86_64, 1 vCPU, 2 GB RAM, UTC) with `ffmpeg` 6.1.1, `libheif1` and `libheif-plugin-libde265` 1.17.6. Phase 6
-installs `libheif-examples` and marks the plugin as manually installed (today only `ffmpeg` and `libheif-dev` are).
-There is no Chromium yet.
+24.04 (x86_64, 1 vCPU, 2 GB RAM, UTC) with `ffmpeg` 6.1.1, `libheif1` and `libheif-plugin-libde265` 1.17.6. On
+2026-12-17 `libheif-examples` 1.17.6 was installed (it ships `heif-convert`, the name `heif-dec` had before libheif
+1.18) and the plugin marked as manually installed. There is no Chromium yet. `apt-get update` fails there: the
+ondrej PHP PPA changed its Label and the redis.io repository's key is missing. Fixing that is an owner action, and
+any further package (such as `libheif-plugin-dav1d`, if AVIF needs it) waits for it.
+
+The public demo runs on a second server, Ubuntu 26.04.1 with FFmpeg 8.0.1 and libheif 1.21.2 (`heif-dec`, with
+`heif-convert` a link to it) and ImageMagick 7. It runs the PHP app from the `feature/demo-mode` branch, and later
+the cutover rehearsal of the Go binary. CI runs the PHP tests on both Ubuntu 24.04 (production) and 26.04 (the demo).
 
 GitHub Actions builds the binary (`GOOS=linux GOARCH=amd64`, from `go/vendor`, no network), and the deploy script
 downloads it, so the server needs no Go toolchain. Phase 11 sets this up.
@@ -445,20 +451,23 @@ FFmpeg assembles them correctly only from 8.1. Ubuntu 22.04 ships 4.4, 24.04 shi
 - **The output matches PHP:** the ICC profile is stripped, sizes follow PHP's rules, and the JPEG setting is picked
   in phase 6 to match Imagick's quality 85 by measured size and fidelity. The spike's own defaults (keep the
   profile, other sizes, quality about 94) are not used. Like PHP, transparent areas come out black.
-- **These PHP bugs are fixed in PHP before phase 6** (ground rule 2):
-  - Videos keep their location metadata in the MP4. Photos lose it.
-  - A rotated phone video comes out 1080x1920, past the 1080 px limit, because the limit is computed before the
-    rotation is applied.
-  - HDR video (iPhones record it by default) comes out as 10-bit H.264, which browsers do not play. It needs tone
-    mapping, which was checked only on synthetic HLG footage.
-  - Odd frame sizes such as 641x361 fail, and so does a MOV whose first audio track is Apple's `apac` format.
-  - A HEIC holding several images converts one that is not the primary. iPhones write one image, so this is
-    unlikely to matter.
-- **Open until checked on the server:** the server's OS release and whether `libheif-plugin-libde265` is installed.
-  A server set up before February 2026 got the plugin as a dependency that apt may since have removed, so HEIC
-  conversion in production may already be failing. Real iPhone photos and HDR videos, and an x86-64 run, are tested
-  before cutover. Ubuntu's FFmpeg gets no security updates on 24.04 or 26.04 (it is in `universe`), which the
-  pinning above limits but does not remove.
+- **These PHP bugs were fixed in PHP before phase 6** (ground rule 2; register D29, on the branch
+  `fix/media-before-go-port`). PHP now runs the spike's whole video command, the same arguments Go runs, so both
+  apps write the same video bytes on one FFmpeg build:
+  - Videos kept their location metadata in the MP4. Photos lose it. No metadata tag or chapter of the source is copied now.
+  - A rotated phone video came out 1080x1920, past the 1080 px limit, because the limit was computed before the
+    rotation was applied. The limit now applies to the displayed size, so a portrait phone video is 608x1080.
+  - HDR video (iPhones record it by default) came out as 10-bit H.264, which browsers do not play. Output is now
+    always 8-bit `yuv420p`, and HDR is tone-mapped to BT.709 where FFmpeg has `zscale` (Ubuntu 24.04's package does; checked on the server below). The
+    video is scaled to its output size before the tone mapping, to keep the float work small on one vCPU; the
+    spike checked the other order, on synthetic HLG footage only.
+  - Odd frame sizes such as 641x361 failed, and so did a MOV whose first audio track is Apple's `apac` format.
+    Sizes are now always even, and only an audio track in a codec FFmpeg may decode is kept.
+  - A HEIC holding several images converted one that is not the primary (the last). The primary is now read.
+- **Checked on the server (2026-12-17):** Ubuntu 24.04, with `libheif-plugin-libde265` installed and now marked
+  manual. Still to check there before phase 6 closes: `zscale` in the server's FFmpeg, AVIF decoding, and real
+  iPhone photos and HDR videos converted on the server itself. Ubuntu's FFmpeg gets no security updates on 24.04
+  or 26.04 (it is in `universe`), which the pinning above limits but does not remove.
 - The work folder needs room for the uncompressed PNG: about 36 MB for a 12 MP photo and 146 MB for 48 MP.
 
 ### HTML sanitizer and text extraction: direct port, no HTML parser
@@ -520,5 +529,7 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - Old input that is an array where a page prints a text field (`email[]=a` on the login form, `name[]=a` on the
   invite form) made the next page a 500: fixed for login in phase 3, for the invite page in phase 4 (register
   D45) and for the memory form in phase 5 (D59); the settings forms follow in phase 9.
-- Still to fix before their phase: the media bugs above (phase 6), and the rows of the architecture's defects
-  register marked "Fix in PHP".
+- The media bugs found by the spike, plus media served as `public`, unbounded chunk bytes, an upload attachable to
+  several memories, a signed chunk index, and a newline in an original filename: fixed before phase 6 on the
+  branch `fix/media-before-go-port` (register D2, D6, D9, D29, D74 and D76).
+- Still to fix before their phase: the rows of the architecture's defects register marked "Fix in PHP".

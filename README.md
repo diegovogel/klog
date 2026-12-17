@@ -132,8 +132,9 @@ Uploaded media is automatically optimized server-side via queued jobs:
 - **HEIC/HEIF/AVIF images** are converted to JPEG (max 2048px, 85% quality) for universal browser
   compatibility. Images are also resized client-side before upload, but HEIC/HEIF/AVIF are skipped
   client-side because Canvas can't decode them.
-- **MOV/WebM videos** are re-encoded to H.264 MP4 (max 2048px, CRF 23) for universal playback and
-  better compression.
+- **MOV/WebM videos** are re-encoded to H.264 MP4 (max 1080px on the long side of the displayed, rotated
+  picture, CRF 23) for universal playback and better compression. HDR video is tone-mapped to standard
+  range when FFmpeg has the `zscale` filter, and location and other metadata are removed.
 
 This requires two system dependencies:
 
