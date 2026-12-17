@@ -769,6 +769,19 @@ describe('MediaOptimizationService', function () {
             expect($countFrames($disk->path('uploads/2026/03/growing.mp4'), 'nb_read_frames'))->toBe(5);
         });
 
+        it('refuses a video that states no length and runs past three hours', function () {
+            $disk = Storage::disk('local');
+            makeVideo($this->ffmpeg, $disk->path('uploads/2026/03/endless.webm'), [
+                '-f', 'lavfi', '-i', 'color=size=16x16:rate=1', '-t', '10802', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '1k', '-live', '1', '-f', 'webm',
+            ]);
+            $media = Media::factory()->mov()->create(['mime_type' => MimeType::WEBM_VIDEO->value, 'filename' => 'endless', 'path' => 'uploads/2026/03/endless.webm']);
+
+            expect(probeVideoFile($this->ffprobe, $disk->path('uploads/2026/03/endless.webm'))['format']['duration'] ?? null)->toBeNull()
+                ->and(fn () => (new MediaOptimizationService)->optimizeVideo($media))->toThrow(RuntimeException::class, 'Video is longer than 10800 s')
+                ->and($disk->exists('uploads/2026/03/endless.mp4'))->toBeFalse()
+                ->and($media->fresh()->path)->toBe('uploads/2026/03/endless.webm');
+        });
+
         it('refuses a video longer than three hours before converting it', function () {
             $disk = Storage::disk('local');
             makeVideo($this->ffmpeg, $disk->path('uploads/2026/03/long.mov'), [

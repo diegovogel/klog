@@ -355,6 +355,7 @@ tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → conv
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a truncated WebM	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video of more than 8192x4320 pixels before converting it	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it drops a frame over 8192x4320 pixels that the stream header did not declare	pending		6
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video that states no length and runs past three hours	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video longer than three hours before converting it	pending		6
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	pending		6
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	pending		6

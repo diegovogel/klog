@@ -45,7 +45,7 @@
       "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
       "tests/Feature/MaintainerResolverServiceTest.php": "4da39966fd41fc538c54960a0c4a67ae3b592640116283f054a35e75cd6594f0",
       "tests/Feature/MediaControllerTest.php": "f02c1a5c6fe5c18781507ab580fc942977b70b588965b9170e3ef673dd4c7e67",
-      "tests/Feature/MediaOptimizationServiceTest.php": "c915fd991bf9f097d1be1a3f5c73a2782614a9ae81e7ce21d981d38102cd8dcf",
+      "tests/Feature/MediaOptimizationServiceTest.php": "dd4fb2c5ca841ebfc9b05e0ffa112fefecc3ccab5963d724b41dfe3a3d91f078",
       "tests/Feature/MediaStorageServiceTest.php": "cae411139becd8aa3d1dee9edee4cbe0d1b368c30c5b52e67256ce212c8c84d5",
       "tests/Feature/MemoryCardAuthorEagerLoadingTest.php": "20481bb2894f0f852356db25f7ae28d99c00875071569e5509bb67e54a3da59b",
       "tests/Feature/MemoryCardProcessingTest.php": "94f2282e0d577989205cabbd341b36405767c2735956986d9a5756daf802d095",
@@ -2018,6 +2018,11 @@
       "file": "tests/Feature/MediaOptimizationServiceTest.php",
       "describe": "MediaOptimizationService → converting videos",
       "it": "it drops a frame over 8192x4320 pixels that the stream header did not declare"
+    },
+    {
+      "file": "tests/Feature/MediaOptimizationServiceTest.php",
+      "describe": "MediaOptimizationService → converting videos",
+      "it": "it refuses a video that states no length and runs past three hours"
     },
     {
       "file": "tests/Feature/MediaOptimizationServiceTest.php",

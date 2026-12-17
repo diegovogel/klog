@@ -148,7 +148,11 @@ class MediaOptimizationService
      * BT.709 when zscale exists, and drops every metadata tag and chapter
      * (location included).
      * Inputs over 8192x4320 pixels or 3 hours are refused before the encode, and
-     * a WebM that ends early (FFmpeg exits 0 with a shorter video) after it.
+     * a WebM that ends early (FFmpeg exits 0 with a shorter video) after it. A
+     * file that states no length (a browser recording) is encoded up to one
+     * second past 3 hours and refused when the output runs past them, so a
+     * longer video is never saved cut short (the original is deleted after a
+     * conversion).
      */
     public function optimizeVideo(Media $media): void
     {
@@ -172,7 +176,7 @@ class MediaOptimizationService
             throw new RuntimeException("Video is {$width}x{$height}, more than 8192x4320 pixels");
         }
 
-        $inputDuration = (float) ($probe['format']['duration'] ?? 0);
+        $inputDuration = max((float) ($probe['format']['duration'] ?? 0), (float) ($video['duration'] ?? 0));
 
         if ($inputDuration > self::MAX_VIDEO_SECONDS) {
             throw new RuntimeException('Video is '.round($inputDuration).' s long, more than '.self::MAX_VIDEO_SECONDS.' s');
@@ -224,7 +228,17 @@ class MediaOptimizationService
         }
 
         // The output is the MP4 written above, which FFmpeg's mov demuxer reads.
-        $outputVideo = self::pickVideo($this->probe($outputPath, 'mov')['streams'])[1] ?? [];
+        $outputProbe = $this->probe($outputPath, 'mov');
+        $outputVideo = self::pickVideo($outputProbe['streams'])[1] ?? [];
+        $outputDuration = (float) ($outputProbe['format']['duration'] ?? 0);
+
+        if ($outputDuration > self::MAX_VIDEO_SECONDS) {
+            if ($media->path !== $newPath) {
+                $disk->delete($newPath);
+            }
+
+            throw new RuntimeException('Video is longer than '.self::MAX_VIDEO_SECONDS.' s');
+        }
 
         if ($media->path !== $newPath) {
             $disk->delete($media->path);
@@ -344,7 +358,7 @@ class MediaOptimizationService
 
         array_push(
             $command,
-            '-t', (string) self::MAX_VIDEO_SECONDS, '-movflags', '+faststart', '-f', 'mp4', '-y', 'file:'.$outputPath,
+            '-t', (string) (self::MAX_VIDEO_SECONDS + 1), '-movflags', '+faststart', '-f', 'mp4', '-y', 'file:'.$outputPath,
         );
 
         return $command;
