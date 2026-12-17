@@ -18,7 +18,7 @@ func (s *Server) table() []Route {
 		{Name: "two-factor.challenge", Method: "GET", Pattern: "/two-factor/challenge", Access: Auth, Handle: s.showChallenge, PHP: "Auth/TwoFactorChallengeController@show"},
 		{Name: "two-factor.verify", Method: "POST", Pattern: "/two-factor/challenge", Access: Auth, Body: AnyBody, Handle: s.verifyChallenge, PHP: "TwoFactorChallengeController@verify, TwoFactorChallengeRequest.php"},
 		{Name: "two-factor.resend", Method: "POST", Pattern: "/two-factor/resend", Access: Auth, Limit: "5", Body: AnyBody, Handle: s.resendCode, PHP: "TwoFactorChallengeController@resend"},
-		{Name: "media.show", Method: "GET", Pattern: "/media/{filename}", Access: Member, Handle: np, PHP: "MediaController@show"},
+		{Name: "media.show", Method: "GET", Pattern: "/media/{filename}", Access: Member, Handle: s.showMedia, PHP: "MediaController@show"},
 		{Name: "url-check", Method: "GET", Pattern: "/url-check", Access: Member, Limit: "30", Handle: np, PHP: "UrlCheckController@check, CheckUrlRequest.php"},
 		{Name: "uploads.init", Method: "POST", Pattern: "/uploads/init", Access: Member, Limit: LimitDemoWrites, Body: AnyBody, Handle: np, PHP: "UploadController@init, InitUploadRequest.php"},
 		{Name: "uploads.chunk", Method: "POST", Pattern: "/uploads/{uploadSession}/chunk", Access: Member, Limit: LimitDemoChunks, Body: ChunkFiles, Bind: []string{"uploadSession"}, Handle: np, PHP: "UploadController@chunk, StoreChunkRequest.php"},

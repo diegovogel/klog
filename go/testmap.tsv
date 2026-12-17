@@ -306,23 +306,23 @@ tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → ge
 tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns empty array when no users exist	pending		10
 tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it stores the email in app_settings under the auto discovery key	pending		10
 tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it overwrites a previously stored auto discovered email	pending		10
-tests/Feature/MediaControllerTest.php	media serving	it serves a media file to authenticated users	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it redirects unauthenticated users to login	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it returns 404 for nonexistent filename	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it returns 404 for soft deleted media	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it returns 404 when file is missing from disk	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it serves video files with correct content type	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it marks media responses private so shared caches never keep them	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed or NUL in the original filename into a space	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it returns the correct byte range from the middle of a file	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it handles open ended range requests	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it handles suffix range requests	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it returns 416 for an out of range request	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it serves a media file to authenticated users	go	internal/web.TestMediaController_MediaServing_ServesAMediaFileToAuthenticatedUsers	
+tests/Feature/MediaControllerTest.php	media serving	it redirects unauthenticated users to login	go	internal/web.TestMediaController_MediaServing_RedirectsUnauthenticatedUsersToLogin	
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 for nonexistent filename	go	internal/web.TestMediaController_MediaServing_Returns404ForNonexistentFilename	
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 for soft deleted media	go	internal/web.TestMediaController_MediaServing_Returns404ForSoftDeletedMedia	
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 when file is missing from disk	go	internal/web.TestMediaController_MediaServing_Returns404WhenFileIsMissingFromDisk	
+tests/Feature/MediaControllerTest.php	media serving	it serves video files with correct content type	go	internal/web.TestMediaController_MediaServing_ServesVideoFilesWithCorrectContentType	
+tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	go	internal/web.TestMediaController_MediaServing_ServesAudioFilesWithCorrectContentType	
+tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	go	internal/web.TestMediaController_MediaServing_IncludesContentDispositionHeaderWithOriginalFilename	
+tests/Feature/MediaControllerTest.php	media serving	it marks media responses private so shared caches never keep them	go	internal/web.TestMediaController_MediaServing_MarksMediaResponsesPrivateSoSharedCachesNeverKeepThem	
+tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed or NUL in the original filename into a space	go	internal/web.TestMediaController_MediaServing_TurnsACarriageReturnOrLineFeedOrNULInTheOriginalFilenameIntoASpace	
+tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	go	internal/web.TestMediaController_MediaServing_FallsBackToApplicationOctetStreamForUnrecognizedMimeTypes	
+tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	go	internal/web.TestMediaController_MediaServing_IncludesAcceptRangesHeaderInNormalResponses	
+tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	go	internal/web.TestMediaController_RangeRequests_ReturnsPartialContentForAValidRange	
+tests/Feature/MediaControllerTest.php	range requests	it returns the correct byte range from the middle of a file	go	internal/web.TestMediaController_RangeRequests_ReturnsTheCorrectByteRangeFromTheMiddleOfAFile	
+tests/Feature/MediaControllerTest.php	range requests	it handles open ended range requests	go	internal/web.TestMediaController_RangeRequests_HandlesOpenEndedRangeRequests	
+tests/Feature/MediaControllerTest.php	range requests	it handles suffix range requests	go	internal/web.TestMediaController_RangeRequests_HandlesSuffixRangeRequests	
+tests/Feature/MediaControllerTest.php	range requests	it returns 416 for an out of range request	go	internal/web.TestMediaController_RangeRequests_Returns416ForAnOutOfRangeRequest	
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIC images	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIF images	pending		6
 tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for AVIF images	pending		6

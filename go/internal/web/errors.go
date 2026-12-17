@@ -41,6 +41,7 @@ var modelClasses = map[string]string{
 	"memory":        `App\Models\Memory`,
 	"user":          `App\Models\User`,
 	"uploadSession": `App\Models\UploadSession`,
+	"media":         `App\Models\Media`,
 }
 
 // modelNotFound is the 404 of a binding miss: "No query results for model

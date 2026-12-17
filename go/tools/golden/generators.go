@@ -176,6 +176,23 @@ var generators = []generator{
 			"symfony/http-kernel"},
 	},
 	{
+		file:   "media_headers.json",
+		script: "media_headers.php",
+		// The controller, its route and the middleware decide the response;
+		// the enum decides the Content-Type; the model, the factories and
+		// the migrations write the rows, config/filesystems.php puts the
+		// local disk where the files go, and config/app.php gives the 404
+		// page its lang. Symfony's BinaryFileResponse sends the file,
+		// Laravel the rest.
+		sources: globs("app/Http/Controllers/MediaController.php", "routes/web.php", "bootstrap/app.php",
+			"app/Http/Middleware/*.php", "app/Providers/AppServiceProvider.php", "app/Models/Media.php",
+			"app/Models/Memory.php", "app/Models/User.php", "app/Enums/MimeType.php", "app/Enums/MediaType.php",
+			"config/app.php", "config/filesystems.php", "config/session.php", "database/migrations/*.php",
+			"database/factories/MediaFactory.php", "database/factories/MemoryFactory.php",
+			"database/factories/UserFactory.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	{
 		file:     "expects_json.json",
 		script:   "expects_json.php",
 		sources:  globs("go/tools/golden/php/lib.php"),
