@@ -7,8 +7,10 @@ use App\Http\Requests\CancelUploadRequest;
 use App\Http\Requests\InitUploadRequest;
 use App\Http\Requests\StoreChunkRequest;
 use App\Models\UploadSession;
+use App\Services\UploadCleanupService;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\File;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
@@ -122,15 +124,37 @@ class UploadController extends Controller
         ]);
     }
 
+    /**
+     * Cancel an upload: delete its session row, its chunk folder and its assembled file.
+     *
+     * The body runs under the session's lock, so a chunk being stored cannot
+     * recreate the chunk folder after it is removed. The row is deleted first and
+     * files are touched only when this request deleted it: an attach that
+     * committed after the route binding loaded the row has deleted it already,
+     * and the cancel is then the 404 naming no id (register row D9). The
+     * assembled file is kept while a media row, soft deleted included, uses its
+     * path: a session attached by an earlier version, which kept the row after
+     * attaching, still names a file its media row shows.
+     *
+     * @throws ModelNotFoundException when the row is gone by the time the lock is held.
+     * @throws LockTimeoutException when another request holds the session's lock too long.
+     */
     public function cancel(CancelUploadRequest $request, UploadSession $uploadSession): JsonResponse
     {
-        Storage::disk(self::DISK)->deleteDirectory($uploadSession->chunksDirectory());
+        $this->uploadLock($uploadSession)->block(self::LOCK_WAIT_SECONDS, function () use ($uploadSession): void {
+            $deleted = UploadSession::whereKey($uploadSession->id)->delete();
 
-        if ($uploadSession->path) {
-            Storage::disk(self::DISK)->delete($uploadSession->path);
-        }
+            if ($deleted !== 1) {
+                throw (new ModelNotFoundException)->setModel(UploadSession::class);
+            }
 
-        $uploadSession->delete();
+            $disk = Storage::disk(self::DISK);
+            $disk->deleteDirectory($uploadSession->chunksDirectory());
+
+            if ($uploadSession->path && ! UploadCleanupService::mediaUsesPath($uploadSession->path)) {
+                $disk->delete($uploadSession->path);
+            }
+        });
 
         return response()->json([], 204);
     }

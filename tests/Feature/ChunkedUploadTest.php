@@ -1,10 +1,16 @@
 <?php
 
+use App\Http\Controllers\UploadController;
+use App\Http\Requests\CancelUploadRequest;
+use App\Models\Media;
 use App\Models\Memory;
 use App\Models\UploadSession;
 use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -665,6 +671,76 @@ describe('chunked upload', function () {
 
             expect(UploadSession::find($session->id))->not->toBeNull();
         });
+
+        it('leaves the session and its chunks when another request holds the session lock', function () {
+            config(['app.debug' => false]);
+            Storage::fake('local');
+            Sleep::fake(syncWithCarbon: true);
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 12, totalChunks: 2);
+            Storage::disk('local')->put($session->chunksDirectory().'0.part', 'part');
+            $heldLock = Cache::store('file')->lock('upload:'.$session->id, 60);
+            expect($heldLock->get())->toBeTrue();
+
+            try {
+                $this->actingAs($user)
+                    ->deleteJson(route('uploads.cancel', $session))
+                    ->assertServerError();
+            } finally {
+                $heldLock->release();
+            }
+
+            expect(UploadSession::find($session->id))->not->toBeNull();
+            Storage::disk('local')->assertExists($session->chunksDirectory().'0.part');
+        });
+
+        it('keeps the file of a session attached before claims deleted the row', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 14, totalChunks: 1, attributes: [
+                'received_chunks' => 1,
+                'received_chunk_indices' => [0],
+                'completed_at' => now(),
+                'path' => 'uploads/2026/03/attached.jpg',
+            ]);
+            Storage::disk('local')->put('uploads/2026/03/attached.jpg', 'assembled file');
+            Media::factory()->image()->create(['path' => 'uploads/2026/03/attached.jpg']);
+
+            $this->actingAs($user)
+                ->deleteJson(route('uploads.cancel', $session))
+                ->assertNoContent();
+
+            expect(UploadSession::find($session->id))->toBeNull();
+            Storage::disk('local')->assertExists('uploads/2026/03/attached.jpg');
+        });
+
+        it('removes nothing when an attach took the session while the cancel waited', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $staleSession = createChunkSession($user, totalSize: 14, totalChunks: 1, attributes: [
+                'received_chunks' => 1,
+                'received_chunk_indices' => [0],
+                'completed_at' => now(),
+                'path' => 'uploads/2026/03/claimed.jpg',
+            ]);
+            Storage::disk('local')->put('uploads/2026/03/claimed.jpg', 'assembled file');
+            Storage::disk('local')->put($staleSession->chunksDirectory().'0.part', 'part');
+
+            UploadSession::whereKey($staleSession->id)->delete();
+            Media::factory()->image()->create(['path' => 'uploads/2026/03/claimed.jpg']);
+
+            $thrown = null;
+            try {
+                app(UploadController::class)->cancel(CancelUploadRequest::create('/', 'DELETE'), $staleSession);
+            } catch (ModelNotFoundException $exception) {
+                $thrown = $exception;
+            }
+
+            expect($thrown?->getModel())->toBe(UploadSession::class)
+                ->and($thrown?->getIds())->toBe([]);
+            Storage::disk('local')->assertExists('uploads/2026/03/claimed.jpg');
+            Storage::disk('local')->assertExists($staleSession->chunksDirectory().'0.part');
+        });
     });
 
     describe('memory store integration', function () {
@@ -749,6 +825,87 @@ describe('chunked upload', function () {
                     'uploads' => [$session->id],
                 ])
                 ->assertNotFound();
+        });
+
+        it('deletes the upload session when the memory takes its file', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 14, totalChunks: 1, attributes: [
+                'received_chunks' => 1,
+                'received_chunk_indices' => [0],
+                'completed_at' => now(),
+                'path' => 'uploads/2026/03/taken.jpg',
+            ]);
+            Storage::disk('local')->put('uploads/2026/03/taken.jpg', 'assembled file');
+
+            $this->actingAs($user)
+                ->post(route('memories.store'), [
+                    'title' => 'Claimed upload',
+                    'memory_date' => '2026-03-13',
+                    'uploads' => [$session->id],
+                ])
+                ->assertRedirect('/');
+
+            expect(UploadSession::find($session->id))->toBeNull()
+                ->and(Media::sole()->path)->toBe('uploads/2026/03/taken.jpg');
+            Storage::disk('local')->assertExists('uploads/2026/03/taken.jpg');
+        });
+
+        it('rejects attaching the same upload to a second memory', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 14, totalChunks: 1, attributes: [
+                'received_chunks' => 1,
+                'received_chunk_indices' => [0],
+                'completed_at' => now(),
+                'path' => 'uploads/2026/03/once.jpg',
+            ]);
+            Storage::disk('local')->put('uploads/2026/03/once.jpg', 'assembled file');
+
+            $this->actingAs($user)
+                ->post(route('memories.store'), [
+                    'title' => 'First memory',
+                    'memory_date' => '2026-03-13',
+                    'uploads' => [$session->id],
+                ])
+                ->assertRedirect('/');
+
+            $this->actingAs($user)
+                ->post(route('memories.store'), [
+                    'title' => 'Second memory',
+                    'memory_date' => '2026-03-13',
+                    'uploads' => [$session->id],
+                ])
+                ->assertNotFound();
+
+            expect(Memory::count())->toBe(1)
+                ->and(Media::count())->toBe(1);
+        });
+
+        it('answers 404 to a cancel after the upload was attached and keeps the file', function () {
+            Storage::fake('local');
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 14, totalChunks: 1, attributes: [
+                'received_chunks' => 1,
+                'received_chunk_indices' => [0],
+                'completed_at' => now(),
+                'path' => 'uploads/2026/03/kept.jpg',
+            ]);
+            Storage::disk('local')->put('uploads/2026/03/kept.jpg', 'assembled file');
+
+            $this->actingAs($user)
+                ->post(route('memories.store'), [
+                    'title' => 'Attached upload',
+                    'memory_date' => '2026-03-13',
+                    'uploads' => [$session->id],
+                ])
+                ->assertRedirect('/');
+
+            $this->actingAs($user)
+                ->deleteJson(route('uploads.cancel', $session->id))
+                ->assertNotFound();
+
+            Storage::disk('local')->assertExists('uploads/2026/03/kept.jpg');
         });
     });
 });

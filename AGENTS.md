@@ -313,7 +313,7 @@ app/Logging/          — Custom Monolog handlers (EmailLogHandler)
 app/Listeners/        — Event listeners (StampAuthEpoch for the session-epoch comparison)
 app/Mail/             — Mailable classes (ErrorOccurred, TwoFactorCodeMail, UserInvited)
 app/Jobs/             — Queued jobs (OptimizeMedia, InstallScreenshotsJob, UninstallScreenshotsJob)
-app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer)
+app/Services/         — Business logic (MediaStorageService, MediaOptimizationService, MaintainerResolverService, ScreenshotService, ScreenshotFeatureService, TwoFactorService, TwoFactorConfigService, AuthenticatorService, UserInviteService, WebClippingContentService, HtmlSanitizer, AssetManifest, HostValidator, SearchService, SearchIndexer, UploadCleanupService)
 database/migrations/  — Schema definitions
 database/factories/   — Test data factories
 database/seeders/     — Database seeders
