@@ -491,11 +491,13 @@ func TestCreate_ReindexesAConstantNumberOfTimes(t *testing.T) {
 
 // TestUniqueIDs_LinearAndFirstWins: first occurrences in order, and a
 // request with many distinct ids does not take quadratic time (100,000
-// took seconds before; PHP's array_unique sorts). The check times 8n ids
+// took seconds before; PHP's array_unique sorts). The check times 64n ids
 // against n on the same machine, so its speed does not matter: linear work
-// grows about 8 times, quadratic work 64 times. Each size keeps its fastest
-// run, since noise only adds time, and the check passes as soon as those
-// are within 24 times of each other.
+// grows about 64 times, quadratic work 4096 times. Each size keeps its
+// fastest run, since noise only adds time, and the check passes as soon as
+// those are within 512 times of each other. The wide margin on both sides
+// is for shared CI runners under -race, where a 64n map also outgrows the
+// caches (8n against n with a 24 times limit failed there at 35 times).
 func TestUniqueIDs_LinearAndFirstWins(t *testing.T) {
 	if got := memories.UniqueIDs([]int64{3, 1, 3, 2, 1}); !slices.Equal(got, []int64{3, 1, 2}) {
 		t.Errorf("UniqueIDs = %v", got)
@@ -514,14 +516,14 @@ func TestUniqueIDs_LinearAndFirstWins(t *testing.T) {
 		}
 		return max(time.Since(start), time.Microsecond)
 	}
-	const n = 5_000
-	small, large := distinct(n), distinct(8*n)
+	const n = 1_000
+	small, large := distinct(n), distinct(64*n)
 	bestSmall, bestLarge := time.Duration(math.MaxInt64), time.Duration(math.MaxInt64)
 	for range 7 {
 		bestSmall, bestLarge = min(bestSmall, timed(small)), min(bestLarge, timed(large))
-		if bestLarge <= 24*bestSmall {
+		if bestLarge <= 512*bestSmall {
 			return
 		}
 	}
-	t.Errorf("UniqueIDs of %d ids took %s at best, %.0f times its %s for %d: not linear", 8*n, bestLarge, float64(bestLarge)/float64(bestSmall), bestSmall, n)
+	t.Errorf("UniqueIDs of %d ids took %s at best, %.0f times its %s for %d: not linear", 64*n, bestLarge, float64(bestLarge)/float64(bestSmall), bestSmall, n)
 }
