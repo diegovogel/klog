@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/media"
@@ -192,8 +191,8 @@ func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now 
 }
 
 // prepareStoreMemory is prepareForValidation: an array of clippings loses
-// its blank rows (filled()) and is renumbered from 0 (array_values); any
-// other clippings value is left for the rules.
+// its blank rows (Laravel's filled() is !validate.Blank) and is renumbered
+// from 0 (array_values); any other clippings value is left for the rules.
 func prepareStoreMemory(in validate.Input) validate.Input {
 	v, ok := in.Get("clippings")
 	if !ok || v.Kind != validate.KindMap {
@@ -201,27 +200,13 @@ func prepareStoreMemory(in validate.Input) validate.Input {
 	}
 	var kept validate.Input
 	for _, e := range v.Map.Entries() {
-		if filled(e.Value) {
+		if !validate.Blank(e.Value) {
 			kept.Set(strconv.Itoa(kept.Len()), e.Value)
 		}
 	}
 	out := in.Clone()
 	out.Set("clippings", validate.MapValue(kept))
 	return out
-}
-
-// filled is Laravel's filled(): not null, not a string PHP's trim() leaves
-// empty, not an empty array. A number, a bool and a file are filled.
-func filled(v validate.Value) bool {
-	switch v.Kind {
-	case validate.KindNull:
-		return false
-	case validate.KindString:
-		return strings.Trim(v.Str, " \n\r\t\v\x00") != ""
-	case validate.KindMap:
-		return v.Map != nil && v.Map.Len() > 0
-	}
-	return true
 }
 
 // mediaCount is the after hook's count($this->file('media')) +

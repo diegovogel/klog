@@ -163,10 +163,13 @@ func isNumeric(v Value) bool {
 	return false
 }
 
+// numericSpace is the whitespace PHP 8 allows around a numeric string.
+const numericSpace = " \t\n\r\v\f"
+
+// isNumericString is PHP 8's numeric string: optional leading and trailing
+// whitespace around a decimal integer or float, exponent allowed.
 func isNumericString(s string) bool {
-	const ws = " \t\n\r\v\f"
-	s = strings.TrimLeft(s, ws)
-	s = strings.TrimRight(s, ws)
+	s = strings.Trim(s, numericSpace)
 	if s == "" {
 		return false
 	}

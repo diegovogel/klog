@@ -106,14 +106,29 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (validate.Input, error) {
 		// only), and its parsed values cost far more than its bytes. PHP's
 		// memory_limit bounds what one worker holds; here each value is
 		// charged to the budget, and a body that could never fit is
-		// refused while it is parsed (D71).
+		// refused while it is parsed (D71). The charge is reserved before
+		// the parse, so a request waiting for budget holds no parsed
+		// tree: a body holds at most one value per byte, so the bytes
+		// bound it, and once the values are counted the rest is given
+		// back.
+		bytesHeld := st.memHeld
+		upper := min(bytesHeld+int64(len(b))*jsonValueCost, s.memory.total)
+		if upper > st.memHeld {
+			s.memory.grow(ctx, &st.memHeld, upper-st.memHeld)
+		}
+		if s.beforeJSONParse != nil {
+			s.beforeJSONParse()
+		}
 		var values int
 		var ok bool
 		in, values, ok = validate.ParseJSONLimit(b, int(s.memory.total/jsonValueCost))
 		if !ok {
 			return validate.Input{}, errJSONTooLarge
 		}
-		s.memory.grow(ctx, &st.memHeld, int64(values)*jsonValueCost)
+		if charge := min(bytesHeld+int64(values)*jsonValueCost, s.memory.total); st.memHeld > charge {
+			s.memory.release(st.memHeld - charge)
+			st.memHeld = charge
+		}
 	} else {
 		// Fields past the 1,000th are dropped, as PHP drops them.
 		in, _ = validate.ParseForm(b, validate.DefaultLimits)

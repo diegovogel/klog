@@ -58,6 +58,9 @@ type Server struct {
 	spool    *budget
 	idle     time.Duration // idleTimeout; shorter in tests
 	inflight sync.WaitGroup
+	// beforeJSONParse, when set, runs as a JSON body starts to parse
+	// (tests).
+	beforeJSONParse func()
 }
 
 // New builds the server: the asset manifest, the route table (which

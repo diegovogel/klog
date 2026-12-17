@@ -3,7 +3,6 @@ package validate
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -58,17 +57,14 @@ type numeric struct {
 	oflow      int // an integer past int64's range: its sign
 }
 
-// phpNumericRE is PHP 8's numeric string: optional leading and trailing
-// whitespace around a decimal integer or float, exponent allowed.
-var phpNumericRE = regexp.MustCompile(`^[ \t\n\r\v\f]*([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[ \t\n\r\v\f]*$`)
-
-// phpNumeric is is_numeric_string without errors allowed.
+// phpNumeric is is_numeric_string without errors allowed: a numeric
+// string (isNumericString), read as an integer when it has no fraction or
+// exponent and fits int64.
 func phpNumeric(s string) numeric {
-	m := phpNumericRE.FindStringSubmatch(s)
-	if m == nil {
+	if !isNumericString(s) {
 		return numeric{}
 	}
-	num := m[1]
+	num := strings.Trim(s, numericSpace)
 	d, _ := strconv.ParseFloat(num, 64)
 	if !strings.ContainsAny(num, ".eE") {
 		if l, err := strconv.ParseInt(num, 10, 64); err == nil {

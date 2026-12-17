@@ -90,3 +90,13 @@ type StoreLookups struct{ Child, Tag func(raw any) (bool, error) }
 func ParseStoreMemory(in validate.Input, l StoreLookups, maxFileSize int64, now time.Time) (memories.CreateInput, error) {
 	return parseStoreMemory(prepareStoreMemory(in), storeLookups{child: l.Child, tag: l.Tag}, maxFileSize, now)
 }
+
+// SetBeforeJSONParse runs f each time a JSON body starts to parse.
+func (s *Server) SetBeforeJSONParse(f func()) { s.beforeJSONParse = f }
+
+// BudgetWaiters is how many requests wait on the memory budget.
+func (s *Server) BudgetWaiters() int {
+	s.memory.mu.Lock()
+	defer s.memory.mu.Unlock()
+	return len(s.memory.waiters)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -490,20 +491,37 @@ func TestCreate_ReindexesAConstantNumberOfTimes(t *testing.T) {
 
 // TestUniqueIDs_LinearAndFirstWins: first occurrences in order, and a
 // request with many distinct ids does not take quadratic time (100,000
-// took seconds before; PHP's array_unique sorts).
+// took seconds before; PHP's array_unique sorts). The check times 8n ids
+// against n on the same machine, so its speed does not matter: linear work
+// grows about 8 times, quadratic work 64 times. Each size keeps its fastest
+// run, since noise only adds time, and the check passes as soon as those
+// are within 24 times of each other.
 func TestUniqueIDs_LinearAndFirstWins(t *testing.T) {
 	if got := memories.UniqueIDs([]int64{3, 1, 3, 2, 1}); !slices.Equal(got, []int64{3, 1, 2}) {
 		t.Errorf("UniqueIDs = %v", got)
 	}
-	ids := make([]int64, 100_000)
-	for i := range ids {
-		ids[i] = int64(i)
+	distinct := func(n int) []int64 {
+		ids := make([]int64, n)
+		for i := range ids {
+			ids[i] = int64(i)
+		}
+		return ids
 	}
-	start := time.Now()
-	if got := memories.UniqueIDs(ids); len(got) != len(ids) {
-		t.Fatalf("%d ids", len(got))
+	timed := func(ids []int64) time.Duration {
+		start := time.Now()
+		if got := memories.UniqueIDs(ids); len(got) != len(ids) {
+			t.Fatalf("%d ids of %d", len(got), len(ids))
+		}
+		return max(time.Since(start), time.Microsecond)
 	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("UniqueIDs of %d distinct ids took %s", len(ids), d)
+	const n = 5_000
+	small, large := distinct(n), distinct(8*n)
+	bestSmall, bestLarge := time.Duration(math.MaxInt64), time.Duration(math.MaxInt64)
+	for range 7 {
+		bestSmall, bestLarge = min(bestSmall, timed(small)), min(bestLarge, timed(large))
+		if bestLarge <= 24*bestSmall {
+			return
+		}
 	}
+	t.Errorf("UniqueIDs of %d ids took %s at best, %.0f times its %s for %d: not linear", 8*n, bestLarge, float64(bestLarge)/float64(bestSmall), bestSmall, n)
 }
