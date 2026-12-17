@@ -86,3 +86,21 @@ func FuzzInputShape(f *testing.F) {
 		}
 	})
 }
+
+// FuzzJSONValuesAtMost: the bound JSONValuesAtMost gives before parsing is
+// never below what ParseJSONLimit counts, or the body budget would reserve
+// too little for the tree it builds (D71).
+func FuzzJSONValuesAtMost(f *testing.F) {
+	for _, s := range []string{
+		``, `0`, `null`, `"a:b,c[d"`, `[]`, `{}`, `[1,2,[3,{"a":[4]}]]`,
+		`{"a":{"b":{"c":[true,false,null]}},"d":"e"}`, `[1,`, `{"a":1,}`, ` [ 1 , 2 ] `,
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		_, values, _ := ParseJSONLimit(b, 1<<30)
+		if bound := JSONValuesAtMost(b); values > bound {
+			t.Fatalf("%q counted %d values, bound %d", b, values, bound)
+		}
+	})
+}

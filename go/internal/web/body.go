@@ -108,11 +108,10 @@ func (s *Server) readBody(rq *Request, kind bodyKind) (validate.Input, error) {
 		// charged to the budget, and a body that could never fit is
 		// refused while it is parsed (D71). The charge is reserved before
 		// the parse, so a request waiting for budget holds no parsed
-		// tree: a body holds at most one value per byte, so the bytes
-		// bound it, and once the values are counted the rest is given
-		// back.
+		// tree: JSONValuesAtMost bounds the values from the bytes alone,
+		// and once the values are counted the rest is given back.
 		bytesHeld := st.memHeld
-		upper := min(bytesHeld+int64(len(b))*jsonValueCost, s.memory.total)
+		upper := min(bytesHeld+int64(validate.JSONValuesAtMost(b))*jsonValueCost, s.memory.total)
 		if upper > st.memHeld {
 			s.memory.grow(ctx, &st.memHeld, upper-st.memHeld)
 		}

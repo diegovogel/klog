@@ -274,6 +274,19 @@ func ParseJSON(body []byte) Input {
 	return in
 }
 
+// JSONValuesAtMost bounds the values ParseJSONLimit counts for body: a
+// value starts only at the top level and after a '[', ',' or ':' byte.
+// Counting those bytes inside strings too only over-counts.
+func JSONValuesAtMost(body []byte) int {
+	n := 1
+	for _, c := range body {
+		if c == '[' || c == ',' || c == ':' {
+			n++
+		}
+	}
+	return n
+}
+
 // ParseJSONLimit is ParseJSON that stops once the body holds more than
 // maxValues values (every scalar, array and object counts one): ok is
 // false then, whether or not the rest would decode, and in is empty.

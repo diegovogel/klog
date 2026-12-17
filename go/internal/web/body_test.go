@@ -935,8 +935,36 @@ func TestBodyBudget_JSONValuesCharged(t *testing.T) {
 	}
 }
 
+// TestBodyBudget_JSONReservationFollowsTheValues (D71): the reservation
+// before the parse is bounded by where values can start, not by the bytes,
+// so a long string reserves two values, not the whole budget.
+func TestBodyBudget_JSONReservationFollowsTheValues(t *testing.T) {
+	const memory = 1 << 16
+	a := testkit.New(t, smallLimits(1<<16, memory, 1<<16, 1<<16))
+	var got validate.Input
+	srv := server(t, a, inputRow(&got, nil))
+	var free []int64
+	srv.SetBeforeJSONParse(func() {
+		m, _ := srv.Budgets()
+		free = append(free, m)
+	})
+	cl := testkit.NewClient(t, a, srv)
+	token := cl.Token()
+	body := `{"a":"` + strings.Repeat("x", 4000) + `"}`
+	r := cl.Request(http.MethodPost, "/in", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-CSRF-TOKEN", token)
+	cl.Do(r).Status(200)
+	if want := int64(memory - len(body) - 2*1024); len(free) != 1 || free[0] != want {
+		t.Errorf("budget free before the parse %v, want [%d]", free, want)
+	}
+	if v, _ := got.String("a"); len(v) != 4000 {
+		t.Errorf("a has %d bytes", len(v))
+	}
+}
+
 // TestBodyBudget_JSONReservedBeforeParse (D71): a JSON body reserves the
-// most its values could cost (1 KiB a byte, at most the whole budget)
+// most its values could cost (1 KiB per place a value can start, at most the whole budget)
 // before it parses, so a body waiting for budget has built no parsed tree;
 // once granted it parses and gives back what its values do not cost. The
 // login form, read before any session or gate, waits the same way.
