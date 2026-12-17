@@ -5,7 +5,8 @@
 // substitute fixed ones. It builds the data layer, the data folder's root
 // and its media/ sub-root, the process's tmp/<pid>/ work folder, the file
 // removals, the session store, the mail sender and the auth service; cli
-// serve hands them to web. There is no worker or scheduler yet.
+// serve hands them to web, and Serve runs the job worker beside it. There
+// is no scheduler yet.
 package app
 
 import (
@@ -22,6 +23,7 @@ import (
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
+	"github.com/diegovogel/klog/internal/jobs"
 	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/secret"
@@ -101,6 +103,11 @@ type App struct {
 	// backup (architecture 4.6). Whoever runs the app drains it: serve
 	// runs it in the background, a CLI command drains it before it ends.
 	Removals *media.Removals
+	// JobHandlers are the worker's handlers by job kind (architecture
+	// 8.1). A job of a kind with none fails at once.
+	JobHandlers map[string]jobs.Handler
+	// wake nudges the worker (WakeJobs); one nudge is kept.
+	wake chan struct{}
 	// lock is data/klog.lock while held (Options.Lock).
 	lock *os.File
 	// tmpLock is Tmp's owner.lock while held (Options.Tmp).
@@ -127,7 +134,7 @@ func Resolve(cfg *config.Config) *config.Config {
 // Config is Resolve(cfg).
 func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	cfg = Resolve(cfg)
-	a := &App{Config: cfg, Clock: o.Clock, Rand: o.Rand}
+	a := &App{Config: cfg, Clock: o.Clock, Rand: o.Rand, JobHandlers: map[string]jobs.Handler{}, wake: make(chan struct{}, 1)}
 	if a.Clock == nil {
 		a.Clock = SystemClock{}
 	}

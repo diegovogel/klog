@@ -39,6 +39,7 @@ func (a *App) Deps(t testing.TB) web.Deps {
 		SpoolDir:  a.SpoolDir(),
 		Media:     a.Media,
 		Removals:  a.Removals,
+		JobsWake:  a.WakeJobs,
 		Sessions:  a.App.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,

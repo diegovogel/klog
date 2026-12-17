@@ -18,12 +18,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/app"
+	"github.com/diegovogel/klog/internal/jobs"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/testkit"
 )
 
 var listeningRE = regexp.MustCompile(`^listening on (http://127\.0\.0\.1:[1-9][0-9]*)$`)
@@ -255,14 +260,42 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	}
 }
 
-// TestServe_ShutdownWithLongRequest is the phase-3 part of 8.3's shutdown
-// test: a request whose body stalls keeps the server up for the grace
-// period, is then cut, and the app still closes cleanly. The media stream
-// and the job requeue join it in phases 5 and 8.
+// TestServe_ShutdownWithLongRequest is 8.3's shutdown test: a request
+// whose body stalls keeps the server up for the grace period, is then cut,
+// and the app still closes cleanly. A job blocked in a program run keeps
+// running through the grace period (the worker stops after HTTP, step 3),
+// is then killed and goes back to the queue with its attempt refunded.
+// The media stream joins it with media serving.
 func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	grace, cut := shutdownGrace, shutdownCut
 	shutdownGrace, shutdownCut = 500*time.Millisecond, 500*time.Millisecond
 	defer func() { shutdownGrace, shutdownCut = grace, cut }()
+
+	started := make(chan struct{})
+	runner := testkit.NewRunner(t, testkit.Step{Path: "/usr/bin/ffmpeg", Block: true, Started: started})
+	var stoppedAt atomic.Pointer[time.Time]
+	var jobID int64
+	beforeServe = func(a *app.App) {
+		a.JobHandlers["probe"] = jobs.Handler{
+			Run: func(ctx context.Context, _ jobs.Job) error {
+				_, err := runner.Run(ctx, proc.Cmd{Path: "/usr/bin/ffmpeg", Args: []string{"-i", "in.mov"}})
+				now := time.Now()
+				stoppedAt.Store(&now)
+				return err
+			},
+			Timeout: time.Hour,
+		}
+		err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+			if err := store.EnqueueJob(context.Background(), tx, "probe", "{}", 2, a.Clock.Now()); err != nil {
+				return err
+			}
+			return tx.QueryRowContext(context.Background(), `SELECT max(id) FROM jobs`).Scan(&jobID)
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	defer func() { beforeServe = nil }()
 
 	env, dir := testEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -281,6 +314,11 @@ func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	m := listeningRE.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
 	if m == nil {
 		t.Fatalf("first line %q is not the readiness line", line)
+	}
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the job did not start")
 	}
 
 	conn, err := net.Dial("tcp", strings.TrimPrefix(m[1], "http://"))
@@ -308,6 +346,9 @@ func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	if took := time.Since(start); took < shutdownGrace {
 		t.Errorf("serve stopped after %v, before the %v grace", took, shutdownGrace)
 	}
+	if at := stoppedAt.Load(); at == nil || at.Sub(start) < shutdownGrace {
+		t.Errorf("the job was stopped at %v, before HTTP's %v grace ended", at, shutdownGrace)
+	}
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := io.ReadAll(conn); err != nil && !errors.Is(err, syscall.ECONNRESET) {
 		t.Errorf("the stalled request was not cut: %v", err)
@@ -317,6 +358,18 @@ func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	}
 	if v, err := store.SchemaVersion(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default); err != nil || v != 1 {
 		t.Errorf("the database did not close cleanly: %d, %v", v, err)
+	}
+	db, err := store.Open(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default, store.Options{Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	j, ok, err := store.JobByID(context.Background(), db.Read(), jobID)
+	if err != nil || !ok || j.State != store.JobQueued || j.Attempts != 0 || j.LastError.Valid {
+		t.Errorf("the stopped job: %+v, %v, %v", j, ok, err)
+	}
+	if calls := runner.Calls(); len(calls) != 1 {
+		t.Errorf("program runs %v", calls)
 	}
 }
 

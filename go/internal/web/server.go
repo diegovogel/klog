@@ -54,8 +54,9 @@ type Deps struct {
 	// Removals removes files under Data's media/ and chunks/ (architecture
 	// 4.6).
 	Removals *media.Removals
-	// JobsWake, when set, is called after a commit that enqueued a job, so
-	// the worker starts it without waiting for its next poll.
+	// JobsWake, when set, is called after a memories.store commit with
+	// media, which may have queued jobs, so the worker starts them without
+	// waiting for its next poll.
 	JobsWake func()
 }
 

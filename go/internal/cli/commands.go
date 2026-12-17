@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"runtime"
 	"runtime/debug"
@@ -23,14 +22,16 @@ import (
 )
 
 // runServe takes the data folder's lock, takes its own work folder
-// tmp/<pid>/, opens and migrates the database, then serves the web app. The
-// lock comes first, so a second server on the same folder (an overlapping
-// restart) refuses before it migrates or sweeps anything, and it is
-// released last (app.Close). It binds first and only
-// then prints the address, so a caller that asked for port 0 learns the
-// port this process holds (the harness's readiness protocol), and it logs
-// nothing at start but the request records, since the harness fails on any
-// other output.
+// tmp/<pid>/, opens and migrates the database, binds the listener, and
+// hands the web app to app.Serve, which sweeps, settles the jobs a dead
+// server left, starts the worker and then HTTP, and owns the shutdown
+// order (architecture 8.3). The lock comes first, so a second server on
+// the same folder (an overlapping restart) refuses before it migrates or
+// sweeps anything, and it is released last. The address is printed once
+// HTTP accepts, so a caller that asked for port 0 learns the port this
+// process holds (the harness's readiness protocol), and serve logs nothing
+// at start but the request records, since the harness fails on any other
+// output.
 func runServe(ctx context.Context, env *environment, args []string) error {
 	if _, err := parseFlags(flag.NewFlagSet("serve", flag.ContinueOnError), args, 0); err != nil {
 		return err
@@ -46,7 +47,7 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	for _, w := range cfg.Warnings {
 		a.Logger.Warn(w)
 	}
-	srv, err := startServer(a)
+	srv, err := newWebServer(a)
 	if err != nil {
 		_ = a.Close(context.Background())
 		return err
@@ -56,54 +57,30 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 		_ = a.Close(context.Background())
 		return err
 	}
-	base, cancelBase := context.WithCancel(context.Background())
-	defer cancelBase()
-	removals, stopRemovals := context.WithCancel(context.Background())
-	removalsDone := make(chan struct{})
-	go func() {
-		defer close(removalsDone)
-		a.Removals.Run(removals)
-	}()
-	hs := srv.HTTPServer(cfg.Listen)
-	hs.BaseContext = func(net.Listener) context.Context { return base }
-	fmt.Fprintf(env.io.Out, "listening on http://%s\n", ln.Addr())
-
-	done := make(chan error, 1)
-	go func() { done <- hs.Serve(ln) }()
-	running := false
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-		running = shutdown(hs, srv, cancelBase)
-		if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
-			err = serveErr
-		}
+	if beforeServe != nil {
+		beforeServe(a)
 	}
-	stopRemovals()
-	<-removalsDone
-	drainRemovals(a)
-	var closeErr error
-	if running {
-		a.Logger.Warn("requests were still running at shutdown; the WAL is left for the next open")
-		closeErr = a.CloseRunning()
-	} else {
-		closeErr = a.Close(context.Background())
-	}
-	if err == nil {
-		err = closeErr
-	}
-	return err
+	return a.Serve(ctx, app.ServeOptions{
+		Listener: ln,
+		Handler:  srv,
+		Ready:    func() { fmt.Fprintf(env.io.Out, "listening on http://%s\n", ln.Addr()) },
+		Grace:    shutdownGrace,
+		Cut:      shutdownCut,
+	})
 }
 
-// startServer removes the work folders of processes that are gone
-// (architecture 9.2) and builds the web server from the app. The caller
-// holds the data folder's lock and its own work folder's. A folder the
-// sweep could not remove is logged and left for the next sweep.
-func startServer(a *app.App) (*web.Server, error) {
-	rep := a.SweepTmp()
-	for _, err := range rep.Errors {
-		a.Logger.Warn("A work folder under tmp/ could not be swept", "error", err.Error())
-	}
+// beforeServe, when set, gets the app just before Serve (tests: job
+// handlers, queued jobs).
+var beforeServe func(*app.App)
+
+// Shutdown deadlines (architecture 8.3); tests shorten them.
+var (
+	shutdownGrace = app.DefaultGrace
+	shutdownCut   = app.DefaultCut
+)
+
+// newWebServer builds the web server from the app.
+func newWebServer(a *app.App) (*web.Server, error) {
 	return web.New(web.Deps{
 		Config:    a.Config,
 		DB:        a.Store,
@@ -114,6 +91,7 @@ func startServer(a *app.App) (*web.Server, error) {
 		SpoolDir:  a.SpoolDir(),
 		Media:     a.Media,
 		Removals:  a.Removals,
+		JobsWake:  a.WakeJobs,
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,
@@ -137,45 +115,6 @@ func binaryModTime(fallback time.Time) time.Time {
 		return fallback
 	}
 	return info.ModTime().UTC()
-}
-
-// Shutdown deadlines (architecture 8.3).
-var (
-	shutdownGrace = 20 * time.Second
-	shutdownCut   = 5 * time.Second
-)
-
-// shutdown stops the HTTP server in the order of architecture 8.3 step 2:
-// no new connections, then up to shutdownGrace for running requests; past
-// that the connections are closed, the requests' context cancelled, and
-// the in-flight group waited on for shutdownCut more. It reports whether
-// requests were still running at the end.
-func shutdown(hs *http.Server, srv *web.Server, cancelBase context.CancelFunc) bool {
-	grace, cancel := context.WithTimeout(context.Background(), shutdownGrace)
-	defer cancel()
-	if hs.Shutdown(grace) != nil {
-		_ = hs.Close()
-		cancelBase()
-	}
-	cut, cancelCut := context.WithTimeout(context.Background(), shutdownCut)
-	defer cancelCut()
-	return srv.Shutdown(cut) != nil
-}
-
-// removalsDrain is how long a stopping server waits for the removals a
-// media backup deferred (architecture 8.3 step 3).
-var removalsDrain = 5 * time.Second
-
-// drainRemovals removes the deferred removals before the app closes, for
-// up to removalsDrain; what is left is logged and lost (the files are
-// extras no row names, and the upload cleanup sweeps chunk folders).
-func drainRemovals(a *app.App) {
-	ctx, cancel := context.WithTimeout(context.Background(), removalsDrain)
-	defer cancel()
-	if err := a.Removals.Drain(ctx); err != nil {
-		a.Logger.Warn("Deferred file removals were not done before the stop",
-			"names", a.Removals.Pending(), "error", err.Error())
-	}
 }
 
 // maintenanceMarker is the file web checks on every request (8.4).
