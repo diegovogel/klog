@@ -186,8 +186,10 @@ VALUES ('two_factor_remember_days', '5', '2020-01-01 00:00:00', '2020-01-01 00:0
 	r := c.Post(challengePath, url.Values{"_token": {token}, "code": {"fghij-67890"}, "recovery": {"1"}, "remember": {"1"}})
 	wantRedirect(t, r, "/")
 	ck := responseCookie(r, "two_factor_remember")
-	if ck == nil || ck.MaxAge != 5*24*60*60 || len(ck.Value) == 0 {
-		t.Fatalf("two_factor_remember: %v, want Max-Age %d", ck, 5*24*60*60)
+	// Symfony prints Max-Age as the expiry minus the current second, so a
+	// response built across a second boundary says one second less.
+	if want := 5 * 24 * 60 * 60; ck == nil || ck.MaxAge < want-1 || ck.MaxAge > want || len(ck.Value) == 0 {
+		t.Fatalf("two_factor_remember: %v, want Max-Age %d (or one less)", ck, want)
 	}
 	devices := fmt.Sprintf("SELECT count(*), max(length(token_hash)), max(last_used_at IS NULL) FROM two_factor_remembered_devices WHERE user_id = %d", id)
 	if got := app.SQL(devices); got != "1|64|1" {
