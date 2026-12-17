@@ -865,17 +865,17 @@ tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	go	in
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_BlocksVbscriptURLsInHref	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesHttpURLsInHref	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesHttpsURLsInHref	
-tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it throws on unknown MIME type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it includes all enum cases in values_	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it exposes a media type for every case	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it returns human friendly labels for each case	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it groups labels by media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it normalizes aliases and codec parameters to canonical MIME types	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it accepts aliases when validating detected MIME types	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it resolves a case from a file extension	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it lists explicit extensions in the accept attribute so iOS can pick audio files	pending		6
-tests/Unit/MimeTypeTest.php	resolve	it takes the type from the contents_except an audio claim for an audio only container	pending		6
-tests/Unit/MimeTypeTest.php	resolve	it gives every type the extension its stored files get	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	go	internal/media.TestMimeType_MimeTypeEnum_MapsImageMIMETypesToImageMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	go	internal/media.TestMimeType_MimeTypeEnum_MapsVideoMIMETypesToVideoMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	go	internal/media.TestMimeType_MimeTypeEnum_MapsAudioMIMETypesToAudioMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it throws on unknown MIME type	go	internal/media.TestMimeType_MimeTypeEnum_ThrowsOnUnknownMIMEType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it includes all enum cases in values_	go	internal/media.TestMimeType_MimeTypeEnum_IncludesAllEnumCasesInValues	
+tests/Unit/MimeTypeTest.php	MimeType enum	it exposes a media type for every case	go	internal/media.TestMimeType_MimeTypeEnum_ExposesAMediaTypeForEveryCase	
+tests/Unit/MimeTypeTest.php	MimeType enum	it returns human friendly labels for each case	go	internal/media.TestMimeType_MimeTypeEnum_ReturnsHumanFriendlyLabelsForEachCase	
+tests/Unit/MimeTypeTest.php	MimeType enum	it groups labels by media type	go	internal/media.TestMimeType_MimeTypeEnum_GroupsLabelsByMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it normalizes aliases and codec parameters to canonical MIME types	go	internal/media.TestMimeType_MimeTypeEnum_NormalizesAliasesAndCodecParametersToCanonicalMIMETypes	
+tests/Unit/MimeTypeTest.php	MimeType enum	it accepts aliases when validating detected MIME types	go	internal/media.TestMimeType_MimeTypeEnum_AcceptsAliasesWhenValidatingDetectedMIMETypes	
+tests/Unit/MimeTypeTest.php	MimeType enum	it resolves a case from a file extension	go	internal/media.TestMimeType_MimeTypeEnum_ResolvesACaseFromAFileExtension	
+tests/Unit/MimeTypeTest.php	MimeType enum	it lists explicit extensions in the accept attribute so iOS can pick audio files	go	internal/media.TestMimeType_MimeTypeEnum_ListsExplicitExtensionsInTheAcceptAttributeSoIOSCanPickAudioFiles	
+tests/Unit/MimeTypeTest.php	resolve	it takes the type from the contents_except an audio claim for an audio only container	go	internal/media.TestMimeType_Resolve_TakesTheTypeFromTheContentsExceptAnAudioClaimForAnAudioOnlyContainer	
+tests/Unit/MimeTypeTest.php	resolve	it gives every type the extension its stored files get	go	internal/media.TestMimeType_Resolve_GivesEveryTypeTheExtensionItsStoredFilesGet	
