@@ -123,6 +123,39 @@ func TestChunkedUpload_ChunkedUpload_Cancel_RemovesNothingWhenAnAttachTookTheSes
 	}
 }
 
+// TestUploads_ChunksStayUntilTheRowStopsNamingThem: assembly keeps the
+// parts while the row still records their indices, so a backup taken then
+// holds them, and removes them once the row is completed or deleted.
+func TestUploads_ChunksStayUntilTheRowStopsNamingThem(t *testing.T) {
+	for name, k := range map[string]struct {
+		detected string
+		want     error
+	}{"completed": {"image/jpeg", nil}, "unsupported": {"text/plain", media.ErrUnsupportedUpload}} {
+		t.Run(name, func(t *testing.T) {
+			a, u := upApp(t)
+			s := jpegSession(t, a, u)
+			sniffed := false
+			a.App.Uploads.SetSniff(func(io.ReaderAt, int64) (string, error) {
+				sniffed = true
+				row, ok := session(t, a, s.ID)
+				if !ok || row.CompletedAt.Valid || row.ReceivedChunks != 1 {
+					t.Errorf("the row during assembly: %+v, %v", row, ok)
+				}
+				if !exists(t, a, "chunks/"+s.ID+"/0.part") {
+					t.Error("the part went while the row still records it")
+				}
+				return k.detected, nil
+			})
+			if _, err := chunk(t, a, s, 0, []byte("abcd")); !errors.Is(err, k.want) {
+				t.Fatalf("chunk: %v", err)
+			}
+			if !sniffed || exists(t, a, "chunks/"+s.ID) {
+				t.Errorf("sniffed %v, files left %q", sniffed, files(t, a))
+			}
+		})
+	}
+}
+
 func execSQL(t testing.TB, a *testkit.App, query string, args ...any) {
 	t.Helper()
 	err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
@@ -564,7 +597,8 @@ func TestUploads_StoredBytesIgnoresOtherEntries(t *testing.T) {
 }
 
 // TestUploads_AssemblyFailures: a part missing at assembly is an error
-// that leaves no partial file; a sniff failure removes the file.
+// that leaves no partial file; a sniff failure removes the assembled file
+// and keeps the part the row still records.
 func TestUploads_AssemblyFailures(t *testing.T) {
 	t.Run("missing part", func(t *testing.T) {
 		a, u := upApp(t)
@@ -591,7 +625,7 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 		if _, err := chunk(t, a, s, 0, []byte("ab")); err == nil || !strings.Contains(err.Error(), "unreadable") {
 			t.Fatalf("assembly: %v", err)
 		}
-		if f := files(t, a); len(f) != 0 {
+		if f := files(t, a); !slices.Equal(f, []string{"chunks/" + s.ID + "/0.part"}) {
 			t.Errorf("files %q", f)
 		}
 	})

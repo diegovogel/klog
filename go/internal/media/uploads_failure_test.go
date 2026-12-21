@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -244,7 +245,8 @@ func TestUploads_AssemblyFailures_Database(t *testing.T) {
 		if _, err := chunk(t, a, s, 0, []byte("abcd")); err == nil || errors.Is(err, media.ErrUnsupportedUpload) {
 			t.Errorf("chunk: %v", err)
 		}
-		if f := files(t, a); len(f) != 0 {
+		// The row still records the chunk, so its part stays.
+		if f := files(t, a); !slices.Equal(f, []string{"chunks/" + s.ID + "/0.part"}) {
 			t.Errorf("files %q", f)
 		}
 	})
@@ -258,7 +260,8 @@ func TestUploads_AssemblyFailures_Database(t *testing.T) {
 		if _, err := chunk(t, a, s, 0, []byte("abcd")); err == nil {
 			t.Error("no error")
 		}
-		if f := files(t, a); len(f) != 0 {
+		// The row still records the chunk, so its part stays.
+		if f := files(t, a); !slices.Equal(f, []string{"chunks/" + s.ID + "/0.part"}) {
 			t.Errorf("files %q", f)
 		}
 	})

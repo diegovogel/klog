@@ -25,9 +25,10 @@ import (
 // longer than nginx waits for an upload's answer. Remove therefore tries
 // the lock without waiting and, while a backup holds it, queues the name and
 // returns at once. Run (one goroutine the app owns) and Drain remove what
-// is queued once the lock is free: a removal is deferred, never dropped. A
-// queue lost to a crash only leaves files no row names (the upload cleanup
-// sweeps chunk folders; backups list the rest as extras).
+// is queued once the lock is free. A queue lost because the process ended
+// first (a crash, or a stop while a backup still held the lock) only leaves
+// files no row names: the upload cleanup removes an expired session's chunk
+// folder, and backups list the rest as extras.
 //
 // TryLock and Lock take the shared lock, without waiting and waiting;
 // NewRemovals sets them to the flock on the data folder, and tests may
@@ -86,8 +87,9 @@ func (r *Removals) Remove(root *os.Root, name string) error {
 }
 
 // RemoveWait removes name as Remove does, but waits for the lock instead
-// of queueing (the job worker's removals: it serves no request). It fails
-// only when ctx ends first or the removal itself fails.
+// of queueing, for a caller that must know the name is gone and can wait out
+// a backup. It fails only when ctx ends first or the removal itself fails.
+// The app itself only uses Remove.
 func (r *Removals) RemoveWait(ctx context.Context, root *os.Root, name string) error {
 	if err := checkRemovalName(name); err != nil {
 		return err

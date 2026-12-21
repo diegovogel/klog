@@ -360,3 +360,49 @@ func bcryptHash(password string, cost int) (string, error) {
 	hashCache.Store(key, string(out))
 	return string(out), nil
 }
+
+// CreateMedia inserts a media row of a memory, mediable_type naming
+// Laravel's model class.
+func (w *phpWriter) CreateMedia(m Media) (int64, error) {
+	return w.insertMedia(m, `App\Models\Memory`)
+}
+
+// insertMedia inserts a media row with the given mediable_type. The
+// original filename goes in as hex text, so any byte passes the sqlite3
+// tool.
+func (w *phpWriter) insertMedia(m Media, mediableType string) (int64, error) {
+	if m.MemoryID == 0 || m.Filename == "" || m.MimeType == "" || m.Type == "" || m.Path == "" {
+		return 0, fmt.Errorf("CreateMedia: MemoryID, Filename, MimeType, Type and Path are required")
+	}
+	if m.Status == "" {
+		m.Status = "complete"
+	}
+	if m.Size == 0 {
+		m.Size = int64(len(m.File))
+	}
+	now := time.Now()
+	row := map[string]any{
+		"mediable_type": mediableType, "mediable_id": m.MemoryID, "filename": m.Filename,
+		"original_filename": "", "mime_type": m.MimeType, "size": m.Size, "path": m.Path, "type": m.Type,
+		"order": m.Order, "processing_status": m.Status, "created_at": now, "updated_at": now,
+	}
+	if m.Metadata != "" {
+		row["metadata"] = m.Metadata
+	}
+	if m.Trashed {
+		row["deleted_at"] = now
+	}
+	stmt, err := insertSQL("media", row)
+	if err != nil {
+		return 0, err
+	}
+	original := "CAST(X'" + fmt.Sprintf("%X", m.OriginalFilename) + "' AS TEXT)"
+	if m.OriginalFilename == "" {
+		original = "''"
+	}
+	out, err := w.run(stmt + fmt.Sprintf(" UPDATE media SET original_filename = %s WHERE id = last_insert_rowid(); SELECT last_insert_rowid();", original))
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(out, 10, 64)
+}

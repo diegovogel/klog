@@ -26,14 +26,19 @@ func (e *sizeMismatchError) Unwrap() error { return ErrSizeMismatch }
 // marker. The parts are joined into media/uploads/YYYY/MM/<uuid>.part (a
 // fresh UUID, the month of now in UTC). A size other than the declared one
 // removes it and is ErrSizeMismatch, keeping the chunks (and the marker, so
-// a retry gets the 409 PHP gives). Otherwise the chunk folder goes, and the
-// file takes the type its contents show (Resolve, never the client's claim
-// alone): none deletes the file and the row (ErrUnsupportedUpload);
-// otherwise the file gets that type's extension and the row its type, path
-// and completed_at in one Write, which also drops the marker. A row a
-// cancel deleted meanwhile removes the file and is ErrUploadGone, where
-// PHP leaves the file with no row naming it. ctx never ends (StoreChunk
-// ignores the request's end), so assembly finishes once begun.
+// a retry gets the 409 PHP gives). Otherwise the file takes the type its
+// contents show (Resolve, never the client's claim alone): none deletes the
+// file and the row (ErrUnsupportedUpload); otherwise the file gets that
+// type's extension and the row its type, path and completed_at in one Write,
+// which also drops the marker. A row a cancel deleted meanwhile removes the
+// file and is ErrUploadGone, where PHP leaves the file with no row naming
+// it. ctx never ends (StoreChunk ignores the request's end), so assembly
+// finishes once begun.
+//
+// The chunk folder goes only after the Write that completes or deletes the
+// row (PHP removes it before the sniff): until then the row records every
+// index, and `klog backup --media` may take its snapshot, which must find
+// the parts it names.
 func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.UploadSession, error) {
 	uuid, err := secret.UUID4(u.Rand)
 	if err != nil {
@@ -53,7 +58,6 @@ func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.Up
 		u.remove(part)
 		return s, &sizeMismatchError{expected: s.TotalSize, got: size}
 	}
-	u.remove(chunkFolder(s.ID))
 
 	detected, err := u.sniffFile(part, size)
 	if err != nil {
@@ -72,6 +76,7 @@ func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.Up
 		if err != nil {
 			return s, err
 		}
+		u.remove(chunkFolder(s.ID))
 		return s, ErrUnsupportedUpload
 	}
 
@@ -97,6 +102,7 @@ func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.Up
 		u.remove("media/" + final)
 		return s, err
 	}
+	u.remove(chunkFolder(s.ID))
 	if !completed {
 		u.remove("media/" + final)
 		return s, ErrUploadGone

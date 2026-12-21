@@ -318,7 +318,7 @@ green.
 | 3 | Foundation: config, database, schema, importer skeleton, sessions, CSRF, layout templates, assets, security headers, health check, PWA routes | Schema decisions recorded in "Data import" |
 | 4 | Auth: login, logout, remember me, throttling, session epoch, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invites, user subcommands | Auth parity tests pass |
 | 5 | Memories: feed, create (including the no-JS form), delete, tags, children, sanitizer, memory card | Done: memory parity tests pass on both targets (`GO_PHASE` 5) |
-| 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Real-file conversion tests pass |
+| 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Done: media parity tests pass on both targets (`GO_PHASE` 6) and the real-file conversion tests pass in CI. Open: the same tests on the server with real originals (owner action O1) |
 | 7 | Search: indexer, service, filters, reindex | Result lists match PHP for the fixed queries |
 | 8 | Web clippings: URL check and host validation, content fetch, screenshots | |
 | 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, user management | Diego has reviewed the screenshots settings section |
@@ -448,8 +448,8 @@ FFmpeg assembles them correctly only from 8.1. Ubuntu 22.04 ships 4.4, 24.04 shi
 - **Checked after:** libheif 1.19 and later exit 0 on a damaged file and paint the missing tiles grey, so a
   `Warning:` line from `heif-dec` refuses the file. A truncated WebM converts with exit 0 into a shorter video, so
   FFmpeg's "File ended prematurely" refuses it. A converted video must be H.264, `yuv420p`, with its index first.
-- **The output matches PHP:** the ICC profile is stripped, sizes follow PHP's rules, and the JPEG setting is picked
-  in phase 6 to match Imagick's quality 85 by measured size and fidelity. The spike's own defaults (keep the
+- **The output matches PHP:** the ICC profile is stripped, sizes follow PHP's rules, and Go writes the JPEG with
+  `image/jpeg` at quality 85, whose tables are Imagick's (phase 6). The spike's own defaults (keep the
   profile, other sizes, quality about 94) are not used. Like PHP, transparent areas come out black.
 - **These PHP bugs were fixed in PHP before phase 6** (ground rule 2; register D29, on the branch
   `fix/media-before-go-port`). PHP now runs the spike's whole video command, the same arguments Go runs, so both
@@ -466,9 +466,9 @@ FFmpeg assembles them correctly only from 8.1. Ubuntu 22.04 ships 4.4, 24.04 shi
     Sizes are now always even, and only an audio track in a codec FFmpeg may decode is kept.
   - A HEIC holding several images converted one that is not the primary (the last). The primary is now read.
 - **Checked on the server (2026-12-17):** Ubuntu 24.04, with `libheif-plugin-libde265` installed and now marked
-  manual. Still to check there before phase 6 closes: `zscale` in the server's FFmpeg, AVIF decoding, and real
-  iPhone photos and HDR videos converted on the server itself. Ubuntu's FFmpeg gets no security updates on 24.04
-  or 26.04 (it is in `universe`), which the pinning above limits but does not remove.
+  manual. Still to check there before cutover (phase 6 owner actions O1 and O2): `zscale` in the server's FFmpeg,
+  AVIF decoding, and real iPhone photos and HDR videos converted on the server itself. Ubuntu's FFmpeg gets no
+  security updates on 24.04 or 26.04 (it is in `universe`), which the pinning above limits but does not remove.
 - The work folder needs room for the uncompressed PNG: about 36 MB for a 12 MP photo and 146 MB for 48 MP.
 
 ### HTML sanitizer and text extraction: direct port, no HTML parser

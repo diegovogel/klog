@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-// A template is built once per test process. For PHP it holds a migrated,
+// A template is built once per test process and target. For PHP it holds a migrated,
 // empty database plus the compiled views, package manifests and opcache
 // files that every instance shares read-only. For Go it holds the binary.
 // Instance folders live inside it, so one removal cleans everything.
@@ -38,13 +38,16 @@ type template struct {
 }
 
 var (
-	tplMu      sync.Mutex
-	tpl        *template
-	tplErr     error
+	tplMu sync.Mutex
+	// One per target: a Go run may also start a PHP app to compare with
+	// (Options.Target).
+	templates  = map[string]*template{}
+	tplErrs    = map[string]error{}
+	shutDown   bool
 	mainCalled bool
 )
 
-// Main runs the tests and then removes the template folder. Every test
+// Main runs the tests and then removes the template folders. Every test
 // package that uses the harness calls it from TestMain:
 //
 //	func TestMain(m *testing.M) { harness.Main(m) }
@@ -57,15 +60,16 @@ func Main(m *testing.M) {
 	os.Exit(code)
 }
 
-// Shutdown removes the template folder and stops its reaper. Main calls it.
+// Shutdown removes the template folders and stops their reapers. Main calls
+// it.
 func Shutdown() {
 	tplMu.Lock()
 	defer tplMu.Unlock()
-	if tpl == nil {
-		return
+	for target, tpl := range templates {
+		tpl.remove()
+		delete(templates, target)
+		shutDown = true
 	}
-	tpl.remove()
-	tpl, tplErr = nil, errors.New("harness: Shutdown has run")
 }
 
 func (t *template) remove() {
@@ -86,16 +90,17 @@ func sharedTemplate(target string) (*template, error) {
 	if !mainCalled {
 		return nil, errors.New("call harness.Main(m) from TestMain, so the template folder is removed when the tests end")
 	}
-	if tpl == nil && tplErr == nil {
-		tpl, tplErr = buildTemplate(target)
+	if shutDown {
+		return nil, errors.New("harness: Shutdown has run")
 	}
-	if tplErr != nil {
-		return nil, tplErr
+	if templates[target] == nil && tplErrs[target] == nil {
+		if t, err := buildTemplate(target); err != nil {
+			tplErrs[target] = err
+		} else {
+			templates[target] = t
+		}
 	}
-	if tpl.target != target {
-		return nil, fmt.Errorf("template built for %s, asked for %s", tpl.target, target)
-	}
-	return tpl, nil
+	return templates[target], tplErrs[target]
 }
 
 // reaperScript waits until the test process closes its end of the pipe (or

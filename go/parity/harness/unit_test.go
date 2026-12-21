@@ -666,3 +666,45 @@ func TestPHPArgs_FillEnvUnderGPCS(t *testing.T) {
 		t.Fatalf("$_ENV under the harness's settings: %s, want it filled", out)
 	}
 }
+
+// TestGoWriter_WritesMedia: the Go app reads a media fixture as its own
+// row, an original filename with NUL and control bytes included, and a
+// trashed row is not served.
+func TestGoWriter_WritesMedia(t *testing.T) {
+	w, db, _ := goTestWriter(t)
+	ctx := context.Background()
+	uid, err := w.CreateUser(User{Email: "ana@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mid, err := w.CreateMemory(Memory{UserID: uid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const original = "a\r\n\x00'b\".jpg"
+	id, err := w.CreateMedia(Media{MemoryID: mid, Filename: "f1", OriginalFilename: original, MimeType: "image/heic",
+		Type: "image", Path: "uploads/2026/01/f1.heic", Size: 7, Status: "pending", Order: 2, Metadata: `{"width":1}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ok, err := store.MediaByFilename(ctx, db.Read(), "f1")
+	if err != nil || !ok {
+		t.Fatalf("media f1: %v %v", ok, err)
+	}
+	want := store.Media{ID: id, MediableType: store.MediableMemory, MediableID: mid, Filename: "f1", OriginalFilename: original,
+		MimeType: "image/heic", Size: 7, Path: "uploads/2026/01/f1.heic", Type: store.MediaImage, Metadata: store.NewText(`{"width":1}`),
+		Order: 2, ProcessingStatus: store.ProcessingPending}
+	m.CreatedAt, m.UpdatedAt = store.Text{}, store.Text{}
+	if m != want {
+		t.Errorf("media %+v\nwant  %+v", m, want)
+	}
+	if _, err := w.CreateMedia(Media{MemoryID: mid, Filename: "f2", MimeType: "image/jpeg", Type: "image", Path: "p", Trashed: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.MediaByFilename(ctx, db.Read(), "f2"); ok || err != nil {
+		t.Errorf("a trashed fixture is served: %v %v", ok, err)
+	}
+	if _, err := w.CreateMedia(Media{Filename: "f3"}); err == nil {
+		t.Error("a media fixture without its required fields was written")
+	}
+}

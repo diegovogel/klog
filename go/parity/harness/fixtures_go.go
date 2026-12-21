@@ -119,3 +119,7 @@ func (w *goWriter) CreateUser(u User) (int64, error) {
 	}
 	return id, nil
 }
+
+// CreateMedia inserts a media row of a memory, mediable_type "memory"
+// (plan, "Data import").
+func (w *goWriter) CreateMedia(m Media) (int64, error) { return w.sql.insertMedia(m, "memory") }

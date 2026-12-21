@@ -236,24 +236,6 @@ func runConfig(_ context.Context, env *environment, args []string) error {
 	return nil
 }
 
-// runBackup is `klog backup DEST` (architecture 4.6). --media waits for
-// phase 6, where the file removals and their lock exist.
-func runBackup(ctx context.Context, env *environment, args []string) error {
-	rest, err := parseFlags(flag.NewFlagSet("backup", flag.ContinueOnError), args, 1)
-	if err != nil {
-		return err
-	}
-	cfg, err := env.config()
-	if err != nil {
-		return err
-	}
-	if err := store.Backup(ctx, sqlite.Default, cfg.DatabasePath(), rest[0]); err != nil {
-		return err
-	}
-	fmt.Fprintf(env.io.Out, "Backed up %s to %s\n", cfg.DatabasePath(), rest[0])
-	return nil
-}
-
 // runImport is `klog import-laravel` (architecture 14). The configuration
 // supplies KLOG_SECRET, which seals the imported 2FA columns.
 func runImport(ctx context.Context, env *environment, args []string) error {

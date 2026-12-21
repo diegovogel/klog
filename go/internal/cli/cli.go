@@ -39,7 +39,7 @@ commands:
   serve                                  run the server
   version                                print versions
   config check                           print the effective configuration, secrets redacted
-  backup DEST                            write a consistent copy of the database to DEST
+  backup [--media] DEST                  write a consistent copy of the database (--media: and its files) to DEST
   maintenance on|off                     turn maintenance mode on or off
   import-laravel --from=DIR --to=DIR     import a stopped Laravel Klog into a new data folder
   user create                            create a user (asks for name, email, password and role)
