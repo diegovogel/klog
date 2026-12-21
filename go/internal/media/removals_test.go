@@ -291,6 +291,46 @@ func TestRemovals_DrainWaitsForRun(t *testing.T) {
 	}
 }
 
+// Forget waits for a queued removal of the name that has already started,
+// so that removal cannot take the file the caller writes next.
+func TestRemovals_ForgetWaitsForARunningRemoval(t *testing.T) {
+	root, _ := removalsRoot(t)
+	const name = "media/uploads/a.jpg"
+	r := NewRemovals(root, nil)
+	started, proceed := make(chan struct{}), make(chan struct{})
+	r.beforeQueued = func(string) {
+		close(started)
+		<-proceed
+	}
+	release := holdBackup(t, root)
+	if err := r.Remove(root, name); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	drained := make(chan error, 1)
+	go func() { drained <- r.Drain(context.Background()) }()
+	<-started
+
+	forgotten := make(chan struct{})
+	go func() {
+		r.Forget(name)
+		close(forgotten)
+	}()
+	select {
+	case <-forgotten:
+		t.Error("Forget returned while the removal was running")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(proceed)
+	<-forgotten
+	if there(t, root, name) {
+		t.Error("the removal was not done when Forget returned")
+	}
+	if err := <-drained; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestRemovals_LockErrors: a lock that fails is the caller's error, and
 // nothing is queued.
 func TestRemovals_LockErrors(t *testing.T) {

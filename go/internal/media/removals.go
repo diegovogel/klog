@@ -48,6 +48,8 @@ type Removals struct {
 	queue []removal
 	wake  chan struct{} // one pending nudge for Run
 	busy  chan struct{} // held by whoever is removing queued names
+
+	beforeQueued func(name string) // tests only: runs as a queued removal starts
 }
 
 // removal is one queued name in its data root.
@@ -209,6 +211,9 @@ func (r *Removals) removeFirst() (name string, ok bool, err error) {
 	}
 	q := r.queue[0]
 	r.queue = r.queue[1:]
+	if r.beforeQueued != nil {
+		r.beforeQueued(q.name)
+	}
 	return q.name, true, removeName(q.root, q.name)
 }
 
