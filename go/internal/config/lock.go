@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -31,7 +32,7 @@ func LockDataDir(root *os.Root, dir string) (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", filepath.Join(dir, LockName), err)
 	}
-	if err = flockNB(f, syscall.LOCK_EX); err == nil {
+	if err = FlockNB(f, syscall.LOCK_EX); err == nil {
 		return f, nil
 	}
 	_ = f.Close()
@@ -70,7 +71,7 @@ func TryFlock(root *os.Root, name string, shared bool) (release func(), ok bool,
 	if shared {
 		how = syscall.LOCK_SH
 	}
-	if err := flockNB(f, how); err != nil {
+	if err := FlockNB(f, how); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, false, nil
@@ -108,15 +109,24 @@ func openLockFile(root *os.Root, name string) (*os.File, error) {
 			return nil, fmt.Errorf("creating the folder of %s: %w", name, err)
 		}
 	}
-	f, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600)
+	// When several open a file that does not exist yet, macOS answers some of
+	// them, through os.Root's openat, that there is no such file: try again.
+	var f *os.File
+	var err error
+	for range 10 {
+		if f, err = root.OpenFile(name, os.O_RDWR|os.O_CREATE, 0o600); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", name, err)
 	}
 	return f, nil
 }
 
-// flockNB is a non-blocking flock that retries an interrupted call.
-func flockNB(f *os.File, how int) error {
+// FlockNB is a non-blocking flock of f that retries an interrupted call:
+// syscall.EWOULDBLOCK when another open file holds a conflicting lock.
+func FlockNB(f *os.File, how int) error {
 	for {
 		err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
 		if !errors.Is(err, syscall.EINTR) {

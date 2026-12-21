@@ -38,16 +38,6 @@ func upApp(t *testing.T) (*testkit.App, store.User) {
 	return a, a.CreateUser(t, "uploader@example.test", store.RoleMember)
 }
 
-// session reads a session row; ok is false when it is gone.
-func session(t testing.TB, a *testkit.App, id string) (store.UploadSession, bool) {
-	t.Helper()
-	s, ok, err := store.UploadSessionByRouteKey(context.Background(), a.Store.Read(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s, ok
-}
-
 var spoolN atomic.Int64
 
 // spool writes b where the web layer spools a part, and returns its name.
@@ -137,7 +127,7 @@ func TestUploads_ChunksStayUntilTheRowStopsNamingThem(t *testing.T) {
 			sniffed := false
 			a.App.Uploads.SetSniff(func(io.ReaderAt, int64) (string, error) {
 				sniffed = true
-				row, ok := session(t, a, s.ID)
+				row, ok := a.UploadSession(t, s.ID)
 				if !ok || row.CompletedAt.Valid || row.ReceivedChunks != 1 {
 					t.Errorf("the row during assembly: %+v, %v", row, ok)
 				}
@@ -200,7 +190,7 @@ func TestUploads_OverlappingChunks(t *testing.T) {
 	}
 	wg.Wait()
 
-	got, _ := session(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	var indices []int64
 	if err := json.Unmarshal([]byte(got.ReceivedChunkIndices), &indices); err != nil {
 		t.Fatal(err)
@@ -241,7 +231,7 @@ func TestUploads_RetriedChunkNotDoubleCounted(t *testing.T) {
 	if err != nil || !res.Complete {
 		t.Fatalf("last: %+v %v", res, err)
 	}
-	got, _ := session(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if b, _ := a.App.Media.ReadFile(got.Path.V); string(b) != "aaaaaabbbb" {
 		t.Errorf("assembled %q", b)
 	}
@@ -293,7 +283,7 @@ func TestUploads_CancelRemovesEverything(t *testing.T) {
 	if err := a.App.Uploads.Cancel(context.Background(), s); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("row left")
 	}
 	if f := files(t, a); len(f) != 0 || exists(t, a, "chunks/"+s.ID) {
@@ -385,7 +375,7 @@ func TestUploads_AssemblyAfterCancelRemovesFile(t *testing.T) {
 	if f := files(t, a); len(f) != 0 {
 		t.Errorf("files %q", f)
 	}
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the row is back")
 	}
 }
@@ -472,14 +462,14 @@ func TestUploads_EndedRequestFinishes(t *testing.T) {
 	if err != nil || !res.Complete {
 		t.Fatalf("completing chunk of an ended request: %+v, %v", res, err)
 	}
-	got, _ := session(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if !got.CompletedAt.Valid || !exists(t, a, "media/"+got.Path.V) {
 		t.Errorf("not assembled: %+v", got)
 	}
 	if err := a.App.Uploads.Cancel(ctx, got); err != nil {
 		t.Fatalf("cancel of an ended request: %v", err)
 	}
-	if _, ok := session(t, a, s.ID); ok || exists(t, a, "media/"+got.Path.V) {
+	if _, ok := a.UploadSession(t, s.ID); ok || exists(t, a, "media/"+got.Path.V) {
 		t.Error("the cancel left the row or the file")
 	}
 }
@@ -509,7 +499,7 @@ func TestUploads_AssembledFile(t *testing.T) {
 	if _, err := chunk(t, a, s, 0, []byte("abcd")); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := session(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	info, err := a.App.Data.Stat("media/" + got.Path.V)
 	if err != nil {
 		t.Fatal(err)
@@ -565,7 +555,7 @@ func TestUploads_Init(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, ok := session(t, a, id)
+	s, ok := a.UploadSession(t, id)
 	if !ok || s.TotalSize != 9 || s.TotalChunks != 2 || s.ReceivedChunkIndices != "[]" || id[14] != '7' {
 		t.Errorf("session %+v (found %v)", s, ok)
 	}

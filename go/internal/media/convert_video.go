@@ -83,7 +83,7 @@ func (c *Converter) Video(ctx context.Context, in, out, mime string) (VideoResul
 		return res, errNoVideoStream
 	}
 	width, height := video.Width.int(), video.Height.int()
-	if width*height > maxVideoPixels {
+	if area(width, height) > maxVideoPixels {
 		return res, fmt.Errorf("Video is %dx%d, more than 8192x4320 pixels", width, height)
 	}
 	inputDuration := max(p.Format.Duration.float(), video.Duration.float())
@@ -157,7 +157,7 @@ func (c *Converter) Video(ctx context.Context, in, out, mime string) (VideoResul
 // mov, whose top-level boxes must fit the file. It returns the file's
 // size.
 func (c *Converter) checkVideoContainer(in, demuxer string) (int64, error) {
-	f, size, err := c.openInput(in)
+	f, size, err := c.openRegular(in)
 	if err != nil {
 		return 0, err
 	}
@@ -184,7 +184,7 @@ func (c *Converter) checkVideoOutput(out string, p probeResult) error {
 	if !ok || v.CodecName != "h264" || v.PixFmt != "yuv420p" {
 		return fmt.Errorf("the converted video is %q in %q, not h264 in yuv420p", v.CodecName, v.PixFmt)
 	}
-	f, size, err := c.openOutput(out)
+	f, size, err := c.openRegular(out)
 	if err != nil {
 		return err
 	}

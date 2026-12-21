@@ -112,9 +112,6 @@ func TestRemovals_Remove(t *testing.T) {
 		if err := r.Remove(root, name); err == nil {
 			t.Errorf("Remove(%q): want an error", name)
 		}
-		if err := r.RemoveWait(context.Background(), root, name); err == nil {
-			t.Errorf("RemoveWait(%q): want an error", name)
-		}
 	}
 	for _, name := range []string{"tmp/keep", "media/uploads/b.jpg", "media/uploads"} {
 		if !there(t, root, name) {
@@ -141,9 +138,7 @@ func TestRemovals_SharedBesideShared(t *testing.T) {
 	if err := r.Remove(root, "media/uploads/a.jpg"); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := r.RemoveWait(ctx, root, "chunks/u1"); err != nil {
+	if err := r.Remove(root, "chunks/u1"); err != nil {
 		t.Fatal(err)
 	}
 	if there(t, root, "media/uploads/a.jpg") || there(t, root, "chunks/u1") {
@@ -156,7 +151,7 @@ func TestRemovals_SharedBesideShared(t *testing.T) {
 
 // TestRemovals_DeferredWhileBackupHolds: while a backup holds the lock,
 // Remove returns at once and leaves the file; Run removes it as soon as
-// the backup lets go. RemoveWait waits instead.
+// the backup lets go.
 func TestRemovals_DeferredWhileBackupHolds(t *testing.T) {
 	root, _ := removalsRoot(t)
 	logs := &syncBuf{}
@@ -192,23 +187,9 @@ func TestRemovals_DeferredWhileBackupHolds(t *testing.T) {
 		t.Errorf("no log line for the deferral: %s", logs.String())
 	}
 
-	waited := make(chan error, 1)
-	go func() { waited <- r.RemoveWait(context.Background(), root, "media/uploads/b.jpg") }()
-	select {
-	case err := <-waited:
-		t.Fatalf("RemoveWait returned while the backup held the lock: %v", err)
-	case <-time.After(100 * time.Millisecond):
-	}
-
 	release()
 	waitGone(t, root, "media/uploads/a.jpg")
 	waitGone(t, root, "chunks/u1")
-	if err := <-waited; err != nil {
-		t.Fatal(err)
-	}
-	if there(t, root, "media/uploads/b.jpg") {
-		t.Error("RemoveWait left its file")
-	}
 	for deadline := time.Now().Add(5 * time.Second); len(r.Pending()) != 0 && time.Now().Before(deadline); {
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -321,9 +302,6 @@ func TestRemovals_LockErrors(t *testing.T) {
 	}
 	if err := r.Remove(root, "media/uploads/a.jpg"); !errors.Is(err, boom) {
 		t.Errorf("Remove: %v", err)
-	}
-	if err := r.RemoveWait(context.Background(), root, "media/uploads/a.jpg"); !errors.Is(err, boom) {
-		t.Errorf("RemoveWait: %v", err)
 	}
 	if !there(t, root, "media/uploads/a.jpg") || len(r.Pending()) != 0 {
 		t.Errorf("file gone or queued: %v", r.Pending())

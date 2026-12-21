@@ -14,10 +14,6 @@ import (
 	"github.com/diegovogel/klog/internal/store"
 )
 
-// OptimizeMediaJob is the kind of the job memories.Create and the
-// importer queue for a media row that needs converting (OptimizeMedia).
-const OptimizeMediaJob = "optimize_media"
-
 // OptimizeMediaTimeout is OptimizeMedia's $timeout: one attempt, a whole
 // conversion, may take this long.
 const OptimizeMediaTimeout = 1200 * time.Second
@@ -105,7 +101,7 @@ func (a *App) Optimizer(conv media.Conversions) *media.Optimizer {
 // marks the row failed.
 func (a *App) RegisterMediaJobs(conv media.Conversions) {
 	o := a.Optimizer(conv)
-	a.JobHandlers[OptimizeMediaJob] = jobs.Handler{
+	a.JobHandlers[media.OptimizeJobKind] = jobs.Handler{
 		Run: func(ctx context.Context, j jobs.Job) error {
 			err := o.Run(ctx, j.ID, j.Payload)
 			if errors.Is(err, media.ErrToolMissing) || errors.Is(err, media.ErrBadJob) || errors.Is(err, media.ErrUnconvertible) {

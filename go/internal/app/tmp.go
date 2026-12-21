@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/diegovogel/klog/internal/config"
 )
 
 // The per-process work folders under the data folder's tmp/ (architecture
@@ -149,15 +151,11 @@ var errLockHeld = errors.New("another process, or another app in this one, holds
 
 // lockNB takes f's exclusive flock without waiting.
 func lockNB(f *os.File) error {
-	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return errLockHeld
-		}
-		if !errors.Is(err, syscall.EINTR) {
-			return err
-		}
+	err := config.FlockNB(f, syscall.LOCK_EX)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return errLockHeld
 	}
+	return err
 }
 
 // SweepReport is what SweepTmp removed and what it could not.

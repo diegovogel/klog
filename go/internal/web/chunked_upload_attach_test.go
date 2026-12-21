@@ -57,7 +57,7 @@ func TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsUploadIDsBelo
 
 	storeWithUploads(cl, "Stolen upload", s.ID).Status(http.StatusNotFound)
 
-	if _, ok := uploadSession(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the owner's session was deleted")
 	}
 }
@@ -71,7 +71,7 @@ func TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsIncompleteUpl
 
 	storeWithUploads(cl, "Incomplete upload", s.ID).Status(http.StatusNotFound)
 
-	if _, ok := uploadSession(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the incomplete session was deleted")
 	}
 }
@@ -82,7 +82,7 @@ func TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_DeletesTheUploadSess
 
 	storeWithUploads(cl, "Claimed upload", s.ID).RedirectsTo("/")
 
-	if _, ok := uploadSession(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	if paths := queryStrings(t, a, `SELECT path FROM media`); len(paths) != 1 || paths[0] != "uploads/2026/03/taken.jpg" {

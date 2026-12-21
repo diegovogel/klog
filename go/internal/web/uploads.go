@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/validate"
@@ -61,7 +60,7 @@ func prepareInitUpload(in validate.Input) validate.Input {
 		mime = mimeValue.Str
 	}
 	if name, ok := in.Get("original_filename"); mime == "" && ok && name.Kind == validate.KindString && name.Str != "" {
-		t, found := media.FromExtension(pathExtension(name.Str))
+		t, found := media.FromExtension(validate.PathExtension(name.Str))
 		mime, isString = t.Value, found
 	}
 	if !isString || mime == "" {
@@ -70,18 +69,6 @@ func prepareInitUpload(in validate.Input) validate.Input {
 	out := in.Clone()
 	out.Set("mime_type", validate.StringValue(media.Normalize(mime)))
 	return out
-}
-
-// pathExtension is pathinfo($path, PATHINFO_EXTENSION): what follows the
-// last "." of the base name (php_basename: after the last "/", trailing
-// slashes ignored); "" without one.
-func pathExtension(path string) string {
-	path = strings.TrimRight(path, "/")
-	base := path[strings.LastIndexByte(path, '/')+1:]
-	if i := strings.LastIndexByte(base, '.'); i >= 0 {
-		return base[i+1:]
-	}
-	return ""
 }
 
 // parseInitUpload is InitUploadRequest's rules and messages over the

@@ -365,6 +365,42 @@ func TestOptimize_FailedRecordKeepsTheOriginal(t *testing.T) {
 	}
 }
 
+// A conversion whose recording failed while a backup held the removals
+// lock does not take the retry's file with it: the converted file's name
+// is the same on every attempt, so a removal still queued for it must be
+// dropped before the retry puts its own file there.
+func TestOptimize_RetryKeepsItsFileWhenAnEarlierRemovalWaits(t *testing.T) {
+	a, o, _ := optApp(t)
+	m := optMedia(t, a, testkit.MediaHEIC())
+	newPath := strings.TrimSuffix(m.Path, ".heic") + ".jpg"
+	release, ok, err := config.TryFlock(a.Data, config.FileRemovalsLock, false)
+	if err != nil || !ok {
+		t.Fatalf("the backup's lock: ok %v, %v", ok, err)
+	}
+	defer release()
+	exec(t, a, `CREATE TRIGGER optimize_fails BEFORE UPDATE OF path ON media BEGIN SELECT RAISE(ABORT, 'recording fails'); END`)
+	if err := optRun(o, m.ID); err == nil {
+		t.Fatal("the first attempt did not fail")
+	}
+	exec(t, a, `DROP TRIGGER optimize_fails`)
+	if err := optRun(o, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := a.Removals.Drain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := mediaRow(t, a, m.ID); got.Path != newPath || got.ProcessingStatus != store.ProcessingComplete {
+		t.Errorf("row %+v", got)
+	}
+	if _, ok := mediaFile(a, newPath); !ok {
+		t.Error("the file the row names is gone")
+	}
+	if _, ok := mediaFile(a, m.Path); ok {
+		t.Error("the original is still there")
+	}
+}
+
 // With no ffmpeg on the server, a conversion fails on its first attempt,
 // with no second one, and the row is marked failed.
 func TestOptimize_MissingFFmpegFailsAtOnce(t *testing.T) {

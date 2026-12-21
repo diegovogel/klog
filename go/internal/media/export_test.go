@@ -20,6 +20,13 @@ func (u *Uploads) SetBeforeAssemble(f func(id string)) { u.hooks.beforeAssemble 
 // SetSniff replaces Sniff for assembled files.
 func (u *Uploads) SetSniff(f func(r io.ReaderAt, size int64) (string, error)) { u.hooks.sniff = f }
 
+// size is the number of keys held or waited for.
+func (k *keyedMutex) size() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return len(k.m)
+}
+
 // LockedKeys is the number of sessions whose lock is held or waited for.
 func (u *Uploads) LockedKeys() int { return u.locks.size() }
 

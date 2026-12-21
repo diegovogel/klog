@@ -48,13 +48,6 @@ type CreateInput struct {
 // nothing leaks.
 var ErrUploadNotFound = errors.New("memories: no completed upload session with that id for this user")
 
-// The optimization job of a media row that needs it (OptimizeMedia: tries
-// 2; architecture 8.1).
-const (
-	optimizeMediaJob      = "optimize_media"
-	optimizeMediaAttempts = 2
-)
-
 type placedFile struct {
 	ref  FileRef
 	mime media.MimeType
@@ -119,7 +112,7 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 		}
 		ext := media.GuessExtension(ref.Detected)
 		if ext == "" {
-			ext = extension(clientBaseName(ref.ClientName))
+			ext = validate.ClientExtension(ref.ClientName)
 		}
 		path, err := media.Place(d.Data, ref.Spooled, now, id, ext)
 		if err != nil {
@@ -240,7 +233,7 @@ func addMedia(ctx context.Context, tx *store.Tx, m store.NewMedia, now time.Time
 	if err != nil || !optimize {
 		return err
 	}
-	return store.EnqueueJob(ctx, tx, optimizeMediaJob, fmt.Sprintf(`{"media_id":%d}`, id), optimizeMediaAttempts, now)
+	return media.EnqueueOptimize(ctx, tx, id, now)
 }
 
 // uniqueIDs is Collection::unique() on ints: the first of each id, in
@@ -262,15 +255,6 @@ func uniqueIDs(ids []int64) []int64 {
 // follows the last "/" or "\" of the client's name.
 func clientBaseName(name string) string {
 	return name[strings.LastIndexAny(name, `/\`)+1:]
-}
-
-// extension is pathinfo($name, PATHINFO_EXTENSION) of a base name: what
-// follows its last ".", "" without one.
-func extension(base string) string {
-	if i := strings.LastIndexByte(base, '.'); i >= 0 {
-		return base[i+1:]
-	}
-	return ""
 }
 
 // fileName is pathinfo($path, PATHINFO_FILENAME): the base name (after the

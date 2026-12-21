@@ -87,6 +87,16 @@ type UploadOpts struct {
 	NoChunkFolder bool
 }
 
+// UploadSession reads a session row; ok is false when it is gone.
+func (a *App) UploadSession(t testing.TB, id string) (store.UploadSession, bool) {
+	t.Helper()
+	s, ok, err := store.UploadSessionByRouteKey(context.Background(), a.Store.Read(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, ok
+}
+
 // CreateUploadSession writes an upload session and its files, and returns
 // the row as stored.
 func (a *App) CreateUploadSession(t testing.TB, o UploadOpts) store.UploadSession {

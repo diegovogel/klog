@@ -457,7 +457,7 @@ func TestWakeJobs_KeepsOneNudge(t *testing.T) {
 		t.Errorf("%d nudges pending", len(a.wake))
 	}
 	w := a.Worker()
-	if w.DB != a.Store || w.Wake == nil || w.Poll != JobsPoll || w.Handlers == nil {
+	if w.DB != a.Store || w.Wake == nil || w.Handlers == nil {
 		t.Errorf("worker %+v", w)
 	}
 }

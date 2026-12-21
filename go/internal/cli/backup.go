@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/diegovogel/klog/internal/config"
@@ -106,12 +107,8 @@ func backupWithMedia(ctx context.Context, dataDir, dbPath, dest string) (rep med
 	if err != nil {
 		return rep, fmt.Errorf("backup: %w", err)
 	}
-	locked := true
-	defer func() {
-		if locked {
-			release()
-		}
-	}()
+	release = sync.OnceFunc(release)
+	defer release()
 	if err := store.Backup(ctx, sqlite.Default, dbPath, filepath.Join(tmp, "klog.sqlite")); err != nil {
 		return rep, err
 	}
@@ -126,7 +123,6 @@ func backupWithMedia(ctx context.Context, dataDir, dbPath, dest string) (rep med
 	// Every file is in place: a removal may run from here on, and the
 	// fsyncs below do not need the lock.
 	release()
-	locked = false
 
 	for _, f := range c.files {
 		if err := store.SyncPath(f); err != nil {

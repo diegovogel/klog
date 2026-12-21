@@ -12,15 +12,6 @@ import (
 	"github.com/diegovogel/klog/internal/testkit"
 )
 
-func uploadSession(t *testing.T, a *testkit.App, id string) (store.UploadSession, bool) {
-	t.Helper()
-	s, ok, err := store.UploadSessionByRouteKey(context.Background(), a.Store.Read(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s, ok
-}
-
 // TestCreateUploadSession_PHPRow: init's row, with the column defaults
 // UploadSession::create leaves (0, '[]', NULL path and completed_at).
 func TestCreateUploadSession_PHPRow(t *testing.T) {
@@ -32,7 +23,7 @@ func TestCreateUploadSession_PHPRow(t *testing.T) {
 			ID: id, UserID: u.ID, OriginalFilename: "clip.mov", MimeType: "video/quicktime", TotalSize: 10, TotalChunks: 2,
 		}, a.Clock().Now())
 	})
-	got, ok := uploadSession(t, a, id)
+	got, ok := a.UploadSession(t, id)
 	now := store.NewText(store.FormatTime(a.Clock().Now()))
 	want := store.UploadSession{ID: id, UserID: u.ID, OriginalFilename: "clip.mov", MimeType: "video/quicktime",
 		TotalSize: 10, TotalChunks: 2, ReceivedChunks: 0, ReceivedChunkIndices: "[]", CreatedAt: now, UpdatedAt: now}
@@ -72,7 +63,7 @@ func TestAddChunkIndex_OnceAndMarker(t *testing.T) {
 	if err != nil || !got.Added || got.Assemble || got.Session.ReceivedChunks != 1 || got.Session.ReceivedChunkIndices != "[2]" {
 		t.Fatalf("first chunk: %+v, %v", got, err)
 	}
-	row, _ := uploadSession(t, a, s.ID)
+	row, _ := a.UploadSession(t, s.ID)
 	if row != got.Session || row.UpdatedAt == created {
 		t.Fatalf("stored %+v, returned %+v", row, got.Session)
 	}
@@ -82,7 +73,7 @@ func TestAddChunkIndex_OnceAndMarker(t *testing.T) {
 	if err != nil || again.Added || again.Assemble || again.Session != row {
 		t.Fatalf("repeated chunk: %+v, %v; want nothing written", again, err)
 	}
-	if after, _ := uploadSession(t, a, s.ID); after != row {
+	if after, _ := a.UploadSession(t, s.ID); after != row {
 		t.Fatalf("a repeated index changed the row: %+v", after)
 	}
 
@@ -210,7 +201,7 @@ func TestCompleteUploadSession_AndDelete(t *testing.T) {
 		ok, err = store.CompleteUploadSession(ctx, tx, s.ID, "image/jpeg", "uploads/2026/01/x.jpg", a.Clock().Now())
 		return err
 	})
-	got, _ := uploadSession(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	now := store.NewText(store.FormatTime(a.Clock().Now()))
 	if !ok || got.MimeType != "image/jpeg" || got.Path != store.NewText("uploads/2026/01/x.jpg") || got.CompletedAt != now ||
 		got.UpdatedAt != now || got.CreatedAt == now {
@@ -347,7 +338,7 @@ func TestDeleteExpiredUpload_RechecksExpiry(t *testing.T) {
 	if p, ok := del(incomplete.ID); ok || p.Valid {
 		t.Errorf("gone: %+v, %v", p, ok)
 	}
-	if _, ok := uploadSession(t, a, completedSince.ID); !ok {
+	if _, ok := a.UploadSession(t, completedSince.ID); !ok {
 		t.Error("the session completed since the walk was deleted")
 	}
 }

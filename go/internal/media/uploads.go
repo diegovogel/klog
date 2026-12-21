@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -135,10 +134,11 @@ type ChunkResult struct {
 // completed the set assembles the file after the lock is released.
 //
 // The request's end is ignored, as PHP-FPM finishes a request whose client
-// left: the upload script aborts a chunk and sends the cancel when a file is
-// removed mid-upload, and that must neither log an error nor leave a part
-// stored but not recorded, or a file assembled with no row. The lock wait
-// still ends after LockWait.
+// left: the upload script aborts a chunk when a file is removed mid-upload
+// (it sends the cancel only for a finished upload, so the session waits for
+// the cleanup), and that must neither log an error nor leave a part stored
+// but not recorded, or a file assembled with no row. The lock wait still
+// ends after LockWait.
 func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, error) {
 	ctx = context.WithoutCancel(ctx)
 	s := in.Session
@@ -149,10 +149,10 @@ func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, e
 		return ChunkResult{}, fmt.Errorf("media: upload session id %q is not a UUID", s.ID)
 	}
 	// Clean too: filepath.IsLocal accepts "tmp/../media/x".
-	if !localPath(in.Spooled) || path.Clean(in.Spooled) != in.Spooled || !strings.HasPrefix(in.Spooled, "tmp/") {
+	if !underDir(in.Spooled, "tmp") {
 		return ChunkResult{}, fmt.Errorf("media: spooled chunk %q is not inside the data folder's tmp/", in.Spooled)
 	}
-	unlock, err := u.lock(ctx, s.ID)
+	unlock, err := u.Lock(ctx, s.ID)
 	if err != nil {
 		return ChunkResult{}, err
 	}
@@ -266,7 +266,7 @@ func (u *Uploads) Cancel(ctx context.Context, s store.UploadSession) error {
 	if !sessionID(s.ID) {
 		return fmt.Errorf("media: upload session id %q is not a UUID", s.ID)
 	}
-	unlock, err := u.lock(ctx, s.ID)
+	unlock, err := u.Lock(ctx, s.ID)
 	if err != nil {
 		return err
 	}
@@ -296,30 +296,23 @@ func (u *Uploads) Cancel(ctx context.Context, s store.UploadSession) error {
 	return nil
 }
 
-// Lock holds the session's lock until unlock is called, as a chunk or a
-// cancel of it does; it waits at most the lock wait, like them, and stops
-// waiting when ctx ends. The upload cleanup takes it; web tests take it to
-// hold a request at the lock.
-func (u *Uploads) Lock(ctx context.Context, id string) (unlock func(), err error) {
-	return u.lock(ctx, id)
-}
-
 // Waiting is the number of requests waiting for the session's lock. Only
 // tests use it (web tests too, which cannot see this package's
 // export_test.go), to know a request has reached the lock.
 func (u *Uploads) Waiting(id string) int { return u.locks.waiting(id) }
 
-// lock takes the session's keyed mutex, waiting at most the lock wait. A
-// wait that runs out is an error (PHP's LockTimeoutException, a 500); one
-// cut by ctx returns ctx's error.
-func (u *Uploads) lock(ctx context.Context, id string) (func(), error) {
+// Lock takes the session's keyed mutex, as a chunk, a cancel and the
+// cleanup do, waiting at most the lock wait; the returned func lets it go.
+// A wait that runs out is an error (PHP's LockTimeoutException, a 500); one
+// cut by ctx returns ctx's error. Tests hold it to make a request wait.
+func (u *Uploads) Lock(ctx context.Context, id string) (unlock func(), err error) {
 	wait := u.LockWait
 	if wait <= 0 {
 		wait = DefaultUploadLockWait
 	}
 	wctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	unlock, err := u.locks.lock(wctx, id)
+	unlock, err = u.locks.lock(wctx, id)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

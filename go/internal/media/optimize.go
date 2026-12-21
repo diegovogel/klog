@@ -67,8 +67,22 @@ var ErrUnconvertible = errors.New("media: the row cannot be converted")
 // closes the database).
 const finishTimeout = 30 * time.Second
 
-// mediaID reads {"media_id": N}, the payload memories.Create and the
-// importer queue.
+// The optimize_media job: what EnqueueOptimize queues and mediaID reads.
+const (
+	// OptimizeJobKind is its kind.
+	OptimizeJobKind = "optimize_media"
+	// optimizeJobAttempts is OptimizeMedia.php's $tries (architecture 8.1).
+	optimizeJobAttempts = 2
+)
+
+// EnqueueOptimize queues the job for a media row that needs converting, in
+// the caller's Write, so the row and its job commit together.
+func EnqueueOptimize(ctx context.Context, tx *store.Tx, mediaID int64, now time.Time) error {
+	payload := fmt.Sprintf(`{"media_id":%d}`, mediaID)
+	return store.EnqueueJob(ctx, tx, OptimizeJobKind, payload, optimizeJobAttempts, now)
+}
+
+// mediaID reads the job's payload, {"media_id": N}.
 func mediaID(payload string) (int64, bool) {
 	var p struct {
 		MediaID *int64 `json:"media_id"`
@@ -187,7 +201,7 @@ func (o *Optimizer) optimizeVideo(ctx context.Context, jobID int64, m store.Medi
 // function that removes it.
 func (o *Optimizer) workFolder(jobID int64) (string, func(), error) {
 	work := o.WorkDir + "/" + strconv.FormatInt(jobID, 10)
-	if !localPath(work) || !strings.HasPrefix(work, "tmp/") || path.Clean(work) != work {
+	if !underDir(work, "tmp") {
 		return "", nil, fmt.Errorf("media: work folder %q is not inside tmp/", work)
 	}
 	if err := o.Data.RemoveAll(work); err != nil {
@@ -228,6 +242,9 @@ func (o *Optimizer) finish(ctx context.Context, m store.Media, out, newPath stri
 	if err := syncFile(o.Data, out); err != nil {
 		return err
 	}
+	// Every attempt writes this same name. A removal an earlier one queued
+	// for it, while a backup held the lock, would take the new file later.
+	o.Removals.Forget(dest)
 	if err := o.Data.Rename(out, dest); err != nil {
 		return fmt.Errorf("media: moving the converted file into place: %w", err)
 	}
@@ -272,25 +289,6 @@ func (o *Optimizer) finish(ctx context.Context, m store.Media, out, newPath stri
 	}
 	if newPath != m.Path && !inUse {
 		o.remove(path.Join("media", m.Path))
-	}
-	return nil
-}
-
-// syncFile is fsyncFile; a test replaces it to count or fail syncs.
-var syncFile = fsyncFile
-
-// fsyncFile fsyncs a file's bytes.
-func fsyncFile(root *os.Root, name string) error {
-	f, err := root.Open(name)
-	if err != nil {
-		return fmt.Errorf("media: the converted file: %w", err)
-	}
-	err = f.Sync()
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return fmt.Errorf("media: syncing the converted file: %w", err)
 	}
 	return nil
 }

@@ -135,7 +135,7 @@ func Resolve(cfg *config.Config) *config.Config {
 
 // New opens the database in the data folder and builds the app. Its
 // Config is Resolve(cfg).
-func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
+func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error) {
 	cfg = Resolve(cfg)
 	a := &App{Config: cfg, Clock: o.Clock, Rand: o.Rand, JobHandlers: map[string]jobs.Handler{}, wake: make(chan struct{}, 1)}
 	if a.Clock == nil {
@@ -161,30 +161,31 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 		return nil, fmt.Errorf("opening the data folder: %w", err)
 	}
 	a.Data = root
+	// From here a failure lets go of what was opened and taken.
+	defer func() {
+		if err != nil {
+			_ = a.close(ctx, false, true)
+		}
+	}()
 	if o.Lock {
 		// First, before anything in the folder changes.
 		if a.lock, err = config.LockDataDir(root, cfg.DataDir); err != nil {
-			_ = a.close(ctx, false, true)
 			return nil, err
 		}
 	}
 	if err := root.MkdirAll(tmpRoot, 0o700); err != nil {
-		_ = a.close(ctx, false, true)
 		return nil, fmt.Errorf("creating the data folder's tmp/: %w", err)
 	}
 	if o.Tmp {
 		if a.Tmp, a.tmpLock, err = takeTmp(root, os.Getpid(), a.Rand); err != nil {
-			_ = a.close(ctx, false, true)
 			return nil, fmt.Errorf("taking the data folder's work folder: %w", err)
 		}
 	}
 	// A fresh data folder has no media/, and OpenRoot needs it.
 	if err := root.MkdirAll("media", 0o700); err != nil {
-		_ = a.close(ctx, false, true)
 		return nil, fmt.Errorf("creating the data folder's media/: %w", err)
 	}
 	if a.Media, err = root.OpenRoot("media"); err != nil {
-		_ = a.close(ctx, false, true)
 		return nil, fmt.Errorf("opening the data folder's media/: %w", err)
 	}
 	a.Removals = media.NewRemovals(root, a.Logger)
@@ -195,7 +196,6 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	db, err := store.Open(ctx, cfg.DatabasePath(), drv, store.Options{Migrate: o.Migrate, Now: a.Clock.Now})
 	if err != nil {
-		_ = a.close(ctx, false, true)
 		return nil, fmt.Errorf("opening %s: %w", cfg.DatabasePath(), err)
 	}
 	a.Store = db
@@ -209,7 +209,6 @@ func New(ctx context.Context, cfg *config.Config, o Options) (*App, error) {
 	}
 	ao, err := a.authOptions(o)
 	if err != nil {
-		_ = a.close(ctx, false, true)
 		return nil, err
 	}
 	a.Auth = auth.New(ao)

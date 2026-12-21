@@ -75,7 +75,7 @@ func TestUploads_InitFailures(t *testing.T) {
 		if err != nil {
 			t.Fatalf("a chunk folder that cannot be made failed init: %v", err)
 		}
-		if _, ok := session(t, a, id); !ok {
+		if _, ok := a.UploadSession(t, id); !ok {
 			t.Error("no row")
 		}
 		if !strings.Contains(a.Logs(), "chunk folder could not be made") {
@@ -148,7 +148,7 @@ func TestUploads_ChunkFailures(t *testing.T) {
 
 func indicesOf(t testing.TB, a *testkit.App, id string) string {
 	t.Helper()
-	s, ok := session(t, a, id)
+	s, ok := a.UploadSession(t, id)
 	if !ok {
 		t.Fatalf("session %s is gone", id)
 	}
@@ -305,7 +305,7 @@ func TestUploads_CancelFailures(t *testing.T) {
 		if err := a.App.Uploads.Cancel(context.Background(), s); err != nil {
 			t.Fatalf("a file that cannot be removed failed the cancel: %v", err)
 		}
-		if _, ok := session(t, a, s.ID); ok {
+		if _, ok := a.UploadSession(t, s.ID); ok {
 			t.Error("the row is left")
 		}
 		if !strings.Contains(a.Logs(), "An upload's files could not be removed") {
@@ -331,7 +331,7 @@ func TestUploads_CancelFailures(t *testing.T) {
 		if err := a.App.Uploads.Cancel(context.Background(), s); err != nil {
 			t.Fatalf("a failed chunk folder removal failed the cancel: %v", err)
 		}
-		if _, ok := session(t, a, s.ID); ok {
+		if _, ok := a.UploadSession(t, s.ID); ok {
 			t.Error("the row is left")
 		}
 	})

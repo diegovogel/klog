@@ -50,10 +50,6 @@ const (
 	DefaultRemovalsDrain = 5 * time.Second
 )
 
-// JobsPoll is how long the worker waits on an empty queue before it looks
-// again; a commit that queues a job wakes it sooner (WakeJobs).
-const JobsPoll = time.Second
-
 // serveStep, when set, is called as Serve reaches each start step:
 // "sweep", "recover", "worker", "http" (tests).
 var serveStep func(step string)
@@ -202,10 +198,11 @@ func (a *App) drainRemovals(d time.Duration) {
 }
 
 // Worker is the job worker over the app's database, clock, logger and
-// JobHandlers, woken by WakeJobs.
+// JobHandlers, woken by WakeJobs when a commit queued a job (else it looks
+// again after the worker's default poll).
 func (a *App) Worker() *jobs.Worker {
 	return &jobs.Worker{
-		DB: a.Store, Now: a.Clock.Now, Logger: a.Logger, Handlers: a.JobHandlers, Poll: JobsPoll, Wake: a.wake,
+		DB: a.Store, Now: a.Clock.Now, Logger: a.Logger, Handlers: a.JobHandlers, Wake: a.wake,
 	}
 }
 

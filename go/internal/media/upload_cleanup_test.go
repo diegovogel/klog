@@ -56,7 +56,7 @@ func TestUploadCleanup_UploadCleanup_DeletesIncompleteSessionsOlderThanTheConfig
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, old.ID); ok {
+	if _, ok := a.UploadSession(t, old.ID); ok {
 		t.Error("the session is still there")
 	}
 	if exists(t, a, "chunks/"+old.ID+"/0.part") {
@@ -73,7 +73,7 @@ func TestUploadCleanup_UploadCleanup_PreservesIncompleteSessionsNewerThanTheConf
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, recent.ID); !ok {
+	if _, ok := a.UploadSession(t, recent.ID); !ok {
 		t.Error("the session was deleted")
 	}
 	if !exists(t, a, "chunks/"+recent.ID+"/0.part") {
@@ -90,7 +90,7 @@ func TestUploadCleanup_UploadCleanup_DeletesCompletedSessionsOlderThan7Days(t *t
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, old.ID); ok {
+	if _, ok := a.UploadSession(t, old.ID); ok {
 		t.Error("the session is still there")
 	}
 }
@@ -101,7 +101,7 @@ func TestUploadCleanup_UploadCleanup_DeletesTheFileOfACompletedSessionNoMediaRow
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	if exists(t, a, "media/uploads/2026/03/orphan.jpg") {
@@ -116,7 +116,7 @@ func TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionAMediaRowSti
 
 	r := cleanup(t, a)
 
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	if _, ok, err := store.MediaByID(context.Background(), a.Store.Read(), m.ID); err != nil || !ok {
@@ -137,7 +137,7 @@ func TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionASoftDeleted
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	got, ok, err := store.MediaByIDWithTrashed(context.Background(), a.Store.Read(), m.ID)
@@ -155,7 +155,7 @@ func TestUploadCleanup_UploadCleanup_KeepsACompletedSessionNewerThan7DaysAndItsF
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the session was deleted")
 	}
 	if !exists(t, a, "media/uploads/2026/03/recent.jpg") {
@@ -186,7 +186,7 @@ func TestCleanup_ExpiryIsStrict(t *testing.T) {
 		s    store.UploadSession
 		kept bool
 	}{{atTTL, true}, {pastTTL, false}, {oldButNew, false}, {at7, true}, {past7, false}} {
-		if _, ok := session(t, a, c.s.ID); ok != c.kept {
+		if _, ok := a.UploadSession(t, c.s.ID); ok != c.kept {
 			t.Errorf("session created %s, completed %s: kept %v, want %v", c.s.CreatedAt.V, c.s.CompletedAt.V, ok, c.kept)
 		}
 	}
@@ -231,14 +231,14 @@ func TestCleanup_WalksEveryPage(t *testing.T) {
 		t.Errorf("report %+v, want 7 deleted", r)
 	}
 	for _, id := range ids {
-		if _, ok := session(t, a, id); ok {
+		if _, ok := a.UploadSession(t, id); ok {
 			t.Errorf("session %s is still there", id)
 		}
 		if exists(t, a, "chunks/"+id) {
 			t.Errorf("chunk folder of %s is still there", id)
 		}
 	}
-	if _, ok := session(t, a, kept.ID); !ok {
+	if _, ok := a.UploadSession(t, kept.ID); !ok {
 		t.Error("the recent session was deleted")
 	}
 }
@@ -262,7 +262,7 @@ func TestCleanup_SkipsASessionBeingAssembled(t *testing.T) {
 	if r := cleanup(t, a); r != (media.CleanupReport{Skipped: 1}) {
 		t.Errorf("report %+v", r)
 	}
-	if _, ok := session(t, a, s.ID); !ok || !exists(t, a, "chunks/"+s.ID+"/0.part") {
+	if _, ok := a.UploadSession(t, s.ID); !ok || !exists(t, a, "chunks/"+s.ID+"/0.part") {
 		t.Error("the session being assembled was cleaned up")
 	}
 	if !strings.Contains(a.Logs(), "being assembled was left for the next cleanup") {
@@ -273,7 +273,7 @@ func TestCleanup_SkipsASessionBeingAssembled(t *testing.T) {
 	if r := cleanup(t, a); r.Deleted != 1 {
 		t.Errorf("after the marker expired: report %+v", r)
 	}
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there after the marker expired")
 	}
 }
@@ -298,10 +298,10 @@ func TestCleanup_SkipsALockedSession(t *testing.T) {
 	if r != (media.CleanupReport{Deleted: 1, Skipped: 1}) {
 		t.Errorf("report %+v", r)
 	}
-	if _, ok := session(t, a, held.ID); !ok {
+	if _, ok := a.UploadSession(t, held.ID); !ok {
 		t.Error("the locked session was deleted")
 	}
-	if _, ok := session(t, a, free.ID); ok {
+	if _, ok := a.UploadSession(t, free.ID); ok {
 		t.Error("the free session is still there")
 	}
 	if !strings.Contains(a.Logs(), "An expired upload session was left for the next cleanup") {
@@ -329,7 +329,7 @@ func TestCleanup_StopsWhenCtxEnds(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err %v, want the ctx's deadline", err)
 	}
-	if _, ok := session(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the session was deleted")
 	}
 }
@@ -358,7 +358,7 @@ func TestCleanup_UnsafeNamesTouchNoFile(t *testing.T) {
 	if r := cleanup(t, a); r.Deleted != 1 {
 		t.Errorf("report %+v", r)
 	}
-	if _, ok := session(t, a, "not-a-uuid"); ok {
+	if _, ok := a.UploadSession(t, "not-a-uuid"); ok {
 		t.Error("the row is still there")
 	}
 	if !exists(t, a, "chunks/not-a-uuid") || !exists(t, a, "outside.jpg") {
@@ -383,7 +383,7 @@ func TestCleanup_DeferredWhileBackupHolds(t *testing.T) {
 
 	cleanup(t, a)
 
-	if _, ok := session(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	if !exists(t, a, "media/uploads/2026/03/orphan.jpg") {
@@ -461,7 +461,7 @@ func TestCleanup_SessionCompletedSinceListedIsKept(t *testing.T) {
 	if r := <-done; r != (media.CleanupReport{}) {
 		t.Errorf("report %+v, want nothing done", r)
 	}
-	if _, ok := session(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the session completed since the walk listed it was deleted")
 	}
 	if !exists(t, a, "media/uploads/2026/01/fresh.jpg") {

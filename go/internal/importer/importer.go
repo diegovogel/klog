@@ -11,7 +11,6 @@ package importer
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +23,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/sqlite"
@@ -47,9 +47,6 @@ type Options struct {
 
 // Timeout bounds the one write transaction that copies every row.
 const Timeout = time.Hour
-
-// optimizeMediaAttempts is OptimizeMedia.php's $tries.
-const optimizeMediaAttempts = 2
 
 // Run imports. A refusal or a failure before any row is written returns an
 // error and no report; afterwards the report says what went wrong, and
@@ -428,8 +425,7 @@ func (c *copier) media(ctx context.Context, tx *store.Tx) error {
 		}
 		c.files = append(c.files, fileRef{owner: fmt.Sprintf("media %d", m.ID), path: m.Path})
 		if m.ProcessingStatus == store.ProcessingPending || m.ProcessingStatus == store.ProcessingProcessing {
-			payload, _ := json.Marshal(map[string]int64{"media_id": m.ID})
-			if err := store.EnqueueJob(ctx, tx, "optimize_media", string(payload), optimizeMediaAttempts, c.now); err != nil {
+			if err := media.EnqueueOptimize(ctx, tx, m.ID, c.now); err != nil {
 				return err
 			}
 			c.rep.JobsQueued++

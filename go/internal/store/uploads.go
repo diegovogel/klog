@@ -7,10 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
-	"strconv"
 	"time"
+
+	"github.com/diegovogel/klog/internal/sanitize"
 )
 
 // The upload_sessions table (UploadController, UploadCleanupService,
@@ -148,7 +148,7 @@ func ChunkIndices(raw string) ([]int64, error) {
 }
 
 // phpIntOfJSON is (int) of what json_decode($raw, true) gives for one
-// entry: a number truncated toward zero, a string by phpIntOfString, true
+// entry: a number truncated toward zero, a string by sanitize.PHPInt, true
 // 1, false and null 0, an array 0 when empty and 1 otherwise. A number
 // past int64 saturates where PHP's float cast wraps; stored indices are
 // 0 to total-1, so that never shows.
@@ -163,7 +163,7 @@ func phpIntOfJSON(raw json.RawMessage) int64 {
 		if json.Unmarshal(raw, &s) != nil {
 			return 0
 		}
-		return phpIntOfString(s)
+		return sanitize.PHPInt(s)
 	case 't':
 		return 1
 	case 'f', 'n':
@@ -181,71 +181,7 @@ func phpIntOfJSON(raw json.RawMessage) int64 {
 		}
 		return 1
 	}
-	return phpIntOfString(string(raw))
-}
-
-// phpIntOfString is PHP 8's (int) of a string: leading whitespace is
-// skipped, then the longest numeric prefix is read (an integer, or with a
-// fraction or exponent a float truncated toward zero); no numeric prefix
-// is 0. An integer past int64 saturates; a float too large for a float64
-// is 0, as PHP casts infinity.
-func phpIntOfString(s string) int64 {
-	i := 0
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\v' || s[i] == '\f') {
-		i++
-	}
-	start := i
-	if i < len(s) && (s[i] == '+' || s[i] == '-') {
-		i++
-	}
-	digit := func(c byte) bool { return c >= '0' && c <= '9' }
-	digits := 0
-	for i < len(s) && digit(s[i]) {
-		i, digits = i+1, digits+1
-	}
-	float := false
-	if i < len(s) && s[i] == '.' {
-		j := i + 1
-		frac := 0
-		for j < len(s) && digit(s[j]) {
-			j, frac = j+1, frac+1
-		}
-		if digits+frac > 0 {
-			i, digits, float = j, digits+frac, true
-		}
-	}
-	if digits == 0 {
-		return 0
-	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		j := i + 1
-		if j < len(s) && (s[j] == '+' || s[j] == '-') {
-			j++
-		}
-		exp := 0
-		for j < len(s) && digit(s[j]) {
-			j, exp = j+1, exp+1
-		}
-		if exp > 0 {
-			i, float = j, true
-		}
-	}
-	num := s[start:i]
-	if !float {
-		if n, err := strconv.ParseInt(num, 10, 64); err == nil {
-			return n
-		}
-	}
-	f, _ := strconv.ParseFloat(num, 64)
-	switch {
-	case math.IsNaN(f) || math.IsInf(f, 0):
-		return 0
-	case f >= math.MaxInt64:
-		return math.MaxInt64
-	case f <= math.MinInt64:
-		return math.MinInt64
-	}
-	return int64(f)
+	return sanitize.PHPInt(string(raw))
 }
 
 // CompleteUploadSession is assembly's update: the type the contents show,

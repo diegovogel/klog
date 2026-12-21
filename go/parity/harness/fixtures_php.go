@@ -318,8 +318,10 @@ func lit(v any) (string, error) {
 	case nil:
 		return "NULL", nil
 	case string:
-		if strings.ContainsRune(x, 0) {
-			return "", fmt.Errorf("a NUL byte cannot pass through the sqlite3 tool")
+		// The sqlite3 tool stops at a NUL and drops a CR before a newline, so
+		// such a string goes in as hex.
+		if strings.ContainsAny(x, "\x00\r") {
+			return fmt.Sprintf("CAST(X'%X' AS TEXT)", x), nil
 		}
 		return "'" + strings.ReplaceAll(x, "'", "''") + "'", nil
 	case int:
@@ -367,9 +369,7 @@ func (w *phpWriter) CreateMedia(m Media) (int64, error) {
 	return w.insertMedia(m, `App\Models\Memory`)
 }
 
-// insertMedia inserts a media row with the given mediable_type. The
-// original filename goes in as hex text, so any byte passes the sqlite3
-// tool.
+// insertMedia inserts a media row with the given mediable_type.
 func (w *phpWriter) insertMedia(m Media, mediableType string) (int64, error) {
 	if m.MemoryID == 0 || m.Filename == "" || m.MimeType == "" || m.Type == "" || m.Path == "" {
 		return 0, fmt.Errorf("CreateMedia: MemoryID, Filename, MimeType, Type and Path are required")
@@ -383,7 +383,7 @@ func (w *phpWriter) insertMedia(m Media, mediableType string) (int64, error) {
 	now := time.Now()
 	row := map[string]any{
 		"mediable_type": mediableType, "mediable_id": m.MemoryID, "filename": m.Filename,
-		"original_filename": "", "mime_type": m.MimeType, "size": m.Size, "path": m.Path, "type": m.Type,
+		"original_filename": m.OriginalFilename, "mime_type": m.MimeType, "size": m.Size, "path": m.Path, "type": m.Type,
 		"order": m.Order, "processing_status": m.Status, "created_at": now, "updated_at": now,
 	}
 	if m.Metadata != "" {
@@ -396,11 +396,7 @@ func (w *phpWriter) insertMedia(m Media, mediableType string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	original := "CAST(X'" + fmt.Sprintf("%X", m.OriginalFilename) + "' AS TEXT)"
-	if m.OriginalFilename == "" {
-		original = "''"
-	}
-	out, err := w.run(stmt + fmt.Sprintf(" UPDATE media SET original_filename = %s WHERE id = last_insert_rowid(); SELECT last_insert_rowid();", original))
+	out, err := w.run(stmt + " SELECT last_insert_rowid();")
 	if err != nil {
 		return 0, err
 	}

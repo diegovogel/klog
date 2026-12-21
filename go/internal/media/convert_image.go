@@ -81,7 +81,7 @@ func (c *Converter) image(ctx context.Context, engine Engine, avif bool, in, out
 // boxes fit it and whose pictures are at most 100 MP, and returns its
 // brands and largest picture size.
 func (c *Converter) checkHEIF(in string) (container, int64, int64, error) {
-	f, size, err := c.openInput(in)
+	f, size, err := c.openRegular(in)
 	if err != nil {
 		return container{}, 0, 0, err
 	}
@@ -100,7 +100,7 @@ func (c *Converter) checkHEIF(in string) (container, int64, int64, error) {
 	if err != nil {
 		return container{}, 0, 0, err
 	}
-	if w*h > maxImagePixels {
+	if area(w, h) > maxImagePixels {
 		return container{}, 0, 0, fmt.Errorf("the picture is %dx%d, more than 100 megapixels", w, h)
 	}
 	return ct, w, h, nil
@@ -164,7 +164,7 @@ func (c *Converter) imageLibheif(ctx context.Context, ct container, in, work, sc
 	}
 	pw, _ := strconv.ParseInt(images[primary][1], 10, 64)
 	ph, _ := strconv.ParseInt(images[primary][2], 10, 64)
-	if pw <= 0 || ph <= 0 || pw*ph > maxImagePixels {
+	if pw <= 0 || ph <= 0 || area(pw, ph) > maxImagePixels {
 		return fmt.Errorf("the primary picture is %dx%d, more than 100 megapixels", pw, ph)
 	}
 
@@ -200,8 +200,7 @@ func (c *Converter) imageLibheif(ctx context.Context, ct container, in, work, sc
 		return errors.New("heif-dec wrote no picture")
 	}
 	args = append(inputArgs("png_pipe", "png", c.abs(picture)), "-vf", c.scaleFilter())
-	_, err = c.run(ctx, runSpec{name: "ffmpeg", path: c.FFmpeg, args: append(args, pngOutputArgs(c.abs(scaled))...), dir: work, fsize: fsize, outputs: []string{scaled}})
-	return err
+	return c.ffmpegPNG(ctx, work, args, scaled, fsize)
 }
 
 // imageFFmpeg needs FFmpeg 8.1+, which assembles HEIF tile grids. A grid is
@@ -216,20 +215,26 @@ func (c *Converter) imageFFmpeg(ctx context.Context, in, work, scaled string, fs
 	if label == "" {
 		return errors.New("ffprobe found no picture")
 	}
-	if w <= 0 || h <= 0 || w*h > maxImagePixels {
+	if w <= 0 || h <= 0 || area(w, h) > maxImagePixels {
 		return fmt.Errorf("the primary picture is %dx%d, more than 100 megapixels", w, h)
 	}
 	args := append(inputArgs("mov", imageDecoders, c.abs(in)),
 		"-xerror", "-abort_on", "empty_output_stream", "-filter_complex", label+c.scaleFilter()+"[out]", "-map", "[out]")
-	_, err = c.run(ctx, runSpec{name: "ffmpeg", path: c.FFmpeg, args: append(args, pngOutputArgs(c.abs(scaled))...), dir: work, fsize: fsize, outputs: []string{scaled}})
-	return err
+	return c.ffmpegPNG(ctx, work, args, scaled, fsize)
 }
 
 // imageSequence converts the first frame of an animated AVIF, as FFmpeg
 // decodes it.
 func (c *Converter) imageSequence(ctx context.Context, in, work, scaled string, fsize int64) error {
 	args := append(inputArgs("mov", imageDecoders, c.abs(in)), "-map", "0:v:0", "-xerror", "-vf", c.scaleFilter())
-	_, err := c.run(ctx, runSpec{name: "ffmpeg", path: c.FFmpeg, args: append(args, pngOutputArgs(c.abs(scaled))...), dir: work, fsize: fsize, outputs: []string{scaled}})
+	return c.ffmpegPNG(ctx, work, args, scaled, fsize)
+}
+
+// ffmpegPNG runs ffmpeg over args, the input and its filters, writing the
+// resized picture to scaled.
+func (c *Converter) ffmpegPNG(ctx context.Context, work string, args []string, scaled string, fsize int64) error {
+	args = append(args, pngOutputArgs(c.abs(scaled))...)
+	_, err := c.run(ctx, runSpec{name: "ffmpeg", path: c.FFmpeg, args: args, dir: work, fsize: fsize, outputs: []string{scaled}})
 	return err
 }
 

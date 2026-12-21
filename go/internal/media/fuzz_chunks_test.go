@@ -68,7 +68,7 @@ func FuzzChunkAssembly(f *testing.F) {
 				mediaFiles = append(mediaFiles, name)
 			}
 		}
-		got, ok := session(t, a, s.ID)
+		got, ok := a.UploadSession(t, s.ID)
 		if !ok {
 			t.Fatal("the session row is gone")
 		}

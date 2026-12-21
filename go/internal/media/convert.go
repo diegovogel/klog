@@ -106,15 +106,11 @@ func (t Tools) Missing() []string {
 	return m
 }
 
-// ConvertLimits are the output settings (KLOG_IMAGE_*, KLOG_VIDEO_*) and
-// the time a program may run.
+// ConvertLimits are the output settings (KLOG_IMAGE_*, KLOG_VIDEO_*).
 type ConvertLimits struct {
 	ImageMaxDimension, ImageQuality int
 	VideoMaxDimension, VideoCRF     int
 	VideoPreset                     string
-	// RunTimeout bounds each converting program run; DefaultRunTimeout
-	// when 0. ffprobe always has probeTimeout.
-	RunTimeout time.Duration
 }
 
 // LimitsFromConfig is the conversion part of the configuration.
@@ -197,10 +193,7 @@ type runSpec struct {
 // bound), a timeout, or an output file past the bound.
 func (c *Converter) run(ctx context.Context, s runSpec) (proc.Result, error) {
 	if s.timeout == 0 {
-		s.timeout = c.Limits.RunTimeout
-		if s.timeout == 0 {
-			s.timeout = DefaultRunTimeout
-		}
+		s.timeout = DefaultRunTimeout
 	}
 	res, err := c.Run.Run(ctx, proc.Cmd{
 		Path: s.path, Args: s.args, Dir: c.abs(s.dir), Timeout: s.timeout,
@@ -245,10 +238,10 @@ func (c *Converter) abs(rel string) string { return filepath.Join(c.DataDir, fil
 // absolute paths and follow any symlink, so a row whose path holds ".." or
 // passes a symlink (an imported or hand-edited row) must stop here.
 func (c *Converter) checkPaths(in, inPrefix, out string) (fs.FileInfo, error) {
-	if !localPath(in) || !strings.HasPrefix(in, inPrefix+"/") || path.Clean(in) != in {
+	if !underDir(in, inPrefix) {
 		return nil, fmt.Errorf("media: %q is not a file inside %s/", in, inPrefix)
 	}
-	if !localPath(out) || !strings.HasPrefix(out, "tmp/") || path.Clean(out) != out {
+	if !underDir(out, "tmp") {
 		return nil, fmt.Errorf("media: output %q is not inside tmp/", out)
 	}
 	if err := c.realFolders(path.Dir(in)); err != nil {
@@ -287,8 +280,9 @@ func (c *Converter) realFolders(dir string) error {
 	return nil
 }
 
-// openInput opens a checked input through the data root.
-func (c *Converter) openInput(in string) (*os.File, int64, error) {
+// openRegular opens a regular file, a checked input or a program's output,
+// through the data root.
+func (c *Converter) openRegular(in string) (*os.File, int64, error) {
 	f, err := c.Root.Open(in)
 	if err != nil {
 		return nil, 0, fmt.Errorf("media: %w", err)
@@ -308,9 +302,4 @@ func (c *Converter) openInput(in string) (*os.File, int64, error) {
 // removeQuietly removes a work file; a missing one is fine.
 func (c *Converter) removeQuietly(rel string) {
 	_ = c.Root.Remove(rel)
-}
-
-// openOutput opens a program's output through the data root.
-func (c *Converter) openOutput(out string) (*os.File, int64, error) {
-	return c.openInput(out)
 }

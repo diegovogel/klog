@@ -152,7 +152,7 @@ func TestSyncFolders_OncePerFolder(t *testing.T) {
 		synced = append(synced, dir)
 		return nil
 	}
-	t.Cleanup(func() { syncFolder = syncDir })
+	t.Cleanup(func() { syncFolder = syncPath })
 	var paths []string
 	for i, id := range []string{testUUID, "11111111-2222-4333-8444-555555555555", "66666666-7777-4888-9999-aaaaaaaaaaaa"} {
 		name := fmt.Sprintf("tmp/1/http/req/%d.part", i)

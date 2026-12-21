@@ -139,7 +139,8 @@ Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and
 
 1. Add the large JPEG. It uploads right away, before the form is submitted, and the stored file is at most 2048 px.
 2. Add several files at once. They upload in parallel with progress shown. Remove one mid-upload: it disappears and
-   its server-side chunks are gone.
+   the others carry on. Its server-side chunks stay until the upload cleanup (the script sends no cancel for an
+   unfinished upload, as with PHP).
 3. Upload the MP4 over 150 MB. It completes, plays and seeks.
 4. Start the large upload, then restart the Go binary mid-way. Note what the UI does and compare with PHP after a
    PHP restart. The app must not end with a corrupt file attached to a memory.

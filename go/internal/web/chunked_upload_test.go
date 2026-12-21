@@ -10,13 +10,16 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"io"
 	"io/fs"
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -49,16 +52,6 @@ func initUpload(cl *testkit.Client, body map[string]any) *testkit.Response {
 	return cl.PostJSON("/uploads/init", body)
 }
 
-// uploadSession reads a session row; ok is false when it is gone.
-func uploadSession(t *testing.T, a *testkit.App, id string) (store.UploadSession, bool) {
-	t.Helper()
-	s, ok, err := store.UploadSessionByRouteKey(context.Background(), a.Store.Read(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s, ok
-}
-
 // onlySession is the one session row, as UploadSession::first() after a
 // count of 1.
 func onlySession(t *testing.T, a *testkit.App) store.UploadSession {
@@ -70,7 +63,7 @@ func onlySession(t *testing.T, a *testkit.App) store.UploadSession {
 	if err := a.Store.Read().QueryRowContext(context.Background(), `SELECT id FROM upload_sessions`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	s, _ := uploadSession(t, a, id)
+	s, _ := a.UploadSession(t, id)
 	return s
 }
 
@@ -178,7 +171,7 @@ func exactJSON(t *testing.T, res *testkit.Response, want string) {
 // indicesOf is the session's received_chunk_indices as JSON numbers.
 func indicesOf(t *testing.T, a *testkit.App, id string) string {
 	t.Helper()
-	s, ok := uploadSession(t, a, id)
+	s, ok := a.UploadSession(t, id)
 	if !ok {
 		t.Fatalf("session %s is gone", id)
 	}
@@ -363,10 +356,31 @@ func TestChunkedUpload_ChunkedUpload_Chunk_IncrementsReceivedChunksCounter(t *te
 
 	cl.PostChunk(chunkPath(s.ID), "0", make([]byte, 2000*1024)).Status(http.StatusOK)
 
-	got, _ := uploadSession(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if got.ReceivedChunks != 1 || got.ReceivedChunkIndices != "[0]" {
 		t.Errorf("received %d, indices %s", got.ReceivedChunks, got.ReceivedChunkIndices)
 	}
+}
+
+// failingWriter is a disk with no space left.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, syscall.ENOSPC }
+
+// A part the server cannot write is its own fault, not a bad request: a 500
+// that is logged.
+func TestUploads_SpoolWriteFailureIsALogged500(t *testing.T) {
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	s := videoSession(t, a, u.ID)
+	defer web.SetSpoolOutput(func(*os.File) io.Writer { return failingWriter{} })()
+
+	cl.PostChunk(chunkPath(s.ID), "0", make([]byte, 2000*1024)).Status(http.StatusInternalServerError)
+
+	if !strings.Contains(a.Logs(), "web: spool file: no space left on device") {
+		t.Errorf("the failed write is not logged: %s", a.Logs())
+	}
+	sameFiles(t, a)
 }
 
 func TestChunkedUpload_ChunkedUpload_Chunk_HandlesDuplicateChunkIndicesIdempotently(t *testing.T) {
@@ -377,7 +391,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_HandlesDuplicateChunkIndicesIdempoten
 	cl.PostChunk(chunkPath(s.ID), "0", make([]byte, 2000*1024)).Status(http.StatusOK)
 	cl.PostChunk(chunkPath(s.ID), "0", make([]byte, 2000*1024)).Status(http.StatusOK)
 
-	if got, _ := uploadSession(t, a, s.ID); got.ReceivedChunks != 1 {
+	if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunks != 1 {
 		t.Errorf("received %d", got.ReceivedChunks)
 	}
 }
@@ -395,7 +409,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_AssemblesTheFileWhenAllChunksAreRecei
 	if c := answer(t, res); !c.Complete || c.Received != 2 {
 		t.Errorf("answer %+v", c)
 	}
-	got, _ := uploadSession(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if !got.CompletedAt.Valid || !strings.HasPrefix(got.Path.V, "uploads/") || !strings.HasSuffix(got.Path.V, ".jpg") {
 		t.Fatalf("session %+v", got)
 	}
@@ -420,7 +434,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_RejectsAFileWhoseContentsAreNotASuppo
 			if !slices.ContainsFunc(errs["chunk"], func(m string) bool { return strings.Contains(m, "supported image, video, or audio format") }) {
 				t.Errorf("chunk errors %q", errs["chunk"])
 			}
-			if _, ok := uploadSession(t, a, s.ID); ok {
+			if _, ok := a.UploadSession(t, s.ID); ok {
 				t.Error("the session is still there")
 			}
 			sameFiles(t, a)
@@ -447,7 +461,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_StoresTheTypeTheContentsShowNotTheOne
 	if c := answer(t, res.Status(http.StatusOK)); !c.Complete {
 		t.Errorf("answer %+v", c)
 	}
-	got, _ := uploadSession(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if got.MimeType != "image/jpeg" || !strings.HasSuffix(got.Path.V, ".jpg") {
 		t.Errorf("session %+v", got)
 	}
@@ -464,7 +478,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_KeepsAnAudioClaimForAnAudioOnlyWebMWh
 	s, res := uploadSingleChunk(t, a, webm, "audio/webm", "note.webm")
 
 	res.Status(http.StatusOK)
-	got, _ := uploadSession(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if detected, _ := media.Sniff(bytes.NewReader(webm), int64(len(webm))); detected != "video/webm" {
 		t.Errorf("Sniff %q", detected)
 	}
@@ -516,7 +530,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_RejectsAChunkThatWouldTakeTheStoredPa
 	res := cl.PostChunk(chunkPath(s.ID), "1", []byte("bbbbbb")).Status(http.StatusUnprocessableEntity)
 	exactJSON(t, res, `{"message":"The uploaded chunks exceed the file's size.","errors":{"chunk":["The uploaded chunks exceed the file's size."]}}`)
 
-	if got, _ := uploadSession(t, a, s.ID); got.ReceivedChunks != 1 {
+	if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunks != 1 {
 		t.Errorf("received %d", got.ReceivedChunks)
 	}
 	sameFiles(t, a, "chunks/"+s.ID+"/0.part")
@@ -542,7 +556,7 @@ func TestChunkedUpload_ChunkedUpload_Chunk_ReplacesARetriedFirstChunkInsteadOfCo
 		t.Errorf("second: %+v", c)
 	}
 
-	got, _ := uploadSession(t, a, s.ID)
+	got, _ := a.UploadSession(t, s.ID)
 	if b, err := a.App.Media.ReadFile(got.Path.V); err != nil || !bytes.Equal(b, jpg) {
 		t.Errorf("assembled file: %v", err)
 	}
@@ -683,7 +697,7 @@ func TestChunkedUpload_ChunkedUpload_Cancel_DeletesChunksAndSessionOnCancel(t *t
 	if len(res.Body) != 0 || res.Header.Get("Content-Type") != "" || res.Header.Get("Cache-Control") != "no-cache, private" {
 		t.Errorf("body %q, Content-Type %q, Cache-Control %q", res.Body, res.Header.Get("Content-Type"), res.Header.Get("Cache-Control"))
 	}
-	if _, ok := uploadSession(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	if _, err := a.App.Data.Stat("chunks/" + s.ID + "/0.part"); err == nil {
@@ -702,7 +716,7 @@ func TestChunkedUpload_ChunkedUpload_Cancel_RejectsCancellationOfAnotherUserSess
 
 	res := cl.DeleteJSON(cancelPath(s.ID)).Status(http.StatusForbidden)
 	expectMessage(t, res, "This action is unauthorized.")
-	if _, ok := uploadSession(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the session is gone")
 	}
 }
@@ -719,7 +733,7 @@ func TestChunkedUpload_ChunkedUpload_Cancel_LeavesTheSessionAndItsChunksWhenAnot
 
 	cl.DeleteJSON(cancelPath(s.ID)).Status(http.StatusInternalServerError)
 
-	if _, ok := uploadSession(t, a, s.ID); !ok {
+	if _, ok := a.UploadSession(t, s.ID); !ok {
 		t.Error("the session is gone")
 	}
 	sameFiles(t, a, "chunks/"+s.ID+"/0.part")
@@ -759,7 +773,7 @@ func TestChunkedUpload_ChunkedUpload_Cancel_KeepsTheFileOfASessionAttachedBefore
 
 	cl.DeleteJSON(cancelPath(s.ID)).Status(http.StatusNoContent)
 
-	if _, ok := uploadSession(t, a, s.ID); ok {
+	if _, ok := a.UploadSession(t, s.ID); ok {
 		t.Error("the session is still there")
 	}
 	if _, err := a.App.Media.Stat("uploads/2026/03/attached.jpg"); err != nil {
@@ -916,18 +930,6 @@ func mustJSON(t *testing.T, v any) string {
 		t.Fatal(err)
 	}
 	return string(b)
-}
-
-// TestUploads_PathExtension: pathinfo's extension of the base name.
-func TestUploads_PathExtension(t *testing.T) {
-	for in, want := range map[string]string{
-		"a.m4a": "m4a", "Voice memo.M4A": "M4A", "dir.x/name": "", "a.b/c.heic": "heic", "a.m4a/": "m4a", "noext": "",
-		".hidden": "hidden", "a.": "", "": "", "/": "",
-	} {
-		if got := web.PathExtension(in); got != want {
-			t.Errorf("%q: %q, want %q", in, got, want)
-		}
-	}
 }
 
 // TestUploads_CancelRacingAttachNeverRemovesALiveFile (D9): a cancel and a

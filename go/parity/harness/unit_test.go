@@ -272,6 +272,8 @@ func TestLit(t *testing.T) {
 		{nil, "NULL"},
 		{"it's", "'it''s'"},
 		{"Café", "'Café'"},
+		{"a\x00b", "CAST(X'610062' AS TEXT)"},
+		{"a\r\nb", "CAST(X'610D0A62' AS TEXT)"},
 		{42, "42"},
 		{int64(7), "7"},
 		{when, "'2026-01-15 11:00:05'"},
@@ -280,9 +282,6 @@ func TestLit(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Errorf("lit(%#v) = %q, %v; want %q", c.in, got, err, c.want)
 		}
-	}
-	if _, err := lit("a\x00b"); err == nil {
-		t.Error("accepted a NUL byte")
 	}
 	if _, err := lit(1.5); err == nil {
 		t.Error("accepted a float")

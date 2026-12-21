@@ -408,10 +408,7 @@ func ChildByNameWithTrashed(ctx context.Context, q Querier, name string) (Child,
 // exactly this id, owned by userID, completed. Another user's session, an
 // incomplete one and a case variant of the id are all misses.
 func CompletedUploadForUser(ctx context.Context, q Querier, id string, userID int64) (UploadSession, bool, error) {
-	var u UploadSession
-	err := q.QueryRowContext(ctx, completedUploadSQL, id, userID).Scan(&u.ID, &u.UserID, &u.OriginalFilename, &u.MimeType,
-		&u.TotalSize, &u.TotalChunks, &u.ReceivedChunks, &u.ReceivedChunkIndices, &u.Path, &u.CompletedAt, &u.CreatedAt,
-		&u.UpdatedAt)
+	u, err := scanUploadSession(q.QueryRowContext(ctx, completedUploadSQL, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return UploadSession{}, false, nil
 	}

@@ -26,7 +26,7 @@ func TestStartMedia_NeedsTheWorkFolder(t *testing.T) {
 	if _, err := a.StartMedia(context.Background(), MediaOptions{}); err == nil {
 		t.Fatal("StartMedia ran without a work folder")
 	}
-	if _, ok := a.JobHandlers[OptimizeMediaJob]; ok {
+	if _, ok := a.JobHandlers[media.OptimizeJobKind]; ok {
 		t.Error("the job was registered")
 	}
 }
@@ -52,7 +52,7 @@ func TestStartMedia_MissingProgramsWarnAndStillRegister(t *testing.T) {
 	if rep.Engine != media.EngineNone || !strings.Contains(strings.Join(rep.Missing, ","), "ffmpeg") {
 		t.Errorf("report %s", rep)
 	}
-	h, ok := a.JobHandlers[OptimizeMediaJob]
+	h, ok := a.JobHandlers[media.OptimizeJobKind]
 	if !ok || h.Timeout != 1200*time.Second || h.Failed == nil {
 		t.Fatalf("handler %+v registered %v", h, ok)
 	}
@@ -179,7 +179,7 @@ func TestRegisterMediaJobs_PermanentFailures(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if err := store.EnqueueJob(ctx, tx, OptimizeMediaJob, c.payload, 2, a.Clock.Now()); err != nil {
+				if err := store.EnqueueJob(ctx, tx, media.OptimizeJobKind, c.payload, 2, a.Clock.Now()); err != nil {
 					return err
 				}
 				return tx.QueryRowContext(ctx, `SELECT max(id) FROM jobs`).Scan(&jobID)

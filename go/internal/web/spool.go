@@ -16,6 +16,25 @@ import (
 // KLOG_UPLOAD_PART_MAX_SIZE and its bytes were discarded.
 var errPartTooLarge = errors.New("the file exceeds the upload size limit")
 
+// spoolOutput is what a part's bytes are written through, a variable for
+// tests.
+var spoolOutput = func(f *os.File) io.Writer { return f }
+
+// writeErr keeps a failed write apart from a failed read of the body, which
+// io.Copy's one error does not tell apart.
+type writeErr struct {
+	w   io.Writer
+	err error
+}
+
+func (w *writeErr) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	if err != nil {
+		w.err = err
+	}
+	return n, err
+}
+
 // spoolPart writes a file part to <Deps.SpoolDir>/<request id>/<n>.part
 // through the data root (2.5 step 3, 9.2); its SpoolName is that path
 // without the leading "tmp/". A part over the part limit is discarded and
@@ -41,10 +60,14 @@ func (s *Server) spoolPart(rq *Request, p *multipart.Part, field, filename strin
 	}
 	limit := s.d.Config.Uploads.PartMaxSize
 	head := &headWriter{}
-	n, copyErr := io.Copy(out, io.TeeReader(io.LimitReader(p, limit+1), head))
+	dst := &writeErr{w: spoolOutput(out)}
+	n, copyErr := io.Copy(dst, io.TeeReader(io.LimitReader(p, limit+1), head))
 	closeErr := out.Close()
 	if copyErr != nil {
 		_ = s.d.Data.Remove("tmp/" + name)
+		if dst.err != nil { // a full disk, not the client's body: a logged 500
+			return nil, fmt.Errorf("web: spool file: %w", dst.err)
+		}
 		return nil, partError(copyErr)
 	}
 	if closeErr != nil {

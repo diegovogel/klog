@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -121,5 +122,35 @@ func TestFlock_OpenErrorsAreErrors(t *testing.T) {
 	}
 	if _, ok, err := TryFlock(root, "dir.lock", false); err == nil || ok {
 		t.Errorf("TryFlock on a folder: ok %v, %v", ok, err)
+	}
+}
+
+// TestTryFlock_ConcurrentFirstUse: several goroutines may take a lock whose
+// file does not exist yet (macOS's openat through os.Root then answers some
+// of them that there is no such file).
+func TestTryFlock_ConcurrentFirstUse(t *testing.T) {
+	for range 200 {
+		root, _ := lockRoot(t)
+		var wg sync.WaitGroup
+		errs := make(chan error, 8)
+		for range 8 {
+			wg.Go(func() {
+				release, ok, err := TryFlock(root, FileRemovalsLock, true)
+				switch {
+				case err != nil:
+					errs <- err
+				case !ok:
+					errs <- errors.New("a shared lock was refused beside another")
+				default:
+					release()
+				}
+			})
+		}
+		wg.Wait()
+		close(errs)
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+		root.Close()
 	}
 }

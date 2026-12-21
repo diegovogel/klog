@@ -80,10 +80,3 @@ func (k *keyedMutex) waiting(key string) int {
 	}
 	return e.refs - len(e.slot)
 }
-
-// size is the number of keys held or waited for.
-func (k *keyedMutex) size() int {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return len(k.m)
-}

@@ -205,6 +205,44 @@ func findBox(r io.ReaderAt, off, limit int64, typ string) (box, bool) {
 // errNoPictureSize is a HEIF file whose meta box declares no picture size.
 var errNoPictureSize = errors.New("no picture size (ispe) in the file")
 
+// area is w*h, or the largest int64 when that does not fit: a size read
+// from a file can be any uint32 pair.
+func area(w, h int64) int64 {
+	if w > 0 && h > math.MaxInt64/w {
+		return math.MaxInt64
+	}
+	return w * h
+}
+
+// errSecondMeta is a file with more than one top-level meta box: this code
+// reads the first, libheif 1.17 the last.
+var errSecondMeta = errors.New("the file has a second meta box")
+
+// noSecondMeta walks the top-level boxes from off, the end of the first
+// meta box, as far as they parse, unknown types included, as libheif does.
+func noSecondMeta(r io.ReaderAt, off, size int64) error {
+	for n := 0; off < size; n++ {
+		if n == maxTopLevelBoxes {
+			return fmt.Errorf("the file has more than %d boxes", maxTopLevelBoxes)
+		}
+		b, err := readBoxHeader(r, off, size)
+		if errors.Is(err, errTruncated) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if b.typ == "meta" {
+			return errSecondMeta
+		}
+		if b.size < b.header || b.size > size-off {
+			return nil // the last box (size 0), or bytes that are no box
+		}
+		off += b.size
+	}
+	return nil
+}
+
 // largestPicture returns the largest picture size a HEIF file declares:
 // every ispe property (the primary picture, grid tiles, thumbnails and
 // auxiliary pictures alike) and the output size of every grid and overlay
@@ -213,10 +251,17 @@ var errNoPictureSize = errors.New("no picture size (ispe) in the file")
 // limit is checked before any program sees the file (libheif 1.17's
 // heif-info decodes the whole primary picture to print its summary, and
 // prints the grid's ispe, not the size it decodes).
+//
+// These are declared sizes: a picture coded larger than its ispe is not
+// seen here (architecture 9.5). A file that libheif would read otherwise
+// than this code does (a second meta box, an item listed twice) is refused.
 func largestPicture(r io.ReaderAt, size int64) (w, h int64, err error) {
 	meta, ok := findBox(r, 0, size, "meta")
 	if !ok || meta.end-meta.start < 4 {
 		return 0, 0, errNoPictureSize
+	}
+	if err := noSecondMeta(r, meta.end, size); err != nil {
+		return 0, 0, err
 	}
 	meta.start += 4 // meta is a full box
 	iprp, ok := findBox(r, meta.start, meta.end, "iprp")
@@ -228,7 +273,7 @@ func largestPicture(r io.ReaderAt, size int64) (w, h int64, err error) {
 		return 0, 0, errNoPictureSize
 	}
 	larger := func(bw, bh int64) {
-		if bw*bh > w*h {
+		if area(bw, bh) > area(w, h) {
 			w, h = bw, bh
 		}
 	}
@@ -289,7 +334,7 @@ func derivedSizes(r io.ReaderAt, size int64, meta box) ([][2]int64, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: the file has no item locations", errDerivedSize)
 	}
-	locs, err := itemLocations(r, iloc)
+	locs, err := itemLocations(r, iloc, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -311,6 +356,11 @@ func derivedSizes(r io.ReaderAt, size int64, meta box) ([][2]int64, error) {
 			lo, hi = idat.start, idat.end
 		default:
 			return nil, fmt.Errorf("%w: item %d uses construction method %d", errDerivedSize, id, loc.method)
+		}
+		// libheif reads nothing from an extent of length 0, so among several
+		// it would read the header from other bytes than this code.
+		if len(loc.extents) > 1 && slices.ContainsFunc(loc.extents, func(e extent) bool { return e.length == 0 }) {
+			return nil, fmt.Errorf("%w: item %d has an extent of no length among %d", errDerivedSize, id, len(loc.extents))
 		}
 		// The header is at most 18 bytes: an overlay's version, flags,
 		// four 16-bit fill values and two 32-bit sizes.
@@ -423,14 +473,21 @@ func itemTypes(r io.ReaderAt, iinf box) (map[uint32]string, error) {
 			continue
 		}
 		n, _ := p.ReadAt(e[:min(14, b.end-b.start)], b.start)
-		switch e[0] {
-		case 2:
-			types[uint32(binary.BigEndian.Uint16(e[4:6]))] = string(e[8:12])
-		case 3:
-			if n == 14 {
-				types[binary.BigEndian.Uint32(e[4:8])] = string(e[10:14])
-			}
+		var id uint32
+		var typ string
+		switch {
+		case e[0] == 2:
+			id, typ = uint32(binary.BigEndian.Uint16(e[4:6])), string(e[8:12])
+		case e[0] == 3 && n == 14:
+			id, typ = binary.BigEndian.Uint32(e[4:8]), string(e[10:14])
+		default:
+			continue
 		}
+		// libheif takes the first of two entries with one ID.
+		if _, twice := types[id]; twice {
+			return nil, fmt.Errorf("%w: item %d is listed twice", errDerivedSize, id)
+		}
+		types[id] = typ
 	}
 	return types, nil
 }
@@ -444,19 +501,20 @@ type itemLocation struct {
 
 type extent struct{ offset, length uint64 }
 
-// maxExtents bounds the extents read for one item; a picture's grid data
-// is one extent.
+// maxExtents bounds the extents kept, of all the grid and overlay items
+// together; a picture's grid data is one extent. An extent can cost no byte
+// of the file, so the box's size bounds nothing.
 const maxExtents = 1024
 
-// itemLocations reads an iloc box (versions 0 to 2).
-func itemLocations(r io.ReaderAt, iloc box) (map[uint32]itemLocation, error) {
+// itemLocations reads where the items in want (sorted) are from an iloc box
+// (versions 0 to 2). The other entries are passed over, not kept.
+func itemLocations(r io.ReaderAt, iloc box, want []uint32) (map[uint32]itemLocation, error) {
 	p, err := boxPayload(r, iloc, maxItemBox)
 	if err != nil {
 		return nil, err
 	}
 	cut := fmt.Errorf("%w: the item locations", errTruncated)
-	// read reads an n-byte big-endian number; iloc's field sizes are 0, 4
-	// or 8 bytes, but a hand-made file may say any size up to 15.
+	// read reads an n-byte big-endian number.
 	read := func(n int) (uint64, bool) {
 		if n > 8 || p.Len() < n {
 			return 0, false
@@ -481,6 +539,13 @@ func itemLocations(r io.ReaderAt, iloc box) (map[uint32]itemLocation, error) {
 	if version == 0 {
 		indexSize = 0
 	}
+	// The standard's field sizes; libheif reads no byte of any other, so it
+	// would find every later entry elsewhere than this code.
+	for _, n := range []int{offsetSize, lengthSize, baseSize, indexSize} {
+		if n != 0 && n != 4 && n != 8 {
+			return nil, fmt.Errorf("%w: an item location field of %d bytes", errDerivedSize, n)
+		}
+	}
 	countSize, idSize := 2, 2
 	if version == 2 {
 		countSize, idSize = 4, 4
@@ -490,6 +555,7 @@ func itemLocations(r io.ReaderAt, iloc box) (map[uint32]itemLocation, error) {
 		return nil, cut
 	}
 	locs := map[uint32]itemLocation{}
+	kept := 0
 	for range count {
 		id, ok := read(idSize)
 		if !ok {
@@ -513,8 +579,22 @@ func itemLocations(r io.ReaderAt, iloc box) (map[uint32]itemLocation, error) {
 		if !ok {
 			return nil, cut
 		}
-		if n > maxExtents {
-			return nil, fmt.Errorf("%w: item %d has %d extents", errDerivedSize, id, n)
+		if _, wanted := slices.BinarySearch(want, uint32(id)); !wanted {
+			skip := int64(n) * int64(indexSize+offsetSize+lengthSize)
+			if skip > int64(p.Len()) {
+				return nil, cut
+			}
+			if _, err := p.Seek(skip, io.SeekCurrent); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		// libheif takes the first of two entries with one ID.
+		if _, twice := locs[uint32(id)]; twice {
+			return nil, fmt.Errorf("%w: item %d is located twice", errDerivedSize, id)
+		}
+		if kept += int(n); kept > maxExtents {
+			return nil, fmt.Errorf("%w: more than %d extents", errDerivedSize, maxExtents)
 		}
 		for range n {
 			if _, ok := read(indexSize); !ok {

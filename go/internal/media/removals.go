@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,9 @@ import (
 // first (a crash, or a stop while a backup still held the lock) only leaves
 // files no row names: the upload cleanup removes an expired session's chunk
 // folder, and backups list the rest as extras.
+//
+// A queued name must not outlive its file: Forget it before writing a new
+// file under it.
 //
 // TryLock and Lock take the shared lock, without waiting and waiting;
 // NewRemovals sets them to the flock on the data folder, and tests may
@@ -86,20 +90,14 @@ func (r *Removals) Remove(root *os.Root, name string) error {
 	return removeName(root, name)
 }
 
-// RemoveWait removes name as Remove does, but waits for the lock instead
-// of queueing, for a caller that must know the name is gone and can wait out
-// a backup. It fails only when ctx ends first or the removal itself fails.
-// The app itself only uses Remove.
-func (r *Removals) RemoveWait(ctx context.Context, root *os.Root, name string) error {
-	if err := checkRemovalName(name); err != nil {
-		return err
-	}
-	release, err := r.Lock(ctx)
-	if err != nil {
-		return fmt.Errorf("media: removing %s: %w", name, err)
-	}
-	defer release()
-	return removeName(root, name)
+// Forget drops every queued removal of name: the caller is about to put a
+// new file there, which a removal queued for the old one must not take. A
+// queued removal that is running is waited for, so none reaches the new
+// file once Forget has returned.
+func (r *Removals) Forget(name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.queue = slices.DeleteFunc(r.queue, func(q removal) bool { return q.name == name })
 }
 
 // Run removes queued names as they come, until ctx ends. Names still
@@ -187,17 +185,31 @@ func (r *Removals) process(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		r.mu.Lock()
-		batch := r.queue
-		r.queue = nil
-		r.mu.Unlock()
-		for _, q := range batch {
-			if err := removeName(q.root, q.name); err != nil {
-				r.logger().Warn("A deferred removal failed", "name", q.name, "error", err.Error())
+		for {
+			name, ok, err := r.removeFirst()
+			if !ok {
+				break
+			}
+			if err != nil {
+				r.logger().Warn("A deferred removal failed", "name", name, "error", err.Error())
 			}
 		}
 		release()
 	}
+}
+
+// removeFirst removes the oldest queued name, holding mu while it does, so
+// that Forget sees it either still queued or gone. ok is false when nothing
+// is queued.
+func (r *Removals) removeFirst() (name string, ok bool, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.queue) == 0 {
+		return "", false, nil
+	}
+	q := r.queue[0]
+	r.queue = r.queue[1:]
+	return q.name, true, removeName(q.root, q.name)
 }
 
 func (r *Removals) wakeChan() chan struct{} {

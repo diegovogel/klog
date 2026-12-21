@@ -75,7 +75,7 @@ func (u *Uploads) Cleanup(ctx context.Context, ttl time.Duration) (CleanupReport
 
 // cleanupOne deletes one expired session and its files.
 func (u *Uploads) cleanupOne(ctx context.Context, id string, expiry store.UploadExpiry, report *CleanupReport) error {
-	unlock, err := u.lock(ctx, id)
+	unlock, err := u.Lock(ctx, id)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

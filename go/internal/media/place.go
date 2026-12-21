@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -78,26 +79,32 @@ func SyncFolders(root *os.Root, paths []string) error {
 	return nil
 }
 
-// syncFolder is syncDir; a test replaces it to count or fail syncs.
-var syncFolder = syncDir
+// syncFile syncs a converted file and syncFolder the folders of placed
+// files; tests replace them to count or fail syncs.
+var syncFile, syncFolder = syncPath, syncPath
 
-// syncDir fsyncs a folder, so the new name in it is on disk. The file's
-// bytes and the folders MkdirAll created are not synced (PHP's putFileAs
-// syncs neither): after a crash the name can point at a file that lost its
-// last writes.
-func syncDir(root *os.Root, dir string) error {
-	d, err := root.Open(dir)
+// syncPath fsyncs a file's bytes, or a folder, so the new name in it is on
+// disk. For an uploaded file only its folder is synced, not its bytes or
+// the folders MkdirAll created (PHP's putFileAs syncs neither): after a
+// crash the name can point at a file that lost its last writes.
+func syncPath(root *os.Root, name string) error {
+	f, err := root.Open(name)
 	if err != nil {
-		return fmt.Errorf("media: %s: %w", dir, err)
+		return fmt.Errorf("media: %w", err)
 	}
-	err = d.Sync()
-	if cerr := d.Close(); err == nil {
+	err = f.Sync()
+	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("media: syncing %s: %w", dir, err)
+		return fmt.Errorf("media: syncing %s: %w", name, err)
 	}
 	return nil
+}
+
+// underDir reports whether name is a clean local path inside dir/.
+func underDir(name, dir string) bool {
+	return localPath(name) && strings.HasPrefix(name, dir+"/") && path.Clean(name) == name
 }
 
 // localPath is a relative, slash-separated path that stays inside its root

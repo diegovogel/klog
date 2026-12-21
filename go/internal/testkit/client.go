@@ -203,8 +203,7 @@ func (c *Client) send(method, path string, form url.Values, header []string) *Re
 	return c.Do(r)
 }
 
-// PostJSON sends a JSON POST as the app's fetch helper does: the token in
-// X-CSRF-TOKEN, Accept application/json and X-Requested-With.
+// PostJSON sends a JSON POST as the app's fetch helper does.
 func (c *Client) PostJSON(path string, body any, header ...string) *Response {
 	c.t.Helper()
 	b, err := json.Marshal(body)
@@ -214,9 +213,7 @@ func (c *Client) PostJSON(path string, body any, header ...string) *Response {
 	token := c.Token()
 	r := c.Request(http.MethodPost, path, bytes.NewReader(b))
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Accept", "application/json")
-	r.Header.Set("X-Requested-With", "XMLHttpRequest")
-	r.Header.Set("X-CSRF-TOKEN", token)
+	fetchHeaders(r, token)
 	setPairs(r, header)
 	return c.Do(r)
 }
@@ -235,8 +232,8 @@ func (c *Client) PostMultipart(path string, parts ...Part) *Response {
 }
 
 // PostChunk sends one chunk of a chunked upload as the upload script does:
-// a multipart body with the chunk file (chunk.bin) and chunk_index, the
-// token in X-CSRF-TOKEN, Accept application/json and X-Requested-With.
+// a multipart body with the chunk file (chunk.bin) and chunk_index, under
+// the fetch helper's headers.
 func (c *Client) PostChunk(path, index string, chunk []byte, header ...string) *Response {
 	c.t.Helper()
 	body, ct := Multipart(

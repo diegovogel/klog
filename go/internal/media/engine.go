@@ -113,7 +113,7 @@ func NewConverter(ctx context.Context, cfg ConverterConfig) (*Converter, EngineR
 	if !filepath.IsAbs(cfg.DataDir) {
 		return nil, EngineReport{}, fmt.Errorf("media: data folder %q is not absolute", cfg.DataDir)
 	}
-	if !localPath(cfg.WorkDir) || !strings.HasPrefix(cfg.WorkDir, "tmp/") || path.Clean(cfg.WorkDir) != cfg.WorkDir {
+	if !underDir(cfg.WorkDir, "tmp") {
 		return nil, EngineReport{}, fmt.Errorf("media: work folder %q is not inside tmp/", cfg.WorkDir)
 	}
 	c := &Converter{Tools: cfg.Tools, Run: cfg.Run, Limits: cfg.Limits, Root: cfg.Root, DataDir: cfg.DataDir}
@@ -175,16 +175,15 @@ func oneLine(s string) string {
 
 // engineMissing names the programs an engine needs that are not there.
 func (c *Converter) engineMissing(e Engine) string {
-	var m []string
-	need := map[string]string{"ffmpeg": c.FFmpeg}
+	type program struct{ name, path string }
+	need := []program{{"ffmpeg", c.FFmpeg}, {"ffprobe", c.FFprobe}}
 	if e == EngineLibheif {
-		need["heif-dec"], need["heif-info"] = c.HeifDec, c.HeifInfo
-	} else {
-		need["ffprobe"] = c.FFprobe
+		need = []program{{"heif-dec", c.HeifDec}, {"heif-info", c.HeifInfo}, {"ffmpeg", c.FFmpeg}}
 	}
-	for _, n := range []string{"heif-dec", "heif-info", "ffmpeg", "ffprobe"} {
-		if p, ok := need[n]; ok && p == "" {
-			m = append(m, n)
+	var m []string
+	for _, p := range need {
+		if p.path == "" {
+			m = append(m, p.name)
 		}
 	}
 	if len(m) == 0 {

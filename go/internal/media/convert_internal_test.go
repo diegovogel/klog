@@ -8,7 +8,9 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"math"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -454,6 +456,128 @@ func TestLargestPicture_DerivedItems(t *testing.T) {
 	for name, b := range bad {
 		if w, h, err := largestPicture(bytes.NewReader(b), int64(len(b))); err == nil {
 			t.Errorf("%s: %dx%d, no error", name, w, h)
+		}
+	}
+}
+
+// emptyExtents is an iloc of version 2 whose offsets and lengths are zero
+// bytes wide, so an extent costs no input: n entries of 1024 extents each,
+// ids from 1, then one entry of one extent for the item gridID, in idat.
+func emptyExtents(n int, gridID uint32) []byte {
+	body := binary.BigEndian.AppendUint32([]byte{2, 0, 0, 0, 0, 0}, uint32(n+1))
+	for id := range n {
+		body = binary.BigEndian.AppendUint32(body, uint32(id+1))
+		body = append(body, 0, 0, 0, 0) // construction method, data_reference_index
+		body = binary.BigEndian.AppendUint16(body, 1024)
+	}
+	body = binary.BigEndian.AppendUint32(body, gridID)
+	body = append(body, 0, 1, 0, 0) // idat
+	return boxBytes("iloc", binary.BigEndian.AppendUint16(body, 1))
+}
+
+// iinfBox is an item list of version 1 (a 32-bit count) of items of one
+// type, with ids from 1.
+func iinfBox(items int, typ string) []byte {
+	entries := [][]byte{{1, 0, 0, 0}, binary.BigEndian.AppendUint32(nil, uint32(items))}
+	for id := range items {
+		entries = append(entries, infeBox(3, uint32(id+1), typ))
+	}
+	return boxBytes("iinf", entries...)
+}
+
+// A file cannot make the server keep far more item locations than its own
+// size: only the grid and overlay items' extents are kept, and no more than
+// maxExtents of them.
+func TestLargestPicture_BoundsItemLocations(t *testing.T) {
+	grid := gridData(64, 48, false)
+	// One grid at item 1, and 4000 other items of 1024 extents of no bytes.
+	others := itemHEIF(nil, boxBytes("iinf", []byte{0, 0, 0, 0, 0, 1}, infeBox(2, 5000, "grid")),
+		boxBytes("idat", grid), emptyExtents(4000, 5000))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	w, h, err := largestPicture(bytes.NewReader(others), int64(len(others)))
+	runtime.ReadMemStats(&after)
+	if err != nil || w != 64 || h != 48 {
+		t.Errorf("other items' extents: %dx%d, %v; want 64x48", w, h, err)
+	}
+	if n := after.TotalAlloc - before.TotalAlloc; n > 4<<20 {
+		t.Errorf("reading a %d byte file allocated %d bytes", len(others), n)
+	}
+
+	var eight []ilocItem
+	for id := range 8 {
+		eight = append(eight, ilocItem{uint32(id + 1), 1, slices.Repeat([][2]uint32{{0, 1}}, 200)})
+	}
+	for name, b := range map[string][]byte{
+		"the grid's own extents of no bytes": itemHEIF(nil, iinfBox(1, "grid"), boxBytes("idat", grid), emptyExtents(1, 2)),
+		"more grids than extents are kept": itemHEIF(nil, iinfBox(maxExtents+1, "grid"), boxBytes("idat", grid),
+			ilocBox(2, gridItems(maxExtents+1)...)),
+		"too many extents between the grids": itemHEIF(nil, iinfBox(8, "grid"), boxBytes("idat", grid), ilocBox(1, eight...)),
+	} {
+		if w, h, err := largestPicture(bytes.NewReader(b), int64(len(b))); !errors.Is(err, errDerivedSize) {
+			t.Errorf("%s: %dx%d, %v; want errDerivedSize", name, w, h, err)
+		}
+	}
+	// The bound itself is fine.
+	b := itemHEIF(nil, iinfBox(maxExtents, "grid"), boxBytes("idat", grid), ilocBox(2, gridItems(maxExtents)...))
+	if _, _, err := largestPicture(bytes.NewReader(b), int64(len(b))); err != nil {
+		t.Errorf("%d grids: %v", maxExtents, err)
+	}
+}
+
+// gridItems are n iloc entries, ids from 1, of one extent in idat each.
+func gridItems(n int) []ilocItem {
+	items := make([]ilocItem, n)
+	for i := range items {
+		items[i] = ilocItem{uint32(i + 1), 1, [][2]uint32{{0, 8}}}
+	}
+	return items
+}
+
+// The pixel limit holds only if Go reads what libheif reads: every case
+// here is a file whose large picture one of them would see and the other
+// would not (libheif 1.17 takes the last meta box, the first of two items
+// with one ID, and no offset from a field of a size the standard lacks, and
+// reads nothing from an extent of length 0).
+func TestLargestPicture_ReadsWhatLibheifReads(t *testing.T) {
+	grid, big := gridData(64, 48, false), gridData(20000, 20000, false)
+	iinfGrid := boxBytes("iinf", []byte{0, 0, 0, 0, 0, 1}, infeBox(2, 1, "grid"))
+	idat := boxBytes("idat", slices.Concat(grid, big))
+	small, large := ilocItem{1, 1, [][2]uint32{{0, 8}}}, ilocItem{1, 1, [][2]uint32{{8, 8}}}
+	one := heifFile("heic", [2]uint32{64, 48})
+	meta := fullBox("meta", fullBox("hdlr", make([]byte, 20)), boxBytes("iprp", boxBytes("ipco", ispe(20000, 20000))))
+	// The same iloc with 2-byte offsets: libheif reads no offset bytes at
+	// all for such a field.
+	twoByteOffsets := boxBytes("iloc", []byte{1, 0, 0, 0, 0x24, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 8})
+	for name, b := range map[string][]byte{
+		"a second meta box":                  slices.Concat(one, meta),
+		"a second meta box after a trailer":  slices.Concat(one, boxBytes("junk", []byte("x")), meta),
+		"one item listed twice":              itemHEIF(nil, boxBytes("iinf", []byte{0, 0, 0, 0, 0, 2}, infeBox(2, 1, "grid"), infeBox(2, 1, "hvc1")), ilocBox(1, small), idat),
+		"one item located twice":             itemHEIF(nil, iinfGrid, ilocBox(1, large, small), idat),
+		"an offset field of 2 bytes":         itemHEIF(nil, iinfGrid, twoByteOffsets, idat),
+		"a zero-length extent before others": itemHEIF(nil, iinfGrid, ilocBox(1, ilocItem{1, 1, [][2]uint32{{0, 0}, {8, 8}}}), idat),
+	} {
+		if w, h, err := largestPicture(bytes.NewReader(b), int64(len(b))); err == nil {
+			t.Errorf("%s: %dx%d, no error", name, w, h)
+		}
+	}
+	// A vendor trailer that is no box is still allowed.
+	trailer := slices.Concat(one, []byte("\x00\x00\x00\x00some record data"), []byte("SEFH"))
+	if _, _, err := largestPicture(bytes.NewReader(trailer), int64(len(trailer))); err != nil {
+		t.Errorf("a trailer: %v", err)
+	}
+}
+
+// A size whose area does not fit an int64 is still over the limit.
+func TestLargestPicture_AreaDoesNotOverflow(t *testing.T) {
+	for name, b := range map[string][]byte{
+		"an ispe": heifFile("heic", [2]uint32{64, 48}, [2]uint32{math.MaxUint32, math.MaxUint32}),
+		"a grid": itemHEIF(nil, boxBytes("iinf", []byte{0, 0, 0, 0, 0, 1}, infeBox(2, 1, "grid")),
+			ilocBox(1, ilocItem{1, 1, [][2]uint32{{0, 12}}}), boxBytes("idat", gridData(math.MaxUint32, math.MaxUint32, true))),
+	} {
+		w, h, err := largestPicture(bytes.NewReader(b), int64(len(b)))
+		if err != nil || w != math.MaxUint32 || h != math.MaxUint32 {
+			t.Errorf("%s: %dx%d, %v; want the large size", name, w, h, err)
 		}
 	}
 }
