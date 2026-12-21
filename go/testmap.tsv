@@ -66,44 +66,44 @@ tests/Feature/ChildModelTest.php		it trims whitespace when finding or creating	g
 tests/Feature/ChildModelTest.php		it belongs to many memories	go	internal/memories.TestChildModel_BelongsToManyMemories	
 tests/Feature/ChildModelTest.php		it supports soft deletes	go	internal/memories.TestChildModel_SupportsSoftDeletes	
 tests/Feature/ChildModelTest.php		it restores a soft deleted child when finding or creating by name	go	internal/memories.TestChildModel_RestoresASoftDeletedChildWhenFindingOrCreatingByName	
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it creates an upload session	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects unsupported MIME types	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it strips codec parameters from MIME types	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it normalizes the audio x m4a type macOS reports for m4a files	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it infers the MIME type from the extension when the browser reports none	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it returns validation errors instead of crashing on non string fields	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects an empty MIME type with an unsupported extension	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects files exceeding the configured max size	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → init	it requires authentication	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it accepts a chunk and stores it	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it increments received chunks counter	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it handles duplicate chunk indices idempotently	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it assembles the file when all chunks are received	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a file whose contents are not a supported format_whatever type it claims	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores the type the contents show_not the one the client claimed	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps an audio claim for an audio only WebM_which finfo calls video	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for another user session	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunk index out of range	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for already completed sessions	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a chunk that would take the stored parts past the declared size	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it replaces a retried first chunk instead of counting its bytes twice	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it counts a part another request stored but has not recorded yet	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it treats a signed chunk index as the same index	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indices stored as strings as the same integers	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it keeps the file of a session attached before claims deleted the row	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it removes nothing when an attach took the session while the cancel waited	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it deletes the upload session when the memory takes its file	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects attaching the same upload to a second memory	pending		6
-tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it answers 404 to a cancel after the upload was attached and keeps the file	pending		6
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it creates an upload session	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_CreatesAnUploadSession	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects unsupported MIME types	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RejectsUnsupportedMIMETypes	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it strips codec parameters from MIME types	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_StripsCodecParametersFromMIMETypes	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it normalizes the audio x m4a type macOS reports for m4a files	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_NormalizesTheAudioXM4aTypeMacOSReportsForM4aFiles	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it infers the MIME type from the extension when the browser reports none	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_InfersTheMIMETypeFromTheExtensionWhenTheBrowserReportsNone	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it returns validation errors instead of crashing on non string fields	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_ReturnsValidationErrorsInsteadOfCrashingOnNonStringFields	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects an empty MIME type with an unsupported extension	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RejectsAnEmptyMIMETypeWithAnUnsupportedExtension	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it rejects files exceeding the configured max size	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RejectsFilesExceedingTheConfiguredMaxSize	
+tests/Feature/ChunkedUploadTest.php	chunked upload → init	it requires authentication	go	internal/web.TestChunkedUpload_ChunkedUpload_Init_RequiresAuthentication	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it accepts a chunk and stores it	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AcceptsAChunkAndStoresIt	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it increments received chunks counter	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_IncrementsReceivedChunksCounter	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it handles duplicate chunk indices idempotently	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_HandlesDuplicateChunkIndicesIdempotently	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it assembles the file when all chunks are received	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AssemblesTheFileWhenAllChunksAreReceived	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a file whose contents are not a supported format_whatever type it claims	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsAFileWhoseContentsAreNotASupportedFormatWhateverTypeItClaims	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores the type the contents show_not the one the client claimed	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_StoresTheTypeTheContentsShowNotTheOneTheClientClaimed	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps an audio claim for an audio only WebM_which finfo calls video	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_KeepsAnAudioClaimForAnAudioOnlyWebMWhichFinfoCallsVideo	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for another user session	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsChunksForAnotherUserSession	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunk index out of range	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsChunkIndexOutOfRange	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects chunks for already completed sessions	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsChunksForAlreadyCompletedSessions	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it rejects a chunk that would take the stored parts past the declared size	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RejectsAChunkThatWouldTakeTheStoredPartsPastTheDeclaredSize	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it replaces a retried first chunk instead of counting its bytes twice	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_ReplacesARetriedFirstChunkInsteadOfCountingItsBytesTwice	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it counts a part another request stored but has not recorded yet	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_CountsAPartAnotherRequestStoredButHasNotRecordedYet	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it treats a signed chunk index as the same index	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_TreatsASignedChunkIndexAsTheSameIndex	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indices stored as strings as the same integers	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_ReadsChunkIndicesStoredAsStringsAsTheSameIntegers	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AnswersA409WhenAnotherRequestCompletesTheSetWhileTheChunkWaitsForItsLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_StoresAndRecordsNothingWhenAnotherRequestHoldsTheSessionLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AnswersA404NamingNoIdWhenTheSessionIsDeletedWhileTheChunkWaitsForItsLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_DeletesChunksAndSessionOnCancel	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_RejectsCancellationOfAnotherUserSession	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_LeavesTheSessionAndItsChunksWhenAnotherRequestHoldsTheSessionLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it keeps the file of a session attached before claims deleted the row	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_KeepsTheFileOfASessionAttachedBeforeClaimsDeletedTheRow	
+tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it removes nothing when an attach took the session while the cancel waited	go	internal/media.TestChunkedUpload_ChunkedUpload_Cancel_RemovesNothingWhenAnAttachTookTheSessionWhileTheCancelWaited	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it creates a memory with pre uploaded files via upload IDs	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_CreatesAMemoryWithPreUploadedFilesViaUploadIDs	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects upload IDs belonging to another user	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsUploadIDsBelongingToAnotherUser	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects incomplete upload IDs	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsIncompleteUploadIDs	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it deletes the upload session when the memory takes its file	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_DeletesTheUploadSessionWhenTheMemoryTakesItsFile	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it rejects attaching the same upload to a second memory	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_RejectsAttachingTheSameUploadToASecondMemory	
+tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	it answers 404 to a cancel after the upload was attached and keeps the file	go	internal/web.TestChunkedUpload_ChunkedUpload_MemoryStoreIntegration_Answers404ToACancelAfterTheUploadWasAttachedAndKeepsTheFile	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	go	internal/cli.TestDeleteMemories_MemoryDelete_SoftDeletesAllMemoriesAndTheirRelations	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
@@ -306,78 +306,78 @@ tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → ge
 tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns empty array when no users exist	pending		10
 tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it stores the email in app_settings under the auto discovery key	pending		10
 tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it overwrites a previously stored auto discovered email	pending		10
-tests/Feature/MediaControllerTest.php	media serving	it serves a media file to authenticated users	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it redirects unauthenticated users to login	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it returns 404 for nonexistent filename	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it returns 404 for soft deleted media	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it returns 404 when file is missing from disk	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it serves video files with correct content type	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it marks media responses private so shared caches never keep them	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed or NUL in the original filename into a space	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	pending		6
-tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it returns the correct byte range from the middle of a file	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it handles open ended range requests	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it handles suffix range requests	pending		6
-tests/Feature/MediaControllerTest.php	range requests	it returns 416 for an out of range request	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIC images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIF images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for AVIF images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for MOV videos	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for WebM videos	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for JPEG images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for PNG images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for MP4 videos	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for audio files	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for GIF images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for WebP images	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsImageConversion	it returns true only for HEIC_HEIF_and AVIF	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsVideoOptimization	it returns true only for MOV and WebM video	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsVideoOptimization	it returns false for MP4	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it refuses a QuickTime upload that is an FFmpeg concat list pointing at another video	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it still converts a real QuickTime video	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose	it refuses a HEIC upload that is really an SVG	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting images	it converts the primary image of a HEIC holding several	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it strips location and other metadata from the converted video	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it fits a rotated video into the size limit by its displayed size	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an anamorphic video to square pixels at its displayed size	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an odd sized video to the nearest even size	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 4 4 4 video to 4 2 0	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts full range video to limited range yuv420p	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 10 bit HDR video to 8 bit and tone maps it where zscale exists	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it scales to the output size before tone mapping HDR video	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it skips an audio track FFmpeg cannot decode and keeps the next one	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts without sound and logs a warning when no audio track can be decoded	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it downmixes more than two audio channels to stereo	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a truncated WebM	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video of more than 8192x4320 pixels before converting it	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it drops a frame over 8192x4320 pixels that the stream header did not declare	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video that states no length and runs past three hours	pending		6
-tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video longer than three hours before converting it	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it preserves the original filename	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores files in the uploads_year_ month_ path	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it assigns order based on array position	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it attaches media to the correct memory via morph relationship	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image type from MIME	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	pending		6
-tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		6
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		6
+tests/Feature/MediaControllerTest.php	media serving	it serves a media file to authenticated users	go	internal/web.TestMediaController_MediaServing_ServesAMediaFileToAuthenticatedUsers	
+tests/Feature/MediaControllerTest.php	media serving	it redirects unauthenticated users to login	go	internal/web.TestMediaController_MediaServing_RedirectsUnauthenticatedUsersToLogin	
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 for nonexistent filename	go	internal/web.TestMediaController_MediaServing_Returns404ForNonexistentFilename	
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 for soft deleted media	go	internal/web.TestMediaController_MediaServing_Returns404ForSoftDeletedMedia	
+tests/Feature/MediaControllerTest.php	media serving	it returns 404 when file is missing from disk	go	internal/web.TestMediaController_MediaServing_Returns404WhenFileIsMissingFromDisk	
+tests/Feature/MediaControllerTest.php	media serving	it serves video files with correct content type	go	internal/web.TestMediaController_MediaServing_ServesVideoFilesWithCorrectContentType	
+tests/Feature/MediaControllerTest.php	media serving	it serves audio files with correct content type	go	internal/web.TestMediaController_MediaServing_ServesAudioFilesWithCorrectContentType	
+tests/Feature/MediaControllerTest.php	media serving	it includes Content Disposition header with original filename	go	internal/web.TestMediaController_MediaServing_IncludesContentDispositionHeaderWithOriginalFilename	
+tests/Feature/MediaControllerTest.php	media serving	it marks media responses private so shared caches never keep them	go	internal/web.TestMediaController_MediaServing_MarksMediaResponsesPrivateSoSharedCachesNeverKeepThem	
+tests/Feature/MediaControllerTest.php	media serving	it turns a carriage return or line feed or NUL in the original filename into a space	go	internal/web.TestMediaController_MediaServing_TurnsACarriageReturnOrLineFeedOrNULInTheOriginalFilenameIntoASpace	
+tests/Feature/MediaControllerTest.php	media serving	it falls back to application octet stream for unrecognized mime types	go	internal/web.TestMediaController_MediaServing_FallsBackToApplicationOctetStreamForUnrecognizedMimeTypes	
+tests/Feature/MediaControllerTest.php	media serving	it includes Accept Ranges header in normal responses	go	internal/web.TestMediaController_MediaServing_IncludesAcceptRangesHeaderInNormalResponses	
+tests/Feature/MediaControllerTest.php	range requests	it returns partial content for a valid range	go	internal/web.TestMediaController_RangeRequests_ReturnsPartialContentForAValidRange	
+tests/Feature/MediaControllerTest.php	range requests	it returns the correct byte range from the middle of a file	go	internal/web.TestMediaController_RangeRequests_ReturnsTheCorrectByteRangeFromTheMiddleOfAFile	
+tests/Feature/MediaControllerTest.php	range requests	it handles open ended range requests	go	internal/web.TestMediaController_RangeRequests_HandlesOpenEndedRangeRequests	
+tests/Feature/MediaControllerTest.php	range requests	it handles suffix range requests	go	internal/web.TestMediaController_RangeRequests_HandlesSuffixRangeRequests	
+tests/Feature/MediaControllerTest.php	range requests	it returns 416 for an out of range request	go	internal/web.TestMediaController_RangeRequests_Returns416ForAnOutOfRangeRequest	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIC images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsTrueForHEICImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for HEIF images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsTrueForHEIFImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for AVIF images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsTrueForAVIFImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for MOV videos	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsTrueForMOVVideos	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns true for WebM videos	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsTrueForWebMVideos	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for JPEG images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsFalseForJPEGImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for PNG images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsFalseForPNGImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for MP4 videos	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsFalseForMP4Videos	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for audio files	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsFalseForAudioFiles	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for GIF images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsFalseForGIFImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsOptimization	it returns false for WebP images	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsOptimization_ReturnsFalseForWebPImages	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsImageConversion	it returns true only for HEIC_HEIF_and AVIF	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsImageConversion_ReturnsTrueOnlyForHEICHEIFAndAVIF	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsVideoOptimization	it returns true only for MOV and WebM video	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsVideoOptimization_ReturnsTrueOnlyForMOVAndWebMVideo	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → needsVideoOptimization	it returns false for MP4	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_NeedsVideoOptimization_ReturnsFalseForMP4	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it refuses a QuickTime upload that is an FFmpeg concat list pointing at another video	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_DecodersAFileCannotChoose_WithFFmpeg_RefusesAQuickTimeUploadThatIsAnFFmpegConcatListPointingAtAnotherVideo	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose → with FFmpeg	it still converts a real QuickTime video	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_DecodersAFileCannotChoose_WithFFmpeg_StillConvertsARealQuickTimeVideo	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → decoders a file cannot choose	it refuses a HEIC upload that is really an SVG	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_DecodersAFileCannotChoose_RefusesAHEICUploadThatIsReallyAnSVG	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting images	it converts the primary image of a HEIC holding several	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingImages_ConvertsThePrimaryImageOfAHEICHoldingSeveral	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it strips location and other metadata from the converted video	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_StripsLocationAndOtherMetadataFromTheConvertedVideo	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it fits a rotated video into the size limit by its displayed size	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_FitsARotatedVideoIntoTheSizeLimitByItsDisplayedSize	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an anamorphic video to square pixels at its displayed size	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_ConvertsAnAnamorphicVideoToSquarePixelsAtItsDisplayedSize	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts an odd sized video to the nearest even size	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_ConvertsAnOddSizedVideoToTheNearestEvenSize	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 4 4 4 video to 4 2 0	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_Converts444VideoTo420	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts full range video to limited range yuv420p	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_ConvertsFullRangeVideoToLimitedRangeYuv420p	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts 10 bit HDR video to 8 bit and tone maps it where zscale exists	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_Converts10BitHDRVideoTo8BitAndToneMapsItWhereZscaleExists	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it scales to the output size before tone mapping HDR video	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_ScalesToTheOutputSizeBeforeToneMappingHDRVideo	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it skips an audio track FFmpeg cannot decode and keeps the next one	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_SkipsAnAudioTrackFFmpegCannotDecodeAndKeepsTheNextOne	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it converts without sound and logs a warning when no audio track can be decoded	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_ConvertsWithoutSoundAndLogsAWarningWhenNoAudioTrackCanBeDecoded	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it downmixes more than two audio channels to stereo	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_DownmixesMoreThanTwoAudioChannelsToStereo	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a truncated WebM	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_RefusesATruncatedWebM	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video of more than 8192x4320 pixels before converting it	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_RefusesAVideoOfMoreThan8192x4320PixelsBeforeConvertingIt	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it drops a frame over 8192x4320 pixels that the stream header did not declare	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_DropsAFrameOver8192x4320PixelsThatTheStreamHeaderDidNotDeclare	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video that states no length and runs past three hours	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_RefusesAVideoThatStatesNoLengthAndRunsPastThreeHours	
+tests/Feature/MediaOptimizationServiceTest.php	MediaOptimizationService → converting videos	it refuses a video longer than three hours before converting it	go	internal/media.TestMediaOptimizationService_MediaOptimizationService_ConvertingVideos_RefusesAVideoLongerThanThreeHoursBeforeConvertingIt	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores a file to the local disk	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresAFileToTheLocalDisk	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it generates a UUID based filename	go	internal/memories.TestMediaStorageService_MediaStorageService_GeneratesAUUIDBasedFilename	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it preserves the original filename	go	internal/memories.TestMediaStorageService_MediaStorageService_PreservesTheOriginalFilename	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores files in the uploads_year_ month_ path	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresFilesInTheUploadsYearMonthPath	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it assigns order based on array position	go	internal/memories.TestMediaStorageService_MediaStorageService_AssignsOrderBasedOnArrayPosition	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it attaches media to the correct memory via morph relationship	go	internal/memories.TestMediaStorageService_MediaStorageService_AttachesMediaToTheCorrectMemoryViaMorphRelationship	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image type from MIME	go	internal/memories.TestMediaStorageService_MediaStorageService_DerivesImageTypeFromMIME	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioWebmWhenClientReportsAudioButFinfoDetectsVideoWebm	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioMp4WhenClientReportsAudioButFinfoDetectsVideoMp4	
+tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresM4aFilesDetectedAsAudioXM4aAsAudioMp4	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		8
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed	
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	pending		7
-tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	pending		6
-tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for processing videos	pending		6
-tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	pending		6
-tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed videos	pending		6
-tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it renders normal img tag for complete images	pending		6
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsProcessingIndicatorForPendingImages	
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for processing videos	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsProcessingIndicatorForProcessingVideos	
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedImages	
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed videos	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedVideos	
+tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it renders normal img tag for complete images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_RendersNormalImgTagForCompleteImages	
 tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	pending		8
 tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	pending		8
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows the child selector on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsTheChildSelectorOnTheCreateForm	
@@ -418,7 +418,7 @@ tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it leaves 
 tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it removes directly uploaded files when a later step rolls the memory back	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_RemovesDirectlyUploadedFilesWhenALaterStepRollsTheMemoryBack	
 tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it keeps directly uploaded files when the memory is stored	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_KeepsDirectlyUploadedFilesWhenTheMemoryIsStored	
 tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it never runs an optimization job for a media row that was rolled back	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_NeverRunsAnOptimizationJobForAMediaRowThatWasRolledBack	
-tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it runs the optimization job only after the memory transaction commits	pending		6
+tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it runs the optimization job only after the memory transaction commits	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_RunsTheOptimizationJobOnlyAfterTheMemoryTransactionCommits	
 tests/Feature/MemoryStoreTransactionTest.php	memory store transaction	it still stores and indexes every part of a valid memory	go	internal/web.TestMemoryStoreTransaction_MemoryStoreTransaction_StillStoresAndIndexesEveryPartOfAValidMemory	the search page is phase 7: checks the memory's FTS row and a memories_fts MATCH (PHP's token* form) for each term the PHP test searches; may switch to GET /search then
 tests/Feature/MemoryTaggingTest.php	memory tagging	it shows the tag input on the create form	go	internal/web.TestMemoryTagging_MemoryTagging_ShowsTheTagInputOnTheCreateForm	
 tests/Feature/MemoryTaggingTest.php	memory tagging	it shows existing tags in the datalist	go	internal/web.TestMemoryTagging_MemoryTagging_ShowsExistingTagsInTheDatalist	
@@ -443,19 +443,19 @@ tests/Feature/MethodOverrideTest.php	_method override	it ignores_ method anywher
 tests/Feature/MethodOverrideTest.php	_method override	it overrides only a POST	go	internal/web.TestMethodOverride_MethodOverride_OverridesOnlyAPOST	
 tests/Feature/MethodOverrideTest.php	_method override	it answers 405 to an overridden method the route does not have	go	internal/web.TestMethodOverride_MethodOverride_Answers405ToAnOverriddenMethodTheRouteDoesNotHave	
 tests/Feature/MethodOverrideTest.php	_method override	it cannot skip the CSRF token with_ method GET	go	internal/web.TestMethodOverride_MethodOverride_CannotSkipTheCSRFTokenWithMethodGET	
-tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media does not exist	pending		6
-tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media is already complete	pending		6
-tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it rethrows exceptions to allow queue retries	pending		6
-tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it sets status to failed via failed_ after all retries exhausted	pending		6
-tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it transitions from pending to processing before conversion	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for HEIC uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for MOV uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for JPEG uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for MP4 uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for audio uploads	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it sets processing_status to pending when dispatching	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it leaves processing_status as complete for non optimizable files	pending		6
-tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches for chunked uploads via attachUploadSessions	pending		6
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media does not exist	go	internal/media.TestOptimizeMediaJob_OptimizeMediaJob_SkipsProcessingWhenMediaDoesNotExist	
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it skips processing when media is already complete	go	internal/media.TestOptimizeMediaJob_OptimizeMediaJob_SkipsProcessingWhenMediaIsAlreadyComplete	
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it rethrows exceptions to allow queue retries	go	internal/media.TestOptimizeMediaJob_OptimizeMediaJob_RethrowsExceptionsToAllowQueueRetries	
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it sets status to failed via failed_ after all retries exhausted	go	internal/media.TestOptimizeMediaJob_OptimizeMediaJob_SetsStatusToFailedViaFailedAfterAllRetriesExhausted	
+tests/Feature/OptimizeMediaJobTest.php	OptimizeMedia job	it transitions from pending to processing before conversion	go	internal/media.TestOptimizeMediaJob_OptimizeMediaJob_TransitionsFromPendingToProcessingBeforeConversion	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for HEIC uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesOptimizeMediaForHEICUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches OptimizeMedia for MOV uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesOptimizeMediaForMOVUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for JPEG uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DoesNotDispatchOptimizeMediaForJPEGUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for MP4 uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DoesNotDispatchOptimizeMediaForMP4Uploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatch OptimizeMedia for audio uploads	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DoesNotDispatchOptimizeMediaForAudioUploads	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it sets processing_status to pending when dispatching	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_SetsProcessingStatusToPendingWhenDispatching	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it leaves processing_status as complete for non optimizable files	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_LeavesProcessingStatusAsCompleteForNonOptimizableFiles	
+tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches for chunked uploads via attachUploadSessions	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesForChunkedUploadsViaAttachUploadSessions	
 tests/Feature/PublicHttpClientTest.php		it connects to the address it checked	pending		8
 tests/Feature/PublicHttpClientTest.php		it follows a redirect to a public host	pending		8
 tests/Feature/PublicHttpClientTest.php		it stops at a redirect to a non public host_even when the caller turns redirects on	pending		8
@@ -776,13 +776,13 @@ tests/Feature/TwoFactorSettingsTest.php	authenticator setup	it returns 404 when 
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation without a session secret	pending		9
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation with wrong code	pending		9
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms authenticator with valid code	pending		9
-tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes the file of a completed session no media row uses	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a media row still uses	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a soft deleted media row uses	pending		6
-tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps a completed session newer than 7 days and its file	pending		6
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesIncompleteSessionsOlderThanTheConfiguredTTL	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_PreservesIncompleteSessionsNewerThanTheConfiguredTTL	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesCompletedSessionsOlderThan7Days	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes the file of a completed session no media row uses	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesTheFileOfACompletedSessionNoMediaRowUses	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a media row still uses	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionAMediaRowStillUses	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a soft deleted media row uses	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionASoftDeletedMediaRowUses	
+tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps a completed session newer than 7 days and its file	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsACompletedSessionNewerThan7DaysAndItsFile	
 tests/Feature/UrlCheckControllerTest.php		it redirects guests to login	pending		8
 tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports ok for a 2xx response	pending		8
 tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it follows redirects and reports the final status	pending		8
@@ -865,17 +865,17 @@ tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks data_URLs in href	go	in
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it blocks vbscript_URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_BlocksVbscriptURLsInHref	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves http__URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesHttpURLsInHref	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it preserves https__URLs in href	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_PreservesHttpsURLsInHref	
-tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it throws on unknown MIME type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it includes all enum cases in values_	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it exposes a media type for every case	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it returns human friendly labels for each case	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it groups labels by media type	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it normalizes aliases and codec parameters to canonical MIME types	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it accepts aliases when validating detected MIME types	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it resolves a case from a file extension	pending		6
-tests/Unit/MimeTypeTest.php	MimeType enum	it lists explicit extensions in the accept attribute so iOS can pick audio files	pending		6
-tests/Unit/MimeTypeTest.php	resolve	it takes the type from the contents_except an audio claim for an audio only container	pending		6
-tests/Unit/MimeTypeTest.php	resolve	it gives every type the extension its stored files get	pending		6
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps image MIME types to image media type	go	internal/media.TestMimeType_MimeTypeEnum_MapsImageMIMETypesToImageMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps video MIME types to video media type	go	internal/media.TestMimeType_MimeTypeEnum_MapsVideoMIMETypesToVideoMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it maps audio MIME types to audio media type	go	internal/media.TestMimeType_MimeTypeEnum_MapsAudioMIMETypesToAudioMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it throws on unknown MIME type	go	internal/media.TestMimeType_MimeTypeEnum_ThrowsOnUnknownMIMEType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it includes all enum cases in values_	go	internal/media.TestMimeType_MimeTypeEnum_IncludesAllEnumCasesInValues	
+tests/Unit/MimeTypeTest.php	MimeType enum	it exposes a media type for every case	go	internal/media.TestMimeType_MimeTypeEnum_ExposesAMediaTypeForEveryCase	
+tests/Unit/MimeTypeTest.php	MimeType enum	it returns human friendly labels for each case	go	internal/media.TestMimeType_MimeTypeEnum_ReturnsHumanFriendlyLabelsForEachCase	
+tests/Unit/MimeTypeTest.php	MimeType enum	it groups labels by media type	go	internal/media.TestMimeType_MimeTypeEnum_GroupsLabelsByMediaType	
+tests/Unit/MimeTypeTest.php	MimeType enum	it normalizes aliases and codec parameters to canonical MIME types	go	internal/media.TestMimeType_MimeTypeEnum_NormalizesAliasesAndCodecParametersToCanonicalMIMETypes	
+tests/Unit/MimeTypeTest.php	MimeType enum	it accepts aliases when validating detected MIME types	go	internal/media.TestMimeType_MimeTypeEnum_AcceptsAliasesWhenValidatingDetectedMIMETypes	
+tests/Unit/MimeTypeTest.php	MimeType enum	it resolves a case from a file extension	go	internal/media.TestMimeType_MimeTypeEnum_ResolvesACaseFromAFileExtension	
+tests/Unit/MimeTypeTest.php	MimeType enum	it lists explicit extensions in the accept attribute so iOS can pick audio files	go	internal/media.TestMimeType_MimeTypeEnum_ListsExplicitExtensionsInTheAcceptAttributeSoIOSCanPickAudioFiles	
+tests/Unit/MimeTypeTest.php	resolve	it takes the type from the contents_except an audio claim for an audio only container	go	internal/media.TestMimeType_Resolve_TakesTheTypeFromTheContentsExceptAnAudioClaimForAnAudioOnlyContainer	
+tests/Unit/MimeTypeTest.php	resolve	it gives every type the extension its stored files get	go	internal/media.TestMimeType_Resolve_GivesEveryTypeTheExtensionItsStoredFilesGet	

@@ -80,7 +80,7 @@ func TestSniff_Golden(t *testing.T) {
 		if want := strings.Replace(s.Stored.Path, "<uuid>", id, 1); path != want {
 			t.Errorf("%s: Place gave %q, storeFile wrote %q", s.Name, path, want)
 		}
-		if err := Remove(root, path); err != nil {
+		if err := root.Remove("media/" + path); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -213,3 +213,23 @@ func TestKeyBytes_DottedPrefixes(t *testing.T) {
 		t.Errorf("KeyBytes = %d, want 18", got)
 	}
 }
+
+// TestPathExtension: pathinfo's extension of the base name, and of a
+// client's name, whose folders a backslash ends too.
+func TestPathExtension(t *testing.T) {
+	for in, want := range map[string]string{
+		"a.m4a": "m4a", "Voice memo.M4A": "M4A", "dir.x/name": "", "a.b/c.heic": "heic", "a.m4a/": "m4a", "noext": "",
+		".hidden": "hidden", "a.": "", "": "", "/": "",
+	} {
+		if got := PathExtension(in); got != want {
+			t.Errorf("PathExtension(%q): %q, want %q", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{
+		"a.php": "php", `x\a.php`: "php", "a.php/": "", `a.php\b`: "", "dir.x/name": "",
+	} {
+		if got := ClientExtension(in); got != want {
+			t.Errorf("ClientExtension(%q): %q, want %q", in, got, want)
+		}
+	}
+}

@@ -27,6 +27,10 @@ type Options struct {
 	// ErrorsExpected skips the end-of-test check that the app logged
 	// nothing and mailed no error to the maintainer.
 	ErrorsExpected bool
+
+	// Target, when set, starts that app whatever -target says: a case that
+	// compares what the two apps store starts a PHP app beside the Go one.
+	Target string
 }
 
 // Instance is one running app with its own folder, database, mailbox and
@@ -60,6 +64,9 @@ func New(t testing.TB, opts Options) *Instance {
 	target, err := Target()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if opts.Target != "" {
+		target = opts.Target
 	}
 	if err := checkOverrides(opts.Env); err != nil {
 		t.Fatal(err)
@@ -248,8 +255,10 @@ func (i *Instance) ServerLog() string { return readFile(i.serverLogPath()) }
 
 // AppLog is what the app logged besides normal traffic: Laravel's
 // storage/logs/laravel.log on PHP, and on Go every line of its stderr except
-// the readiness line and the one request record per request (architecture 10),
-// so a JSON error record and a plain-text panic both count.
+// the readiness line, the media conversion report serve logs at start (info,
+// or warning when a program is missing: PHP finds out per job) and the one
+// request record per request (architecture 10), so a JSON error record and a
+// plain-text panic both count.
 func (i *Instance) AppLog() string {
 	if i.Target != TargetPHP {
 		return goAppLog(i.ServerLog())
@@ -268,7 +277,8 @@ func goAppLog(serverLog string) string {
 			Level string `json:"level"`
 			Msg   string `json:"msg"`
 		}
-		if json.Unmarshal([]byte(line), &rec) == nil && rec.Level == "INFO" && rec.Msg == GoRequestLogMsg {
+		if json.Unmarshal([]byte(line), &rec) == nil && (rec.Level == "INFO" && rec.Msg == GoRequestLogMsg ||
+			(rec.Level == "INFO" || rec.Level == "WARN") && rec.Msg == GoMediaReportMsg) {
 			continue
 		}
 		b.WriteString(line)
@@ -280,6 +290,10 @@ func goAppLog(serverLog string) string {
 // GoRequestLogMsg is the message of the Go app's per-request info record.
 // web/requestlog.go writes that record with this message.
 const GoRequestLogMsg = "request"
+
+// GoMediaReportMsg is the message of the media conversion report serve
+// logs once at start (app.MediaReportMsg).
+const GoMediaReportMsg = "Media conversion"
 
 // CreateUser writes a user fixture and returns its id.
 func (i *Instance) CreateUser(u User) int64 {
@@ -357,5 +371,64 @@ func WaitFor(timeout time.Duration, cond func() bool) bool {
 			return false
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// MediaDir is the folder the app keeps media files in: the local disk on
+// PHP (storage/app/private), data/media on Go.
+func (i *Instance) MediaDir() string {
+	if i.Target == TargetPHP {
+		return filepath.Join(i.Root, "storage", "app", "private")
+	}
+	return filepath.Join(i.Root, "data", "media")
+}
+
+// ChunksDir is the folder of upload chunk parts: the local disk's
+// uploads/chunks on PHP (UploadSession::chunksDirectory), data/chunks on Go.
+func (i *Instance) ChunksDir() string {
+	if i.Target == TargetPHP {
+		return filepath.Join(i.Root, "storage", "app", "private", "uploads", "chunks")
+	}
+	return filepath.Join(i.Root, "data", "chunks")
+}
+
+// CreateMedia writes a media fixture's row and, when it has one, its file
+// (0600 in 0700 folders, as both apps write them), and returns the row id.
+func (i *Instance) CreateMedia(m Media) int64 {
+	i.t.Helper()
+	id, err := i.Fixtures.CreateMedia(m)
+	if err != nil {
+		i.t.Fatalf("CreateMedia: %v", err)
+	}
+	if !m.HasFile {
+		return id
+	}
+	p := filepath.Join(i.MediaDir(), filepath.FromSlash(m.Path))
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		i.t.Fatal(err)
+	}
+	if err := os.WriteFile(p, m.File, 0o600); err != nil {
+		i.t.Fatal(err)
+	}
+	if !m.ModTime.IsZero() {
+		if err := os.Chtimes(p, m.ModTime, m.ModTime); err != nil {
+			i.t.Fatal(err)
+		}
+	}
+	return id
+}
+
+// WaitForMedia waits until no media row is pending or processing: at once
+// on PHP, whose sync queue converts inside the request, and after the Go
+// worker has run (it polls every second). It fails the test after timeout.
+func (i *Instance) WaitForMedia(timeout time.Duration) {
+	i.t.Helper()
+	settled := WaitFor(timeout, func() bool {
+		out, err := i.Fixtures.Exec("SELECT count(*) FROM media WHERE processing_status IN ('pending', 'processing');")
+		return err == nil && out == "0"
+	})
+	if !settled {
+		i.t.Fatalf("media still pending or processing after %v: %s", timeout,
+			i.SQL("SELECT id, mime_type, processing_status FROM media"))
 	}
 }

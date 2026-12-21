@@ -80,6 +80,12 @@ WHERE child_memory.child_id = ? AND memories.deleted_at IS NULL ORDER BY memorie
 
 	mediaByIDWithTrashedSQL = `SELECT id, mediable_type, mediable_id, filename, original_filename, mime_type, size, path, type,
 metadata, "order", created_at, updated_at, deleted_at, captured_at, processing_status FROM media WHERE id = ?`
+	// MediaController::show: Media::where('filename', $f)->firstOrFail().
+	// PHP's query has no order and SQLite scans by rowid, so the lowest
+	// id wins among duplicates (two attaches of one upload before D9).
+	mediaByFilenameSQL = `SELECT id, mediable_type, mediable_id, filename, original_filename, mime_type, size, path, type,
+metadata, "order", created_at, updated_at, deleted_at, captured_at, processing_status FROM media
+WHERE filename = ? AND deleted_at IS NULL ORDER BY id LIMIT 1`
 	webClippingByIDWithTrashedSQL = `SELECT id, memory_id, url, created_at, updated_at, deleted_at, title, content, fetch_attempts,
 screenshot_attempts FROM web_clippings WHERE id = ?`
 )
@@ -402,10 +408,7 @@ func ChildByNameWithTrashed(ctx context.Context, q Querier, name string) (Child,
 // exactly this id, owned by userID, completed. Another user's session, an
 // incomplete one and a case variant of the id are all misses.
 func CompletedUploadForUser(ctx context.Context, q Querier, id string, userID int64) (UploadSession, bool, error) {
-	var u UploadSession
-	err := q.QueryRowContext(ctx, completedUploadSQL, id, userID).Scan(&u.ID, &u.UserID, &u.OriginalFilename, &u.MimeType,
-		&u.TotalSize, &u.TotalChunks, &u.ReceivedChunks, &u.ReceivedChunkIndices, &u.Path, &u.CompletedAt, &u.CreatedAt,
-		&u.UpdatedAt)
+	u, err := scanUploadSession(q.QueryRowContext(ctx, completedUploadSQL, id, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return UploadSession{}, false, nil
 	}
@@ -518,6 +521,19 @@ func MediaByIDWithTrashed(ctx context.Context, q Querier, id int64) (Media, bool
 	}
 	if err != nil {
 		return Media{}, false, fmt.Errorf("store: media %d: %w", id, err)
+	}
+	return m, true, nil
+}
+
+// MediaByFilename is the live media row with this filename, the lowest id
+// when several share it.
+func MediaByFilename(ctx context.Context, q Querier, filename string) (Media, bool, error) {
+	m, err := scanMedia(q.QueryRowContext(ctx, mediaByFilenameSQL, filename))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Media{}, false, nil
+	}
+	if err != nil {
+		return Media{}, false, fmt.Errorf("store: media by filename: %w", err)
 	}
 	return m, true, nil
 }

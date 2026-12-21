@@ -12,6 +12,8 @@ import "time"
 type Fixtures interface {
 	CreateUser(u User) (int64, error)
 	CreateMemory(m Memory) (int64, error)
+	// CreateMedia writes a media row (not its file) and returns its id.
+	CreateMedia(m Media) (int64, error)
 	// Exec runs SQL and returns what it printed, one row per line.
 	Exec(sql string) (string, error)
 	// Rows runs a query and returns its rows as column maps.
@@ -46,4 +48,28 @@ type Memory struct {
 type Tag struct {
 	Name string
 	Slug string
+}
+
+// Media is a media row on a memory, and its file. The writer stores the
+// row as each app stores it (mediable_type "App\Models\Memory" on PHP,
+// "memory" on Go; the other columns are the same), and Instance.CreateMedia
+// writes the file where the target keeps media.
+type Media struct {
+	MemoryID         int64  // required
+	Filename         string // required
+	OriginalFilename string // may hold any byte, NUL included
+	MimeType         string // required
+	Type             string // image, video or audio; required
+	Path             string // relative to the media folder; required
+	Size             int64  // default len(File)
+	Status           string // processing_status; default "complete"
+	Order            int
+	Metadata         string // JSON, or "" for NULL
+	Trashed          bool
+
+	// File is written at Path when HasFile is set (an empty file too);
+	// ModTime, when set, becomes its modification time.
+	File    []byte
+	HasFile bool
+	ModTime time.Time
 }

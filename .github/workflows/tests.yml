@@ -99,8 +99,28 @@ jobs:
           coverage: none
 
       # The parity fixtures write into each test server's database with the sqlite3 CLI.
-      - name: Install sqlite3
-        run: sudo apt-get update && sudo apt-get install -y sqlite3
+      # The converter's real-tool tests and the parity suite's conversion cases need
+      # production's media tools: they fail here, not skip, when one is missing
+      # (testkit.RequireTool and the parity suite read CI).
+      - name: Install sqlite3, FFmpeg and libheif
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sqlite3 ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-x265
+
+      - name: Print media tool versions
+        run: |
+          ffmpeg -hide_banner -version | head -1
+          ffmpeg -hide_banner -filters | grep -E ' (zscale|tonemap) ' || true
+          heif-info --version || true
+          php -r 'echo Imagick::getVersion()["versionString"], PHP_EOL, implode(",", Imagick::queryFormats("HEI*")), PHP_EOL;'
+
+      # The parity suite uploads HEIC and AVIF to the PHP app too, which converts
+      # them with Imagick. As in the php job, only a decode proves it can.
+      - name: Check that Imagick decodes HEIC
+        run: |
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc=size=64x48 -frames:v 1 "$RUNNER_TEMP/probe.png"
+          heif-enc -o "$RUNNER_TEMP/probe.heic" "$RUNNER_TEMP/probe.png"
+          php -r '$image = new Imagick($argv[1]); echo $image->getImageFormat(), " ", $image->getImageWidth(), "x", $image->getImageHeight(), PHP_EOL;' "$RUNNER_TEMP/probe.heic"
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader

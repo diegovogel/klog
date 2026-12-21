@@ -235,6 +235,14 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
 - `klog memories delete [--before=DATE] [--force] [-n]` is the Go app's `artisan memory:delete`. Like artisan, it
   asks for confirmation even when stdin is not a terminal (end of input answers no, so cron gets "Cancelled."), and
   `echo yes | klog memories delete` deletes; `-n` deletes without asking.
+- Remove files under `data/media/` or `data/chunks/` only through `media.Removals.Remove`, never `os.Remove`, and only
+  after the commit that stops a row naming them: it takes the `data/locks/file-removals` lock that
+  `klog backup --media` holds, so a backup's files match its database snapshot. Server notes (supervisor entry, apt
+  packages, backups) are in `go/deploy/README.md`.
+- Go converts media in its job worker, after the response (PHP's sync queue converts during the request). Unit
+  tests run jobs with testkit's `DrainJobs`; parity cases wait with `WaitForMedia`. Real-tool tests need `ffmpeg`,
+  `ffprobe` and, for HEIC, libheif's tools (the parity picture cases also a PHP Imagick that decodes HEIC): they skip
+  locally without them and fail in CI.
 
 ## Data Model
 

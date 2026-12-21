@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/web/static"
@@ -33,7 +35,7 @@ type Deps struct {
 	Now       func() time.Time
 	Rand      io.Reader
 	Logger    *slog.Logger
-	Data      *os.Root // KLOG_DATA_DIR: the "maintenance" marker; spool files under "tmp/"
+	Data      *os.Root // KLOG_DATA_DIR: the "maintenance" marker; spool files under SpoolDir
 	Sessions  *session.Store
 	Demo      demo.Policy
 	Templates fs.FS // templates.FS
@@ -43,6 +45,21 @@ type Deps struct {
 	// Auth is the auth service (login, remember, two-factor, invites); it
 	// holds the app's mail sender.
 	Auth *auth.Service
+	// SpoolDir is the folder in Data where requests spool file parts, one
+	// folder per request: the process's tmp/<pid>/http (architecture 9.2).
+	// It must be inside tmp/.
+	SpoolDir string
+	// Media is Data's media/ folder as its own root, for media serving.
+	Media *os.Root
+	// Removals removes files under Data's media/ and chunks/ (architecture
+	// 4.6).
+	Removals *media.Removals
+	// Uploads serves the uploads routes (architecture 9.3).
+	Uploads *media.Uploads
+	// JobsWake, when set, is called after a memories.store commit with
+	// media, which may have queued jobs, so the worker starts them without
+	// waiting for its next poll.
+	JobsWake func()
 }
 
 // Server is the app's http.Handler.
@@ -104,7 +121,8 @@ func (d *Deps) check() error {
 		"Config": d.Config == nil, "DB": d.DB == nil, "Now": d.Now == nil, "Rand": d.Rand == nil,
 		"Logger": d.Logger == nil, "Data": d.Data == nil, "Sessions": d.Sessions == nil,
 		"Templates": d.Templates == nil, "Assets": d.Assets == nil, "Public": d.Public == nil,
-		"Auth": d.Auth == nil,
+		"Auth": d.Auth == nil, "Media": d.Media == nil, "Removals": d.Removals == nil,
+		"Uploads": d.Uploads == nil,
 	} {
 		if nilValue {
 			missing = append(missing, name)
@@ -112,6 +130,9 @@ func (d *Deps) check() error {
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("web: Deps lacks %s", strings.Join(missing, ", "))
+	}
+	if rest, ok := strings.CutPrefix(d.SpoolDir, "tmp/"); !ok || rest == "" || path.Clean(d.SpoolDir) != d.SpoolDir {
+		return fmt.Errorf("web: Deps.SpoolDir %q is not a folder inside tmp/", d.SpoolDir)
 	}
 	return nil
 }

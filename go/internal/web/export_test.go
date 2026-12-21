@@ -2,13 +2,24 @@ package web
 
 import (
 	"html/template"
+	"io"
 	"net/http"
 	"net/netip"
+	"os"
 	"time"
 
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/validate"
 )
+
+// SetSpoolOutput replaces what a file part's bytes are written through, and
+// returns the restore.
+func SetSpoolOutput(f func(*os.File) io.Writer) func() {
+	old := spoolOutput
+	spoolOutput = f
+	return func() { spoolOutput = old }
+}
 
 // NewServerForTest is New with test-only rows appended to the table.
 func NewServerForTest(d Deps, rows ...Route) (*Server, error) { return newServer(d, rows) }
@@ -100,4 +111,12 @@ func (s *Server) BudgetWaiters() int {
 	s.memory.mu.Lock()
 	defer s.memory.mu.Unlock()
 	return len(s.memory.waiters)
+}
+
+// PrepareInitUpload is prepareInitUpload.
+func PrepareInitUpload(in validate.Input) validate.Input { return prepareInitUpload(in) }
+
+// ParseInitUpload is parseInitUpload.
+func ParseInitUpload(in validate.Input, maxFileSize int64) (media.InitInput, error) {
+	return parseInitUpload(in, maxFileSize)
 }

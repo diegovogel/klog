@@ -1,0 +1,217 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/diegovogel/klog/internal/jobs"
+)
+
+// Handler is the web server Serve runs: *web.Server, which app may not
+// import (architecture 1). Shutdown waits for the requests ServeHTTP
+// started, until ctx ends.
+type Handler interface {
+	http.Handler
+	// HTTPServer is the net/http server for addr with the web layer's
+	// limits (architecture 2.5), serving the handler itself.
+	HTTPServer(addr string) *http.Server
+	Shutdown(ctx context.Context) error
+}
+
+// ServeOptions are what Serve runs and its shutdown deadlines
+// (architecture 8.3). A zero deadline takes its default.
+type ServeOptions struct {
+	// Listener is bound by the caller, so a taken port fails before
+	// anything in the data folder changes.
+	Listener net.Listener
+	Handler  Handler
+	// Ready, when set, is called once the start steps are done, just
+	// before HTTP starts accepting (the readiness line).
+	Ready func()
+	// Grace is how long running requests may finish after the stop (20 s);
+	// Cut how long they are waited on after their connections are closed
+	// and their contexts cancelled (5 s).
+	Grace, Cut time.Duration
+	// WorkerStop is how long the stopped worker may take to put its job
+	// back (5 s); RemovalsDrain how long deferred removals are drained
+	// (5 s).
+	WorkerStop, RemovalsDrain time.Duration
+}
+
+// Default shutdown deadlines (architecture 8.3).
+const (
+	DefaultGrace         = 20 * time.Second
+	DefaultCut           = 5 * time.Second
+	DefaultWorkerStop    = 5 * time.Second
+	DefaultRemovalsDrain = 5 * time.Second
+)
+
+// serveStep, when set, is called as Serve reaches each start step:
+// "sweep", "recover", "worker", "http" (tests).
+var serveStep func(step string)
+
+func (o *ServeOptions) defaults() {
+	for _, d := range []struct {
+		v   *time.Duration
+		def time.Duration
+	}{{&o.Grace, DefaultGrace}, {&o.Cut, DefaultCut}, {&o.WorkerStop, DefaultWorkerStop}, {&o.RemovalsDrain, DefaultRemovalsDrain}} {
+		if *d.v <= 0 {
+			*d.v = d.def
+		}
+	}
+}
+
+// Serve runs the server until ctx ends (architecture 9.1, 8.3), and closes
+// the app when it returns, whatever happens. The caller has built the app
+// with its locks (klog.lock and tmp/<pid>/) and bound the listener.
+//
+// Start: sweep the work folders of gone processes (9.2), settle the jobs a
+// dead server left running (8.1), start the job worker and the deferred
+// removals, then HTTP. Stop, in 8.3's order: HTTP (no new connections,
+// Grace for running requests, then their connections and contexts cut and
+// Cut more), then the worker (its running job is stopped and queued again
+// with the attempt refunded; WorkerStop at most), then the deferred
+// removals (RemovalsDrain at most), and last the database and the locks:
+// checkpointed and closed when nothing runs, else closed without the
+// checkpoint (CloseRunning).
+func (a *App) Serve(ctx context.Context, o ServeOptions) error {
+	if o.Listener == nil || o.Handler == nil {
+		return errors.Join(errors.New("app: Serve needs a Listener and a Handler"), a.Close(context.Background()))
+	}
+	o.defaults()
+	step := func(name string) {
+		if serveStep != nil {
+			serveStep(name)
+		}
+	}
+	bg := context.WithoutCancel(ctx)
+
+	step("sweep")
+	for _, err := range a.SweepTmp().Errors {
+		a.Logger.Warn("A work folder under tmp/ could not be swept", "error", err.Error())
+	}
+
+	step("recover")
+	requeued, failed, err := jobs.Recover(bg, a.Store, a.Clock.Now(), a.JobHandlers)
+	if requeued+failed > 0 {
+		a.Logger.Warn("Jobs left running by a stopped server were settled", "requeued", requeued, "failed", failed)
+	}
+	if err != nil {
+		a.Logger.LogAttrs(bg, slog.LevelError, err.Error(), slog.String("task", "jobs recovery"), slog.Any("err", err))
+	}
+
+	step("worker")
+	workerCtx, stopWorker := context.WithCancel(bg)
+	defer stopWorker()
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		a.Worker().Run(workerCtx)
+	}()
+	removalsCtx, stopRemovals := context.WithCancel(bg)
+	defer stopRemovals()
+	removalsDone := make(chan struct{})
+	go func() {
+		defer close(removalsDone)
+		a.Removals.Run(removalsCtx)
+	}()
+
+	step("http")
+	base, cancelBase := context.WithCancel(bg)
+	defer cancelBase()
+	hs := o.Handler.HTTPServer(o.Listener.Addr().String())
+	hs.BaseContext = func(net.Listener) context.Context { return base }
+	if o.Ready != nil {
+		o.Ready()
+	}
+	done := make(chan error, 1)
+	go func() { done <- hs.Serve(o.Listener) }()
+	running, workerRunning := false, false
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		running = shutdownHTTP(hs, o, cancelBase)
+		if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
+			err = serveErr
+		}
+	}
+
+	stopWorker()
+	select {
+	case <-workerDone:
+	case <-time.After(o.WorkerStop):
+		a.Logger.Warn("The job worker did not stop in time; its job is settled at the next start",
+			"waited", o.WorkerStop.String())
+		workerRunning = true
+	}
+	stopRemovals()
+	<-removalsDone
+	a.drainRemovals(o.RemovalsDrain)
+
+	var closeErr error
+	if running || workerRunning {
+		if running {
+			a.Logger.Warn("requests were still running at shutdown; the WAL is left for the next open")
+		}
+		closeErr = a.CloseRunning()
+	} else {
+		closeErr = a.Close(context.Background())
+	}
+	if err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+// shutdownHTTP stops the HTTP server in the order of architecture 8.3 step
+// 2: no new connections, then up to Grace for running requests; past that
+// the connections are closed, the requests' context cancelled, and the
+// in-flight group waited on for Cut more. It reports whether requests were
+// still running at the end.
+func shutdownHTTP(hs *http.Server, o ServeOptions, cancelBase context.CancelFunc) bool {
+	grace, cancel := context.WithTimeout(context.Background(), o.Grace)
+	defer cancel()
+	if hs.Shutdown(grace) != nil {
+		_ = hs.Close()
+		cancelBase()
+	}
+	cut, cancelCut := context.WithTimeout(context.Background(), o.Cut)
+	defer cancelCut()
+	return o.Handler.Shutdown(cut) != nil
+}
+
+// drainRemovals removes the deferred removals before the app closes, for
+// up to d (architecture 8.3 step 3); what is left is logged and lost (the
+// files are extras no row names, and the upload cleanup sweeps chunk
+// folders).
+func (a *App) drainRemovals(d time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	if err := a.Removals.Drain(ctx); err != nil {
+		a.Logger.Warn("Deferred file removals were not done before the stop",
+			"names", a.Removals.Pending(), "error", err.Error())
+	}
+}
+
+// Worker is the job worker over the app's database, clock, logger and
+// JobHandlers, woken by WakeJobs when a commit queued a job (else it looks
+// again after the worker's default poll).
+func (a *App) Worker() *jobs.Worker {
+	return &jobs.Worker{
+		DB: a.Store, Now: a.Clock.Now, Logger: a.Logger, Handlers: a.JobHandlers, Wake: a.wake,
+	}
+}
+
+// WakeJobs nudges the worker to look for a job now, without waiting: web
+// calls it after a commit that queued one. A nudge already pending
+// covers this one.
+func (a *App) WakeJobs() {
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
+}

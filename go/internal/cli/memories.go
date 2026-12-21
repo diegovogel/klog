@@ -37,6 +37,11 @@ func runMemories(ctx context.Context, env *environment, args []string) error {
 		return err
 	}
 	err = memoriesDelete(ctx, a, env.io, opts)
+	// A removal a media backup deferred waits for it here, as long as the
+	// command runs.
+	if drainErr := a.Removals.Drain(ctx); err == nil {
+		err = drainErr
+	}
 	if closeErr := a.Close(context.Background()); err == nil {
 		err = closeErr
 	}
@@ -118,7 +123,7 @@ func memoriesDelete(ctx context.Context, a *app.App, stdio IO, o deleteOptions) 
 	if err != nil {
 		return err
 	}
-	d := memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock.Now, Rand: a.Rand, Logger: a.Logger}
+	d := memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock.Now, Rand: a.Rand, Logger: a.Logger, Removals: a.Removals}
 	deleted := 0
 	for _, m := range found {
 		if o.force {

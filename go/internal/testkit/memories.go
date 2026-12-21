@@ -198,6 +198,10 @@ type mediaSpec struct {
 	status              store.ProcessingStatus
 	order               int64
 	trashed             bool
+	// Set by the options in media.go.
+	filename, path string
+	file           []byte
+	hasFile        bool
 }
 
 // MediaImage is MediaFactory::image (image/jpeg); it is also the default.
@@ -253,7 +257,7 @@ const trashMediaSQL = `UPDATE media SET deleted_at = ?1, updated_at = ?1 WHERE i
 // CreateMedia writes a media row attached to the memory or clipping id
 // (an image by default, complete, order 0) with a fixed fake uuid as its
 // filename and uploads/2026/01/<uuid>.<ext> as its path, and returns the
-// row as stored. No file is written.
+// row as stored. No file is written unless MediaFile asks for one.
 func (a *App) CreateMedia(t testing.TB, mediable store.MediableType, id int64, opts ...MediaOption) store.Media {
 	t.Helper()
 	spec := mediaSpec{status: store.ProcessingComplete}
@@ -262,12 +266,24 @@ func (a *App) CreateMedia(t testing.TB, mediable store.MediableType, id int64, o
 		opt(&spec)
 	}
 	uuid := fmt.Sprintf("00000000-0000-4000-8000-%012d", a.nextFixture())
+	if spec.filename != "" {
+		uuid = spec.filename
+	}
+	path := "uploads/2026/01/" + uuid + "." + spec.ext
+	if spec.path != "" {
+		path = spec.path
+	}
+	size := int64(1234567)
+	if spec.hasFile {
+		a.writeMediaFile(t, path, spec.file)
+		size = int64(len(spec.file))
+	}
 	now := a.clock.Now()
 	var mediaID int64
 	a.write(t, "CreateMedia", func(ctx context.Context, tx *store.Tx) (err error) {
 		mediaID, err = store.AddMedia(ctx, tx, store.NewMedia{
 			MediableType: mediable, MediableID: id, Filename: uuid, OriginalFilename: spec.original,
-			MimeType: spec.mime, Size: 1234567, Path: "uploads/2026/01/" + uuid + "." + spec.ext, Type: spec.typ,
+			MimeType: spec.mime, Size: size, Path: path, Type: spec.typ,
 			Order: spec.order, Status: spec.status,
 		}, now)
 		if err != nil || !spec.trashed {

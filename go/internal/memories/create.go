@@ -42,16 +42,11 @@ type CreateInput struct {
 
 // ErrUploadNotFound is an upload id with no completed session of the
 // signed-in user (attachUploadSessions' firstOrFail): a 404 for the whole
-// request, with nothing written. Another user's session, an incomplete one
-// and a case variant of the id are all this error, so nothing leaks.
+// request, with nothing written. Another user's session, an incomplete one,
+// a case variant of the id and a session an earlier attach already took
+// (D9: the same id twice in one request included) are all this error, so
+// nothing leaks.
 var ErrUploadNotFound = errors.New("memories: no completed upload session with that id for this user")
-
-// The optimization job of a media row that needs it (OptimizeMedia: tries
-// 2; architecture 8.1).
-const (
-	optimizeMediaJob      = "optimize_media"
-	optimizeMediaAttempts = 2
-)
 
 type placedFile struct {
 	ref  FileRef
@@ -70,13 +65,13 @@ type placedFile struct {
 // stores it); each upload's media row (attachUploadSessions: the session
 // must be the user's and completed, else ErrUploadNotFound; its type comes
 // from its mime type exactly, so an alias is an error, as
-// MimeType::mediaTypeFromMime throws); each file's media row, typed by
-// media.Resolve; each clipping; the children (ChildIDs, then
-// FindOrCreateChild of each new name, repeats attached once); the tags
-// likewise with FindOrCreateTag. Uploads and files are each numbered from 0
-// (D62). A media row whose type needs optimizing is stored pending and its
-// optimize_media job is queued in the same Write, so the job commits with
-// the row (PHP dispatches it after its commit).
+// MimeType::mediaTypeFromMime throws; the session row is then deleted, D9);
+// each file's media row, typed by media.Resolve; each clipping; the
+// children (ChildIDs, then FindOrCreateChild of each new name, repeats
+// attached once); the tags likewise with FindOrCreateTag. Uploads and files
+// are each numbered from 0 (D62). A media row whose type needs optimizing
+// is stored pending and its optimize_media job is queued in the same Write,
+// so the job commits with the row (PHP dispatches it after its commit).
 //
 // When anything fails, a panic inside the Write included, every file placed
 // so far is removed: no row points at it (PHP's afterRollBack delete).
@@ -100,7 +95,7 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 			return
 		}
 		for _, f := range files {
-			if err := media.Remove(d.Data, f.path); err != nil {
+			if err := d.Removals.Remove(d.Data, "media/"+f.path); err != nil {
 				d.logger().Warn("A placed upload could not be removed after its memory was not stored",
 					"path", f.path, "error", err)
 			}
@@ -117,7 +112,7 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 		}
 		ext := media.GuessExtension(ref.Detected)
 		if ext == "" {
-			ext = extension(clientBaseName(ref.ClientName))
+			ext = validate.ClientExtension(ref.ClientName)
 		}
 		path, err := media.Place(d.Data, ref.Spooled, now, id, ext)
 		if err != nil {
@@ -151,9 +146,9 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 			if !ok {
 				return ErrUploadNotFound
 			}
-			mime, ok := media.Lookup(session.MimeType)
-			if !ok {
-				return fmt.Errorf("Unexpected mime type: %s", session.MimeType)
+			typ, err := media.MediaTypeFromMime(session.MimeType)
+			if err != nil {
+				return err
 			}
 			if !session.Path.Valid {
 				return fmt.Errorf("memories: upload session %s is completed but has no path", session.ID)
@@ -161,9 +156,20 @@ func Create(ctx context.Context, d Deps, in CreateInput) (int64, error) {
 			if err := addMedia(c, tx, store.NewMedia{
 				MediableType: store.MediableMemory, MediableID: memoryID, Filename: fileName(session.Path.V),
 				OriginalFilename: session.OriginalFilename, MimeType: session.MimeType, Size: session.TotalSize,
-				Path: session.Path.V, Type: mime.MediaType, Order: int64(order),
+				Path: session.Path.V, Type: typ, Order: int64(order),
 			}, now); err != nil {
 				return err
+			}
+			// D9: the attach claims the session, so the same id again (in
+			// this request or a later one) is a 404, and a cancel or the
+			// cleanup, which delete the row before touching a file, find
+			// nothing. One writer orders this Write with theirs.
+			claimed, err := store.DeleteUploadSession(c, tx, session.ID)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				return ErrUploadNotFound
 			}
 		}
 		for order, f := range files {
@@ -227,7 +233,7 @@ func addMedia(ctx context.Context, tx *store.Tx, m store.NewMedia, now time.Time
 	if err != nil || !optimize {
 		return err
 	}
-	return store.EnqueueJob(ctx, tx, optimizeMediaJob, fmt.Sprintf(`{"media_id":%d}`, id), optimizeMediaAttempts, now)
+	return media.EnqueueOptimize(ctx, tx, id, now)
 }
 
 // uniqueIDs is Collection::unique() on ints: the first of each id, in
@@ -249,15 +255,6 @@ func uniqueIDs(ids []int64) []int64 {
 // follows the last "/" or "\" of the client's name.
 func clientBaseName(name string) string {
 	return name[strings.LastIndexAny(name, `/\`)+1:]
-}
-
-// extension is pathinfo($name, PATHINFO_EXTENSION) of a base name: what
-// follows its last ".", "" without one.
-func extension(base string) string {
-	if i := strings.LastIndexByte(base, '.'); i >= 0 {
-		return base[i+1:]
-	}
-	return ""
 }
 
 // fileName is pathinfo($path, PATHINFO_FILENAME): the base name (after the

@@ -3,8 +3,8 @@
 // random source, so a test never depends on the wall clock or on luck.
 // Mail goes to a MailRecorder, the login timebox to a SleepRecorder, and
 // bcrypt runs at cost 4. At the end of each test the captured logs are
-// scanned for the test's secrets. Seed, DrainJobs and Tick come with the
-// phases that build what they drive.
+// scanned for the test's secrets. DrainJobs runs queued jobs; Seed and
+// Tick come with the phases that build what they drive.
 package testkit
 
 import (
@@ -145,7 +145,7 @@ func New(t testing.TB, opts ...Option) *App {
 		}
 	}
 	ao := app.Options{
-		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true,
+		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true, Tmp: true,
 		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep,
 	}
 	if !o.realMail {

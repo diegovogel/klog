@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/store"
 )
 
@@ -23,6 +24,8 @@ type Deps struct {
 	Now    func() time.Time
 	Rand   io.Reader
 	Logger *slog.Logger
+	// Removals removes every file under media/ (architecture 4.6).
+	Removals *media.Removals
 }
 
 func (d Deps) logger() *slog.Logger {

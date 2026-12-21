@@ -52,5 +52,5 @@ func (s *Server) feed(w http.ResponseWriter, rq *Request) error {
 
 // memoriesDeps is the memories package's view of the server's Deps.
 func (s *Server) memoriesDeps() memories.Deps {
-	return memories.Deps{DB: s.d.DB, Data: s.d.Data, Now: s.d.Now, Rand: s.d.Rand, Logger: s.d.Logger}
+	return memories.Deps{DB: s.d.DB, Data: s.d.Data, Now: s.d.Now, Rand: s.d.Rand, Logger: s.d.Logger, Removals: s.d.Removals}
 }

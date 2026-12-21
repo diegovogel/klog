@@ -269,7 +269,7 @@ func MimeTypes(types ...string) Rule {
 			return false
 		}
 		if !slices.Contains(p, "php") {
-			switch strings.ToLower(phpTrim(clientExtension(val.File.ClientName))) {
+			switch strings.ToLower(phpTrim(ClientExtension(val.File.ClientName))) {
 			case "php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar":
 				return false
 			}
@@ -280,13 +280,20 @@ func MimeTypes(types ...string) Rule {
 	}, types...)
 }
 
-// clientExtension is pathinfo($name, PATHINFO_EXTENSION).
-func clientExtension(name string) string {
-	if i := strings.LastIndexByte(name, '/'); i >= 0 {
-		name = name[i+1:]
-	}
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		return name[i+1:]
+// ClientExtension is UploadedFile::getClientOriginalExtension: the
+// extension of what follows the last "/" or "\" of the client's name.
+func ClientExtension(name string) string {
+	return PathExtension(name[strings.LastIndexAny(name, `/\`)+1:])
+}
+
+// PathExtension is pathinfo($path, PATHINFO_EXTENSION): what follows the
+// last "." of the base name (php_basename: after the last "/", trailing
+// slashes ignored); "" without one.
+func PathExtension(path string) string {
+	path = strings.TrimRight(path, "/")
+	base := path[strings.LastIndexByte(path, '/')+1:]
+	if i := strings.LastIndexByte(base, '.'); i >= 0 {
+		return base[i+1:]
 	}
 	return ""
 }

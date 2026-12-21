@@ -1,0 +1,79 @@
+# Deploying the Go binary
+
+Notes for the server (architecture sections 4.6, 8.3, 9.2 and 9.5). The PHP app stays in production until
+cutover (plan, "Cutover"); these are what the Go binary needs when it takes over.
+
+## Files here
+
+- `klog.env.example`: every `KLOG_*` setting with its default. Copy it, fill in the required ones, `chmod 600`.
+- `nginx-klog.conf`: the reviewed nginx site (architecture 2.7).
+
+## The daemon (Forge)
+
+One supervisor program runs the server:
+
+```ini
+[program:klog]
+command=/home/forge/klog/klog --env-file=/home/forge/klog/klog.env serve
+user=forge
+directory=/home/forge/klog
+autostart=true
+autorestart=true
+stopsignal=TERM
+stopwaitsecs=60
+redirect_stderr=true
+```
+
+`stopwaitsecs=60` matters: a clean stop waits up to about 35 s (requests 20 s, then 5 s, the job worker 5 s,
+deferred file removals 5 s, plus the error-mail drain) before it checkpoints the database. Supervisor's default of
+10 s would SIGKILL it first, leaving the `-wal` file (SQLite recovers it) and any running converter (killed with the
+server on Linux, `Pdeathsig`).
+
+The server holds `data/klog.lock`, so a second `serve` on the same data folder (an overlapping restart) refuses to
+start; supervisor retries it. It works in its own `data/tmp/<pid>/` and removes the folders of dead processes at
+start.
+
+## Media tools (Ubuntu 24.04)
+
+```sh
+sudo apt-get install --no-install-recommends ffmpeg libheif-examples libheif-plugin-libde265 util-linux
+sudo apt-mark manual libheif-plugin-libde265
+```
+
+- `ffmpeg` and `ffprobe` convert and check videos, and resize images.
+- `libheif-examples` gives `heif-convert` (libheif 1.17; `heif-dec` from 1.18) and `heif-info`, which decode
+  iPhone photos (HEIC grids). FFmpeg before 8.1 cannot assemble them.
+- `libheif-plugin-libde265` is the HEVC decoder libheif needs for HEIC. Ubuntu dropped it from libheif's defaults,
+  and `heif-convert` runs without it but fails every HEIC, so mark it manual. AVIF needs an AV1 plugin
+  (`libheif-plugin-dav1d` or `-aomdec`); 24.04's `libheif1` depends on one, which the server check (owner action
+  O2) is to confirm.
+- `prlimit` (util-linux) bounds each converter's output file size. On Linux every conversion job fails without
+  it.
+
+At start `serve` logs one "Media conversion" line: the image engine it found by decoding a bundled HEIC (libheif,
+FFmpeg 8.1+, or none), whether AVIF decodes, whether FFmpeg has `zscale` (HDR tone mapping), and any missing
+program. Read it after every deploy and package change: a missing tool fails those jobs at once with the reason
+in `jobs.last_error`, and the media rows show "processing failed".
+
+The demo server is Ubuntu 26.04 (`heif-dec`, FFmpeg 8, its own AV1 plugin state). In the cutover rehearsal there,
+read the "Media conversion" line before trusting its conversions.
+
+The work folder needs room for one decoded photo at a time: about 36 MB for a 12 MP photo, 146 MB for 48 MP.
+
+## Backups
+
+```sh
+klog --env-file=klog.env backup DEST.sqlite          # the database only
+klog --env-file=klog.env backup --media DEST         # a folder: klog.sqlite, media/ and chunks/
+```
+
+Both run beside the live server, as the daemon's user (`forge`), so the lock files stay the server's. `--media`
+holds `data/locks/file-removals` exclusively while it snapshots the database and copies the files (hard links on
+the same file system), so the copies match the snapshot; uploads and conversions keep running, and their file
+removals wait until it is done (a daemon restart during a backup drops the waiting ones, leaving files no row
+names). `DEST` must not exist; it is renamed into place only when complete.
+
+A complete backup also needs `KLOG_SECRET` and every value in `KLOG_PREVIOUS_SECRETS`.
+
+Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
+the older schema unchanged.
