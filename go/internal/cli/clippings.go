@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -86,14 +85,12 @@ func console(stdio IO) (say, warn func(format string, args ...any) error) {
 func fetchContent(ctx context.Context, a *app.App, stdio IO, limit int64) error {
 	say, warn := console(stdio)
 	f := &clippings.Fetcher{DB: a.Store, Net: a.Net, Now: a.Clock.Now, Log: a.Logger}
-	var foundErr error
 	res, err := f.Run(ctx, limit, clippings.Progress{
-		Found: func(n int) {
+		Found: func(n int) error {
 			if n == 0 {
-				foundErr = say("<info>All web clippings already have content.</info>")
-				return
+				return say("<info>All web clippings already have content.</info>")
 			}
-			foundErr = say("<info>Found %d web clipping(s) to fetch.</info>", n)
+			return say("<info>Found %d web clipping(s) to fetch.</info>", n)
 		},
 		Item: func(url string, o clippings.Outcome, err error) error {
 			switch o {
@@ -105,7 +102,7 @@ func fetchContent(ctx context.Context, a *app.App, stdio IO, limit int64) error 
 			return warn("  Failed: %s \u2014 %s", url, consoleLiteral(err.Error()))
 		},
 	})
-	if err := cmp.Or(err, foundErr); err != nil || res.Total == 0 {
+	if err != nil || res.Total == 0 {
 		return err
 	}
 	if err := say("<info>Fetched %d/%d clippings. %d failed.</info>", res.Fetched, res.Total, res.Total-res.Fetched); err != nil {

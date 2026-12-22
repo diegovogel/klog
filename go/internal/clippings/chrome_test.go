@@ -654,13 +654,18 @@ func TestChrome_Path(t *testing.T) {
 	want(&Chrome{Configured: program(outside, "not-executable", 0o644), SearchPath: search}, "")
 }
 
-// TestScreenshot_OversizedPNGFails: D39's 50 MiB, to the byte.
+// TestScreenshot_OversizedPNGFails: D39's limit is 50 MiB, and a picture may
+// be that long, to the byte. A smaller limit stands in for it here.
 func TestScreenshot_OversizedPNGFails(t *testing.T) {
-	for _, size := range []int{50 << 20, 50<<20 + 1} {
+	if n := (&Chrome{}).maxPNG(); n != 50<<20 {
+		t.Errorf("the limit is %d", n)
+	}
+	const limit = 1 << 20
+	for _, size := range []int{limit, limit + 1} {
 		r := newFakeRun(t, "bytes-"+strconv.Itoa(size))
-		r.shot.Plain = true
+		r.chrome.MaxPNG, r.shot.Plain = limit, true
 		err := r.take()
-		if size <= MaxScreenshotBytes {
+		if size <= limit {
 			if err != nil || r.out.Len() != size {
 				t.Errorf("%d bytes: %v, wrote %d", size, err, r.out.Len())
 			}

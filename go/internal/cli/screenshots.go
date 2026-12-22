@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,14 +46,12 @@ func screenshotClippings(ctx context.Context, a *app.App, stdio IO, limit int64,
 		return printed(chromiumMissing)
 	}
 	say, warn := console(stdio)
-	var foundErr error
 	res, err := a.Screenshotter().Run(ctx, limit, force, clippings.ShotProgress{
-		Found: func(n int) {
+		Found: func(n int) error {
 			if n == 0 {
-				foundErr = say("<info>All web clippings already have screenshots.</info>")
-				return
+				return say("<info>All web clippings already have screenshots.</info>")
 			}
-			foundErr = say("<info>Found %d web clipping(s) to screenshot.</info>", n)
+			return say("<info>Found %d web clipping(s) to screenshot.</info>", n)
 		},
 		Item: func(url string, o clippings.ShotOutcome, err error) error {
 			switch o {
@@ -66,7 +63,7 @@ func screenshotClippings(ctx context.Context, a *app.App, stdio IO, limit int64,
 			return warn("  Failed: %s \u2014 %s", url, consoleLiteral(err.Error()))
 		},
 	})
-	if err := cmp.Or(err, foundErr); err != nil || res.Total == 0 {
+	if err != nil || res.Total == 0 {
 		return err
 	}
 	if err := say("<info>Captured %d/%d screenshots. %d failed.</info>", res.Captured, res.Total, res.Total-res.Captured); err != nil {

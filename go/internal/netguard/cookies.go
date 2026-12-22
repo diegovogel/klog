@@ -2,6 +2,7 @@ package netguard
 
 import (
 	"net/netip"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -109,21 +110,58 @@ func cookieNumber(s string) (int64, bool) {
 	return int64(max(min(f, 1<<62), -1<<62)), true
 }
 
-// cookieTime reads an Expires value: a number, or the date formats servers
-// send. PHP's strtotime reads more; a cookie with such a date is kept.
+// cookieTime reads an Expires value: a number, or the dates servers send, as
+// PHP's strtotime reads them. strtotime reads more (relative words and other
+// free forms), and a cookie with such a date is kept (register D95).
 func cookieTime(s string) (int64, bool) {
 	if n, ok := cookieNumber(s); ok {
 		return n, true
 	}
-	for _, layout := range []string{
-		time.RFC1123, time.RFC1123Z, "Mon, 02-Jan-2006 15:04:05 MST", "Mon, 02-Jan-06 15:04:05 MST",
-		"Mon, 2 Jan 2006 15:04:05 MST", time.RFC850, time.ANSIC,
-	} {
+	if m := cookieDate.FindStringSubmatch(s); m != nil {
+		return cookieDateTime(m)
+	}
+	for _, layout := range []string{time.ANSIC, time.RFC3339, time.DateTime, time.DateOnly} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t.Unix(), true
 		}
 	}
 	return 0, false
+}
+
+// cookieDate is day, month and year in that order, with spaces or dashes: the
+// weekday, the time and the zone are each optional.
+var cookieDate = regexp.MustCompile(`(?i)^(?:[a-z]+,?\s*)?(\d{1,2})[ -]+([a-z]+)[ -]+(\d{4}|\d{2})` +
+	`(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?(?:\s*[a-z]{1,4})?(?:\s*([+-])(\d\d):?(\d\d))?$`)
+
+// cookieDateTime is the time of a cookieDate match. A zone's name other than
+// an offset is read as UTC, as the servers that send one mean.
+func cookieDateTime(m []string) (int64, bool) {
+	month := time.January
+	for ; month <= time.December; month++ {
+		name := month.String()
+		if strings.EqualFold(m[2], name) || strings.EqualFold(m[2], name[:3]) ||
+			(month == time.September && strings.EqualFold(m[2], "Sept")) {
+			break
+		}
+	}
+	var n [10]int
+	for _, i := range []int{1, 3, 4, 5, 6, 8, 9} {
+		n[i], _ = strconv.Atoi(m[i])
+	}
+	day, year, hour, minute, second := n[1], n[3], n[4], n[5], n[6]
+	if month > time.December || day < 1 || day > 31 || hour > 24 || minute > 59 || second > 60 {
+		return 0, false
+	}
+	if len(m[3]) == 2 {
+		if year += 1900; year < 1970 {
+			year += 100
+		}
+	}
+	offset := int64(n[8]*3600 + n[9]*60)
+	if m[7] == "-" {
+		offset = -offset
+	}
+	return time.Date(year, month, day, hour, minute, second, 0, time.UTC).Unix() - offset, true
 }
 
 // extract is CookieJar::extractCookies for the response to t.

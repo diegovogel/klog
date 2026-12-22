@@ -2,6 +2,7 @@ package clippings
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -83,16 +84,12 @@ type limits struct {
 }
 
 func (c *Chrome) timeouts() limits {
-	l := c.limits
-	for _, d := range []struct {
-		to *time.Duration
-		by time.Duration
-	}{{&l.process, 75 * time.Second}, {&l.capture, 60 * time.Second}, {&l.call, 30 * time.Second}, {&l.navigation, 30 * time.Second}} {
-		if *d.to == 0 {
-			*d.to = d.by
-		}
+	return limits{
+		process:    cmp.Or(c.limits.process, 75*time.Second),
+		capture:    cmp.Or(c.limits.capture, 60*time.Second),
+		call:       cmp.Or(c.limits.call, 30*time.Second),
+		navigation: cmp.Or(c.limits.navigation, 30*time.Second),
 	}
-	return l
 }
 
 func (c *Chrome) maxPNG() int {

@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"fmt"
 	"html"
 	"io"
@@ -327,7 +328,9 @@ func (c *commitWriter) beforeHeaders() bool {
 	if storesCurrentURL(rq.R) {
 		rq.Session.SetPreviousURL(currentURL(rq))
 	}
-	if err := s.d.Sessions.Commit(rq.R.Context(), c.inner, rq.Session, rq.HTTPS); err != nil {
+	// The session is saved whether or not the client is still there, as PHP
+	// saves it: the form drops a URL check that is still running.
+	if err := s.d.Sessions.Commit(context.WithoutCancel(rq.R.Context()), c.inner, rq.Session, rq.HTTPS); err != nil {
 		s.logError(rq, err)
 		h := c.inner.Header()
 		clear(h)

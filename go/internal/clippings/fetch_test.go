@@ -354,7 +354,7 @@ type told struct {
 
 func (r *told) progress() clippings.Progress {
 	return clippings.Progress{
-		Found: func(n int) { r.found = n },
+		Found: func(n int) error { r.found = n; return nil },
 		Item: func(url string, o clippings.Outcome, err error) error {
 			r.items = append(r.items, url+" "+[]string{"fetched", "no content", "failed"}[o])
 			r.errs = append(r.errs, err)

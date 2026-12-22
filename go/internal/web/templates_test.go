@@ -101,7 +101,7 @@ func feedModel(page web.Page, text, content, url string) web.FeedPage {
 		ID: 7, Title: text, Types: text, HasContent: true, Content: stored,
 		Clippings: []web.ClippingView{{
 			Link: sanitize.Link(url, text), ScreenshotURL: "/media/" + text,
-			HasContent: true, Content: clipped, DialogTitle: text,
+			HasContent: true, Content: clipped, DialogTitle: sanitize.Escape(text),
 		}},
 		Audio: media[:1], Images: media, Videos: media,
 		DateISO: text, DateHuman: text, ShowAuthor: true, Author: text, Children: []string{text, text},

@@ -274,7 +274,7 @@ func (s *shots) stored(t *testing.T, picture []byte) (store.WebClipping, store.M
 func (s *shots) run(t *testing.T) (clippings.ShotResult, error) {
 	t.Helper()
 	return s.app.Screenshotter().Run(context.Background(), 0, false, clippings.ShotProgress{
-		Found: func(int) {},
+		Found: func(int) error { return nil },
 		Item:  func(string, clippings.ShotOutcome, error) error { return nil },
 	})
 }
@@ -365,7 +365,7 @@ func TestScreenshotter_APictureOverTheLimitFromAPageWithARefusedPieceFails(t *te
 	var outcome clippings.ShotOutcome
 	var failure error
 	_, err = s.app.Screenshotter().Run(context.Background(), 0, false, clippings.ShotProgress{
-		Found: func(int) {},
+		Found: func(int) error { return nil },
 		Item: func(_ string, o clippings.ShotOutcome, err error) error {
 			outcome, failure = o, err
 			return nil

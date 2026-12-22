@@ -54,8 +54,8 @@ const (
 
 // Progress is told what Run does, as it does it.
 type Progress struct {
-	Found func(n int)
-	// Item gets the error of a Failed clipping. An error it returns ends
+	Found func(n int) error
+	// Item gets the error of a Failed clipping. An error either returns ends
 	// the run.
 	Item func(url string, o Outcome, err error) error
 }
@@ -74,9 +74,8 @@ func (f *Fetcher) Run(ctx context.Context, limit int64, p Progress) (Result, err
 		return res, err
 	}
 	res.Total = len(list)
-	p.Found(res.Total)
-	if res.Total == 0 {
-		return res, nil
+	if err := p.Found(res.Total); err != nil || res.Total == 0 {
+		return res, err
 	}
 	for _, c := range list {
 		if err := f.DB.Write(ctx, func(tx *store.Tx) error {

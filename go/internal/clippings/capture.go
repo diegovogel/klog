@@ -50,13 +50,14 @@ type capture struct {
 	frames  frameTree
 	main    string // the main frame's id
 
-	// The page's last navigation request and the status it got.
-	request  string
-	statuses map[string]int
+	// The page's last navigation request and the status it got, 0 while
+	// there is none.
+	request string
+	status  int
 }
 
 func capturePage(ctx context.Context, conn *cdpConn, s Shot, navigation time.Duration) ([]byte, error) {
-	p := &capture{conn: conn, frames: frameTree{}, statuses: map[string]int{}}
+	p := &capture{conn: conn, frames: frameTree{}}
 	conn.event = p.event
 	if err := conn.call(ctx, "", "Browser.setDownloadBehavior", object{"behavior": "deny"}, nil); err != nil {
 		return nil, err
@@ -70,12 +71,11 @@ func capturePage(ctx context.Context, conn *cdpConn, s Shot, navigation time.Dur
 	}
 	if s.RefuseErrorPage {
 		// PHP's message (browser.cjs's UnsuccessfulResponse).
-		status, ok := p.statuses[p.request]
-		if !ok {
+		if p.status == 0 {
 			return nil, fmt.Errorf("The given url `%s` gave no response", s.URL)
 		}
-		if status >= 400 && status <= 599 {
-			return nil, fmt.Errorf("The given url `%s` responds with code %d", s.URL, status)
+		if p.status >= 400 && p.status <= 599 {
+			return nil, fmt.Errorf("The given url `%s` responds with code %d", s.URL, p.status)
 		}
 	}
 	if !s.Plain {
@@ -105,7 +105,7 @@ func capturePage(ctx context.Context, conn *cdpConn, s Shot, navigation time.Dur
 func (p *capture) prepare(session string) error {
 	for _, c := range []struct {
 		method string
-		params object
+		params any // nil sends none
 	}{
 		{"Target.setAutoAttach", object{"autoAttach": true, "waitForDebuggerOnStart": true, "flatten": true}},
 		{"Page.enable", nil},
@@ -113,11 +113,7 @@ func (p *capture) prepare(session string) error {
 		{"Inspector.enable", nil},
 		{"Emulation.setUserAgentOverride", object{"userAgent": userAgent}},
 	} {
-		var params any
-		if c.params != nil {
-			params = c.params
-		}
-		if _, err := p.conn.post(session, c.method, params); err != nil {
+		if _, err := p.conn.post(session, c.method, c.params); err != nil {
 			return err
 		}
 	}
@@ -329,10 +325,11 @@ func (p *capture) event(session, method string, params json.RawMessage) error {
 		if n.RequestID != n.LoaderID || n.FrameID != p.main || n.Type != "Document" {
 			return nil
 		}
-		if method == "Network.requestWillBeSent" {
-			p.request = n.RequestID
-		} else {
-			p.statuses[n.RequestID] = n.Response.Status
+		switch {
+		case method == "Network.requestWillBeSent":
+			p.request, p.status = n.RequestID, 0
+		case n.RequestID == p.request:
+			p.status = n.Response.Status
 		}
 		return nil
 	}

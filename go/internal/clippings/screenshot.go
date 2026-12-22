@@ -117,25 +117,18 @@ func (s *Screenshotter) Capture(ctx context.Context, url string, refuseErrorPage
 		return "", nil, err
 	}
 
-	id, err := secret.Bytes(s.Rand, 8)
+	folder, err := s.newFolder()
 	if err != nil {
 		return "", nil, err
 	}
-	folder := path.Join(s.WorkDir, hex.EncodeToString(id))
-	if err := s.Data.MkdirAll(folder+"/browser", 0o700); err != nil {
-		return "", nil, fmt.Errorf("making the capture folder: %w", err)
-	}
-	remove := func() { s.removeFolder(folder) }
 	defer func() {
 		if err != nil {
-			remove()
+			folder.remove()
 		}
 	}()
 
-	file = folder + "/screenshot.png"
-	refusals, err := s.shoot(ctx, Shot{
-		URL: target, Dir: filepath.Join(s.DataDir, folder, "browser"), RefuseErrorPage: refuseErrorPage,
-	}, file)
+	file = folder.picture
+	refusals, err := s.shoot(ctx, Shot{URL: target, Dir: folder.browser, RefuseErrorPage: refuseErrorPage}, file)
 	// A picture over the limit was still taken: PHP's browser saves it, so
 	// only a refused page or frame makes that clipping a skip.
 	if err != nil && !errors.Is(err, ErrTooLarge) {
@@ -161,7 +154,30 @@ func (s *Screenshotter) Capture(ctx context.Context, url string, refuseErrorPage
 	if info.Size() > MaxScreenshotBytes {
 		return "", nil, &oversizeError{info.Size(), MaxScreenshotBytes}
 	}
-	return file, remove, nil
+	return file, folder.remove, nil
+}
+
+// captureFolder is the work folder of one capture.
+type captureFolder struct {
+	browser string // the browser's own folder, as an absolute path
+	picture string // the screenshot's file, relative to the data folder
+	remove  func() // removes the folder, the picture with it
+}
+
+func (s *Screenshotter) newFolder() (captureFolder, error) {
+	id, err := secret.Bytes(s.Rand, 8)
+	if err != nil {
+		return captureFolder{}, err
+	}
+	folder := path.Join(s.WorkDir, hex.EncodeToString(id))
+	if err := s.Data.MkdirAll(folder+"/browser", 0o700); err != nil {
+		return captureFolder{}, fmt.Errorf("making the capture folder: %w", err)
+	}
+	return captureFolder{
+		browser: filepath.Join(s.DataDir, folder, "browser"),
+		picture: folder + "/screenshot.png",
+		remove:  func() { s.removeFolder(folder) },
+	}, nil
 }
 
 // shoot runs the browser for one shot behind a capture proxy of its own and
@@ -210,9 +226,9 @@ const (
 
 // ShotProgress is told what Run does, as it does it.
 type ShotProgress struct {
-	Found func(n int)
-	// Item gets the error of a ShotFailed clipping. An error it returns ends
-	// the run.
+	Found func(n int) error
+	// Item gets the error of a ShotFailed clipping. An error either returns
+	// ends the run.
 	Item func(url string, o ShotOutcome, err error) error
 }
 
@@ -235,9 +251,8 @@ func (s *Screenshotter) Run(ctx context.Context, limit int64, force bool, p Shot
 		return res, err
 	}
 	res.Total = len(list)
-	p.Found(res.Total)
-	if res.Total == 0 {
-		return res, nil
+	if err := p.Found(res.Total); err != nil || res.Total == 0 {
+		return res, err
 	}
 	for _, c := range list {
 		if err := s.DB.Write(ctx, func(tx *store.Tx) error {
@@ -267,7 +282,7 @@ func (s *Screenshotter) Run(ctx context.Context, limit int64, force bool, p Shot
 }
 
 // screenshot captures one clipping and stores the picture.
-func (s *Screenshotter) screenshot(ctx context.Context, c store.ScreenshotClipping, force bool) error {
+func (s *Screenshotter) screenshot(ctx context.Context, c store.PendingClipping, force bool) error {
 	var oldID int64
 	var oldPath string
 	var replaces bool

@@ -334,16 +334,20 @@ func TestUrlCheck_Golden(t *testing.T) {
 }
 
 // The check ends when its client leaves, and the request it made with it.
+// The session is still saved, and leaving is no error.
 func TestUrlCheck_EndsWhenTheClientLeaves(t *testing.T) {
 	asked, ended := make(chan struct{}), make(chan struct{})
-	cl, _ := newChecker(t, func(_ http.ResponseWriter, r *http.Request) {
+	internet := testkit.NewInternet(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(asked)
 		select {
 		case <-r.Context().Done():
 			close(ended)
 		case <-time.After(10 * time.Second):
 		}
-	}, "public.invalid")
+	}))
+	internet.Set("public.invalid", publicAddr)
+	a := testkit.New(t, testkit.WithInternet(internet))
+	cl := a.Client(t).ActingAs(a.CreateUser(t, "ana@example.test", store.RoleMember))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -351,7 +355,11 @@ func TestUrlCheck_EndsWhenTheClientLeaves(t *testing.T) {
 		cancel()
 	}()
 	start := time.Now()
-	cl.Do(cl.Request(http.MethodGet, "/url-check?url="+url.QueryEscape("http://public.invalid/"), nil).WithContext(ctx))
+	cl.Do(cl.Request(http.MethodGet, "/url-check?url="+url.QueryEscape("http://public.invalid/"), nil).WithContext(ctx)).
+		Status(http.StatusOK)
+	if logs := a.Logs(); strings.Contains(logs, `"level":"ERROR"`) {
+		t.Errorf("logged:\n%s", logs)
+	}
 	select {
 	case <-ended:
 	case <-time.After(3 * time.Second):

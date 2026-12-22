@@ -33,46 +33,16 @@ ORDER BY id LIMIT 1`
 	anyLiveClippingSQL      = `SELECT EXISTS (SELECT 1 FROM web_clippings WHERE deleted_at IS NULL)`
 )
 
-// ScreenshotClipping is a clipping to capture.
-type ScreenshotClipping struct {
-	ID  int64
-	URL string
-}
-
 // ClippingsNeedingScreenshot is up to limit live clippings with no live
 // screenshot and attempts left; all of them when limit is not above 0.
-func ClippingsNeedingScreenshot(ctx context.Context, q Querier, limit int64) ([]ScreenshotClipping, error) {
-	return screenshotClippings(ctx, q, clippingsNeedingScreenshotSQL, maxScreenshotAttempts, string(MediableWebClipping), sqlLimit(limit))
+func ClippingsNeedingScreenshot(ctx context.Context, q Querier, limit int64) ([]PendingClipping, error) {
+	return pendingClippings(ctx, q, clippingsNeedingScreenshotSQL, maxScreenshotAttempts, string(MediableWebClipping), sqlLimit(limit))
 }
 
 // ClippingsToRecapture is up to limit live clippings, with a screenshot or
 // not; all of them when limit is not above 0.
-func ClippingsToRecapture(ctx context.Context, q Querier, limit int64) ([]ScreenshotClipping, error) {
-	return screenshotClippings(ctx, q, clippingsToRecaptureSQL, sqlLimit(limit))
-}
-
-func sqlLimit(n int64) int64 {
-	if n <= 0 {
-		return -1 // SQLite: no limit
-	}
-	return n
-}
-
-func screenshotClippings(ctx context.Context, q Querier, query string, args ...any) ([]ScreenshotClipping, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("store: clippings to screenshot: %w", err)
-	}
-	defer rows.Close()
-	var out []ScreenshotClipping
-	for rows.Next() {
-		var c ScreenshotClipping
-		if err := rows.Scan(&c.ID, &c.URL); err != nil {
-			return nil, fmt.Errorf("store: clippings to screenshot: %w", err)
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+func ClippingsToRecapture(ctx context.Context, q Querier, limit int64) ([]PendingClipping, error) {
+	return pendingClippings(ctx, q, clippingsToRecaptureSQL, sqlLimit(limit))
 }
 
 // CountClippingsNeedingScreenshot counts what ClippingsNeedingScreenshot

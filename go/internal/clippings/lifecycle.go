@@ -12,8 +12,8 @@ import (
 type frameState struct {
 	parent  string
 	loader  string // the document the events are of
-	events  map[string]bool
-	started bool // it started loading at least once
+	idle    bool   // that document reported networkAlmostIdle
+	started bool   // it started loading at least once
 }
 
 // frameTree follows the page's frames from the Page events of every session.
@@ -25,7 +25,7 @@ func (t frameTree) add(id, parent, loader string) {
 		f.parent = parent
 		return
 	}
-	t[id] = &frameState{parent: parent, loader: loader, events: map[string]bool{}}
+	t[id] = &frameState{parent: parent, loader: loader}
 }
 
 // removeChildren forgets every frame under id.
@@ -75,10 +75,12 @@ func (t frameTree) apply(method string, params json.RawMessage) error {
 		}
 	case "Page.lifecycleEvent":
 		if f := t[p.FrameID]; f != nil {
-			if p.Name == "init" {
-				f.loader, f.events = p.LoaderID, map[string]bool{}
+			switch p.Name {
+			case "init":
+				f.loader, f.idle = p.LoaderID, false
+			case "networkAlmostIdle":
+				f.idle = true
 			}
-			f.events[p.Name] = true
 		}
 	}
 	return nil
@@ -88,15 +90,17 @@ func (t frameTree) apply(method string, params json.RawMessage) error {
 // initial's and it and its frames are done.
 func (t frameTree) loaded(main, initial string) bool {
 	f := t[main]
-	return f != nil && f.loader != initial && t.idle(main, len(t))
+	return f != nil && f.loader != initial && t.allIdle(main, len(t))
 }
 
-func (t frameTree) idle(id string, depth int) bool {
-	if depth < 0 || !t[id].events["networkAlmostIdle"] {
+// allIdle reports whether id and every frame under it that started loading
+// are idle.
+func (t frameTree) allIdle(id string, depth int) bool {
+	if depth < 0 || !t[id].idle {
 		return false
 	}
 	for child, f := range t {
-		if f.parent == id && child != id && f.started && !t.idle(child, depth-1) {
+		if f.parent == id && child != id && f.started && !t.allIdle(child, depth-1) {
 			return false
 		}
 	}

@@ -22,7 +22,8 @@ WHERE content IS NULL AND fetch_attempts < ?1 AND deleted_at IS NULL`
 	setFetchedContentSQL      = `UPDATE web_clippings SET title = ?1, content = ?2, updated_at = ?3 WHERE id = ?4`
 )
 
-// PendingClipping is a clipping with no content yet.
+// PendingClipping is a clipping the content fetch or the screenshot run is to
+// visit.
 type PendingClipping struct {
 	ID  int64
 	URL string
@@ -31,23 +32,21 @@ type PendingClipping struct {
 // ClippingsNeedingContent is up to limit live clippings with no content and
 // attempts left; all of them when limit is not above 0.
 func ClippingsNeedingContent(ctx context.Context, q Querier, limit int64) ([]PendingClipping, error) {
-	if limit <= 0 {
-		limit = -1 // SQLite: no limit
+	return pendingClippings(ctx, q, clippingsNeedingContentSQL, maxFetchAttempts, sqlLimit(limit))
+}
+
+func sqlLimit(n int64) int64 {
+	if n <= 0 {
+		return -1 // SQLite: no limit
 	}
-	rows, err := q.QueryContext(ctx, clippingsNeedingContentSQL, maxFetchAttempts, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []PendingClipping
-	for rows.Next() {
-		var c PendingClipping
-		if err := rows.Scan(&c.ID, &c.URL); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+	return n
+}
+
+func pendingClippings(ctx context.Context, q Querier, query string, args ...any) ([]PendingClipping, error) {
+	return queryRows(ctx, q, "pending web clippings", query, func(r rowScanner) (c PendingClipping, err error) {
+		err = r.Scan(&c.ID, &c.URL)
+		return c, err
+	}, args...)
 }
 
 // CountClippingsNeedingContent counts what ClippingsNeedingContent would

@@ -79,10 +79,9 @@ func startProxy(n dialer) (*captureProxy, error) {
 	}
 	go func() {
 		defer close(p.served)
-		if err := p.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			// The browser then fails to connect, which fails the capture.
-			_ = listener.Close()
-		}
+		// It closes the listener however it returns, so after a failure the
+		// browser cannot connect, which fails the capture.
+		_ = p.server.Serve(listener)
 	}()
 	return p, nil
 }

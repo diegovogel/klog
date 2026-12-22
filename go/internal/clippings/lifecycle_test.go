@@ -92,7 +92,7 @@ func TestFrameTree_FramesInACircleAreNotFollowedForEver(t *testing.T) {
 	tree.add("T", "a", "L1")
 	tree.add("a", "T", "")
 	for _, f := range tree {
-		f.started, f.events["networkAlmostIdle"] = true, true
+		f.started, f.idle = true, true
 	}
 	if tree.loaded("T", "L0") {
 		t.Error("loaded")
@@ -112,7 +112,7 @@ func FuzzCDPReader(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, out []byte) {
 		c := newCDP(bytes.NewReader(out), io.Discard, 1<<10, time.Second)
-		p := &capture{conn: c, frames: frameTree{}, statuses: map[string]int{}}
+		p := &capture{conn: c, frames: frameTree{}}
 		c.event = p.event
 		ctx := context.Background()
 		var reply struct{ Data []byte }

@@ -8,19 +8,15 @@ package clippings
 import (
 	"bytes"
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
 	"io/fs"
 	"log/slog"
-	"path"
-	"path/filepath"
 	"strconv"
 	"time"
 
-	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/store"
 )
 
@@ -244,24 +240,18 @@ func (s *Screenshotter) Check(ctx context.Context) (r CheckRecord, err error) {
 	if r.Path, err = s.Browser.Path(); err != nil {
 		return r, err
 	}
-	id, err := secret.Bytes(s.Rand, 8)
+	folder, err := s.newFolder()
 	if err != nil {
 		return r, err
 	}
-	folder := path.Join(s.WorkDir, hex.EncodeToString(id))
-	if err := s.Data.MkdirAll(folder+"/browser", 0o700); err != nil {
-		return r, fmt.Errorf("making the capture folder: %w", err)
-	}
-	defer s.removeFolder(folder)
-	dir := filepath.Join(s.DataDir, folder, "browser")
-	if r.Version, err = s.Browser.Version(ctx, dir); err != nil {
+	defer folder.remove()
+	if r.Version, err = s.Browser.Version(ctx, folder.browser); err != nil {
 		return r, err
 	}
-	file := folder + "/screenshot.png"
-	if _, err := s.shoot(ctx, Shot{URL: checkPage, Dir: dir, Plain: true}, file); err != nil {
+	if _, err := s.shoot(ctx, Shot{URL: checkPage, Dir: folder.browser, Plain: true}, folder.picture); err != nil {
 		return r, err
 	}
-	picture, err := fs.ReadFile(s.Data.FS(), file)
+	picture, err := fs.ReadFile(s.Data.FS(), folder.picture)
 	if err != nil {
 		return r, fmt.Errorf("reading the screenshot: %w", err)
 	}

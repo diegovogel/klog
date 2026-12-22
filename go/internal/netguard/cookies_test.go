@@ -39,6 +39,23 @@ func TestCookies_AsPHPsClient(t *testing.T) {
 		{set: []string{"sid=1; Expires=Thu, 01 Jan 1970 00:00:01 GMT"}},
 		{set: []string{"sid=1; Expires=Thu, 01-Jan-1970 00:00:01 GMT"}},
 		{set: []string{"sid=1; Expires=whenever"}, want: "sid=1"},
+		{set: []string{"sid=1; Expires=Thu, 01 Foo 2015 00:00:01 GMT"}, want: "sid=1"},
+		{set: []string{"sid=1; Expires=Thu, 32 Jan 2015 00:00:01 GMT"}, want: "sid=1"},
+		// Every other way of writing a past date that strtotime reads.
+		{set: []string{"sid=1; Expires=Thu, 1-Jan-1970 00:00:01 GMT"}},
+		{set: []string{"sid=1; Expires=thu, 01 jan 1970 00:00:01 gmt"}},
+		{set: []string{"sid=1; Expires=Thu, 01 Jan 1970 00:00:01"}},
+		{set: []string{"sid=1; Expires=01 Jan 1970 00:00:01 GMT"}},
+		{set: []string{"sid=1; Expires=Thu, 01 January 1970 00:00:01 GMT"}},
+		{set: []string{"sid=1; Expires=Thu,01 Jan 1970 00:00:01 GMT"}},
+		{set: []string{"sid=1; Expires=Wed, 21 Oct 2015 07:28:00 GMT+00:00"}},
+		{set: []string{"sid=1; Expires=Thu, 01 Sept 2015 00:00:01 GMT"}},
+		{set: []string{"sid=1; Expires=Thursday, 01-Jan-70 00:00:01 GMT"}},
+		{set: []string{"sid=1; Expires=Thu Jan  1 00:00:01 1970"}},
+		{set: []string{"sid=1; Expires=2001-01-01"}},
+		{set: []string{"sid=1; Expires=2001-01-01T10:00:00Z"}},
+		{set: []string{"sid=1; Expires=Thu, 01 Jan 2099 00:00:01"}, want: "sid=1"},
+		{set: []string{"sid=1; Expires=01 January 2099"}, want: "sid=1"},
 		// An Expires of 0 counts as none, so Max-Age decides.
 		{set: []string{"sid=1; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT"}, want: "sid=1"},
 		{set: []string{"sid=1; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:01 GMT"}},
@@ -95,6 +112,26 @@ func TestCookies_AsPHPsClient(t *testing.T) {
 		jar.extract(first, tc.set)
 		if got := jar.header(next); got != tc.want {
 			t.Errorf("%.80q from %s to %s: sent %.80q, want %.80q", tc.set, tc.from, tc.to, got, tc.want)
+		}
+	}
+}
+
+// Each time is PHP's strtotime of the same value.
+func TestCookieTime_AsStrtotime(t *testing.T) {
+	for value, want := range map[string]int64{
+		"Thu, 1-Jan-1970 00:00:01 GMT":        1,
+		"THU, 01 JAN 1970 00:00:01 GMT":       1,
+		"Thu, 01 Jan 70 00:00:01 GMT":         1,
+		"Thu, 01 Jan 1970":                    0,
+		"Thu, 01 Jan 2099 00:00:01 +00:00":    4070908801,
+		"1-Jan-2099":                          4070908800,
+		"Thu, 01  Jan  2015  00:00:01  GMT":   1420070401,
+		"Thu, 01 Jan 2015 00:00:01 GMT+0200":  1420063201,
+		"Wed, 21 Oct 2015 07:28:00 GMT+00:00": 1445412480,
+		"2001-01-01 10:00:00":                 978343200,
+	} {
+		if got, ok := cookieTime(value); !ok || got != want {
+			t.Errorf("%q: %d, %v, want %d", value, got, ok, want)
 		}
 	}
 }
