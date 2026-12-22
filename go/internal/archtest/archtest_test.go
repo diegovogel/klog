@@ -219,7 +219,7 @@ var confined = map[string][]string{
 	"database/sql": {"sqlite", "store", "importer", "storetest", "testkit"},
 	"crypto/rand":  {"app"},
 	"math/rand":    {"app"},
-	"math/rand/v2": {"app"},
+	"math/rand/v2": {"app", "seed"}, // seed: a fixed seed, for made-up rows
 }
 
 // confinedCalls are package-level functions only some packages may call,

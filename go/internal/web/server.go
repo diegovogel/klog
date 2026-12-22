@@ -40,6 +40,7 @@ type Deps struct {
 	Data      *os.Root // KLOG_DATA_DIR: the "maintenance" marker; spool files under SpoolDir
 	Sessions  *session.Store
 	Demo      demo.Policy
+	Gate      *demo.Gate
 	Templates fs.FS // templates.FS
 	Assets    fs.FS // assets.FS (css/, js/)
 	Public    fs.FS // public.FS

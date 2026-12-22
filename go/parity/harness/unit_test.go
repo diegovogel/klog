@@ -619,6 +619,12 @@ func TestGoAppLog_KeepsEverythingButReadinessAndRequests(t *testing.T) {
 	if GoMediaReportMsg != app.MediaReportMsg {
 		t.Errorf("GoMediaReportMsg %q, the app logs %q", GoMediaReportMsg, app.MediaReportMsg)
 	}
+	if GoDemoResetMsg != app.DemoResetMsg {
+		t.Errorf("GoDemoResetMsg %q, the app logs %q", GoDemoResetMsg, app.DemoResetMsg)
+	}
+	if got := goAppLog(`{"level":"INFO","msg":"Demo reset complete"}` + "\n"); got != "" {
+		t.Errorf("a finished reset gave %q", got)
+	}
 }
 
 // A ~/.sqliterc must not reach the fixture writer. macOS's sqlite3 ignores

@@ -5,6 +5,7 @@
 //	../resources/js   -> internal/web/assets/js
 //	../public/{sw.js, robots.txt, favicon.ico, favicon.svg, favicon-96x96.png,
 //	  apple-touch-icon.png, icons/} -> internal/web/public
+//	../database/seeders/demo-assets -> internal/seed/demo-assets
 //
 // The PHP tree stays the source until cutover (architecture 3.5). Links and
 // dotfiles are skipped, copies whose source is gone are removed, and the Go
@@ -78,8 +79,7 @@ type source struct {
 	dir  bool
 }
 
-// trees is every copy the Go tree keeps. The demo photos of
-// database/seeders/demo-assets join in phase 10 with internal/seed.
+// trees is every copy the Go tree keeps.
 var trees = []tree{
 	{dest: "internal/web/assets", sources: []source{
 		{from: "resources/css", to: "css", dir: true},
@@ -93,6 +93,9 @@ var trees = []tree{
 		{from: "public/favicon-96x96.png", to: "favicon-96x96.png"},
 		{from: "public/apple-touch-icon.png", to: "apple-touch-icon.png"},
 		{from: "public/icons", to: "icons", dir: true},
+	}},
+	{dest: "internal/seed", sources: []source{
+		{from: "database/seeders/demo-assets", to: "demo-assets", dir: true},
 	}},
 }
 

@@ -51,7 +51,7 @@ added then.
 | D21 | Restoring a trashed `Tag` (from `new_tags` on `POST /memories`, through `Tag::findOrCreateByName`) does not reindex the other memories pivoted to it | `Tag.php` lines 35 to 51, no observer on `Tag` | Fixed in PHP (PR 61). Was: restoring a trashed tag reindexes the tag's other live memories, with a PHP test. Built as a `restored` event in `Tag::booted`, so a hand restore reindexes too, not only `Tag::findOrCreateByName`. Go ports it: restore exactly as PHP (lookup by slug including trashed rows, restore) and reindex those memories in the same transaction, so the index invariant of 4.5 holds. Visible only when those memories were reindexed while the tag was trashed, and no route trashes a tag (only hand edits do). No Go code path soft-deletes a tag; one added later reindexes the affected memories | done | n/a |
 | D22 | `back()` trusts any `Referer` host; Symfony also accepts `X-HTTP-Method-Override`, `_method` in the query string, and any `_method` value: `_method=GET` routes a POST as a GET, which skips CSRF, and a value that is not all letters throws `SuspiciousOperationException` (a 400) | `UrlGenerator::previous`, Symfony `Request::getMethod` | Fix in PHP: `back()` uses the `Referer` only when it is same origin (else the session's previous URL, else `/`); `X-HTTP-Method-Override` is ignored; `_method` overrides only a POST, is read only from a urlencoded or JSON body (never the query string or a multipart part: no app form sends one there), and applies only when, trimmed as `TrimStrings` trims input, it is `PATCH`, `PUT` or `DELETE` (Symfony's `setAllowedHttpMethodOverride`; the PHP test pins `_method=%20DELETE%20`), any other value being ignored, so `_method=GET` can no longer skip CSRF and no `_method` gives a 400; a POST with `_method=DELETE` to a route without DELETE answers 405 as now. Each with a PHP test. Go ports the fixed rule on every POST row (2.4) | 3 | Copy |
 | D23 | Laravel's `Hash::check` throws on `$2a$` hashes (500) | parity spike F2 | Go writes `$2y$` only | n/a | n/a |
-| D24 | Demo reset failure leaves the site in maintenance mode | `DemoReset.php` | Copy (the next successful reset clears it) | n/a | n/a |
+| D24 | Demo reset failure leaves the site in maintenance mode | `DemoReset.php` | Copy (a restart of `serve`, or `klog demo reset` with the server stopped, clears it; the cron does not retry) | n/a | n/a |
 | D25 | `HostValidator` accepted CGNAT (`100.64.0.0/10`, also Tailscale's range), multicast (`224.0.0.0/4`, `ff00::/8`), benchmarking (`198.18.0.0/15`), the documentation ranges and NAT64 (`64:ff9b::/96`, which can embed `127.0.0.1`) as public | `HostValidator.php` before PR 53 | Fixed in PHP (PR 53): one list, `HostValidator::NON_PUBLIC_SUBNETS` (branch `fix/clipping-limits` added `192.0.0.0/24`, `3fff::/20` and `5f00::/16`). `netguard` uses the same list; `hostvalidator_ips.json` is generated from PHP and checked in both directions | done | n/a |
 | D26 | Stored memory and clipping content is printed raw (`{!! !!}`) whatever it contains | `memory-card.blade.php` lines 11 and 40 | Fixed in PHP (PR 61). Was: the memory card gets the stored-content check of 3.3: content that passes is printed raw, the rest is escaped and its row logged at warning, with a PHP test. Go ports it. Everything the app writes passes (fuzz property), so only hand-edited or legacy rows change; the importer report lists them before cutover. Built: an end tag's token ends where a browser's tokenizer ends it (a quote after `=` in its junk carries it past any `>`), so junk whose quote is still open at the end of the content fails; to keep the fuzz property, the sanitizer and the extractor now keep only an end tag's name (Go ports both) | done | n/a |
 | D27 | Tag names that transliterate to nothing (`日本` and `東京` both give `""`) all get the slug `""`, so every such name after the first resolves to the first tag | `Tag.php` lines 30 and 38, `Str::slug` | Copy (the `slugs.json` golden pins it); candidate after cutover | n/a | n/a |
@@ -161,6 +161,11 @@ added then.
 | D131 | artisan mails usage errors and unknown commands | `bootstrap/app.php` | Accept: `klog` does not; a typo should not mail a family member | 10 | n/a |
 | D132 | When the 15-minute key cannot be stored, every occurrence is mailed | `EmailLogHandler::write` | Accept: Go remembers it in memory, and without a database in `data/locks/errormail-*` | 10 | n/a |
 | D133 | `KLOG_DEMO_RESET_CRON` takes a smaller grammar than `dragonmantank/cron-expression` | `config/klog.php`, `routes/console.php` | Accept: Go refuses names, `?`, `L`, `W`, `#`, signs, numbers over two digits, steps past the field and the weekday ranges the library turns into others, and does not start rather than run at other times (`cron.json`) | 10 | n/a |
+| D134 | PHP's reset reports success when files cannot be deleted or written | `DemoReset.php`, `DemoSeeder.php` | Accept: in Go any file error fails the reset, which leaves maintenance on (D24) | 10 | n/a |
+| D135 | PHP's reset leaves the chunk files of unfinished uploads and lets a running request finish against the new database | `DemoReset.php` | Accept: Go empties `data/chunks/`, waits for the running writes and answers 503 to a write that arrived before or during the reset and has not started | 10 | n/a |
+| D136 | `artisan demo:reset` works beside the running app | `DemoReset.php` | Accept: `klog demo reset` skips while a server holds the data folder, and says so; the server resets at start and on its cron | 10 | n/a |
+| D137 | `db:seed` asks only in production; its factories add a random number of extra users and memories, and URLs on random domains | `DatabaseSeeder.php` and its seeders | Accept: `klog seed` always asks (unless `--force`), shows what the database holds, makes 2 users and exactly 400 memories with `example.com` URLs, and refuses a second run (which fails in PHP too) | 10 | n/a |
+| D138 | PHP's scheduled and deployed `demo:reset` wipes whatever database a demo-mode app holds | `routes/console.php`, `DemoReset.php` | Fixed in Go: a reset nobody typed (at start, on the cron) runs only when `users` is empty or holds `KLOG_DEMO_EMAIL`; otherwise it changes nothing and logs an error. A typed `klog demo reset` wipes without this check | 10 | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -179,7 +184,7 @@ go/
   cmd/klog/main.go    os.Exit(cli.Main(context.Background(), os.Args[1:], cli.StdIO()))
   internal/
     config/  secret/  sqlite/  store/  sanitize/  validate/  netguard/  proc/  demo/
-    session/  auth/  mail/  media/  memories/  clippings/  jobs/  app/  web/  seed/
+    session/  auth/  mail/  media/  memories/  clippings/  cron/  jobs/  app/  web/  seed/
     importer/  cli/
     testkit/  storetest/  archtest/        test support only
   parity/             black-box suite and harness (from the parity spike); imports nothing from internal/
@@ -216,7 +221,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 | `validate` | Ordered error lists with named bags, Laravel's English messages, `TrimStrings` and `ConvertEmptyStringsToNull`, rule helpers | everything |
 | `netguard` | Public-address policy, pinned dialer, redirect-following client, the URL probe | everything |
 | `proc` | The only user of `os/exec`: runner, process groups (killed as a group), scrubbed environment, timeouts, output caps, the heavy-program gate (`flock` on `data/heavy.lock`, shared with CLI runs), the startup scan for leftover children | everything |
-| `demo` | `demo.Policy`, the one place that knows whether demo mode is on | everything except `config` |
+| `demo` | `demo.Policy`, the one place that knows whether demo mode is on, and `demo.Gate`, which holds writes off during a reset | everything except `config` |
 | `session` | Session rows, the cookie, flash and old input, error bags, intended and previous URL, CSRF token, id rotation, commit before the first byte | everything except `store`, `secret`, `validate` |
 | `auth` | Passwords, login and its throttle, remember cookie, the session epoch (`Revoke`, `Stale`), email codes, TOTP and the QR matrix, recovery codes, remembered devices, invites, roles and deactivation with the last-admin guard | `web`, `cli`, `app`, `seed`, `importer`, `media`, `memories`, `clippings`, `jobs` |
 | `mail` | `mail.Sender`, SMTP and log senders, header safety, the three message templates, the error-mail `slog.Handler` and maintainer resolution | everything except `store`, `secret`, `sanitize` |
@@ -228,7 +233,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 | `app` | Composition root: `app.App` builds every service from `config`, owns the clock, random source, logger, maintenance flag, the server's hold on the data-folder lock, and the task table | `web`, `cli`, `importer`, `testkit` |
 | `web` | Route table, pipeline, request parsing and forms, handlers, templates, view models, pagination, dates, assets and public files (embedded), error pages, client IP | `cli`, `importer`, `seed` |
 | `web/static` | The asset manifest and the `BinaryFileResponse` port (conditional and range responses) | everything (its tests may read `web`'s embedded trees) |
-| `seed` | Fixture builders (used by tests, `klog seed` and the demo seeder), dev seeder, demo seeder and its embedded assets, the demo data wipe | `web`, `cli`, `importer`, `app` |
+| `seed` | The dev seeder (`klog seed`), the demo seeder and its embedded assets, the demo data wipe | `web`, `cli`, `importer`, `app` |
 | `importer` | `klog import-laravel`, Laravel decryption, the import report. Deletable after cutover | `web`, `cli`, `seed`, `app` |
 | `cli` | Subcommands, flags, prompts, exit codes, terminal echo off for password prompts (ioctls in `term_linux.go` and `term_darwin.go`) | (top of the tree) |
 | `testkit` | In-process app and client, fake clock, mail recorder, scripted runner, resolver and browser, fixture wrappers, log secret scan. Imported only by `_test.go` files | `cli`, `importer` |
@@ -438,7 +443,8 @@ every row, with the golden from 2.1, and checks that `multipart` follows every g
 | 11 | `admin` | `RequireAdmin.php` | `abort(403)` |
 | 12 | `multipart` | PHP engine upload parsing | Stream the remaining parts to `data/tmp/http/` (2.5); a `_token` text part among them is checked again (2.5 step 3) |
 | 13 | `block-in-demo` | `BlockInDemo.php` | Redirect back with flash `error` (text copied from `BlockInDemo.php`) |
-| 14 | handler | controller, FormRequest | `authorize` (403), then parse and validate (422 or redirect back), then the body |
+| 14 | `reset-gate` | none (D135) | Demo mode, unsafe methods: the 503 of maintenance mode, with no session saved, when a reset is running or ran since the request arrived; else the request holds the reset off until it ends |
+| 15 | handler | controller, FormRequest | `authorize` (403), then parse and validate (422 or redirect back), then the body |
 
 The order of the checks therefore equals PHP's: path encoding (400), maintenance (503), body size from
 `Content-Length` (413), input key size (413), routing with the method override (404, 405), session, `CrossOriginProtection`, body parse,
@@ -1677,7 +1683,7 @@ SIGKILL the startup scan of 9.7 removes them.
 A marker file `data/maintenance`, checked on every request (one `stat`), as Laravel's `FileBasedMaintenanceMode`
 checks `storage/framework/down`. It survives a crash. While present, every request
 except `/assets/...`, the public files and `/up` answers 503 with `Retry-After: 5` (`down --retry=5`), unmatched
-paths included. `klog maintenance on|off` sets it. The demo reset sets it and removes it only on success (D24).
+paths included. `klog maintenance on|off` sets it. The demo reset sets it and removes it only on success (D24, section 15).
 
 ---
 ## 9. Seams and outside work
@@ -2322,7 +2328,7 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 
 | Command | Replaces | Notes |
 |---|---|---|
-| `klog serve` | php-fpm, `queue:work`, `schedule:work` | Flock, open and migrate, sweep `data/tmp`, requeue stale jobs, demo reset at start when `KLOG_DEMO`, worker, scheduler, HTTP. Signals per 8.3 |
+| `klog serve` | php-fpm, `queue:work`, `schedule:work` | Flock, open and migrate, sweep `data/tmp`, demo reset at start when `KLOG_DEMO` (section 15), requeue stale jobs, worker, scheduler, HTTP. Signals per 8.3 |
 | `klog user create` | `user:create` (`CreateUserCommand.php`) | Same questions, order, validation and messages. Password read with echo off (see above). Answers are read as Symfony's `QuestionHelper` reads them: one line each, trimmed with PHP's `trim`, an empty line the default (null for a free question, so an empty name fails on `NOT NULL` as in PHP, after the hashed cast as in `User::create`), the role by value or index with "Value "x" is invalid" and the question again otherwise. The end of the input follows PHP's `feof`: a question that finds nothing at all is "Aborted.", but a password question answers empty instead (`secret`'s hidden fallback reads again and finds the input ended), every question after the end answers empty, and the role question at the end takes its default, or ends with the last "Value "x" is invalid" when one was refused. The prompts are plain `Label: ` lines, not SymfonyStyle's blocks; the role question also names its options and default (`Role (admin, member) [member]: `), where SymfonyStyle lists them. Everything goes to stdout, as artisan prints it: messages and refusals (Laravel's `info` and `error`), and what PHP ends with an exception ("Aborted.", a final "Value "x" is invalid", the `NOT NULL` failure, "Bcrypt hashing not supported.", "Could not verify the hashed value's configuration."), which Laravel's console kernel renders on the command's output; Go prints its line alone, without PHP's block and trace. PHP also reports each exception (log and error mail); Go logs them as top-level CLI errors from phase 10. Exit 0 or 1 as PHP |
 | `klog user reset-password` | `user:reset-password` (`ResetPasswordCommand.php`) | Revocation per D7 (5.3 table). Same streams and answers as `user create`. An empty new password is a `TypeError` in PHP (`changePassword(string)` gets null); Go prints the `NOT NULL` line of `user create` for it, exit 1 and nothing written in both |
 | `klog user change-role EMAIL ROLE` | `user:change-role` (`ChangeUserRoleCommand.php`) | Shares `auth.ChangeRole` (last-admin guard). A user who already has the role exits 0 with PHP's line and writes nothing (D48 for other errors) |
@@ -2331,8 +2337,8 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 | `klog clippings screenshot [--limit=10] [--force]` | `clippings:screenshot` | |
 | `klog screenshots check` | `clippings:install-screenshots`, `VerifyScreenshotPipeline.php` | Runs the Chromium check, stores it (8.1) and prints `Chromium:`, `Version:`, `Sandbox: on\|off` and `Pipeline OK.`, or the reason and the end of the browser's stderr, exit 1 (planned difference 2) |
 | `klog search reindex` | `search:reindex` | Recompute plus `CheckSearchIndex`, in one transaction, which holds the write lock (D83) |
-| `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names). While a server holds `data/klog.lock` it prints PHP's skip warning ("Another demo:reset is already running; skipping.") and exits 0, as `DemoReset.php` lines 36 to 42 do on a held lock, so a deploy script that still calls it does not fail; the running server resets the demo itself (at start and on its schedule) |
-| `klog seed` | `db:seed` | Dev seeders (plan), behaving as `db:seed` does: it runs on any database, with no refusal when it has users |
+| `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names), before it opens anything. While a server or another reset holds `data/klog.lock` it prints "A klog server or another reset holds the data folder; skipping. A running server resets the demo itself: restart it to reset now." and exits 0, so a deploy script that still calls it does not fail (D136). Otherwise it prints PHP's step lines. It wipes whatever database demo mode is given (D138). A failure exits 1, is mailed, and leaves maintenance on (D24) |
+| `klog seed [--force]` | `db:seed` | Says what the database holds and that the administrator's password is published, then asks (no is the default, and `--force` skips the question). Then the four dev seeders, in short transactions. Refuses, writing nothing, when the seeder's administrator exists (D137) |
 | `klog import-laravel --from=DIR --to=DIR` | none | Section 14 |
 | `klog backup [--media] DEST` | none | 4.6. Reads an older schema unchanged (4.3). Without `--media`, `DEST` is the database file; with it, a new folder holding `klog.sqlite`, `media/` and `chunks/`, consistent with each other. Never replaces an existing `DEST` |
 | `klog secrets status` | none | 4.6. Counts sealed values by the secret that opens them (current first, then each previous one), never prints a secret or a value |
@@ -2410,7 +2416,6 @@ func (r *Response) JSONPath(t *testing.T, path string, want any)
 func (r *Response) Contains(t *testing.T, text string) // Blade assertSee: HTML-escaped needle
 func (a *App) Mail() *MailRecorder
 func (a *App) Clock() *Clock
-func (a *App) Seed() *seed.Builder
 func (c *Client) PostChunk(path, index string, chunk []byte, header ...string) *Response // as chunked-upload.js
 func (c *Client) DeleteJSON(path string, header ...string) *Response // DELETE with http.js's headers
 func (a *App) DrainJobs(t testing.TB) int // runs queued jobs to completion, like the sync queue; returns the attempts run
@@ -2422,13 +2427,11 @@ Helpers call `t.Helper()` and report with `t.Errorf` and `t.Fatalf`. No assertio
 
 ### 13.3 Fixtures
 
-`seed.Builder` mirrors the Laravel factories and their modifiers (`User().Admin().Deactivated().WithEmailTwoFactor()`,
-`Media().Image()`, `.Video()`, `.Audio()`, `.HEIC()`, `.MOV()`, `.Processing()`, `.Failed()`, `Memory()`,
-`WebClipping()`, `Tag()`, `Child()`, `Invite()`). Builders write through `store` functions, so the search index
-stays correct and `CheckSearchIndex` holds. Fixture verbs for states production code reaches only through a
-revocation: `seed.SessionEpoch(u, n)` and `ActingAs(u, AuthEpoch(n))`. `archtest` allows the constants that write
-`session_epoch` and `session_invalidated_at` only in `auth` and that one `seed` verb. Fake data uses a seeded
-generator inside `seed`, never random per run.
+Fixtures are `testkit`'s: `CreateUser`, `CreateMemory`, `CreateMedia`, `CreateClipping` and their options mirror
+the Laravel factories and their modifiers. They write through `store` functions, so the search index stays correct
+and `CheckSearchIndex` holds. A state production code reaches only through a revocation (a session of an older
+epoch) is set with `ActingAs(u, AuthEpoch(n))`: `archtest` allows only the constants in its list to write
+`session_epoch`. The dev seeder's made-up data comes from a generator with a fixed seed, never random per run.
 
 ### 13.4 Test names and `testmap.tsv`
 
@@ -2681,29 +2684,35 @@ As built in phase 3: no `Banner` (the banner needs only `On()`, so `web.Page.Dem
 | Smaller upload cap | `config/klog.php` line 89 | `MaxUploadSize`, used only by `app` when resolving the default: an unset `KLOG_UPLOAD_MAX_FILE_SIZE` becomes `policy.MaxUploadSize(524288000)`, a set value passes through unchanged in demo too (section 7). `config` never reads demo state; validation and the upload form get the resolved value |
 | Screenshots forced off | `ScreenshotFeatureService.php`, `routes/console.php` | Scheduler and settings page through `ScreenshotsAllowed` |
 | Content fetch not scheduled | `routes/console.php` | Scheduler table |
-| Reset on a cron and on every deploy | `routes/console.php`, `DemoReset.php`, Forge deploy script | Scheduler entry; `serve` resets at start in demo mode, so the demo deploy script restarts the daemon instead of calling `klog demo reset` (which, beside a running server, only warns and exits 0, section 12) |
+| Reset on a cron and on every deploy | `routes/console.php`, `DemoReset.php`, Forge deploy script | Scheduler entry; `serve` resets at start in demo mode, so the demo deploy script restarts the daemon instead of calling `klog demo reset` (which, beside a running server, only says so and exits 0, section 12) |
 | Demo data | `DemoSeeder.php`, `database/seeders/demo-assets/` | `seed.Demo`, assets embedded in `seed` |
 
-Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling `seed.WipeAll` and `seed.Demo`):
+Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling `seed.WipeAll` and `seed.Demo`;
+`serve`'s start, the scheduler and `klog demo reset` call it, and whoever calls it logs its failure):
 
-1. Refuse unless demo is on. An in-process mutex stops overlapping resets.
-2. Pause the worker and cancel its running job (its child process group is killed; the job is requeued with
-   `context.WithoutCancel`, and the wipe removes it anyway), then wait for the worker to be idle, bounded by the
-   process kill plus `WaitDelay`. This comes before maintenance, so a long `optimize_media` run (up to 1200 s)
-   never keeps the public demo on a 503 page.
-3. Maintenance on.
-4. In one `store.WriteFor`: delete every domain row plus `sessions`, `kv` and `jobs`, and delete the
-   `sqlite_sequence` rows of the domain tables. PHP rebuilds with `migrate:fresh`, which restarts every
-   `AUTOINCREMENT` id, so the seeded demo always has the same ids (`/settings/users/{id}`, delete forms); deleting
-   the sequence rows gives Go the same.
-5. Empty `data/media/` and `data/chunks/`; run `seed.Demo` (copies the embedded photos into `uploads/YYYY/MM/` and
-   writes rows through `store`, content through the same `<p>` wrapping as `DemoSeeder::paragraphs`);
-   `CheckSearchIndex`.
-6. Maintenance off; resume the worker.
+1. Refuse unless demo is on. An in-process mutex refuses a second reset during the first.
+2. A reset nobody typed (at start, on the cron) does nothing but log an error when `users` has rows and none is
+   `KLOG_DEMO_EMAIL` (D138).
+3. Hash the two passwords and take the file-removals lock (4.6), waiting for a `klog backup --media`. Both can be
+   slow, and nothing is closed yet.
+4. Close `demo.Gate`, which waits up to 30 s for the writes under way (2.2 step 14). Pause the worker and cancel its
+   running job (its child process group is killed; the job is requeued with `context.WithoutCancel`, and the wipe
+   removes it anyway), waiting up to 30 s. Both come before maintenance, so a long `optimize_media` run (up to
+   1200 s) never keeps the public demo on a 503 page.
+5. Maintenance on.
+6. Empty `data/media/` and `data/chunks/`, and copy the embedded photos into `media/uploads/YYYY/MM/`.
+7. In one `store.WriteFor`: delete every row of every table but `schema_versions`, sessions, `kv` and jobs included,
+   and the `sqlite_sequence` rows; then `seed.Demo` (rows through `store`, content through the same `<p>` wrapping
+   as `DemoSeeder::paragraphs`). The database holds the old demo or the new one, never half of one. PHP rebuilds with
+   `migrate:fresh`, which restarts every `AUTOINCREMENT` id, so the seeded demo always has the same ids
+   (`/settings/users/{id}`, delete forms); deleting the sequence rows gives Go the same.
+8. Release the removals lock; `CheckSearchIndex`; checkpoint.
+9. Maintenance off; open the gate; resume the worker.
 
-Any failure leaves maintenance on, logs at error (so it is mailed) and returns (D24). `TestDemo_ResetGivesSameIDs`
-resets twice, with a memory and a user added in between, and compares every id. `TestDemo_Matrix` runs the
-generated route matrix with demo on.
+A failure up to step 5 changes nothing and opens what was closed. A later one leaves maintenance on (D24): no task
+starts while the marker exists, so it takes a restart of `serve`, or `klog demo reset` with the server stopped.
+`TestDemo_ResetGivesSameIDs` resets twice, with a user added in between, and compares every id. `TestDemo_Matrix`
+(parity) runs the generated route matrix with demo on.
 
 ---
 
@@ -2766,7 +2775,7 @@ file copies it into `go/` and gives it tests there:
 | 7 Search | MATCH builder, filters, search page, reindex | Set comparison within near-equal score groups |
 | 8 Clippings | `netguard`, URL check, content fetch, Chromium client, the capture proxy, captures, Chromium check, settings screenshot status, the leftover-process scan | Overlay CSS and script injected as Puppeteer's `addStyleTag` and `addScriptTag` (9.7). D4's body cap, D39, D41 and D84 to D87 fixed in PHP before. Built (`GO_PHASE` 8): the clipping parity cases pass on both targets and every phase 8 `testmap.tsv` row is resolved, the settings page's HTTP tests moved to phase 9. The scan is tested on the Linux CI runner (9.7). Still open: Chromium on the server under the daemon user, with real pages (risk 2), and the choice of browser (section 19) |
 | 9 Settings and admin | Account, password, other devices, 2FA settings and authenticator setup, app settings, screenshots section, user management | D5, D44, D45, D48, D97 to D101 and D103 fixed in PHP before (phase 9a). Built (`GO_PHASE` 9): every route is ported, the settings parity cases pass on both targets and no `testmap.tsv` row is pending for phase 9. The QR code is read back by a second reader and `zbarimg` (3.3). Still open: D30, and Diego's review of the screenshots section |
-| 10 Operations | Error mail (a full queue waits, never drops; the drain in `cli.Main` empties it), sent to what `mail.Maintainer` resolves (built in phase 9), scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | From phase 8: the 02:00 screenshot task asks `App.ScreenshotsDue`, with a test that the scheduler runs or skips on it (the `ScreenshotScheduleGuard` rows of `testmap.tsv` test only that predicate until then). |
+| 10 Operations | Error mail (a full queue drops the mail, never the log line, and the drain at every exit is bounded, D128), sent to what `mail.Maintainer` resolves (built in phase 9), scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | From phase 8: the 02:00 screenshot task asks `App.ScreenshotsDue`, with a test that the scheduler runs or skips on it (the `ScreenshotScheduleGuard` rows of `testmap.tsv` test only that predicate until then). Built (`GO_PHASE` 10): no `testmap.tsv` row is pending, and the demo parity cases and `TestDemo_Matrix` pass on both targets. |
 
 Phase 11 (hardening) also adds `tools/moderncdb`, the nested module that runs `storetest` against
 `modernc.org/sqlite` v1.64.0 (4.1), with its CI job.

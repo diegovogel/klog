@@ -3,6 +3,7 @@ package harness
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,7 +19,10 @@ import (
 // cases stay native tests (architecture 13.7). There is no Reset either: a
 // test that needs a clean app starts another instance.
 type Options struct {
-	Demo bool // IS_DEMO=true (PHP), KLOG_DEMO=true (Go)
+	// Demo sets IS_DEMO=true (PHP) or KLOG_DEMO=true (Go), and the
+	// instance starts holding the seeded demo: Go resets as it starts, so
+	// PHP is given demo:reset before its server, as its deploy runs it.
+	Demo bool
 
 	// Env sets Laravel settings for this instance. Only the names in
 	// overridable are accepted, and the interlock checks the result.
@@ -117,6 +121,13 @@ func (i *Instance) startPHP() (*process, error) {
 		return nil, err
 	}
 	i.Fixtures = w
+	if i.opts.Demo {
+		// Not through Command: demo:reset drops every table, so it is not
+		// on the allowlist of what a test may run.
+		if out, err := i.tpl.artisan(i.env, "demo:reset"); err != nil {
+			return nil, fmt.Errorf("artisan demo:reset: %v\n%s", err, out)
+		}
+	}
 
 	router := filepath.Join(i.tpl.repo, "vendor", "laravel", "framework", "src", "Illuminate", "Foundation", "resources", "server.php")
 	argv := []string{PHPBin()}
@@ -259,9 +270,9 @@ func (i *Instance) ServerLog() string { return readFile(i.serverLogPath()) }
 // AppLog is what the app logged besides normal traffic: Laravel's
 // storage/logs/laravel.log on PHP, and on Go every line of its stderr except
 // the readiness line, the media conversion report serve logs at start (info,
-// or warning when a program is missing: PHP finds out per job) and the one
-// request record per request (architecture 10), so a JSON error record and a
-// plain-text panic both count.
+// or warning when a program is missing: PHP finds out per job), a demo
+// reset's record and the one request record per request (architecture 10),
+// so a JSON error record and a plain-text panic both count.
 func (i *Instance) AppLog() string {
 	if i.Target != TargetPHP {
 		return goAppLog(i.ServerLog())
@@ -280,7 +291,7 @@ func goAppLog(serverLog string) string {
 			Level string `json:"level"`
 			Msg   string `json:"msg"`
 		}
-		if json.Unmarshal([]byte(line), &rec) == nil && (rec.Level == "INFO" && rec.Msg == GoRequestLogMsg ||
+		if json.Unmarshal([]byte(line), &rec) == nil && (rec.Level == "INFO" && (rec.Msg == GoRequestLogMsg || rec.Msg == GoDemoResetMsg) ||
 			(rec.Level == "INFO" || rec.Level == "WARN") && rec.Msg == GoMediaReportMsg) {
 			continue
 		}
@@ -297,6 +308,10 @@ const GoRequestLogMsg = "request"
 // GoMediaReportMsg is the message of the media conversion report serve
 // logs once at start (app.MediaReportMsg).
 const GoMediaReportMsg = "Media conversion"
+
+// GoDemoResetMsg is the message of a finished demo reset (app.DemoResetMsg),
+// which a demo instance logs as it starts.
+const GoDemoResetMsg = "Demo reset complete"
 
 // CreateUser writes a user fixture and returns its id.
 func (i *Instance) CreateUser(u User) int64 {

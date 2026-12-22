@@ -38,6 +38,11 @@ func (a *App) Scheduler() (*jobs.Scheduler, error) {
 	if a.Demo.ContentFetchScheduled() {
 		add("clippings fetch-content", "0 1 * * *", a.fetchDueContent, nil)
 	}
+	if a.Demo.On() {
+		add("demo reset", a.Demo.ResetSchedule(), func(ctx context.Context) error {
+			return a.ResetDemo(ctx, ResetOptions{Automatic: true})
+		}, nil)
+	}
 	add("clippings screenshot", "0 2 * * *", a.captureDueScreenshots, a.ScreenshotsDue)
 	add("uploads cleanup", "0 3 * * *", func(ctx context.Context) error {
 		_, err := a.Uploads.Cleanup(ctx, a.Config.Uploads.SessionTTL)

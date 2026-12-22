@@ -236,24 +236,24 @@ tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when th
 tests/Feature/DemoModeTest.php	one click demo login	it will not log in a deactivated demo account	go	internal/web.TestDemoMode_OneClickDemoLogin_WillNotLogInADeactivatedDemoAccount	
 tests/Feature/DemoModeTest.php	one click demo login	it hides the one click panel until the demo account exists	go	internal/web.TestDemoMode_OneClickDemoLogin_HidesTheOneClickPanelUntilTheDemoAccountExists	
 tests/Feature/DemoModeTest.php	one click demo login	it shows the one click panel once the demo account exists	go	internal/web.TestDemoMode_OneClickDemoLogin_ShowsTheOneClickPanelOnceTheDemoAccountExists	
-tests/Feature/DemoModeTest.php	multipart upload cap	it rejects a multipart file larger than the configured max_file_size	pending		10
-tests/Feature/DemoModeTest.php	multipart upload cap	it accepts a multipart file within the configured max_file_size	pending		10
-tests/Feature/DemoModeTest.php	demo seeding	it seeds without collision when DEMO_EMAIL matches the co parent fixture	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks destructive admin actions in demo mode	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it is a no op outside demo mode	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks every settings mutation in demo mode	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it does not change the shared password in demo mode_lock out vector 	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it does not auto install screenshot packages via the toggle in demo mode	pending		10
-tests/Feature/DemoModeTest.php	demo reset safety guard	it refuses to run outside demo mode	pending		10
-tests/Feature/DemoModeTest.php	demo reset safety guard	it skips when another reset already holds the lock	pending		10
-tests/Feature/DemoModeTest.php	demo abuse throttling	it throttles every upload_ memory write route with the demo limiters	pending		10
-tests/Feature/DemoModeTest.php	demo abuse throttling	it makes the demo limiters unlimited outside demo mode	pending		10
-tests/Feature/DemoModeTest.php	demo abuse throttling	it caps the demo limiters in demo mode	pending		10
-tests/Feature/DemoSeederTest.php		it creates the demo family	pending		10
-tests/Feature/DemoSeederTest.php		it creates a believable_varied feed	pending		10
-tests/Feature/DemoSeederTest.php		it attaches real image files that resolve on disk	pending		10
-tests/Feature/DemoSeederTest.php		it pins screenshots off so a wiped flag does not default them back on	pending		10
-tests/Feature/DemoSeederTest.php		it only seeds clipping URLs on real_resolvable domains	pending		10
+tests/Feature/DemoModeTest.php	multipart upload cap	it rejects a multipart file larger than the configured max_file_size	go	internal/web.TestDemoMode_MultipartUploadCap_RejectsAMultipartFileLargerThanTheConfiguredMaxFileSize	
+tests/Feature/DemoModeTest.php	multipart upload cap	it accepts a multipart file within the configured max_file_size	go	internal/web.TestDemoMode_MultipartUploadCap_AcceptsAMultipartFileWithinTheConfiguredMaxFileSize	
+tests/Feature/DemoModeTest.php	demo seeding	it seeds without collision when DEMO_EMAIL matches the co parent fixture	go	internal/seed.TestDemoMode_DemoSeeding_SeedsWithoutCollisionWhenDEMOEMAILMatchesTheCoParentFixture	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks destructive admin actions in demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_BlocksDestructiveAdminActionsInDemoMode	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it is a no op outside demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_IsANoOpOutsideDemoMode	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks every settings mutation in demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_BlocksEverySettingsMutationInDemoMode	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it does not change the shared password in demo mode_lock out vector 	go	internal/web.TestDemoMode_BlockInDemoGuardrail_DoesNotChangeTheSharedPasswordInDemoModeLockOutVector	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it does not auto install screenshot packages via the toggle in demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_DoesNotAutoInstallScreenshotPackagesViaTheToggleInDemoMode	
+tests/Feature/DemoModeTest.php	demo reset safety guard	it refuses to run outside demo mode	go	internal/cli.TestDemoMode_DemoResetSafetyGuard_RefusesToRunOutsideDemoMode	
+tests/Feature/DemoModeTest.php	demo reset safety guard	it skips when another reset already holds the lock	go	internal/cli.TestDemoMode_DemoResetSafetyGuard_SkipsWhenAnotherResetAlreadyHoldsTheLock	
+tests/Feature/DemoModeTest.php	demo abuse throttling	it throttles every upload_ memory write route with the demo limiters	go	internal/web.TestDemoMode_DemoAbuseThrottling_ThrottlesEveryUploadMemoryWriteRouteWithTheDemoLimiters	
+tests/Feature/DemoModeTest.php	demo abuse throttling	it makes the demo limiters unlimited outside demo mode	go	internal/web.TestDemoMode_DemoAbuseThrottling_MakesTheDemoLimitersUnlimitedOutsideDemoMode	
+tests/Feature/DemoModeTest.php	demo abuse throttling	it caps the demo limiters in demo mode	go	internal/web.TestDemoMode_DemoAbuseThrottling_CapsTheDemoLimitersInDemoMode	
+tests/Feature/DemoSeederTest.php		it creates the demo family	go	internal/seed.TestDemoSeeder_CreatesTheDemoFamily	
+tests/Feature/DemoSeederTest.php		it creates a believable_varied feed	go	internal/seed.TestDemoSeeder_CreatesABelievableVariedFeed	
+tests/Feature/DemoSeederTest.php		it attaches real image files that resolve on disk	go	internal/seed.TestDemoSeeder_AttachesRealImageFilesThatResolveOnDisk	
+tests/Feature/DemoSeederTest.php		it pins screenshots off so a wiped flag does not default them back on	go	internal/seed.TestDemoSeeder_PinsScreenshotsOffSoAWipedFlagDoesNotDefaultThemBackOn	
+tests/Feature/DemoSeederTest.php		it only seeds clipping URLs on real_resolvable domains	go	internal/seed.TestDemoSeeder_OnlySeedsClippingURLsOnRealResolvableDomains	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends an email when an error is logged	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_SendsAnEmailWhenAnErrorIsLogged	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for warning level logs	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_DoesNotSendForWarningLevelLogs	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for info level logs	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_DoesNotSendForInfoLevelLogs	
@@ -573,24 +573,24 @@ tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Conte
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXFrameOptionsDENY	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Referrer Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsReferrerPolicy	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Permissions Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsPermissionsPolicy	
-tests/Feature/Seeders/DatabaseSeederTest.php		it seeds all related data	pending		10
-tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated web clippings	pending		10
-tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated tags	pending		10
-tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated media	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it creates media attached to memories	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it ensures memories without content always have media	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when web clippings exist	it creates a screenshot for each web clipping	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when no memories or web clippings exist	it creates 100 standalone media items as fallback	pending		10
-tests/Feature/Seeders/MemorySeederTest.php		it creates 400 memories	pending		10
-tests/Feature/Seeders/MemorySeederTest.php		it creates memories with memory_date spanning 400 days	pending		10
-tests/Feature/Seeders/MemorySeederTest.php		it creates memories with title and content from factory	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags proportional to memory count	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when memories exist	it attaches 0 5 tags to each memory	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags with unique names	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 standalone tags as fallback	pending		10
-tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	pending		10
-tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	pending		10
-tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	pending		10
+tests/Feature/Seeders/DatabaseSeederTest.php		it seeds all related data	go	internal/seed.TestDatabaseSeeder_SeedsAllRelatedData	
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated web clippings	go	internal/seed.TestDatabaseSeeder_CreatesMemoriesWithAssociatedWebClippings	
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated tags	go	internal/seed.TestDatabaseSeeder_CreatesMemoriesWithAssociatedTags	
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated media	go	internal/seed.TestDatabaseSeeder_CreatesMemoriesWithAssociatedMedia	
+tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it creates media attached to memories	go	internal/seed.TestMediaSeeder_WhenMemoriesExist_CreatesMediaAttachedToMemories	
+tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it ensures memories without content always have media	go	internal/seed.TestMediaSeeder_WhenMemoriesExist_EnsuresMemoriesWithoutContentAlwaysHaveMedia	
+tests/Feature/Seeders/MediaSeederTest.php	when web clippings exist	it creates a screenshot for each web clipping	go	internal/seed.TestMediaSeeder_WhenWebClippingsExist_CreatesAScreenshotForEachWebClipping	
+tests/Feature/Seeders/MediaSeederTest.php	when no memories or web clippings exist	it creates 100 standalone media items as fallback	dropped		`klog seed` always seeds memories first; no command runs a sub-seeder alone
+tests/Feature/Seeders/MemorySeederTest.php		it creates 400 memories	go	internal/seed.TestMemorySeeder_Creates400Memories	
+tests/Feature/Seeders/MemorySeederTest.php		it creates memories with memory_date spanning 400 days	go	internal/seed.TestMemorySeeder_CreatesMemoriesWithMemoryDateSpanning400Days	
+tests/Feature/Seeders/MemorySeederTest.php		it creates memories with title and content from factory	go	internal/seed.TestMemorySeeder_CreatesMemoriesWithTitleAndContentFromFactory	
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags proportional to memory count	go	internal/seed.TestTagSeeder_WhenMemoriesExist_CreatesTagsProportionalToMemoryCount	
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it attaches 0 5 tags to each memory	go	internal/seed.TestTagSeeder_WhenMemoriesExist_Attaches05TagsToEachMemory	
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags with unique names	go	internal/seed.TestTagSeeder_WhenMemoriesExist_CreatesTagsWithUniqueNames	
+tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 standalone tags as fallback	dropped		`klog seed` always seeds memories first; no command runs a sub-seeder alone
+tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	go	internal/seed.TestWebClippingSeeder_WhenMemoriesExist_CreatesWebClippingsAttachedToMemories	
+tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	go	internal/seed.TestWebClippingSeeder_WhenMemoriesExist_Attaches13ClippingsPerMemoryThatHasClippings	
+tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	dropped		`klog seed` always seeds memories first; no command runs a sub-seeder alone
 tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a revocation races the login_so the session dies at its next request	go	internal/web.TestSessionEpoch_Login_KeepsTheCheckedRowEpochWhenARevocationRacesTheLoginSoTheSessionDiesAtItsNextRequest	
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated	
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowItAuthenticated	

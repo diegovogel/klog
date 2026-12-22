@@ -336,7 +336,7 @@ func TestSettings_PendingSecretSurvivesANewSessionID(t *testing.T) {
 }
 
 // Demo mode refuses every write of the settings page.
-func TestSettings_DemoBlocksEveryWrite(t *testing.T) {
+func TestDemoMode_BlockInDemoGuardrail_BlocksEverySettingsMutationInDemoMode(t *testing.T) {
 	a := testkit.New(t, testkit.WithDemo())
 	u, cl := adminClient(t, a)
 	other := a.CreateUser(t, "other@example.com", store.RoleMember)

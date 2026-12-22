@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/diegovogel/klog/internal/auth"
@@ -106,6 +107,8 @@ type App struct {
 	Data     *os.Root
 	Sessions *session.Store
 	Demo     demo.Policy
+	// Gate holds writes off during a demo reset; nil outside demo mode.
+	Gate *demo.Gate
 	// Mail sends the app's mail: SMTP or the log transport, per
 	// KLOG_MAIL_TRANSPORT.
 	Mail mail.Sender
@@ -134,6 +137,10 @@ type App struct {
 	JobHandlers map[string]jobs.Handler
 	// wake nudges the worker (WakeJobs); one nudge is kept.
 	wake chan struct{}
+	// worker is the one Serve runs, for a reset to pause; nil until then.
+	worker *jobs.Worker
+	// resetMu keeps one demo reset at a time, demo:reset's cache lock.
+	resetMu sync.Mutex
 	// lock is data/klog.lock while held (Options.Lock).
 	lock *os.File
 	// tmpLock is Tmp's owner.lock while held (Options.Tmp).
@@ -189,6 +196,9 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 	}
 	a.Box = box
 	a.Demo = demo.New(cfg.Demo)
+	if a.Demo.On() {
+		a.Gate = demo.NewGate()
+	}
 	a.Net = netguard.NewClient(netguard.Config{Resolver: o.Resolver, Dial: o.Dial})
 
 	root, err := os.OpenRoot(cfg.DataDir)

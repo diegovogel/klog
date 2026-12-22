@@ -21,14 +21,14 @@ import (
 var phpCommands = map[string]string{
 	"clippings:fetch-content": "clippings fetch-content",
 	"clippings:screenshot":    "clippings screenshot",
+	"demo:reset":              "demo reset",
 }
 
 // closures are routes/console.php's unnamed tasks, in its order.
 var closures = []string{"uploads cleanup", "devices prune", "invites purge"}
 
 // TestScheduler_SameTasksAsPHP: the tasks, their order and their times are
-// those PHP registers in each mode, plus the housekeeping. The demo reset is
-// not built yet.
+// those PHP registers in each mode, plus the housekeeping.
 func TestScheduler_SameTasksAsPHP(t *testing.T) {
 	b, err := os.ReadFile("../../testdata/golden/cron.json")
 	if err != nil {
@@ -50,9 +50,6 @@ func TestScheduler_SameTasksAsPHP(t *testing.T) {
 		var want []string
 		unnamed := 0
 		for _, e := range events {
-			if e.Command == "demo:reset" {
-				continue
-			}
 			name := phpCommands[e.Command]
 			if e.Command == "" && unnamed < len(closures) {
 				name, unnamed = closures[unnamed], unnamed+1

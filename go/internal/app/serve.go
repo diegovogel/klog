@@ -51,7 +51,8 @@ const (
 )
 
 // serveStep, when set, is called as Serve reaches each start step:
-// "sweep", "recover", "worker", "scheduler", "http" (tests).
+// "sweep", "reset" (demo mode), "recover", "worker", "scheduler", "http"
+// (tests).
 var serveStep func(step string)
 
 // tuneScheduler, when set, changes the scheduler before Serve starts it
@@ -73,9 +74,9 @@ func (o *ServeOptions) defaults() {
 // the app when it returns, whatever happens. The caller has built the app
 // with its locks (klog.lock and tmp/<pid>/) and bound the listener.
 //
-// Start: sweep the work folders of gone processes (9.2), settle the jobs a
-// dead server left running (8.1), start the job worker, the scheduler and
-// the deferred removals, then HTTP. Stop, in 8.3's order: HTTP (no new
+// Start: sweep the work folders of gone processes (9.2), reset the demo in
+// demo mode (15), settle the jobs a dead server left running (8.1), start the
+// job worker, the scheduler and the deferred removals, then HTTP. Stop, in 8.3's order: HTTP (no new
 // connections, Grace for running requests, then their connections and
 // contexts cut and Cut more), then the scheduler and the worker together
 // (the running task is cancelled; the running job is stopped and queued
@@ -105,6 +106,15 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	step("sweep")
 	a.sweep()
 
+	if a.Demo.On() {
+		// The demo server's deploy restarts Klog, which stands for the reset
+		// its deploy script runs. A failed one serves the maintenance page.
+		step("reset")
+		if err := a.ResetDemo(ctx, ResetOptions{Automatic: true}); err != nil && ctx.Err() == nil {
+			a.Logger.LogAttrs(bg, slog.LevelError, err.Error(), slog.String("task", "demo reset"), slog.Any("err", err))
+		}
+	}
+
 	step("recover")
 	requeued, failed, err := jobs.Recover(bg, a.Store, a.Clock.Now(), a.JobHandlers)
 	if requeued+failed > 0 {
@@ -118,9 +128,11 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	workerCtx, stopWorker := context.WithCancel(bg)
 	defer stopWorker()
 	workerDone := make(chan struct{})
+	// Set before the scheduler starts, whose reset pauses it.
+	a.worker = a.Worker()
 	go func() {
 		defer close(workerDone)
-		a.Worker().Run(workerCtx)
+		a.worker.Run(workerCtx)
 	}()
 	step("scheduler")
 	schedulerCtx, stopScheduler := context.WithCancel(bg)

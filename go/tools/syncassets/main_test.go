@@ -10,7 +10,7 @@ import (
 	"github.com/diegovogel/klog/tools/internal/phptests"
 )
 
-// TestAssets_SameAsPHP fails when a copy in internal/web differs from its
+// TestAssets_SameAsPHP fails when a copy in the Go tree differs from its
 // PHP source, is missing, or has no source any more (architecture 3.5): run
 // `go run ./tools/syncassets` from go/.
 func TestAssets_SameAsPHP(t *testing.T) {
@@ -49,6 +49,7 @@ func TestSync_CopiesRemovesStaleAndSkipsLinksAndDotfiles(t *testing.T) {
 	write("resources/css/.hidden.css", "h")
 	write("resources/css/.dir/y.css", "h")
 	write("resources/js/app.js", "c")
+	write("database/seeders/demo-assets/a.jpg", "j")
 	write("outside.css", "secret")
 	if err := os.Symlink(filepath.Join(repo, "outside.css"), filepath.Join(repo, "resources", "css", "link.css")); err != nil {
 		t.Fatal(err)

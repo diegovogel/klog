@@ -241,9 +241,12 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   refuses unknown `KLOG_*` names, and any non-`KLOG_*` name in its env file. `klog config check` prints the values it would use, secrets redacted.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
-- The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies.
-  Edit `resources/css`, `resources/js` or `public/`, then run `go run ./tools/syncassets` in `go/`
-  (`-check` only reports); `TestAssets_SameAsPHP` fails until the copies match.
+- The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies,
+  as are the demo photos (`go/internal/seed/demo-assets`). Edit `resources/css`, `resources/js`, `public/` or
+  `database/seeders/demo-assets`, then run `go run ./tools/syncassets` in `go/` (`-check` only reports);
+  `TestAssets_SameAsPHP` fails until the copies match.
+- A change to what `DemoSeeder.php` writes goes into `go/internal/seed` too (then regenerate `demo_seed.json`), and a
+  new table goes into the demo wipe (`store.DeleteAllMemories`, `store.DeleteAllRecords`).
 - `klog maintenance on|off` is the Go app's `artisan down|up`: it writes or removes `data/maintenance` and needs no
   running server.
 - `klog memories delete [--before=DATE] [--force] [-n]` is the Go app's `artisan memory:delete`. Like artisan, it

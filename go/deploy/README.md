@@ -45,6 +45,20 @@ uploads, 03:30 expired remembered devices, 04:00 expired invites, 04:30 old sess
 jobs. A time that passes while the server is down is not made up, as with cron. In maintenance mode no task starts
 and no job is taken; one already running finishes.
 
+## Public demo (`KLOG_DEMO=true`)
+
+Never set this on a family's server: a reset deletes every memory, account and file.
+
+- `serve` resets the demo at every start, so the demo's deploy script only restarts the daemon. It also resets on
+  `KLOG_DEMO_RESET_CRON` (default every two hours).
+- A reset nobody typed (at start, on the cron) leaves alone a database that has users but not `KLOG_DEMO_EMAIL`,
+  and logs an error.
+- `klog --env-file=klog.env demo reset` wipes whatever the data folder holds, without asking. It runs only while the
+  server is stopped; beside a running one it says so and exits 0.
+- A reset that fails is mailed and leaves the maintenance page up, and the cron does not try again. Fix the cause,
+  then restart `serve`, or run `demo reset` with the server stopped.
+- Set no `KLOG_MAINTAINER_EMAIL`: a visitor is an administrator and can read the settings page.
+
 ## Error mail
 
 Whatever Klog logs at error it mails, once per message in 15 minutes, to the maintainer set on the settings page,
@@ -116,6 +130,12 @@ browser or converter at a time, and a page that does not fit fails that capture.
 transaction, which holds the database's write lock, so page requests wait until it ends, and answer 500 if that
 takes more than 5 s. A family-sized archive rebuilds in under a second. For a very large one (tens of thousands of
 memories), run `klog --env-file=klog.env maintenance on` first and the same with `off` after.
+
+## Test data
+
+`klog seed` fills a development database with 400 days of memories and an administrator whose password anyone can
+read in this repository, so never run it on a server others can reach. It shows the database it is about to write
+and asks first (`--force` skips the question).
 
 ## Backups
 

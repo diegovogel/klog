@@ -131,6 +131,7 @@ func newWebServer(a *app.App) (*web.Server, error) {
 		Shots:     a.Screenshots(),
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
+		Gate:      a.Gate,
 		Templates: templates.FS,
 		Assets:    assets.FS,
 		Public:    public.FS,

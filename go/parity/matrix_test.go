@@ -32,9 +32,13 @@ import (
 //
 //	go test ./parity -run TestMatrix_TargetMatchesTable -update
 
-var updateMatrix = flag.Bool("update", false, "rewrite testdata/matrix.tsv from the PHP app (TestMatrix_TargetMatchesTable)")
+var updateMatrix = flag.Bool("update", false, "rewrite a matrix table of testdata from the PHP app")
 
-const matrixFile = "testdata/matrix.tsv"
+// The table of an instance as it is, and of a demo one (TestDemo_Matrix).
+const (
+	matrixFile     = "testdata/matrix.tsv"
+	demoMatrixFile = "testdata/matrix-demo.tsv"
+)
 
 // matrixStates are the session states a request is sent in:
 //
@@ -199,9 +203,9 @@ func undash(s string) string {
 	return s
 }
 
-func readMatrix(t *testing.T) []matrixLine {
+func readMatrix(t *testing.T, file string) []matrixLine {
 	t.Helper()
-	f, err := os.Open(matrixFile)
+	f, err := os.Open(file)
 	if err != nil {
 		t.Fatalf("%v (generate it with -update on the PHP target)", err)
 	}
@@ -215,12 +219,12 @@ func readMatrix(t *testing.T) []matrixLine {
 		}
 		cols := strings.Split(text, "\t")
 		if len(cols) != 7 {
-			t.Fatalf("%s:%d: want 7 columns, got %d", matrixFile, n, len(cols))
+			t.Fatalf("%s:%d: want 7 columns, got %d", file, n, len(cols))
 		}
 		phase, err1 := strconv.Atoi(cols[3])
 		status, err2 := strconv.Atoi(cols[4])
 		if err1 != nil || err2 != nil {
-			t.Fatalf("%s:%d: phase %q, status %q", matrixFile, n, cols[3], cols[4])
+			t.Fatalf("%s:%d: phase %q, status %q", file, n, cols[3], cols[4])
 		}
 		out = append(out, matrixLine{Route: cols[0], Path: cols[1], State: cols[2], Phase: phase, Status: status,
 			Location: undash(cols[5]), Cookies: undash(cols[6])})
@@ -231,11 +235,11 @@ func readMatrix(t *testing.T) []matrixLine {
 	return out
 }
 
-func writeMatrix(t *testing.T, lines []matrixLine) {
+func writeMatrix(t *testing.T, file string, lines []matrixLine) {
 	t.Helper()
 	var b strings.Builder
 	b.WriteString("# The route matrix as the PHP app answers it (architecture 2.9). Generated, never edited by hand:\n")
-	b.WriteString("#   go test ./parity -run TestMatrix_TargetMatchesTable -update\n")
+	fmt.Fprintf(&b, "#   go test ./parity -run '^%s$' -update\n", t.Name())
 	b.WriteString("# A line whose phase is above parity/GO_PHASE reaches a handler a later phase ports: Go skips it.\n")
 	b.WriteString("# Cookies are by role (session, remember, device), each set or forget.\n")
 	b.WriteString("# route\tpath\tstate\tphase\tstatus\tlocation\tcookies\n")
@@ -243,7 +247,7 @@ func writeMatrix(t *testing.T, lines []matrixLine) {
 		b.WriteString(l.String())
 		b.WriteByte('\n')
 	}
-	if err := os.WriteFile(matrixFile, []byte(b.String()), 0o644); err != nil {
+	if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -351,6 +355,12 @@ func matrixRequest(t *testing.T, app *harness.Instance, r matrixRoute, state str
 func TestMatrix_TargetMatchesTable(t *testing.T) {
 	harness.GoFrom(t, 4)
 	t.Parallel()
+	matrixAgainst(t, matrixFile, false)
+}
+
+// matrixAgainst runs, or with -update writes, one table.
+func matrixAgainst(t *testing.T, file string, demo bool) {
+	t.Helper()
 	target, err := harness.Target()
 	if err != nil {
 		t.Fatal(err)
@@ -363,15 +373,15 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 		}
 		matrixRequirePHP85(t)
 	} else {
-		for _, l := range readMatrix(t) {
+		for _, l := range readMatrix(t, file) {
 			if _, dup := want[l.key()]; dup {
-				t.Fatalf("%s: %s is listed twice", matrixFile, l.key())
+				t.Fatalf("%s: %s is listed twice", file, l.key())
 			}
 			want[l.key()] = l
 		}
 		if len(want) != len(routes)*len(matrixStates) {
 			t.Errorf("%s has %d lines, the routes and states make %d: regenerate it with -update",
-				matrixFile, len(want), len(routes)*len(matrixStates))
+				file, len(want), len(routes)*len(matrixStates))
 		}
 	}
 	goPhase, err := harness.GoPhase()
@@ -386,7 +396,7 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 		for _, state := range matrixStates {
 			t.Run(state, func(t *testing.T) {
 				t.Parallel()
-				app := harness.New(t, harness.Options{Env: map[string]string{"QUEUE_CONNECTION": "database"}})
+				app := harness.New(t, harness.Options{Demo: demo, Env: map[string]string{"QUEUE_CONNECTION": "database"}})
 				// Go's screenshots install queues a browser check, and the
 				// instance has no browser: the failed check would be logged.
 				// A check already queued makes the route refuse, with the
@@ -400,7 +410,7 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 					w, listed := want[line.key()]
 					if !*updateMatrix {
 						if !listed {
-							t.Errorf("%s: no line in %s: regenerate it with -update", line.key(), matrixFile)
+							t.Errorf("%s: no line in %s: regenerate it with -update", line.key(), file)
 							continue
 						}
 						if w.Path != line.Path || w.Phase != line.Phase {
@@ -443,7 +453,7 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 				lines = append(lines, got[r.key()+" | "+state])
 			}
 		}
-		writeMatrix(t, lines)
+		writeMatrix(t, file, lines)
 	}
 }
 

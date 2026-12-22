@@ -251,6 +251,19 @@ var generators = []generator{
 		sources:  globs("routes/console.php", "config/klog.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "dragonmantank/cron-expression", "spatie/browsershot"},
 	},
+	// The golden of internal/seed.
+	{
+		file:   "demo_seed.json",
+		script: "demo_seed.php",
+		// The seeder and the photos it copies, the migrations and models its
+		// rows go through, the search index, the screenshot switch and the
+		// demo settings' defaults.
+		sources: globs("database/seeders/DemoSeeder.php", "database/seeders/demo-assets/*",
+			"database/migrations/*.php", "app/Models/*.php", "app/Enums/*.php", "app/Services/SearchIndexer.php",
+			"app/Observers/MemoryObserver.php", "app/Services/ScreenshotFeatureService.php", "config/klog.php",
+			"go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon"},
+	},
 	{
 		file:   "mail.json",
 		script: "mail.php",

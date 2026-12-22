@@ -249,8 +249,11 @@ Start a second instance in demo mode on an empty folder.
 6. Screenshots can't be enabled, and the content fetch does not run.
 7. The reset runs on its schedule, shows maintenance mode while running and restores the seeded state.
 8. The reset subcommand refuses to run outside demo mode.
-9. `klog seed` on an empty folder gives about 400 days of memories with mixed media and several authors, and the
-   feed, search and author filter all work on it.
+9. `klog seed` on an empty folder asks first, then gives 400 days of memories with mixed media and two authors,
+   and the feed, search and author filter all work on it. Its video and audio entries have no files, as PHP's
+   have none.
+10. Upload a video, and while it converts run the reset (restart the server). The restored demo has no leftover
+    file or job, and the reset does not wait for the conversion to finish.
 
 ## P. PWA and offline
 
