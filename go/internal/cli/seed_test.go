@@ -66,7 +66,7 @@ func TestSeed_ForceDoesNotAsk(t *testing.T) {
 
 func TestSeed_UsageErrors(t *testing.T) {
 	env, _ := testEnv(t)
-	for _, args := range [][]string{{"seed", "now"}, {"seed", "--yes"}, {"demo"}, {"demo", "wipe"}, {"demo", "reset", "--force"}} {
+	for _, args := range [][]string{{"seed", "now"}, {"seed", "--yes"}, {"demo"}, {"demo", "wipe"}, {"demo", "reset", "now"}} {
 		if code, _, errOut := run(t, env, args...); code != 2 || !strings.Contains(errOut, "usage:") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}

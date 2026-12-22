@@ -82,7 +82,7 @@ func TestDemoMode_DemoResetSafetyGuard_SkipsWhenAnotherResetAlreadyHoldsTheLock(
 	env, dir := testEnv(t, "KLOG_DEMO=true")
 	migrate(t, filepath.Join(dir, "klog.sqlite"))
 	db := openData(t, dir)
-	// A typed reset wipes a database without the demo account too.
+	// Not the demo's, so a typed reset asks first.
 	runSQL(t, db, `INSERT INTO users (name, email, password) VALUES ('visitor', 'visitor@example.test', 'p')`)
 
 	root, err := os.OpenRoot(dir)
@@ -106,18 +106,53 @@ func TestDemoMode_DemoResetSafetyGuard_SkipsWhenAnotherResetAlreadyHoldsTheLock(
 	}
 	release()
 
-	code, out, errOut = run(t, env, "demo", "reset")
-	if code != 0 {
+	code, out, errOut = runWith(t, env, "yes\n", "demo", "reset")
+	if code != 0 || !strings.Contains(out, "This may not be the demo's data: the database has an account the demo did not make") {
 		t.Fatalf("exit %d, out %q, err %q", code, out, errOut)
 	}
 	want := "Application is now in maintenance mode.\nClearing demo media…\nRebuilding database…\n" +
 		"Evicting stale sessions…\nSeeding demo content…\nRebuilding search index…\nApplication is now live.\n" +
 		"Demo reset complete.\n"
-	if out != want {
+	if !strings.HasSuffix(out, want) {
 		t.Errorf("out %q", out)
 	}
 	if got := column(t, db, emailsSQL); !slices.Equal(got, []string{"demo@example.com", "alex@example.com"}) {
 		t.Errorf("accounts %q", got)
+	}
+	// The demo's own data goes without a question.
+	if code, out, errOut = run(t, env, "demo", "reset"); code != 0 || out != want {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
+	}
+}
+
+// A family's folder with KLOG_DEMO=true set by mistake (D138).
+func TestDemoReset_AsksBeforeWipingWhatTheDemoDidNotMake(t *testing.T) {
+	env, dir := testEnv(t, "KLOG_DEMO=true")
+	migrate(t, filepath.Join(dir, "klog.sqlite"))
+	db := openData(t, dir)
+	runSQL(t, db, `INSERT INTO users (name, email, password) VALUES ('family', 'family@example.test', 'p')`)
+	photo := filepath.Join(dir, "media", "kept.jpg")
+	if err := os.MkdirAll(filepath.Dir(photo), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(photo, []byte("photo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, stdin := range []string{"", "\n", "no\n"} {
+		code, out, _ := runWith(t, env, stdin, "demo", "reset")
+		if code != 1 || !strings.Contains(out, "A reset deletes every memory, account and file in "+dir) || !strings.Contains(out, "Command cancelled.") {
+			t.Errorf("answer %q: exit %d, out %q", stdin, code, out)
+		}
+		_, err := os.Stat(photo)
+		if got := column(t, db, emailsSQL); !slices.Equal(got, []string{"family@example.test"}) || err != nil {
+			t.Fatalf("answer %q: accounts %q, file %v", stdin, got, err)
+		}
+	}
+	if code, out, errOut := runWith(t, env, "", "demo", "reset", "--force"); code != 0 || strings.Contains(out, "Are you sure") {
+		t.Errorf("--force: exit %d, out %q, err %q", code, out, errOut)
+	}
+	if got := column(t, db, emailsSQL); !slices.Equal(got, []string{"demo@example.com", "alex@example.com"}) {
+		t.Errorf("--force: accounts %q", got)
 	}
 }
 

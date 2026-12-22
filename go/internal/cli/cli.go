@@ -49,7 +49,7 @@ commands:
   memories delete [--before=DATE] [--force] [-n]  delete memories (and their media and clippings)
   search reindex                         rebuild the search index
   seed [--force]                         add test data, with an administrator whose password is published
-  demo reset                             wipe and re-seed the demo (KLOG_DEMO=true, server stopped)
+  demo reset [--force]                   wipe and re-seed the demo (KLOG_DEMO=true, server stopped)
   clippings fetch-content [--limit=10]   fetch text for web clippings (0: no limit)
   clippings screenshot [--limit=10] [--force]  screenshot web clippings (--force: replace screenshots)
   screenshots check                      check that Chromium can take screenshots`

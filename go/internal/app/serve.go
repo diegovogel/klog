@@ -115,6 +115,10 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 		}
 	}
 
+	if a.InMaintenance() {
+		a.Logger.Warn("Klog is starting in maintenance mode, and every page says so. End it with klog maintenance off")
+	}
+
 	step("recover")
 	requeued, failed, err := jobs.Recover(bg, a.Store, a.Clock.Now(), a.JobHandlers)
 	if requeued+failed > 0 {

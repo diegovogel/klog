@@ -54,8 +54,8 @@ Never set this on a family's server: a reset deletes every memory, account and f
 - A reset nobody typed (at start, on the cron) leaves the data folder alone and logs an error when it holds what
   the demo did not make: an account beyond its two, a deactivated one, no `KLOG_DEMO_EMAIL` account, or files under
   `media/` or `chunks/` beside a database with no account.
-- `klog --env-file=klog.env demo reset` wipes whatever the data folder holds, without asking. It runs only while the
-  server is stopped; beside a running one it says so and exits 0.
+- `klog --env-file=klog.env demo reset` wipes the data folder. When it holds what the demo did not make, the command
+  asks first (`--force`: never). It runs only while the server is stopped; beside a running one it says so and exits 0.
 - A reset that fails after it has put up the maintenance page leaves the page up, and the cron does not try again.
   Fix the cause, then restart `serve`, or run `demo reset` with the server stopped. It is logged at error as
   `demo reset aborted`. Watch the log for that: with no maintainer set, its mail goes to the demo account's address,

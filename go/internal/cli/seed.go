@@ -50,15 +50,21 @@ func seedData(ctx context.Context, a *app.App, stdio IO, force bool) error {
 	fmt.Fprintf(stdio.Out, "This adds test data, and an administrator with a published password, to %s (%d users, %d memories).\n",
 		a.Config.DatabasePath(), users, memories)
 	if !force {
-		out := &consoleWriter{w: stdio.Out, f: &consoleFormatter{env: stdio.Env}}
-		yes, err := newPrompter(ctx, stdio).confirm(out, "Are you sure you want to run this command?")
-		if err != nil {
+		if err := confirmed(ctx, stdio); err != nil {
 			return err
-		}
-		if !yes {
-			return printed("Command cancelled.")
 		}
 	}
 	fmt.Fprintln(stdio.Out, "Seeding database.")
 	return seed.Dev(ctx, a.Store, a.SeedDeps())
+}
+
+// confirmed asks artisan's ConfirmableTrait question. Any answer but yes, the
+// end of input included, ends the command.
+func confirmed(ctx context.Context, stdio IO) error {
+	out := &consoleWriter{w: stdio.Out, f: &consoleFormatter{env: stdio.Env}}
+	yes, err := newPrompter(ctx, stdio).confirm(out, "Are you sure you want to run this command?")
+	if err == nil && !yes {
+		err = printed("Command cancelled.")
+	}
+	return err
 }

@@ -351,8 +351,8 @@ func TestDemo_ResetGoesOnWhenTheMarkerTextCannotBeWritten(t *testing.T) {
 // The refusal of a family's folder in demo mode by mistake is mailed to one of
 // them: it must not lead with the command that deletes everything.
 func TestDemo_RefusalSaysWhatToCheckBeforeWiping(t *testing.T) {
-	for _, msg := range []string{demoResetSkipped, demoResetSkippedFiles} {
-		check, wipe := strings.Index(msg, "remove KLOG_DEMO=true"), strings.Index(msg, "klog demo reset")
+	for _, msg := range []string{demoResetSkipped(notDemoAccounts), demoResetSkipped(notDemoFiles)} {
+		check, wipe := strings.Index(msg, "remove KLOG_DEMO=true"), strings.Index(msg, "stop the server and run klog demo reset")
 		if !strings.Contains(msg, "nothing was changed") || check < 0 || wipe < check {
 			t.Errorf("%q", msg)
 		}
@@ -373,7 +373,7 @@ func TestDemo_AutomaticResetRefusesADatabaseWithoutTheDemoAccount(t *testing.T) 
 	if got := rowsOf(t, a.Store, accountsSQL); !slices.Equal(got, []string{"family@example.test"}) || !there() || a.InMaintenance() {
 		t.Errorf("accounts %q, file %v", got, there())
 	}
-	if n := strings.Count(log.String(), `"level":"ERROR","msg":"`+demoResetSkipped+`"`); n != 2 {
+	if n := strings.Count(log.String(), `"level":"ERROR","msg":"`+demoResetSkipped(notDemoAccounts)+`"`); n != 2 {
 		t.Errorf("%d skips logged, want the start's and the schedule's: %s", n, log.String())
 	}
 	// With the demo's own accounts the reset runs.
@@ -410,7 +410,7 @@ func TestDemo_AutomaticResetRefusesADemoThatWasUsedForSomethingElse(t *testing.T
 			if got := rowsOf(t, a.Store, accountsSQL); !slices.Equal(got, before) || !there() || a.InMaintenance() {
 				t.Errorf("accounts %q, file %v", got, there())
 			}
-			if !strings.Contains(log.String(), demoResetSkipped) {
+			if !strings.Contains(log.String(), demoResetSkipped(notDemoAccounts)) {
 				t.Errorf("log %s", log.String())
 			}
 		})
@@ -434,7 +434,7 @@ func TestDemo_AutomaticResetRefusesFilesWithoutAccounts(t *testing.T) {
 			if !there() || len(rowsOf(t, a.Store, accountsSQL)) != 0 {
 				t.Error("the reset ran")
 			}
-			if !strings.Contains(log.String(), demoResetSkippedFiles) {
+			if !strings.Contains(log.String(), demoResetSkipped(notDemoFiles)) {
 				t.Errorf("log %s", log.String())
 			}
 		})

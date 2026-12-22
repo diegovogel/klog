@@ -21,16 +21,19 @@ import (
 // harness allows it in an otherwise quiet log.
 const DemoResetMsg = "Demo reset complete"
 
-// An automatic reset refusing data the demo did not make (D138). PHP's
-// schedule and deploy script wipe it.
+// Why the data folder may not be the demo's (NotTheDemos).
 const (
-	demoResetSkipped = "Demo reset skipped, nothing was changed: the database has an account the demo did not make, " +
-		"a deactivated one or no demo account. If this is not a public demo, remove KLOG_DEMO=true and restart. " +
-		"On a demo server only, klog demo reset deletes everything and writes the demo again."
-	demoResetSkippedFiles = "Demo reset skipped, nothing was changed: the database has no accounts, but media/ or " +
-		"chunks/ holds files, which may be the only copies. If this is not a public demo, remove KLOG_DEMO=true and " +
-		"restart. On a demo server only, klog demo reset deletes them and writes the demo again."
+	notDemoAccounts = "the database has an account the demo did not make, a deactivated one or no demo account"
+	notDemoFiles    = "the database has no accounts, but media/ or chunks/ holds files, which may be the only copies"
 )
+
+// demoResetSkipped is the record of an automatic reset that left such a
+// folder alone (D138). PHP's schedule and deploy script wipe it.
+func demoResetSkipped(why string) string {
+	return "Demo reset skipped, nothing was changed: " + why + ". If this is not a public demo, remove KLOG_DEMO=true " +
+		"and restart. On a demo server only, stop the server and run klog demo reset, which deletes everything and " +
+		"writes the demo again."
+}
 
 // resetMarker is what a reset writes into the maintenance marker, which says
 // after one that did not finish that the files without accounts are its own.
@@ -97,12 +100,12 @@ func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 	}
 	email, password := a.Demo.LoginAccount()
 	if o.Automatic {
-		refusal, err := a.resetRefusal(ctx, email)
+		why, err := a.NotTheDemos(ctx)
 		if err != nil {
 			return err
 		}
-		if refusal != "" {
-			a.Logger.LogAttrs(ctx, slog.LevelError, refusal, slog.String("task", "demo reset"))
+		if why != "" {
+			a.Logger.LogAttrs(ctx, slog.LevelError, demoResetSkipped(why), slog.String("task", "demo reset"))
 			return nil
 		}
 	}
@@ -208,11 +211,13 @@ func (a *App) replaceDemo(ctx context.Context, d seed.Deps, email string, hashes
 	return "", nil
 }
 
-// resetRefusal is D138's condition: why a reset nobody typed leaves the data
-// folder alone, or "" when all of it can be the demo's. A visitor can neither
-// add an account nor deactivate one. Without accounts there may be no files
-// either, unless an unfinished reset left them.
-func (a *App) resetRefusal(ctx context.Context, email string) (string, error) {
+// NotTheDemos is why the data folder may hold more than the demo made, or ""
+// (D138): an automatic reset leaves such a folder alone, and a typed one asks
+// first. A visitor can neither add an account nor deactivate one. Without
+// accounts there may be no files either, unless an unfinished reset left
+// them.
+func (a *App) NotTheDemos(ctx context.Context) (why string, err error) {
+	email, _ := a.Demo.LoginAccount()
 	users, err := store.SettingsUsers(ctx, a.Store.Read())
 	if err != nil {
 		return "", err
@@ -225,17 +230,17 @@ func (a *App) resetRefusal(ctx context.Context, email string) (string, error) {
 		if err != nil || !files {
 			return "", err
 		}
-		return demoResetSkippedFiles, nil
+		return notDemoFiles, nil
 	}
 	demoAccount := false
 	for _, u := range users {
 		if u.DeactivatedAt.Valid || u.Email != email && u.Email != seed.CoParentEmail(email) {
-			return demoResetSkipped, nil
+			return notDemoAccounts, nil
 		}
 		demoAccount = demoAccount || u.Email == email
 	}
 	if !demoAccount {
-		return demoResetSkipped, nil
+		return notDemoAccounts, nil
 	}
 	return "", nil
 }

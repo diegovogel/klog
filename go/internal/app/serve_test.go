@@ -567,6 +567,20 @@ func TestServe_WorkerTakesNoJobInMaintenance(t *testing.T) {
 	}
 }
 
+// A marker left behind answers every page with a 503, so the log says why.
+func TestServe_SaysItStartsInMaintenanceMode(t *testing.T) {
+	for _, down := range []bool{true, false} {
+		a, log := serveApp(t)
+		if err := config.SetMaintenance(a.Data, down); err != nil {
+			t.Fatal(err)
+		}
+		startServing(t, a, ServeOptions{}).stop()
+		if got := strings.Contains(log.String(), "starting in maintenance mode"); got != down {
+			t.Errorf("maintenance %v: said so %v", down, got)
+		}
+	}
+}
+
 // The daily housekeeping also sweeps what a killed command left under tmp/.
 func TestServe_HousekeepingSweepsGoneProcessesFolders(t *testing.T) {
 	a, _ := serveApp(t)
