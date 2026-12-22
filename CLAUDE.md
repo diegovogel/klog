@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> **Keep this file current.** When making changes that affect the project's structure, conventions, data model, or tech stack, update this file to reflect those changes. If you notice any errors or outdated information in this file, fix it proactively.
+> **Keep this file current.** When making changes that affect the project's structure, conventions, data model, or tech stack, update this file to reflect those changes. If you notice any errors or outdated information in this file, fix it proactively. `AGENTS.md` is a copy of this file with its own title: make every edit in both.
 
 ## Project Overview
 
@@ -129,8 +129,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`; one over
   50 MiB is deleted and the attempt fails. The app works without it. Failed URLs are retried up to 14 times.
   `--force` recaptures all clippings, replacing existing screenshots; an old one is deleted only after the new one
-  is stored, and an error page (400 to 599) never replaces one. Before capture, `ScreenshotService` injects CSS and JS to dismiss cookie banners, consent dialogs,
-  and other overlays (three-phase: selector-based click → text-based button click → removal of large fixed overlays).
+  is stored, and an error page (400 to 599) never replaces one. Before capture, `ScreenshotService` injects CSS and
+  JS to dismiss cookie banners, consent dialogs, and other overlays (three-phase: selector-based click → text-based
+  button click → removal of large fixed overlays).
   Chromium reaches the page only through `resources/node/screenshot-proxy.cjs` (`ScreenshotProxy`, started per
   capture), a forward proxy that refuses the same non-public list. A pre-check of the URL is not enough: a public
   page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local
