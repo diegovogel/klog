@@ -22,9 +22,6 @@ type HTTPError struct {
 
 func (e *HTTPError) Error() string { return fmt.Sprintf("http %d: %s", e.Status, e.Message) }
 
-// ErrNotPorted is what the handlers of later phases answer: a 500.
-var ErrNotPorted = errors.New("web: this route is ported in a later phase")
-
 // ValidationError is a failed form: back with the errors and the request's
 // input as old input (without password fields), or 422 JSON when the
 // request expects JSON.

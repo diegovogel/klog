@@ -67,7 +67,8 @@ changed by then. Part of the [port plan](go-port.md).
 
 ## C. Two-factor authentication
 
-1. Enable email 2FA in settings. Recovery codes are shown once. Reloading the page does not show them again.
+1. Enable email 2FA in settings with the password. The recovery codes show on the next page, with no challenge
+   first, and reloading does not show them again.
 2. Log out and in. The challenge page appears and a code arrives by mail. The mail matches PHP's in subject, sender
    and body. **(both)**
 3. A wrong code is rejected. Five wrong codes lock the challenge for the same time as PHP.
@@ -77,8 +78,9 @@ changed by then. Part of the [port plan](go-port.md).
 6. Tick "remember this device", verify, log out and in. No challenge. In a second browser, the challenge appears.
 7. Use a recovery code. It works once, the unused count in settings drops by one, and reuse fails.
 8. Regenerate recovery codes. Old ones stop working.
-9. Disable two-factor, then enable it with an authenticator app: the QR code scans in a real app, manual key entry
-   also works, a wrong confirmation code is rejected, and a correct one confirms.
+9. Disable two-factor, then enable it with an authenticator app. The password is asked first, and the setup page
+   stays open for ten minutes after it. The QR code scans in a real app, manual key entry also works, a wrong
+   confirmation code is rejected, and a correct one confirms and shows the recovery codes.
 10. Log in with a code from the app. A code from the previous 30-second window behaves as PHP does.
 11. Disable 2FA with the password. A wrong password refuses.
 12. As admin, change "Two-factor remember duration". A device remembered before the change keeps its expiry; one
@@ -211,7 +213,8 @@ Run each query on both apps and compare the result lists and their order. **(bot
 
 1. Set a maintainer email. Invalid input is refused. Clearing it falls back as described in M.
 2. Screenshot status, the enable switch and the Chromium check behave as the plan's planned difference 2
-   describes, and every state has clear text.
+   describes, and every state has clear text. Review the section itself (badges, warning, failed and stuck reports,
+   the page reloading when a check ends): its design and texts are new and need a yes before cutover.
 3. Two admins change settings at the same moment in two browsers. Neither sees an error page.
 
 ## M. Error mail

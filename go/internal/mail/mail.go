@@ -53,16 +53,71 @@ func clean(s string) string { return crlf.Replace(s) }
 
 var crlf = strings.NewReplacer("\r", "", "\n", "")
 
-// parse checks an address with net/mail.ParseAddress and returns it cleaned,
-// with its display name cleaned too. The address must be a bare addr-spec:
-// "Name <a@b>" in the Email field is refused.
+// parse checks an address and returns it cleaned, with its display name
+// cleaned too. The address must be a bare addr-spec, "Name <a@b>" in the
+// Email field is refused, and it is sent as typed, a quoted local part
+// included, as Symfony does (D113 names what PHP sends and this refuses).
 func (a Address) parse() (netmail.Address, error) {
 	email := clean(a.Email)
-	p, err := netmail.ParseAddress(email)
-	if err != nil || p.Address != email {
+	if !bareAddress(email) && !quotedAddress(email) {
 		return netmail.Address{}, fmt.Errorf("%w %q", ErrAddress, email)
 	}
 	return netmail.Address{Name: clean(a.Name), Address: email}, nil
+}
+
+// bareAddress reports whether net/mail reads s as exactly that address.
+func bareAddress(s string) bool {
+	p, err := netmail.ParseAddress(s)
+	return err == nil && p.Address == s
+}
+
+// quotedAddress reports whether s is a quoted string, "@" and a domain.
+// net/mail takes the quotes off such an address, so it never reads back as
+// typed. Inside the quotes: no control character, and a quote or backslash
+// only after a backslash.
+func quotedAddress(s string) bool {
+	at := strings.LastIndexByte(s, '@')
+	if at < 2 || s[0] != '"' || s[at-1] != '"' || !bareAddress("x"+s[at:]) {
+		return false
+	}
+	escaped := false
+	for _, c := range []byte(s[1 : at-1]) {
+		switch {
+		case c < ' ' || c == 0x7f:
+			return false
+		case escaped:
+			escaped = false
+		case c == '"':
+			return false
+		case c == '\\':
+			escaped = true
+		}
+	}
+	return !escaped
+}
+
+// unicodeMailbox reports whether the local part of an address needs the
+// SMTPUTF8 extension (Symfony's Address::hasUnicodeLocalpart).
+func unicodeMailbox(email string) bool {
+	at := strings.LastIndexByte(email, '@')
+	for i := 0; i < at; i++ {
+		if email[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
+// headerAddress is a mailbox as a header line writes it. String() would
+// quote an already quoted local part again, so that one goes between the
+// brackets as it is.
+func headerAddress(a netmail.Address) string {
+	if !strings.HasPrefix(a.Address, `"`) {
+		return a.String()
+	}
+	const stand = "a@b"
+	named := netmail.Address{Name: a.Name, Address: stand}
+	return strings.TrimSuffix(named.String(), "<"+stand+">") + "<" + a.Address + ">"
 }
 
 // headerValue folds RFC 2047 encoded words onto continuation lines, so a
@@ -101,14 +156,14 @@ func buildEnvelope(m Message, fallbackFrom Address, o headerOptions) (envelope, 
 		if from, err = fromAddr.parse(); err != nil {
 			return envelope{}, fmt.Errorf("mail: from: %w", err)
 		}
-		h = append(h, "From: "+headerValue(from.String()))
+		h = append(h, "From: "+headerValue(headerAddress(from)))
 	}
 	to, err := m.To.parse()
 	if err != nil {
 		return envelope{}, fmt.Errorf("mail: to: %w", err)
 	}
 	h = append(h,
-		"To: "+headerValue(to.String()),
+		"To: "+headerValue(headerAddress(to)),
 		"Subject: "+headerValue(mime.QEncoding.Encode("utf-8", clean(m.Subject))),
 	)
 	if !o.date.IsZero() {

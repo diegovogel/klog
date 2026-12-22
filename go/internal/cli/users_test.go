@@ -193,6 +193,27 @@ func TestUserCommands_UserChangeRole_ShouldBeANoOpWhenTheUserAlreadyHasTheReques
 	}
 }
 
+func TestSettingsHardening_DoesNotPrintADatabaseErrorAsARoleRefusal(t *testing.T) {
+	a := testkit.New(t)
+	u := a.CreateUser(t, "m@example.com", store.RoleMember)
+	err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(tx.Context(),
+			"CREATE TRIGGER refuse BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'secret detail'); END")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := userRun(t, a, "", "change-role", "m@example.com", "admin")
+	// A refusal goes to stdout as it is; an error names the command on stderr.
+	if code != 1 || out != "" || !strings.HasPrefix(errOut, "klog ") || !strings.Contains(errOut, "secret detail") {
+		t.Errorf("exit %d, out %q, err %q", code, out, errOut)
+	}
+	if a.User(t, u.ID).Role != store.RoleMember {
+		t.Error("the role changed")
+	}
+}
+
 // signInOnTheWeb logs u in with a password and returns that browser.
 func signInOnTheWeb(t *testing.T, a *testkit.App, email, pw string) *testkit.Client {
 	t.Helper()

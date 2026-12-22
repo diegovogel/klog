@@ -12,8 +12,8 @@ import (
 )
 
 // Ports of tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php.
-// The settings route that saves the value is phase 9, so the tests write
-// app_settings as saveRememberDays does.
+// The tests write app_settings as saveRememberDays does; the route that
+// calls it is tested in settings_app_test.go.
 
 // tfaSaveRememberDays is TwoFactorConfigService::saveRememberDays for a
 // value already inside 1 to 365.

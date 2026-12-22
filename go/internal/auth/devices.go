@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 
 	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/secret"
@@ -41,6 +42,16 @@ func (s *Service) RememberDays(ctx context.Context) int {
 		return s.o.DefaultRememberDays
 	}
 	return int(sanitize.PHPInt(v))
+}
+
+// SaveRememberDays is TwoFactorConfigService::saveRememberDays: days held
+// to 1 to 365, stored as a decimal string. Devices already remembered keep
+// their expiry.
+func (s *Service) SaveRememberDays(ctx context.Context, days int) error {
+	value := store.NewText(strconv.Itoa(min(max(days, 1), 365)))
+	return s.o.DB.Write(ctx, func(tx *store.Tx) error {
+		return store.SetSetting(tx.Context(), tx, rememberDaysSetting, value, s.o.Now())
+	})
 }
 
 // RememberDevice is TwoFactorService::generateRememberToken: a new device

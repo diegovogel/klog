@@ -43,6 +43,9 @@ func pageModels(s *web.Server) map[string][2]any {
 	out["memory-feed"] = [2]any{web.FeedPage{}, feedModel(page, "Title", "<strong>kept</strong>", "https://example.test/a")}
 	out["memories/create"] = [2]any{web.CreatePage{}, createModel(page, "Value")}
 	out["search"] = [2]any{web.SearchPage{}, searchModel(page, "Value")}
+	out["settings/index"] = [2]any{web.SettingsPage{}, settingsModel(page, "Value")}
+	out["settings/two-factor-authenticator-setup"] = [2]any{web.AuthenticatorSetupPage{}, web.AuthenticatorSetupPage{
+		Page: page, Secret: "SECRET", QR: web.QRView{Size: 29, Side: 240, Path: "M4 4h7v1h-7z"}}}
 	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503", "minimal"} {
 		out["errors/"+code] = [2]any{web.ErrorPage{}, web.ErrorPage{Code: 500, Title: "Title", Message: "message"}}
 	}
@@ -59,7 +62,8 @@ func TestTemplates_ParseAll(t *testing.T) {
 	}
 	models := pageModels(s)
 	err = fs.WalkDir(templates.FS, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".tmpl") || strings.HasPrefix(p, "components/") || strings.HasPrefix(p, "vendor/") {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".tmpl") || strings.HasPrefix(p, "components/") || strings.HasPrefix(p, "vendor/") ||
+			strings.HasPrefix(p, "settings/partials/") {
 			return err
 		}
 		name := strings.TrimSuffix(p, ".tmpl")
@@ -131,6 +135,30 @@ func searchModel(page web.Page, text string) web.SearchPage {
 	}
 }
 
+// settingsModel is a settings page with every section and field set to text,
+// the admin sections in every state that shows something.
+func settingsModel(page web.Page, text string) web.SettingsPage {
+	return web.SettingsPage{
+		Page:          page,
+		Account:       web.AccountView{Name: text, Email: text, Errors: page.Errors},
+		Password:      page.Errors,
+		LogoutOthers:  page.Errors,
+		TwoFactor:     web.TwoFactorView{Enabled: true, MethodLabel: text, CodesLeft: 2, CodesTotal: 8},
+		RecoveryCodes: []string{text, text},
+		AdminErrors:   []string{text},
+		Admin: &web.AdminView{
+			MaintainerValue: text, MaintainerFromEnv: true, RememberDays: text,
+			Screenshots: web.ScreenshotsView{Enabled: true, InProgress: true, Failed: true, Stuck: true, ShowWarning: true, Message: text},
+			Invite:      web.InviteView{Name: text, Email: text, SelectedRole: text, Errors: page.Errors},
+			Users: []web.UserRow{
+				{ID: 1, Name: text, Email: text, Role: "admin", Self: true},
+				{ID: 2, Name: text, Email: text, Role: "member", Invited: true},
+				{ID: 3, Name: text, Email: text, Role: "member", Deactivated: true},
+			},
+		},
+	}
+}
+
 // createModel is a create page that sets every field to text.
 func createModel(page web.Page, text string) web.CreatePage {
 	return web.CreatePage{
@@ -176,6 +204,13 @@ func TestTemplates_EscapeEveryField(t *testing.T) {
 		"components/layouts/assets": page,
 		"errors/fallback":           web.ErrorPage{Code: 400, Title: hostile, Message: hostile},
 	}
+	settings := settingsModel(page, hostile)
+	renders["settings/index"] = settings
+	disabled := settings
+	disabled.TwoFactor = web.TwoFactorView{}
+	renders["settings/partials/two-factor"] = disabled
+	renders["settings/two-factor-authenticator-setup"] = web.AuthenticatorSetupPage{
+		Page: page, Secret: hostile, QR: web.QRView{Size: 29, Side: 240, Path: hostile}}
 	feed := feedModel(page, hostile, hostile, hostile)
 	renders["memory-feed"] = feed
 	renders["components/memory-card"] = feed.Cards[0]
@@ -299,7 +334,8 @@ func TestViewModels_NoRawHTMLFields(t *testing.T) {
 		}
 	}
 	for _, v := range []any{web.Page{}, web.LoginPage{}, web.ChallengePage{}, web.AcceptInvitePage{}, web.OfflinePage{}, web.ErrorPage{}, web.HealthPage{},
-		web.FeedPage{}, web.CardView{}, web.ClippingView{}, web.MediaView{}, web.PaginationView{}, web.CreatePage{}, web.SearchPage{}} {
+		web.FeedPage{}, web.CardView{}, web.ClippingView{}, web.MediaView{}, web.PaginationView{}, web.CreatePage{}, web.SearchPage{},
+		web.SettingsPage{}, web.AuthenticatorSetupPage{}} {
 		ty := reflect.TypeOf(v)
 		walk(ty.Name(), ty)
 	}

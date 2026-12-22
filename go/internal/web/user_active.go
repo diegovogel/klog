@@ -20,14 +20,21 @@ func (s *Server) stepUserActive(w http.ResponseWriter, rq *Request) error {
 	if rq.User == nil || !auth.Stale(rq.Session, *rq.User) {
 		return nil
 	}
+	if err := s.kick(w, rq); err != nil {
+		return err
+	}
+	return errAnswered
+}
+
+// kick logs this device out and sends it to /login, as stepUserActive does
+// for a session it finds stale. A handler calls it for a session that a
+// revocation made stale after the step ran.
+func (s *Server) kick(w http.ResponseWriter, rq *Request) error {
 	if err := s.d.Sessions.Invalidate(rq.R.Context(), rq.Session); err != nil {
 		return err
 	}
 	rq.signOut()
 	flashError(rq, "email", auth.ErrFailed.Error())
 	s.forgetAuthCookies(w, rq)
-	if err := s.redirect(w, rq, "/login"); err != nil {
-		return err
-	}
-	return errAnswered
+	return s.redirect(w, rq, "/login")
 }

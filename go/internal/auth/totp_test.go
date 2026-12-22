@@ -11,9 +11,8 @@ import (
 	"time"
 )
 
-// The RFC vectors and google2fa's parameters (totp.json moves to phase 9
-// with the authenticator settings: google2fa is not installed on
-// production's PHP).
+// The RFC vectors and google2fa's parameters. There is no totp.json golden:
+// google2fa is not installed where the goldens are made.
 
 // totpRFCSecret is base32("12345678901234567890"), the RFC 6238 SHA-1 seed.
 const totpRFCSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
@@ -148,6 +147,11 @@ func TestTOTP_URI(t *testing.T) {
 	got = TOTPURI("My Klog é", "a@b.co", "JBSWY3DPEHPK3PXP")
 	want = "otpauth://totp/My%20Klog%20%C3%A9:a%40b.co?secret=JBSWY3DPEHPK3PXP&issuer=My%20Klog%20%C3%A9&algorithm=SHA1&digits=6&period=30"
 	if got != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+	// A non-ASCII email, and "+" in the issuer.
+	if got, want := TOTPURI("A+B", "é@b.co", "JBSWY3DPEHPK3PXP"),
+		"otpauth://totp/A%2BB:%C3%A9%40b.co?secret=JBSWY3DPEHPK3PXP&issuer=A%2BB&algorithm=SHA1&digits=6&period=30"; got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
 	}
 	u, err := url.Parse(got)

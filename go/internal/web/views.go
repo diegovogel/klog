@@ -12,8 +12,8 @@ import (
 	"unicode"
 )
 
-// Views holds the parsed templates (3.2): every partial (a file under
-// components/ or vendor/) in one base set, and each other file as a page
+// Views holds the parsed templates (3.2): every partial (see isPartial) in
+// one base set, and each other file as a page
 // parsed into its own clone of it, named by its path without ".tmpl".
 type Views struct {
 	base  *template.Template
@@ -52,10 +52,10 @@ func NewViews(fsys fs.FS, funcs template.FuncMap) (*Views, error) {
 }
 
 // isPartial reports whether a template is a partial: components/ (Blade
-// components and layouts) or vendor/ (package views a page includes, such
-// as the paginator's links()).
+// components and layouts), vendor/ (package views a page includes, such as
+// the paginator's links()) or settings/partials/ (@include views).
 func isPartial(p string) bool {
-	return strings.HasPrefix(p, "components/") || strings.HasPrefix(p, "vendor/")
+	return strings.HasPrefix(p, "components/") || strings.HasPrefix(p, "vendor/") || strings.HasPrefix(p, "settings/partials/")
 }
 
 func parseInto(fsys fs.FS, set *template.Template, p string) error {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // Route model bindings (architecture 2.1, Bind column; 2.2 step 8): one
@@ -17,7 +18,9 @@ import (
 // (a PHP string, so PDO::PARAM_STR). SQLite then compares it with the
 // INTEGER id column under numeric affinity, exactly as it does for PHP, so
 // a key such as "abc" matches nothing on both apps without a parse step
-// here that could disagree with SQLite's.
+// here that could disagree with SQLite's. The one exception is a NUL byte:
+// PHP's SQLite finds no id in such a key, but the one linked here (3.55)
+// reads only what comes before the NUL.
 
 const (
 	// SoftDeletes: a trashed memory is not bound (no withTrashed on the route).
@@ -31,6 +34,9 @@ FROM upload_sessions WHERE id = ? LIMIT 1`
 // MemoryByRouteKey binds {memory}.
 func MemoryByRouteKey(ctx context.Context, q Querier, key string) (Memory, bool, error) {
 	var m Memory
+	if hasNUL(key) {
+		return m, false, nil
+	}
 	err := q.QueryRowContext(ctx, memoryByRouteKeySQL, key).Scan(&m.ID, &m.Title, &m.Content, &m.CreatedAt,
 		&m.UpdatedAt, &m.DeletedAt, &m.MemoryDate, &m.UserID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -44,8 +50,13 @@ func MemoryByRouteKey(ctx context.Context, q Querier, key string) (Memory, bool,
 
 // UserByRouteKey binds {user}.
 func UserByRouteKey(ctx context.Context, q Querier, key string) (User, bool, error) {
+	if hasNUL(key) {
+		return User{}, false, nil
+	}
 	return scanUser(q.QueryRowContext(ctx, userByIDSQL, key), "user binding")
 }
+
+func hasNUL(key string) bool { return strings.IndexByte(key, 0) >= 0 }
 
 // uuidRE is Str::isUuid without a version.
 var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)

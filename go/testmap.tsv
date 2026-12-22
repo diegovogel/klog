@@ -7,7 +7,6 @@
 # code it tests (go-port.md, "Phases"): 3 foundation, 4 auth, 5 memories, 6 media, 7 search,
 # 8 web clippings, 9 settings and admin, 10 operations. A phase's PR replaces its pending rows;
 # the gate fails while a row is pending for a phase at or below parity/GO_PHASE.
-# The screenshot settings tests left pending under 8 wait for planned difference 2's design.
 # Rows moved from 4 to 9 drive the settings routes, built in phase 9.
 # Checked by: go run ./tools/testmap check (and TestTestmap_Complete in go test ./...).
 php_file	describe	it	kind	target	note
@@ -491,8 +490,8 @@ tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous
 tests/Feature/RedirectBackTest.php	redirect back	it goes to the session previous URL without a Referer	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheSessionPreviousURLWithoutAReferer	
 tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a same origin Referer or a previous URL	go	internal/web.TestRedirectBack_RedirectBack_GoesToTheRootWithoutASameOriginRefererOrAPreviousURL	
 tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	go	internal/web.TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly	
-tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_reports the failure and hides its message	pending		9
-tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal	pending		9
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_reports the failure and hides its message	go	internal/web.TestResendInviteFailure_ResendingAnInviteWhenTheMailFails_ShowsTheFixedTextReportsTheFailureAndHidesItsMessage	
+tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal	go	internal/web.TestResendInviteFailure_ResendingAnInviteWhenTheMailFails_StillShowsTheRefusal	
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_RefusesEveryNonPublicHostByTunnelOrPlainRequestAndReportsIt	
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_PassesRequestsToAnAddressTheListAllowsByTunnelOrPlainRequest	
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_TriesEveryAddressAHostResolvesToNotOnlyTheFirst	
@@ -588,35 +587,35 @@ tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a r
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated	
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowItAuthenticated	
 tests/Feature/SessionEpochTest.php	revocation	it increments the epoch in the same update that writes session_invalidated_at	go	internal/auth.TestSessionEpoch_Revocation_IncrementsTheEpochInTheSameUpdateThatWritesSessionInvalidatedAt	
-tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after a password change	pending		9
-tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after logging out other devices_and kills the others	pending		9
-tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	pending		9
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after a password change	go	internal/web.TestSessionEpoch_Revocation_KeepsTheActingSessionAliveAfterAPasswordChange	
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting session alive after logging out other devices_and kills the others	go	internal/web.TestSessionEpoch_Revocation_KeepsTheActingSessionAliveAfterLoggingOutOtherDevicesAndKillsTheOthers	
+tests/Feature/SessionEpochTest.php	revocation	it kills a session created in the same second as another session revokes	go	internal/web.TestSessionEpoch_Revocation_KillsASessionCreatedInTheSameSecondAsAnotherSessionRevokes	
 tests/Feature/SessionEpochTest.php	revocation	it kills every session of a deactivated user_even one created in the same second	go	internal/web.TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreatedInTheSameSecond	
-tests/Feature/SessionEpochTest.php	revocation	it keeps the acting device remember cookie working after a logged out device makes a request	pending		9
+tests/Feature/SessionEpochTest.php	revocation	it keeps the acting device remember cookie working after a logged out device makes a request	go	internal/web.TestSessionEpoch_Revocation_KeepsTheActingDeviceRememberCookieWorkingAfterALoggedOutDeviceMakesARequest	
 tests/Feature/SessionEpochTest.php	user reset password	it kills existing sessions_remember cookies and remembered devices	go	internal/cli.TestSessionEpoch_UserResetPassword_KillsExistingSessionsRememberCookiesAndRememberedDevices	
 tests/Feature/SessionEpochTest.php	user reset password	it voids a remember cookie issued before the reset	go	internal/cli.TestSessionEpoch_UserResetPassword_VoidsARememberCookieIssuedBeforeTheReset	
-tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	account update	it rejects email already in use	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	password update	it changes password with correct current password	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects wrong current password	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects mismatched confirmation	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	log out other devices	it requires current password	pending		9
-tests/Feature/Settings/AccountSettingsTest.php	log out other devices	it clears remembered devices on success	pending		9
-tests/Feature/Settings/AppSettingsTest.php	admin gating	it forbids non admin members	pending		9
-tests/Feature/Settings/AppSettingsTest.php	maintainer email	it saves the maintainer email and prefers it over the env value	pending		9
-tests/Feature/Settings/AppSettingsTest.php	maintainer email	it falls back to env when stored value is blank	pending		9
-tests/Feature/Settings/AppSettingsTest.php	maintainer email	it rejects invalid email	pending		9
-tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it saves a new value and uses it for new remembered devices	pending		9
-tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it does not retroactively change existing remembered devices	pending		9
-tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it rejects out of range values	pending		9
+tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name without password when email is unchanged	go	internal/web.TestAccountSettings_AccountUpdate_UpdatesNameWithoutPasswordWhenEmailIsUnchanged	
+tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	go	internal/web.TestAccountSettings_AccountUpdate_RequiresCurrentPasswordToChangeEmail	
+tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	go	internal/web.TestAccountSettings_AccountUpdate_UpdatesEmailWithCorrectCurrentPassword	
+tests/Feature/Settings/AccountSettingsTest.php	account update	it rejects email already in use	go	internal/web.TestAccountSettings_AccountUpdate_RejectsEmailAlreadyInUse	
+tests/Feature/Settings/AccountSettingsTest.php	password update	it changes password with correct current password	go	internal/web.TestAccountSettings_PasswordUpdate_ChangesPasswordWithCorrectCurrentPassword	
+tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects wrong current password	go	internal/web.TestAccountSettings_PasswordUpdate_RejectsWrongCurrentPassword	
+tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects mismatched confirmation	go	internal/web.TestAccountSettings_PasswordUpdate_RejectsMismatchedConfirmation	
+tests/Feature/Settings/AccountSettingsTest.php	log out other devices	it requires current password	go	internal/web.TestAccountSettings_LogOutOtherDevices_RequiresCurrentPassword	
+tests/Feature/Settings/AccountSettingsTest.php	log out other devices	it clears remembered devices on success	go	internal/web.TestAccountSettings_LogOutOtherDevices_ClearsRememberedDevicesOnSuccess	
+tests/Feature/Settings/AppSettingsTest.php	admin gating	it forbids non admin members	go	internal/web.TestAppSettings_AdminGating_ForbidsNonAdminMembers	
+tests/Feature/Settings/AppSettingsTest.php	maintainer email	it saves the maintainer email and prefers it over the env value	go	internal/web.TestAppSettings_MaintainerEmail_SavesTheMaintainerEmailAndPrefersItOverTheEnvValue	
+tests/Feature/Settings/AppSettingsTest.php	maintainer email	it falls back to env when stored value is blank	go	internal/web.TestAppSettings_MaintainerEmail_FallsBackToEnvWhenStoredValueIsBlank	
+tests/Feature/Settings/AppSettingsTest.php	maintainer email	it rejects invalid email	go	internal/web.TestAppSettings_MaintainerEmail_RejectsInvalidEmail	
+tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it saves a new value and uses it for new remembered devices	go	internal/web.TestAppSettings_TwoFactorExpiration_SavesANewValueAndUsesItForNewRememberedDevices	
+tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it does not retroactively change existing remembered devices	go	internal/web.TestAppSettings_TwoFactorExpiration_DoesNotRetroactivelyChangeExistingRememberedDevices	
+tests/Feature/Settings/AppSettingsTest.php	two factor expiration	it rejects out of range values	go	internal/web.TestAppSettings_TwoFactorExpiration_RejectsOutOfRangeValues	
 tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php		it cycles the remember_token on deactivate_killing legacy remember me cookies	go	internal/auth.TestDeactivateCyclesRememberToken_CyclesTheRememberTokenOnDeactivateKillingLegacyRememberMeCookies	
 tests/Feature/Settings/DeactivationEnforcementTest.php		it logs out an already authenticated user once they are deactivated	go	internal/web.TestDeactivationEnforcement_LogsOutAnAlreadyAuthenticatedUserOnceTheyAreDeactivated	
 tests/Feature/Settings/DeactivationEnforcementTest.php		it rejects accepting an invite when the underlying user has been deactivated	go	internal/web.TestDeactivationEnforcement_RejectsAcceptingAnInviteWhenTheUnderlyingUserHasBeenDeactivated	
 tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessions for the deactivated user when using the database session driver	go	internal/auth.TestDeactivationEnforcement_ClearsDatabaseSessionsForTheDeactivatedUserWhenUsingTheDatabaseSessionDriver	
-tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	pending		9
-tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the account form errors into the invite form	pending		9
+tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	go	internal/web.TestFormErrorIsolation_DoesNotLeakTheInviteFormErrorsIntoTheAccountForm	
+tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the account form errors into the invite form	go	internal/web.TestFormErrorIsolation_DoesNotLeakTheAccountFormErrorsIntoTheInviteForm	
 tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it does not overwrite a mid flight admin disable when install completes	dropped		planned difference 2
 tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it a fresh install still ends up effectively enabled via isEnabled_ default	go	internal/clippings.TestInstallPreservesAdminFlag_AFreshInstallStillEndsUpEffectivelyEnabledViaIsEnabledDefault	
 tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when both packages were already installed before the run	dropped		planned difference 2
@@ -628,29 +627,29 @@ tests/Feature/Settings/InstallRollbackTest.php		it skips installing when auto en
 tests/Feature/Settings/InstallRollbackTest.php		it still installs when auto enable is set and the feature is still enabled	dropped		planned difference 2
 tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it rejects a second concurrent accept of the same invite token	go	internal/auth.TestInviteAcceptIsAtomic_RejectsASecondConcurrentAcceptOfTheSameInviteToken	
 tests/Feature/Settings/InviteAcceptIsAtomicTest.php		it returns 404 from the controller when an invite has been consumed	go	internal/web.TestInviteAcceptIsAtomic_Returns404FromTheControllerWhenAnInviteHasBeenConsumed	
-tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preselects the member role on a fresh invite form	pending		9
-tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preserves the submitted role on validation failure	pending		9
-tests/Feature/Settings/InviteHandlesMailFailureTest.php		it redirects with an error when the invite service throws_e g_mail outage 	pending		9
-tests/Feature/Settings/InviteResendBlockingTest.php		it blocks resending an invite when the user has been deactivated	pending		9
+tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preselects the member role on a fresh invite form	go	internal/web.TestInviteFormDefaultRole_PreselectsTheMemberRoleOnAFreshInviteForm	
+tests/Feature/Settings/InviteFormDefaultRoleTest.php		it preserves the submitted role on validation failure	go	internal/web.TestInviteFormDefaultRole_PreservesTheSubmittedRoleOnValidationFailure	
+tests/Feature/Settings/InviteHandlesMailFailureTest.php		it redirects with an error when the invite service throws_e g_mail outage 	go	internal/web.TestInviteHandlesMailFailure_RedirectsWithAnErrorWhenTheInviteServiceThrowsEGMailOutage	
+tests/Feature/Settings/InviteResendBlockingTest.php		it blocks resending an invite when the user has been deactivated	go	internal/web.TestInviteResendBlocking_BlocksResendingAnInviteWhenTheUserHasBeenDeactivated	
 tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it keeps the old invite alive when mail send fails during resend	go	internal/auth.TestInviteResendKeepsOldOnFailure_KeepsTheOldInviteAliveWhenMailSendFailsDuringResend	
 tests/Feature/Settings/InviteResendKeepsOldOnFailureTest.php		it replaces the invite when mail send succeeds	go	internal/auth.TestInviteResendKeepsOldOnFailure_ReplacesTheInviteWhenMailSendSucceeds	
 tests/Feature/Settings/InviteResendRequiresInviteTest.php		it refuses to resend an invite for a user who never had one	go	internal/auth.TestInviteResendRequiresInvite_RefusesToResendAnInviteForAUserWhoNeverHadOne	
-tests/Feature/Settings/InviteResendRequiresInviteTest.php		it the route also rejects resend for an uninvited user	pending		9
+tests/Feature/Settings/InviteResendRequiresInviteTest.php		it the route also rejects resend for an uninvited user	go	internal/web.TestInviteResendRequiresInvite_TheRouteAlsoRejectsResendForAnUninvitedUser	
 tests/Feature/Settings/InviteResendRequiresInviteTest.php		it still resends successfully when the user does have a pending invite	go	internal/auth.TestInviteResendRequiresInvite_StillResendsSuccessfullyWhenTheUserDoesHaveAPendingInvite	
-tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php		it invalidates other browser sessions while keeping the current one alive	pending		9
-tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it preserves the current trusted device when logging out other devices	pending		9
-tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it still clears all devices when no current trusted device cookie is present	pending		9
-tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it bumps session_invalidated_at_cycles remember_token_and clears remembered devices on password change	pending		9
-tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it keeps the actor session alive after password change	pending		9
-tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it kicks other sessions out after password change	pending		9
-tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it allows demoting a deactivated admin even when only one active admin remains	pending		9
-tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks demoting the last active admin	pending		9
+tests/Feature/Settings/LogOutOtherDevicesInvalidatesOtherSessionsTest.php		it invalidates other browser sessions while keeping the current one alive	go	internal/web.TestLogOutOtherDevicesInvalidatesOtherSessions_InvalidatesOtherBrowserSessionsWhileKeepingTheCurrentOneAlive	
+tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it preserves the current trusted device when logging out other devices	go	internal/web.TestLogOutOtherDevicesPreservesCurrent_PreservesTheCurrentTrustedDeviceWhenLoggingOutOtherDevices	
+tests/Feature/Settings/LogOutOtherDevicesPreservesCurrentTest.php		it still clears all devices when no current trusted device cookie is present	go	internal/web.TestLogOutOtherDevicesPreservesCurrent_StillClearsAllDevicesWhenNoCurrentTrustedDeviceCookieIsPresent	
+tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it bumps session_invalidated_at_cycles remember_token_and clears remembered devices on password change	go	internal/web.TestPasswordChangeRevokesOtherSessions_BumpsSessionInvalidatedAtCyclesRememberTokenAndClearsRememberedDevicesOnPasswordChange	
+tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it keeps the actor session alive after password change	go	internal/web.TestPasswordChangeRevokesOtherSessions_KeepsTheActorSessionAliveAfterPasswordChange	
+tests/Feature/Settings/PasswordChangeRevokesOtherSessionsTest.php		it kicks other sessions out after password change	go	internal/web.TestPasswordChangeRevokesOtherSessions_KicksOtherSessionsOutAfterPasswordChange	
+tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it allows demoting a deactivated admin even when only one active admin remains	go	internal/web.TestRoleChangeOnDeactivatedAdmin_AllowsDemotingADeactivatedAdminEvenWhenOnlyOneActiveAdminRemains	
+tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks demoting the last active admin	go	internal/web.TestRoleChangeOnDeactivatedAdmin_StillBlocksDemotingTheLastActiveAdmin	
 tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	go	internal/web.TestSameSecondLoginAfterInvalidation_DoesNotKickAFreshLoginThatLandsInTheSameSecondAsAPriorInvalidation	
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		9
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	go	internal/web.TestScreenshotConcurrency_RefusesToEnqueueASecondInstallWhileOneIsAlreadyInProgress	
 tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	dropped		planned difference 2
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		9
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	go	internal/web.TestScreenshotConcurrency_AllowsANewInstallOnceThePriorOperationFinishes	
 tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as not installed when puppeteer node module is missing	dropped		planned difference 2
 tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as installed only when both Browsershot and puppeteer are present	dropped		planned difference 2
 tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one finished successfully	go	internal/clippings.TestScreenshotReserveAfterCompletion_LetsANewOperationStartAfterThePreviousOneFinishedSuccessfully	
@@ -660,14 +659,14 @@ tests/Feature/Settings/ScreenshotReserveAtomicityTest.php		it exclusively reserv
 tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled	go	internal/app.TestScreenshotScheduleGuard_SkipsTheDailyClippingsScreenshotRunWhenTheToolchainIsNotInstalledEvenIfEnabled	
 tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it runs the daily clippings screenshot when both enabled and installed	go	internal/app.TestScreenshotScheduleGuard_RunsTheDailyClippingsScreenshotWhenBothEnabledAndInstalled	
 tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot when disabled_regardless of install state	go	internal/app.TestScreenshotScheduleGuard_SkipsTheDailyClippingsScreenshotWhenDisabledRegardlessOfInstallState	
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	pending		9
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	pending		9
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	pending		9
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	pending		9
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	go	internal/web.TestScreenshotSettings_FlagToggle_TogglesTheScreenshotsEnabledFlag	
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	go	internal/web.TestScreenshotSettings_FlagToggle_ForbidsNonAdmins	
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	go	internal/web.TestScreenshotSettings_FlagToggle_AutoInstallsTheToolchainWhenEnablingOnASystemWithoutIt	
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	go	internal/web.TestScreenshotSettings_FlagToggle_DoesNotAutoInstallWhenTheToolchainIsAlreadyInstalled	
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	go	internal/web.TestScreenshotSettings_FlagToggle_DoesNotAutoInstallWhenDisabling	
 tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install on the sync queue driver to avoid blocking the request	dropped		planned difference 2
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	pending		9
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	go	internal/web.TestScreenshotSettings_FlagToggle_SkipsAutoInstallWhenAnotherOperationIsAlreadyInProgress	
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	go	internal/web.TestScreenshotSettings_InstallUninstallDispatch_QueuesAnInstallJobAndMarksStatus	
 tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	dropped		planned difference 2
 tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	go	internal/web.TestScreenshotSettings_InstallUninstallDispatch_ExposesStatusAsJSON	
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenThePriorReservationIsStuckInQueuedState	
@@ -677,47 +676,47 @@ tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via statu
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when running past the worker timeout	go	internal/clippings.TestScreenshotStuckQueued_ReportsStuckViaStatusWhenRunningPastTheWorkerTimeout	
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state through the status JSON endpoint	go	internal/web.TestScreenshotStuckQueued_ExposesStuckStateThroughTheStatusJSONEndpoint	
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	go	internal/clippings.TestScreenshotStuckQueued_LogsAWarningOncePerStuckEventIgnoringRepeatStatusPolls	
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		9
-tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		9
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	go	internal/web.TestScreenshotStuckQueued_RendersTheStuckAlertOnTheSettingsPageWhenAnOperationIsStuck	
+tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	go	internal/web.TestScreenshotsErrorRendering_RendersAScreenshotsErrorOnTheSettingsPageWhenReservationIsRejected	
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session whose timestamp predates session_invalidated_at_even after reactivation	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	dropped		auth.created_at fallback, D40 and architecture 14
-tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	pending		9
-tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows the last admin demotion error	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password before showing or confirming a secret	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it stays open for ten minutes after the password	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password again once confirmed	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after enabling email codes	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after confirming an authenticator	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows a password change	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows logging out other devices	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows the password step of authenticator setup	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows regenerating the recovery codes	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows turning on two factor	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php		it answers an array where a password belongs with a validation message	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php		it renders the settings page when old input is an array	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php		it reports a failed role change or deactivation and shows a fixed text	pending		9
+tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	go	internal/web.TestSettingsErrorRendering_ShowsAdminUserManagementErrorsOnTheSettingsPage	
+tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows the last admin demotion error	go	internal/web.TestSettingsErrorRendering_ShowsTheLastAdminDemotionError	
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password before showing or confirming a secret	go	internal/web.TestSettingsHardening_AuthenticatorSetup_AsksForThePasswordBeforeShowingOrConfirmingASecret	
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it stays open for ten minutes after the password	go	internal/web.TestSettingsHardening_AuthenticatorSetup_StaysOpenForTenMinutesAfterThePassword	
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password again once confirmed	go	internal/web.TestSettingsHardening_AuthenticatorSetup_AsksForThePasswordAgainOnceConfirmed	
+tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after enabling email codes	go	internal/web.TestSettingsHardening_TurningOnTwoFactor_ShowsTheRecoveryCodesAfterEnablingEmailCodes	
+tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after confirming an authenticator	go	internal/web.TestSettingsHardening_TurningOnTwoFactor_ShowsTheRecoveryCodesAfterConfirmingAnAuthenticator	
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows a password change	go	internal/web.TestSettingsHardening_ANewSessionId_FollowsAPasswordChange	
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows logging out other devices	go	internal/web.TestSettingsHardening_ANewSessionId_FollowsLoggingOutOtherDevices	
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows the password step of authenticator setup	go	internal/web.TestSettingsHardening_ANewSessionId_FollowsThePasswordStepOfAuthenticatorSetup	
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows regenerating the recovery codes	go	internal/web.TestSettingsHardening_ANewSessionId_FollowsRegeneratingTheRecoveryCodes	
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows turning on two factor	go	internal/web.TestSettingsHardening_ANewSessionId_FollowsTurningOnTwoFactor	
+tests/Feature/Settings/SettingsHardeningTest.php		it answers an array where a password belongs with a validation message	go	internal/web.TestSettingsHardening_AnswersAnArrayWhereAPasswordBelongsWithAValidationMessage	
+tests/Feature/Settings/SettingsHardeningTest.php		it renders the settings page when old input is an array	go	internal/web.TestSettingsHardening_RendersTheSettingsPageWhenOldInputIsAnArray	
+tests/Feature/Settings/SettingsHardeningTest.php		it reports a failed role change or deactivation and shows a fixed text	go	internal/web.TestSettingsHardening_ReportsAFailedRoleChangeOrDeactivationAndShowsAFixedText	
 tests/Feature/Settings/SettingsHardeningTest.php		it ends a pending invite when the password is reset by hand	go	internal/cli.TestSettingsHardening_EndsAPendingInviteWhenThePasswordIsResetByHand	
-tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the invite was accepted after the user was loaded	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the user was deactivated after being loaded	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php		it does not send error mail to a discovered address that no longer has a user	pending		9
-tests/Feature/Settings/SettingsHardeningTest.php		it does not print a database error as a role refusal	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the invite was accepted after the user was loaded	go	internal/web.TestSettingsHardening_RefusesAResendWhenTheInviteWasAcceptedAfterTheUserWasLoaded	
+tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the user was deactivated after being loaded	go	internal/web.TestSettingsHardening_RefusesAResendWhenTheUserWasDeactivatedAfterBeingLoaded	
+tests/Feature/Settings/SettingsHardeningTest.php		it does not send error mail to a discovered address that no longer has a user	go	internal/web.TestSettingsHardening_DoesNotSendErrorMailToADiscoveredAddressThatNoLongerHasAUser	
+tests/Feature/Settings/SettingsHardeningTest.php		it does not print a database error as a role refusal	go	internal/cli.TestSettingsHardening_DoesNotPrintADatabaseErrorAsARoleRefusal	
 tests/Feature/Settings/SettingsHardeningTest.php		it keeps the recovery code form when the code cannot be mailed	go	internal/web.TestSettingsHardening_KeepsTheRecoveryCodeFormWhenTheCodeCannotBeMailed	
 tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it uses the admin configured remember duration for the cookie and DB token	go	internal/web.TestTwoFactorChallengeRespectsConfiguredExpiration_UsesTheAdminConfiguredRememberDurationForTheCookieAndDBToken	
 tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it renders the configured remember duration on the challenge page	go	internal/web.TestTwoFactorChallengeRespectsConfiguredExpiration_RendersTheConfiguredRememberDurationOnTheChallengePage	
 tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it disables the screenshots feature flag after a successful uninstall	dropped		planned difference 2
 tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it does not disable the flag if the uninstall fails	dropped		planned difference 2
-tests/Feature/Settings/UserManagementTest.php	invite	it creates a user_an invite_and sends the mail	pending		9
-tests/Feature/Settings/UserManagementTest.php	invite	it rejects duplicate email	pending		9
-tests/Feature/Settings/UserManagementTest.php	invite	it forbids non admins	pending		9
-tests/Feature/Settings/UserManagementTest.php	resend invite	it replaces the existing token and re sends	pending		9
-tests/Feature/Settings/UserManagementTest.php	resend invite	it blocks resending after acceptance	pending		9
-tests/Feature/Settings/UserManagementTest.php	role updates	it blocks self demotion	pending		9
-tests/Feature/Settings/UserManagementTest.php	role updates	it blocks demoting the last admin	pending		9
-tests/Feature/Settings/UserManagementTest.php	role updates	it promotes a member to admin	pending		9
-tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks self deactivation	pending		9
-tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks deactivating the last admin	pending		9
-tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it clears remembered devices when deactivating	pending		9
-tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it reactivates a user	pending		9
+tests/Feature/Settings/UserManagementTest.php	invite	it creates a user_an invite_and sends the mail	go	internal/web.TestUserManagement_Invite_CreatesAUserAnInviteAndSendsTheMail	
+tests/Feature/Settings/UserManagementTest.php	invite	it rejects duplicate email	go	internal/web.TestUserManagement_Invite_RejectsDuplicateEmail	
+tests/Feature/Settings/UserManagementTest.php	invite	it forbids non admins	go	internal/web.TestUserManagement_Invite_ForbidsNonAdmins	
+tests/Feature/Settings/UserManagementTest.php	resend invite	it replaces the existing token and re sends	go	internal/web.TestUserManagement_ResendInvite_ReplacesTheExistingTokenAndReSends	
+tests/Feature/Settings/UserManagementTest.php	resend invite	it blocks resending after acceptance	go	internal/web.TestUserManagement_ResendInvite_BlocksResendingAfterAcceptance	
+tests/Feature/Settings/UserManagementTest.php	role updates	it blocks self demotion	go	internal/web.TestUserManagement_RoleUpdates_BlocksSelfDemotion	
+tests/Feature/Settings/UserManagementTest.php	role updates	it blocks demoting the last admin	go	internal/web.TestUserManagement_RoleUpdates_BlocksDemotingTheLastAdmin	
+tests/Feature/Settings/UserManagementTest.php	role updates	it promotes a member to admin	go	internal/web.TestUserManagement_RoleUpdates_PromotesAMemberToAdmin	
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks self deactivation	go	internal/web.TestUserManagement_DeactivateReactivate_BlocksSelfDeactivation	
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it blocks deactivating the last admin	go	internal/web.TestUserManagement_DeactivateReactivate_BlocksDeactivatingTheLastAdmin	
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it clears remembered devices when deactivating	go	internal/web.TestUserManagement_DeactivateReactivate_ClearsRememberedDevicesWhenDeactivating	
+tests/Feature/Settings/UserManagementTest.php	deactivate_ reactivate	it reactivates a user	go	internal/web.TestUserManagement_DeactivateReactivate_ReactivatesAUser	
 tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers POST_PUT and OPTIONS on_storage x like any other unknown path	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_AnswersPOSTPUTAndOPTIONSOnStorageXLikeAnyOtherUnknownPath	
 tests/Feature/StorageRoutesTest.php	local disk serve routes	it does not register the framework storage routes	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_DoesNotRegisterTheFrameworkStorageRoutes	
 tests/Feature/StorageRoutesTest.php	local disk serve routes	it answers GET_storage x like any other unknown path	go	internal/web.TestStorageRoutes_LocalDiskServeRoutes_AnswersGETStorageXLikeAnyOtherUnknownPath	
@@ -798,22 +797,22 @@ tests/Feature/TwoFactorServiceTest.php	enable and disable	it disables two factor
 tests/Feature/TwoFactorServiceTest.php	rate limiting	it is not rate limited initially	go	internal/auth.TestTwoFactorService_RateLimiting_IsNotRateLimitedInitially	
 tests/Feature/TwoFactorServiceTest.php	rate limiting	it becomes rate limited after max attempts	go	internal/auth.TestTwoFactorService_RateLimiting_BecomesRateLimitedAfterMaxAttempts	
 tests/Feature/TwoFactorServiceTest.php	rate limiting	it clears the rate limit	go	internal/auth.TestTwoFactorService_RateLimiting_ClearsTheRateLimit	
-tests/Feature/TwoFactorSettingsTest.php	settings page	it shows the settings page with two factor section	pending		9
-tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as disabled when 2fa is off	pending		9
-tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as enabled when 2fa is on	pending		9
-tests/Feature/TwoFactorSettingsTest.php	enable	it enables email two factor with valid password	pending		9
-tests/Feature/TwoFactorSettingsTest.php	enable	it rejects enable with wrong password	pending		9
-tests/Feature/TwoFactorSettingsTest.php	enable	it rejects enable with invalid method	pending		9
-tests/Feature/TwoFactorSettingsTest.php	enable	it redirects to authenticator setup when choosing authenticator	pending		9
-tests/Feature/TwoFactorSettingsTest.php	enable	it rejects authenticator when not available	pending		9
-tests/Feature/TwoFactorSettingsTest.php	disable	it disables two factor with valid password	pending		9
-tests/Feature/TwoFactorSettingsTest.php	disable	it rejects disable with wrong password	pending		9
-tests/Feature/TwoFactorSettingsTest.php	regenerate recovery codes	it regenerates recovery codes with valid password	pending		9
-tests/Feature/TwoFactorSettingsTest.php	regenerate recovery codes	it rejects regeneration with wrong password	pending		9
-tests/Feature/TwoFactorSettingsTest.php	authenticator setup	it returns 404 when authenticator is not available	pending		9
-tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation without a session secret	pending		9
-tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation with wrong code	pending		9
-tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms authenticator with valid code	pending		9
+tests/Feature/TwoFactorSettingsTest.php	settings page	it shows the settings page with two factor section	go	internal/web.TestTwoFactorSettings_SettingsPage_ShowsTheSettingsPageWithTwoFactorSection	
+tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as disabled when 2fa is off	go	internal/web.TestTwoFactorSettings_SettingsPage_ShowsStatusAsDisabledWhen2faIsOff	
+tests/Feature/TwoFactorSettingsTest.php	settings page	it shows status as enabled when 2fa is on	go	internal/web.TestTwoFactorSettings_SettingsPage_ShowsStatusAsEnabledWhen2faIsOn	
+tests/Feature/TwoFactorSettingsTest.php	enable	it enables email two factor with valid password	go	internal/web.TestTwoFactorSettings_Enable_EnablesEmailTwoFactorWithValidPassword	
+tests/Feature/TwoFactorSettingsTest.php	enable	it rejects enable with wrong password	go	internal/web.TestTwoFactorSettings_Enable_RejectsEnableWithWrongPassword	
+tests/Feature/TwoFactorSettingsTest.php	enable	it rejects enable with invalid method	go	internal/web.TestTwoFactorSettings_Enable_RejectsEnableWithInvalidMethod	
+tests/Feature/TwoFactorSettingsTest.php	enable	it redirects to authenticator setup when choosing authenticator	go	internal/web.TestTwoFactorSettings_Enable_RedirectsToAuthenticatorSetupWhenChoosingAuthenticator	
+tests/Feature/TwoFactorSettingsTest.php	enable	it rejects authenticator when not available	dropped		planned difference 1: the authenticator is always available
+tests/Feature/TwoFactorSettingsTest.php	disable	it disables two factor with valid password	go	internal/web.TestTwoFactorSettings_Disable_DisablesTwoFactorWithValidPassword	
+tests/Feature/TwoFactorSettingsTest.php	disable	it rejects disable with wrong password	go	internal/web.TestTwoFactorSettings_Disable_RejectsDisableWithWrongPassword	
+tests/Feature/TwoFactorSettingsTest.php	regenerate recovery codes	it regenerates recovery codes with valid password	go	internal/web.TestTwoFactorSettings_RegenerateRecoveryCodes_RegeneratesRecoveryCodesWithValidPassword	
+tests/Feature/TwoFactorSettingsTest.php	regenerate recovery codes	it rejects regeneration with wrong password	go	internal/web.TestTwoFactorSettings_RegenerateRecoveryCodes_RejectsRegenerationWithWrongPassword	
+tests/Feature/TwoFactorSettingsTest.php	authenticator setup	it returns 404 when authenticator is not available	dropped		planned difference 1: the authenticator is always available
+tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation without a session secret	go	internal/web.TestTwoFactorSettings_AuthenticatorConfirmation_RejectsConfirmationWithoutASessionSecret	
+tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation with wrong code	go	internal/web.TestTwoFactorSettings_AuthenticatorConfirmation_RejectsConfirmationWithWrongCode	
+tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms authenticator with valid code	go	internal/web.TestTwoFactorSettings_AuthenticatorConfirmation_ConfirmsAuthenticatorWithValidCode	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesIncompleteSessionsOlderThanTheConfiguredTTL	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_PreservesIncompleteSessionsNewerThanTheConfiguredTTL	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesCompletedSessionsOlderThan7Days	

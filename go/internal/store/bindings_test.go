@@ -29,7 +29,7 @@ func TestBindings_Memory(t *testing.T) {
 	}
 	// A trashed memory, a missing one and keys SQLite does not read as a
 	// number are 404s, as Laravel's binding with SoftDeletes.
-	for _, key := range []string{"6", "7", "", "abc", "5abc", "-5"} {
+	for _, key := range []string{"6", "7", "", "abc", "5abc", "-5", "5\x00", "5\x00abc"} {
 		if _, ok, err := store.MemoryByRouteKey(ctx, db.Read(), key); ok || err != nil {
 			t.Errorf("MemoryByRouteKey(%q) bound (%v)", key, err)
 		}
@@ -43,7 +43,7 @@ func TestBindings_User(t *testing.T) {
 	if u, ok, err := store.UserByRouteKey(ctx, db.Read(), "3"); err != nil || !ok || u != want {
 		t.Fatalf("UserByRouteKey(3) = %+v, %v, %v", u, ok, err)
 	}
-	for _, key := range []string{"4", "", "three", "3x"} {
+	for _, key := range []string{"4", "", "three", "3x", "3\x00", "3\x00x", "3 \x00"} {
 		if _, ok, err := store.UserByRouteKey(ctx, db.Read(), key); ok || err != nil {
 			t.Errorf("UserByRouteKey(%q) bound (%v)", key, err)
 		}

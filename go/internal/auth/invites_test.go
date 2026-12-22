@@ -18,8 +18,7 @@ import (
 
 // The helpers of the invite tests are prefixed "invite".
 
-// inviteURL is the accept link phase 9 will build from KLOG_URL alone, never
-// from the request's Host (D50).
+// inviteURL is an accept link as web builds one, from KLOG_URL alone (D50).
 func inviteURL(token string) string { return "http://localhost/invites/" + token }
 
 // inviteInsert is UserInviteFactory: an invite for the user with token,

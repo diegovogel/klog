@@ -65,7 +65,7 @@ func TestScreenshotStuckQueued_ExposesStuckStateThroughTheStatusJSONEndpoint(t *
 	writeStore(t, a, func(ctx context.Context, tx *store.Tx) error {
 		return store.PutKV(ctx, tx, "screenshots.install.status", saved, now.Add(time.Hour))
 	})
-	want := `{"status":{"state":"stuck","message":"The check hasn't been picked up. Make sure klog serve is running and try again.","action":"uninstall"},"installed":false,"enabled":true}`
+	want := `{"status":{"state":"stuck","message":"The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve.","action":"uninstall"},"installed":false,"enabled":true}`
 	if got := screenshotStatus(t, a); got != want {
 		t.Errorf("%s, want %s", got, want)
 	}

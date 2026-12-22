@@ -3,8 +3,9 @@
 // .tmpl in place of .blade.php; errors/ holds Laravel's framework error views
 // and Symfony's fallback page, and health-up.tmpl the framework's /up page.
 //
-// Loading (internal/web views.go): every file under components/ and vendor/
-// (the paginator's links() view) is parsed into one base set, each named by
+// Loading (internal/web views.go): every file under components/, vendor/
+// (the paginator's links() view) and settings/partials/ (the settings page's
+// @include views) is parsed into one base set, each named by
 // its path without ".tmpl"; every other file is a page, parsed into its own
 // clone of the base set. Layouts declare the blocks "title" and "content",
 // which a page fills with {{define}}.
@@ -19,7 +20,7 @@ import (
 	"time"
 )
 
-//go:embed *.tmpl all:components all:auth all:errors all:vendor all:memories
+//go:embed *.tmpl all:components all:auth all:errors all:vendor all:memories all:settings
 var FS embed.FS
 
 // Funcs is the closed list of template functions (architecture 3.2, plus

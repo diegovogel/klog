@@ -78,6 +78,47 @@ func (s *Service) sealRecoveryCodes(userID int64, hashes []string) (string, erro
 	return s.o.Box.Seal(plain, columnContext("two_factor_recovery_codes", userID))
 }
 
+// RegenerateRecoveryCodes replaces the user's codes (the settings form, with
+// two-factor on or off) and returns the new ones, shown once. inWrite, unless
+// nil, runs in the same Write (the session's new id).
+func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID int64, inWrite func(*store.Tx) error) ([]string, error) {
+	codes, err := s.GenerateRecoveryCodes()
+	if err != nil {
+		return nil, err
+	}
+	hashes, err := s.HashRecoveryCodes(ctx, codes)
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := s.sealRecoveryCodes(userID, hashes)
+	if err != nil {
+		return nil, err
+	}
+	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
+		if err := store.SetRecoveryCodes(tx.Context(), tx, userID, sealed, s.o.Now()); err != nil {
+			return err
+		}
+		if inWrite == nil {
+			return nil
+		}
+		return inWrite(tx)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return codes, nil
+}
+
+// RecoveryCodesLeft is User::unusedRecoveryCodeCount. A column that does not
+// open is an error, as PHP's DecryptException.
+func (s *Service) RecoveryCodesLeft(u store.User) (int, error) {
+	hashes, err := s.openRecoveryCodes(u)
+	return len(hashes), err
+}
+
+// RecoveryCodeTotal is how many codes a user gets.
+func (s *Service) RecoveryCodeTotal() int { return s.o.RecoveryCount }
+
 // SpendRecoveryCode is TwoFactorService::verifyRecoveryCode: the code, upper
 // cased as strtoupper does (ASCII only), is compared with each stored hash
 // in order until one matches; up to RecoveryCount bcrypt compares, under the

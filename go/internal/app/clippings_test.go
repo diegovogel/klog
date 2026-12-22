@@ -268,7 +268,7 @@ func TestCheckChromiumJob_WhatItRecords(t *testing.T) {
 		if r, ok := checked(a); ok {
 			t.Errorf("recorded %+v", r)
 		}
-		if state, message := status(t, a); state != "failed" || !strings.Contains(message, "could not start") {
+		if state, message := status(t, a); state != "failed" || !strings.Contains(message, "could not start") || !strings.Contains(message, "Run the check again.") {
 			t.Errorf("status %q %q", state, message)
 		}
 		start(t, a)

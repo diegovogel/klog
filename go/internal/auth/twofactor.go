@@ -176,9 +176,10 @@ func (s *Service) ClearChallenge(ctx context.Context, userID int64) error {
 // EnableTwoFactor is TwoFactorService::enable: new recovery codes (hashed
 // before the Write), the method and two_factor_confirmed_at. totpSecret is
 // the authenticator's base32 secret, sealed into two_factor_secret; ""
-// leaves that column as it is, as enable() does. It returns the plain codes,
-// shown once.
-func (s *Service) EnableTwoFactor(ctx context.Context, userID int64, m store.TwoFactorMethod, totpSecret string) ([]string, error) {
+// leaves that column as it is, as enable() does. inWrite, unless nil, runs in
+// the same Write (the session's new id). It returns the plain codes, shown
+// once.
+func (s *Service) EnableTwoFactor(ctx context.Context, userID int64, m store.TwoFactorMethod, totpSecret string, inWrite func(*store.Tx) error) ([]string, error) {
 	if _, err := store.ParseTwoFactorMethod(string(m)); err != nil {
 		return nil, err
 	}
@@ -203,7 +204,13 @@ func (s *Service) EnableTwoFactor(ctx context.Context, userID int64, m store.Two
 		sealedSecret = store.NewText(v)
 	}
 	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
-		return store.EnableTwoFactor(tx.Context(), tx, userID, m, sealedSecret, store.NewText(sealedCodes), s.o.Now())
+		if err := store.EnableTwoFactor(tx.Context(), tx, userID, m, sealedSecret, store.NewText(sealedCodes), s.o.Now()); err != nil {
+			return err
+		}
+		if inWrite == nil {
+			return nil
+		}
+		return inWrite(tx)
 	})
 	if err != nil {
 		return nil, err

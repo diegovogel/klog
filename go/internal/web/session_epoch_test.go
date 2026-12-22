@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"net/url"
 	"sync"
 	"testing"
 
@@ -93,4 +94,70 @@ func TestSessionEpoch_Revocation_KillsEverySessionOfADeactivatedUserEvenOneCreat
 	}
 	cl.Get("/").RedirectsTo("/login")
 	loginSignedInAs(t, cl, 0)
+}
+
+// devices signs the same user in on two clients through the login form.
+func devices(t *testing.T, a *testkit.App, extra ...string) (store.User, *testkit.Client, *testkit.Client) {
+	t.Helper()
+	u := a.CreateUser(t, "ana@example.test", store.RoleMember, testkit.Password("old-pass-123"))
+	other, acting := client(t, a), client(t, a)
+	loginPost(other, u.Email, "old-pass-123", extra...).RedirectsTo("/")
+	loginPost(acting, u.Email, "old-pass-123", extra...).RedirectsTo("/")
+	return a.User(t, u.ID), other, acting
+}
+
+func changePassword(acting *testkit.Client) {
+	acting.Patch(passwordPath, passwordForm("old-pass-123", "new-secret-1234")).RedirectsTo(settingsPage)
+}
+
+func logOutOthers(acting *testkit.Client) {
+	acting.Post(logOutPath, url.Values{"password": {"old-pass-123"}}).RedirectsTo(settingsPage)
+}
+
+func TestSessionEpoch_Revocation_KillsASessionCreatedInTheSameSecondAsAnotherSessionRevokes(t *testing.T) {
+	a := testkit.New(t)
+	_, other, acting := devices(t, a)
+	changePassword(acting)
+	other.Get("/").RedirectsTo("/login")
+	loginSignedInAs(t, other, 0)
+}
+
+func TestSessionEpoch_Revocation_KeepsTheActingSessionAliveAfterAPasswordChange(t *testing.T) {
+	a := testkit.New(t)
+	_, _, acting := devices(t, a)
+	changePassword(acting)
+	if got := acting.Session().AuthEpoch; got != 1 {
+		t.Errorf("auth epoch %d, want 1", got)
+	}
+	acting.Get("/").Status(200)
+}
+
+func TestSessionEpoch_Revocation_KeepsTheActingSessionAliveAfterLoggingOutOtherDevicesAndKillsTheOthers(t *testing.T) {
+	a := testkit.New(t)
+	_, other, acting := devices(t, a)
+	logOutOthers(acting)
+	if got := acting.Session().AuthEpoch; got != 1 {
+		t.Errorf("auth epoch %d, want 1", got)
+	}
+	acting.Get("/").Status(200)
+	other.Get("/").RedirectsTo("/login")
+}
+
+// Go's remember cookie is bound to the password hash, so the acting device's
+// is the one issued again, and the other device's kick must not cycle the
+// token it is bound to.
+func TestSessionEpoch_Revocation_KeepsTheActingDeviceRememberCookieWorkingAfterALoggedOutDeviceMakesARequest(t *testing.T) {
+	a := testkit.New(t)
+	u, other, acting := devices(t, a, "remember", "1")
+	logOutOthers(acting)
+	value, ok := acting.Cookie(auth.RememberCookie)
+	if !ok {
+		t.Fatal("no remember cookie")
+	}
+	a.Sensitive(value)
+	other.Get("/").RedirectsTo("/login")
+	later := client(t, a)
+	later.SetCookie(auth.RememberCookie, value)
+	later.Get("/").Status(200)
+	loginSignedInAs(t, later, u.ID)
 }
