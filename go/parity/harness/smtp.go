@@ -27,6 +27,8 @@ type Sink struct {
 	mu      sync.Mutex
 	msgs    []Message
 	changed chan struct{} // closed and replaced on every new message, so every waiter wakes
+	// rejected are the recipients refused at RCPT, lower case.
+	rejected map[string]bool
 }
 
 // Message is one received mail.
@@ -59,6 +61,23 @@ func (s *Sink) Close() { s.ln.Close() }
 // Refuse makes every later session fail at its greeting, as a mail server
 // that is down does. The port stays held, so no other sink can take it.
 func (s *Sink) Refuse() { s.refuse.Store(true) }
+
+// RejectRecipient makes every later RCPT for addr fail, as a mail server
+// that knows no such user does.
+func (s *Sink) RejectRecipient(addr string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rejected == nil {
+		s.rejected = map[string]bool{}
+	}
+	s.rejected[strings.ToLower(addr)] = true
+}
+
+func (s *Sink) rejects(addr string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.rejected[strings.ToLower(addr)]
+}
 
 // WaitFor returns the newest message addressed to rcpt, waiting up to timeout.
 // PHP sends mail inside the request, so it is already there; an app that sends
@@ -126,7 +145,12 @@ func (s *Sink) session(conn net.Conn) {
 			msg = Message{From: address(line[len("MAIL FROM:"):])}
 			say("250 OK")
 		case strings.HasPrefix(verb, "RCPT TO:"):
-			msg.To = append(msg.To, address(line[len("RCPT TO:"):]))
+			to := address(line[len("RCPT TO:"):])
+			if s.rejects(to) {
+				say("550 5.1.1 <" + to + ">: no such user here")
+				break
+			}
+			msg.To = append(msg.To, to)
 			say("250 OK")
 		case verb == "DATA":
 			say("354 End data with <CR><LF>.<CR><LF>")

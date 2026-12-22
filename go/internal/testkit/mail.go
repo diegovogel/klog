@@ -3,6 +3,7 @@ package testkit
 import (
 	"context"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/diegovogel/klog/internal/mail"
@@ -104,6 +105,36 @@ func (r *MailRecorder) Reset() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sent, r.fail = nil, nil
+}
+
+// DrainErrorMail waits until no error mail waits to be sent, for at most
+// 10 seconds.
+func (a *App) DrainErrorMail(t testing.TB) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := a.App.DrainErrorMail(ctx); err != nil {
+		t.Fatalf("testkit: %v", err)
+	}
+}
+
+// ErrorMails drains the error mail and returns the recorded error mails,
+// oldest first. They are sent after the call that logged the error, so a
+// test that counts other mail leaves them out with mail.IsErrorOccurred.
+func (a *App) ErrorMails(t testing.TB) []mail.Message {
+	t.Helper()
+	a.DrainErrorMail(t)
+	return a.errorMails()
+}
+
+func (a *App) errorMails() []mail.Message {
+	var out []mail.Message
+	for _, m := range a.mail.Sent() {
+		if mail.IsErrorOccurred(m, a.Config.AppName) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // SleepRecorder stands in for time.Sleep in the login timebox: it records

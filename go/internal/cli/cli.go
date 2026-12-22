@@ -74,10 +74,11 @@ var commands = []command{
 	{"screenshots", runScreenshots},
 }
 
-// environment is what every command gets: the streams, and the
+// environment is what every command gets: the streams, its name, and the
 // configuration loaded on first use.
 type environment struct {
 	io      IO
+	name    string
 	envFile string
 }
 
@@ -91,7 +92,8 @@ func (e *environment) config() (*config.Config, error) {
 
 // withApp runs fn on an app opened as artisan opens it: without the data
 // folder's lock and without migrating, so a command runs beside a live
-// server. It closes without the checkpoint (app.CloseRunning).
+// server. It closes without the checkpoint (app.CloseRunning), after any
+// error mail is sent.
 func (e *environment) withApp(ctx context.Context, fn func(a *app.App) error) error {
 	cfg, err := e.config()
 	if err != nil {
@@ -101,7 +103,7 @@ func (e *environment) withApp(ctx context.Context, fn func(a *app.App) error) er
 	if err != nil {
 		return err
 	}
-	err = fn(a)
+	err = guard(ctx, a, e.name, func() error { return fn(a) })
 	if closeErr := a.CloseRunning(); err == nil {
 		err = closeErr
 	}
@@ -118,7 +120,7 @@ func Main(ctx context.Context, args []string, stdio IO) int {
 		return 2
 	}
 	name, rest := global.Arg(0), global.Args()[1:]
-	env := &environment{io: stdio, envFile: *envFile}
+	env := &environment{io: stdio, name: name, envFile: *envFile}
 	for _, c := range commands {
 		if c.name != name {
 			continue
@@ -130,11 +132,12 @@ func Main(ctx context.Context, args []string, stdio IO) int {
 }
 
 // exitCode reports a command's error and returns its exit code. A printed
-// error (a PHP command's own refusal, or what PHP ends with an exception)
-// goes as it is to stdio.Out, where artisan prints both; anything else to
-// stdio.Err after the command name.
+// error (a PHP command's own refusal) or a thrown one (what PHP ends with an
+// exception) goes as it is to stdio.Out, where artisan prints both;
+// anything else to stdio.Err after the command name.
 func exitCode(stdio IO, name string, err error) int {
 	var shown printed
+	var exception thrown
 	switch {
 	case err == nil:
 		return 0
@@ -143,6 +146,9 @@ func exitCode(stdio IO, name string, err error) int {
 		return 2
 	case errors.As(err, &shown):
 		fmt.Fprintln(stdio.Out, shown)
+		return 1
+	case errors.As(err, &exception):
+		fmt.Fprintln(stdio.Out, exception)
 		return 1
 	default:
 		fmt.Fprintf(stdio.Err, "klog %s: %v\n", name, err)

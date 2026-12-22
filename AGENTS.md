@@ -253,6 +253,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   after the commit that stops a row naming them: it takes the `data/locks/file-removals` lock that
   `klog backup --media` holds, so a backup's files match its database snapshot. Server notes (supervisor entry, apt
   packages, backups) are in `go/deploy/README.md`.
+- A record logged at error is mailed to the maintainer (`mail.ErrorHandler`, behind `app.App.Logger`), with the
+  text of its `err` attribute: log at error only what PHP would report, and put no secret, bound value, token or
+  per-request name in an error or panic text. Log expected failures at warn. A test counting mail leaves error mails
+  out with `mail.IsErrorOccurred`, or reads them with `testkit`'s `ErrorMails`.
 - Send every request to a user-supplied address through `internal/netguard` (`app.App.Net`). A testkit app has no
   network unless given one (`testkit.NewInternet`, `WithInternet`).
 - Go converts media in its job worker, after the response (PHP's sync queue converts during the request). Unit

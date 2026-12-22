@@ -19,19 +19,31 @@ user=forge
 directory=/home/forge/klog
 autostart=true
 autorestart=true
+startsecs=60
 stopsignal=TERM
 stopwaitsecs=60
 redirect_stderr=true
 ```
 
-`stopwaitsecs=60` matters: a clean stop waits up to about 35 s (requests 20 s, then 5 s, the job worker 5 s,
-deferred file removals 5 s, plus the error-mail drain) before it checkpoints the database. Supervisor's default of
+`stopwaitsecs=60` matters: a clean stop waits up to about 50 s (requests 20 s, then 5 s, the job worker 5 s,
+deferred file removals 5 s, the queued error mail 15 s) before it checkpoints the database. Supervisor's default of
 10 s would SIGKILL it first, leaving the `-wal` file (SQLite recovers it) and any running converter (killed with the
 server on Linux, `Pdeathsig`).
 
 The server holds `data/klog.lock`, so a second `serve` on the same data folder (an overlapping restart) refuses to
 start; supervisor retries it. It works in its own `data/tmp/<pid>/` and removes the folders of dead processes at
 start.
+
+`startsecs=60` ends a restart loop: a server that keeps failing to start within a minute is left stopped after
+supervisor's `startretries`, until someone acts (see "Error mail").
+
+## Error mail
+
+Whatever Klog logs at error it mails, once per message in 15 minutes, to the maintainer set on the settings page,
+else `KLOG_MAINTAINER_EMAIL`, else the first user it can reach. A database that cannot be opened is mailed to
+`KLOG_MAINTAINER_EMAIL` only, and remembered in `data/locks/errormail-*`. That file cannot be written when the
+disk is full or the folder's permissions are wrong, the likeliest reasons for the failure, and then every restart
+mails again, which is what `startsecs` is for.
 
 ## Outbound HTTPS
 

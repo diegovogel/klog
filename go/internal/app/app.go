@@ -83,6 +83,9 @@ type Options struct {
 	// Browser takes the screenshots of web clippings (testkit's fake).
 	// Nil: the Chromium KLOG_CHROMIUM_PATH names or one that is found.
 	Browser clippings.Browser
+	// MailDrain is how long Close waits for queued error mail; 0 is
+	// DefaultMailDrain.
+	MailDrain time.Duration
 	// SearchPath is the PATH the browser is looked up in, the server
 	// process's. "" is proc.DefaultPath.
 	SearchPath string
@@ -93,6 +96,7 @@ type App struct {
 	Config *config.Config
 	Clock  Clock
 	Rand   io.Reader
+	// Logger redacts by key and mails what is logged at error.
 	Logger *slog.Logger
 	Store  *store.DB
 	// Box seals and opens the 2FA columns (architecture 4.2).
@@ -134,6 +138,9 @@ type App struct {
 	lock *os.File
 	// tmpLock is Tmp's owner.lock while held (Options.Tmp).
 	tmpLock *os.File
+	// errMail is Logger's handler; mailDrain is Options.MailDrain.
+	errMail   *mail.ErrorHandler
+	mailDrain time.Duration
 }
 
 // defaultMaxUploadSize is config/klog.php's max_file_size default outside
@@ -166,7 +173,15 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 	if o.LogOut == nil {
 		o.LogOut = io.Discard
 	}
-	a.Logger = NewLogger(o.LogOut, cfg.LogLevel)
+	if a.mailDrain = o.MailDrain; a.mailDrain <= 0 {
+		a.mailDrain = DefaultMailDrain
+	}
+	inner := NewLogger(o.LogOut, cfg.LogLevel)
+	a.Mail = o.Mail
+	if a.Mail == nil {
+		a.Mail = NewMailSender(cfg, inner, a.Clock.Now, a.Rand)
+	}
+	a.startErrorMail(inner, a.Mail)
 
 	box, err := NewBox(cfg, a.Rand)
 	if err != nil {
@@ -181,6 +196,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 		return nil, fmt.Errorf("opening the data folder: %w", err)
 	}
 	a.Data = root
+	a.errMail.UseData(root)
 	// From here a failure lets go of what was opened and taken.
 	defer func() {
 		if err != nil {
@@ -227,17 +243,19 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 	}
 	db, err := store.Open(ctx, cfg.DatabasePath(), drv, store.Options{Migrate: o.Migrate, Now: a.Clock.Now})
 	if err != nil {
-		return nil, fmt.Errorf("opening %s: %w", cfg.DatabasePath(), err)
+		err = fmt.Errorf("opening %s: %w", cfg.DatabasePath(), err)
+		if ctx.Err() == nil {
+			// A broken database is worth a mail; the close sends it.
+			a.Logger.LogAttrs(ctx, slog.LevelError, err.Error(), slog.Any("err", err))
+		}
+		return nil, err
 	}
 	a.Store = db
+	a.errMail.UseStore(db)
 	a.Uploads = &media.Uploads{DB: db, Data: root, Now: a.Clock.Now, Rand: a.Rand, Logger: a.Logger, Removals: a.Removals}
 	a.Sessions = session.NewStore(db, session.Options{
 		Lifetime: cfg.SessionLifetime, Secure: CookieSecure(cfg.SecureCookie), Now: a.Clock.Now, Rand: a.Rand,
 	})
-	a.Mail = o.Mail
-	if a.Mail == nil {
-		a.Mail = NewMailSender(cfg, a.Logger, a.Clock.Now, a.Rand)
-	}
 	ao, err := a.authOptions(o)
 	if err != nil {
 		return nil, err
@@ -387,6 +405,7 @@ func (a *App) CloseRunning() error {
 // its lock is released.
 func (a *App) close(ctx context.Context, checkpoint, removeTmp bool) error {
 	var errs []error
+	a.stopErrorMail()
 	if a.Store != nil {
 		if checkpoint {
 			errs = append(errs, a.Store.Checkpoint(ctx))

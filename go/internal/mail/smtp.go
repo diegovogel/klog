@@ -79,7 +79,7 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 		if cerr := ctx.Err(); cerr != nil {
 			err = errors.Join(cerr, err)
 		}
-		return fmt.Errorf("mail: smtp %s: %w", net.JoinHostPort(s.o.Host, strconv.Itoa(s.o.Port)), err)
+		return &SendError{fmt.Errorf("mail: smtp %s: %w", net.JoinHostPort(s.o.Host, strconv.Itoa(s.o.Port)), err)}
 	}
 	return nil
 }

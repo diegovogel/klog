@@ -145,7 +145,7 @@ func memoriesDelete(ctx context.Context, a *app.App, stdio IO, o deleteOptions) 
 // 1 too, on stderr.
 func deleteLineDate(m store.Memory, now time.Time) (string, error) {
 	if !m.MemoryDate.Valid {
-		return "", printed("Call to a member function format() on null")
+		return "", thrown("Call to a member function format() on null")
 	}
 	t, ok := validate.ParseStoredDateTime(m.MemoryDate.V, now)
 	if !ok {

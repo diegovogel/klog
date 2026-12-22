@@ -155,6 +155,11 @@ added then.
 | D125 | The browser's Back shows the recovery codes, and the authenticator's setup page with its secret, again from its history | `TwoFactorSettingsController` | Copy; later send `no-store` on both answers | n/a | n/a |
 | D126 | The error mail reused one `Mailable` for every recipient it tried, and `Mail::to()` appends to it: an attempt after a refused address still carried that address, so one address the server refuses for good blocked every fallback, and other failures could mail several users at once | `EmailLogHandler::sendErrorEmail` | Fixed in PHP (phase 10a): each send gets its own `ErrorOccurred`, with a PHP test that reads the recipients of each attempt. Go ports it in phase 10: one address per attempt (10) | done | n/a |
 | D127 | The error mail carried secrets: a database error's message holds the SQL with every bound value, also inside a wrapper's message such as a view error's, and `getTraceAsString` prints the start of each argument where `zend.exception_ignore_args` is off | `EmailLogHandler::write` and `extractStackTrace`, `QueryException::formatMessage`, `config/logging.php` | Fixed in PHP (phase 10a): wherever the mailed message holds the message of a `QueryException` in the `getPrevious()` chain, that exception's previous message (the driver's text) takes its place; the trace is built from `getTrace()` without arguments; the dedupe key is the md5 of the cleaned message, so one failing query with other values is one mail in 15 minutes, and so are two queries that fail with the same driver text. No log channel fills in `{placeholders}`: a stack applies that to every channel, and a rewritten message could not be cleaned. A mail server's reply, which names the address it refused, is left out, so the same reply code for two addresses is one mail too; an address the mailer itself refuses is replaced. `storage/logs/laravel.log`, a file on the server, keeps Laravel's own text. Go ports it in phase 10: no bound value, argument or refused address is mailed (10) | done | n/a |
+| D128 | The error mail is sent inside the request that logged | `EmailLogHandler::write` | Accept (phase 10): Go sends it after, from a queue of 100 that merges identical waiting messages and never makes a caller wait; past 100 a record is in the log only. A stop waits 15 s for the queue, a command 60 s | 10 | n/a |
+| D129 | The mail holds PHP's exception message and `getTrace()` | `EmailLogHandler` | Accept: Go mails its error text and wrapped chain, or a goroutine stack, each cut at 64 KiB, with configured secrets replaced; CR and LF in the subject are spaces | 10 | n/a |
+| D130 | PHP does not notice a client that leaves | php-fpm | Accept: a failure the client's leaving or the shutdown cut caused is a warning, not mailed | 10 | n/a |
+| D131 | artisan mails usage errors and unknown commands | `bootstrap/app.php` | Accept: `klog` does not; a typo should not mail a family member | 10 | n/a |
+| D132 | When the 15-minute key cannot be stored, every occurrence is mailed | `EmailLogHandler::write` | Accept: Go remembers it in memory, and without a database in `data/locks/errormail-*` | 10 | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -213,7 +218,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 | `demo` | `demo.Policy`, the one place that knows whether demo mode is on | everything except `config` |
 | `session` | Session rows, the cookie, flash and old input, error bags, intended and previous URL, CSRF token, id rotation, commit before the first byte | everything except `store`, `secret`, `validate` |
 | `auth` | Passwords, login and its throttle, remember cookie, the session epoch (`Revoke`, `Stale`), email codes, TOTP and the QR matrix, recovery codes, remembered devices, invites, roles and deactivation with the last-admin guard | `web`, `cli`, `app`, `seed`, `importer`, `media`, `memories`, `clippings`, `jobs` |
-| `mail` | `mail.Sender`, SMTP and log senders, header safety, the three message templates, the error-mail `slog.Handler` and maintainer resolution | everything except `store`, `secret` |
+| `mail` | `mail.Sender`, SMTP and log senders, header safety, the three message templates, the error-mail `slog.Handler` and maintainer resolution | everything except `store`, `secret`, `sanitize` |
 | `media` | MIME table and sniffing, upload sessions and chunk assembly, file moves through the data root (`os.Root`, 9.2), storing files, the ffmpeg conversion job, upload cleanup | `web`, `cli`, `app`, `auth`, `memories`, `clippings`, `seed`, `importer` |
 | `memories` | Create and delete memories with media, clippings, tags and children; tag slugs (`Str::slug` port) and find-or-restore of tags and children; card loading; feed; search (MATCH builder and filters) | `web`, `cli`, `app`, `auth`, `seed`, `importer` |
 | `clippings` | Content fetch through `netguard`, the Chromium pipe client, the capture proxy (forward proxy and CONNECT tunnels dialed through `netguard`'s dialer, refusal records), screenshot capture and the Chromium check | `web`, `cli`, `app`, `auth`, `memories`, `seed`, `importer` |
@@ -961,7 +966,6 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
   query argument of every `Exec`/`Query`/`QueryRow`/`Prepare` call is a constant or one of those two calls.
 - No row is cached in memory between requests (parity harness requirement). Settings, users and limits are read
   from SQLite each time.
-- Never log at error level inside a write transaction (the error-mail handler needs the writer; section 10).
 - A panic inside the store is recovered by whoever runs the work (request, worker, scheduler) and does not kill
   them.
 - Driver fallback: `storetest.Run(t, drv)` holds the store conformance tests; `tools/moderncdb` runs them against
@@ -1641,9 +1645,7 @@ SIGHUP (unless it is ignored, as under `nohup`)
    running job goes back to `queued` without spending its attempt, written with `context.WithoutCancel` plus a
    5 s timeout (a cancelled context would make `BeginTx` fail at once); a running task stops at its next context
    check.
-4. Drain the error-mail queue until it is empty: no record is dropped (section 10). Each send is bounded by the
-   SMTP deadlines of 9.8, so a stalled mail server delays the stop by those deadlines per queued send, and
-   supervisor's SIGKILL after `stopwaitsecs` is the outer bound.
+4. Send the queued error mail for up to 15 s, then drop the rest with a warning (section 10).
 5. If the in-flight group is empty: `PRAGMA wal_checkpoint(TRUNCATE)`. Then close the database (`sql.DB.Close`
    waits for queries already running). With handlers still running, the checkpoint is skipped and a warning
    logged; the `-wal` file stays and SQLite recovers it at the next open.
@@ -1651,8 +1653,7 @@ SIGHUP (unless it is ignored, as under `nohup`)
 
 `TestServe_ShutdownWithLongRequest` keeps a media stream open across SIGTERM and asserts the sequence: the
 request is cut after the deadlines, the job is requeued with its attempt refunded, and the database closes without
-a panic. The fixed deadlines add up to about 30 s, plus the mail drain, which is quick unless the mail server
-stalls. The Forge daemon must therefore wait longer before SIGKILL than supervisor's default `stopwaitsecs` (10 s):
+a panic. The fixed deadlines add up to about 45 s, the mail drain included. The Forge daemon must therefore wait longer before SIGKILL than supervisor's default `stopwaitsecs` (10 s):
 `go/deploy/` documents the daemon entry with `stopwaitsecs=60`.
 Children run in their own process groups, which supervisor's `stopasgroup` and `killasgroup` do not reach; after a
 SIGKILL the startup scan of 9.7 removes them.
@@ -2173,28 +2174,34 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
   returns the error, and the worker reports that failure at the top as well, with the error's text as the message
   and the error as `err`, as Laravel's `Worker::runJob` reports the rethrown exception (`Worker.php` line 470). So a
   failed conversion attempt sends two differently keyed mails, as in PHP.
-- Error mail (`mail.ErrorHandler`, a `slog.Handler` in the chain): records at error level and above go to a bounded
-  queue of 100, and one goroutine sends them. A full queue makes the logging call wait for room (backpressure); no
-  record is ever dropped, as PHP's synchronous send inside `Log::error` never drops one. The wait is bounded only by
-  the SMTP deadlines of 9.8, as PHP's send is. The sender's own records are never queued (the context flag below),
-  so it never waits on itself. Dedupe as
-  `EmailLogHandler::write`: a record whose key `error_email:<md5(mailed message)>` is in `kv` is skipped;
-  otherwise the key is set for 15 minutes after the send attempt, whether or not any send succeeded (PHP swallows
-  transport failures before `Cache::put`). Records logged while sending error mail are never mailed (context flag),
-  so a broken mailer cannot loop.
+- Error mail (`mail.ErrorHandler`, a `slog.Handler` in the chain, `app.App.Logger`): records at error level and
+  above go to a queue of 100, and one goroutine sends them after the logging call (D128). The call never waits: with
+  100 records waiting, a record stays in the log only, with one warning until the queue has emptied. A record whose
+  message already waits is not queued twice. Dedupe as `EmailLogHandler::write`: a record whose key
+  `error_email:<md5(mailed message)>` is in `kv` is skipped; otherwise the key is set for 15 minutes after the send
+  attempt, whether or not any send succeeded (PHP swallows transport failures before `Cache::put`). The key, not the
+  mailed text, drops the local end of a network error (`tcp 127.0.0.1:50211->`), so a stalled server is one message.
+  When the key cannot be stored the process remembers it, and a process with no database also marks it in
+  `data/locks/errormail-<md5>`, so a restart loop mails once per window (D132). The sender logs through the handler
+  under it and marks its context, so a broken mailer cannot loop. Secrets (`KLOG_SECRET`, the previous ones, the
+  SMTP password) are replaced in what is mailed. Only the message and the trace are mailed, never another attribute;
+  each is cut at 64 KiB (D129).
 - No bound value and no argument is mailed (D127). PHP's mailed message is the record's, with each `QueryException`
   of the exception chain replaced by the driver's own text, and subject, body and dedupe key all use it, so one
   failing query with other values is one mail. Go's driver errors carry no bound values, so its database errors are
-  mailed as they are.
+  mailed as they are. What Go puts in an error or panic text is therefore mailed: the limiter's and the `kv` store's
+  errors name no key, which can hold what a visitor typed, and a spool error names no folder.
 - A mail server's reply names the address it refused, and an address can hold spaces, quotes and comments, so none
   is searched for: an error from sending mail is mailed without the server's reply, only with the reply code, and as
   its type alone when what is left holds an `@`. ` The full error is in the server log.` then follows. As in PHP, an
-  address the mailer itself cannot use is `[address]`.
-- PHP sends inside `Log::error`, so every artisan run that logs at error has mailed before it exits. Go drains the
-  queue until it is empty before the process ends: `serve` at shutdown (8.3 step 4), and `cli.Main` for every other
-  subcommand, before it returns its exit code (section 12). Each send is bounded by the SMTP deadlines of 9.8.
-  `TestCLI_DrainsErrorMail`: `klog clippings fetch-content` with one failing fetch returns, and the mail recorder
-  already holds the mail.
+  address the mailer itself cannot use is `[address]`. Go does this with `mail.SendError` and `mail.AddressError`,
+  whose `Mailed()` text replaces their own anywhere in the message or trace; the log keeps the full error.
+- PHP sends inside `Log::error`, so every artisan run that logs at error has mailed before it exits. `app.App`'s
+  close waits for the queue: 15 s under `serve` (8.3 step 4), 60 s in a command, then it drops the rest with a
+  warning. A command logs what artisan would report (`cli.guard`): any error but a refusal, a usage error (D131) or a
+  stop, and a panic. What it prints as PHP's exception (`cli.thrown`) is mailed and not logged (`mail.MailOnly`), so its
+  output stays artisan's. A database that cannot be opened is logged in `app.New`, and mailed to
+  `KLOG_MAINTAINER_EMAIL`.
 - Recipients, as `EmailLogHandler::sendErrorEmail` and `MaintainerResolverService.php`, each attempt a mail of its
   own to one address (D126): first one resolved address,
   the first non-empty of `app_settings.maintainer_email`, `KLOG_MAINTAINER_EMAIL` and
@@ -2215,11 +2222,11 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
   as the wrapped error chain, one `errors.Unwrap` level per line; without either, the block is omitted as in PHP. Only records that match PHP's
   `exception` context carry `err` or `stack`: uncaught handler errors, panics, top-level CLI errors and the
   worker's report of a failed job. The three in-place logs above carry an `error` string, so their mails have no
-  block, as in PHP. The PHP test "includes stack trace when exception is in context" maps to a Go test logging an
-  error with an `err` attribute.
-- The error mail needs the single writer for its `kv` row, so no code logs at error inside a `Write` callback: the
-  callback returns the error and the caller logs after the transaction ends (`archtest` flags `slog` error calls
-  lexically inside `Write` closures).
+  block, as in PHP. The mailed message is the `err` attribute's text when there is one, else the record's. The PHP
+  test "includes stack trace when exception is in context" maps to a Go test logging an error with an `err` attribute.
+- A failure the client caused by leaving, or the shutdown by cutting the request, is logged at warn and so not mailed
+  (D130): a failed write to the connection, or a cancelled or interrupted database call of a request whose context
+  has ended. An `*HTTPError` is never logged at error: PHP does not report an `HttpException`.
 - Panics: recovered per request (500), per job (failure), per task (logged). A panic during startup exits 1.
 
 ---
@@ -2275,8 +2282,8 @@ error in Go only: artisan's `{--before=}` takes an optional value, so a bare `--
 Symfony's formatter as artisan does (`consoleFormatter`), so a `<info>` or `<fg=...>` tag inside an email or a role
 is applied or refused as in PHP (`TestAuth_UserCommandMessagesAreFormatted`).
 
-`Main` drains the error-mail queue until it is empty after every subcommand and before it returns the exit code, so
-a run that logged at error has mailed, as PHP's synchronous send has (section 10, `TestCLI_DrainsErrorMail`).
+A subcommand that opens the app sends its queued error mail before it closes (at most 60 s), so a run that logged at
+error has mailed before it exits, as PHP's synchronous send has (section 10, `TestCLI_DrainsErrorMail`).
 
 Every ported command prints PHP's lines in PHP's order and exits with PHP's code, so the PHP tests that assert
 command output map to Go tests in `testmap.tsv`. Examples: `FetchClippingContent.php` ("All web clippings already
@@ -2503,7 +2510,7 @@ letters is ignored, the query string and a multipart part never override), `Test
 (21 and 150 file parts both give the 20-file message and no 413; parsing stops after 1,100 parts),
 `TestUploads_OverlappingChunks` (D37, native: one assembled file, every index recorded), `TestFeed_TieOrderMatchesPHP`
 (`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (true, false, and unset on an HTTPS and a plain
-request, for all three cookies), `TestErrorMail_FullQueueWaits` (a full queue blocks the logger and drops nothing),
+request, for all three cookies), `TestErrorMail_FullQueueDrops` (a full queue never blocks the logger),
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
 `TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDs`, `TestServe_ShutdownWithLongRequest`,
 `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,

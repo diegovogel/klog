@@ -143,6 +143,10 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 			err = serveErr
 		}
 	}
+	if err != nil {
+		// Logged here: the close below is the last chance to mail it.
+		a.Logger.LogAttrs(bg, slog.LevelError, err.Error(), slog.String("task", "serve"), slog.Any("err", err))
+	}
 
 	stopWorker()
 	select {
@@ -156,6 +160,10 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	<-removalsDone
 	a.drainRemovals(o.RemovalsDrain)
 
+	// Says why the close below may take a while.
+	if n := a.errMail.Pending(); n > 0 {
+		a.Logger.Info("Sending the remaining error mail", "records", n)
+	}
 	var closeErr error
 	if running || workerRunning {
 		if running {

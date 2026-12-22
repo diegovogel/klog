@@ -42,6 +42,7 @@ func (rq *Request) JSON() bool { return ExpectsJSON(rq.R) }
 // be undone when it ends.
 type reqState struct {
 	raw       http.ResponseWriter // the server's writer (MaxBytesReader, ResponseController)
+	log       *logWriter          // what was answered, and a failed write
 	rawPath   string              // the escaped path before the trailing-slash trim
 	publicHit bool                // an existing public file: no maintenance, no security headers
 	rq        *Request

@@ -22,7 +22,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer s.inflight.Done()
 	start := s.d.Now()
 	lw := &logWriter{inner: w}
-	st := &reqState{raw: w}
+	st := &reqState{raw: w, log: lw}
 	rq := &Request{R: r, st: st, Now: start}
 	st.rq = rq
 	defer s.logRequest(lw, rq, start)

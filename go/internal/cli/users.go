@@ -71,7 +71,7 @@ func userCommand(ctx context.Context, a *app.App, stdio IO, name string, operand
 	// exception does.
 	var notNull auth.NotNullError
 	if errors.Is(err, auth.ErrNulByte) || errors.Is(err, auth.ErrHashConfig) || errors.As(err, &notNull) {
-		return printed(err.Error())
+		return thrown(err.Error())
 	}
 	return err
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -74,9 +75,7 @@ func (s *Server) fail(w http.ResponseWriter, rq *Request, err error) {
 		rq.st.noSession = true
 		s.respondError(w, rq, http.StatusInternalServerError, "Server Error", nil)
 	case errors.As(err, &he):
-		if he.Status >= 500 {
-			s.logError(rq, err)
-		}
+		// An answer the app chose; PHP does not report an HttpException.
 		s.respondError(w, rq, he.Status, he.Message, he.Header)
 	case errors.As(err, &ve):
 		s.failValidation(w, rq, ve)
@@ -99,8 +98,21 @@ func (s *Server) tooLarge(w http.ResponseWriter, rq *Request, msg string) {
 }
 
 func (s *Server) logError(rq *Request, err error) {
-	s.d.Logger.LogAttrs(rq.R.Context(), slog.LevelError, err.Error(),
+	s.d.Logger.LogAttrs(rq.R.Context(), s.errorLevel(rq, err), err.Error(),
 		slog.String("route", routeLabel(rq)), slog.Any("err", err))
+}
+
+// errorLevel is error, which is mailed, except for a failure the client
+// caused by leaving, or the shutdown by cutting the request: PHP does not
+// notice either. A failure that only happens at the same time stays an
+// error.
+func (s *Server) errorLevel(rq *Request, err error) slog.Level {
+	gone := errors.Is(err, rq.st.log.writeErr) ||
+		rq.R.Context().Err() != nil && (errors.Is(err, context.Canceled) || s.d.DB.IsInterrupted(err))
+	if gone {
+		return slog.LevelWarn
+	}
+	return slog.LevelError
 }
 
 // failValidation is Handler::invalid and invalidJson.

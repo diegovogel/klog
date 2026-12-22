@@ -43,39 +43,46 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	}
 	a, err := app.New(ctx, cfg, app.Options{
 		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
+		MailDrain: app.ServeMailDrain,
 	})
 	if err != nil {
 		return err
 	}
-	for _, w := range cfg.Warnings {
-		a.Logger.Warn(w)
-	}
-	srv, err := newWebServer(a)
+	var srv *web.Server
+	var ln net.Listener
+	err = guard(ctx, a, env.name, func() error {
+		for _, w := range cfg.Warnings {
+			a.Logger.Warn(w)
+		}
+		var err error
+		if srv, err = newWebServer(a); err != nil {
+			return err
+		}
+		if ln, err = net.Listen("tcp", cfg.Listen); err != nil {
+			return err
+		}
+		// After the listener, so a taken port fails before the programs run;
+		// before Serve, whose recovery runs the job's failure hook.
+		if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
+			return err
+		}
+		// Before Serve too, whose recovery settles a check left running.
+		if err := a.StartScreenshots(ctx); err != nil {
+			return err
+		}
+		if beforeServe != nil {
+			beforeServe(a)
+		}
+		return nil
+	})
 	if err != nil {
+		if ln != nil {
+			_ = ln.Close()
+		}
 		_ = a.Close(context.Background())
 		return err
 	}
-	ln, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		_ = a.Close(context.Background())
-		return err
-	}
-	// After the listener, so a taken port fails before the programs run;
-	// before Serve, whose recovery runs the job's failure hook.
-	if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
-		_ = ln.Close()
-		_ = a.Close(context.Background())
-		return err
-	}
-	// Before Serve too, whose recovery settles a check left running.
-	if err := a.StartScreenshots(ctx); err != nil {
-		_ = ln.Close()
-		_ = a.Close(context.Background())
-		return err
-	}
-	if beforeServe != nil {
-		beforeServe(a)
-	}
+	// Serve logs its own failure, before it closes the app.
 	return a.Serve(ctx, app.ServeOptions{
 		Listener: ln,
 		Handler:  srv,

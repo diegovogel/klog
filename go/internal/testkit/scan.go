@@ -3,6 +3,7 @@ package testkit
 import (
 	"bufio"
 	"encoding/json"
+	"html"
 	"strings"
 	"sync"
 	"testing"
@@ -49,7 +50,8 @@ func (s *sensitive) list() []string {
 func (a *App) Sensitive(values ...string) { a.scan.add(values...) }
 
 // scanLogs fails t when a captured log record holds a sensitive value in
-// any string it carries (attribute names are not values). A record marked
+// any string it carries (attribute names are not values), or a recorded
+// error mail does, escaped or not. A record marked
 // mail_transport=log is skipped while KLOG_MAIL_TRANSPORT is log: it is the
 // log mail transport's whole message, which holds the code on purpose.
 func (a *App) scanLogs(t testing.TB) {
@@ -57,6 +59,13 @@ func (a *App) scanLogs(t testing.TB) {
 	needles := a.scan.list()
 	if len(needles) == 0 {
 		return
+	}
+	for _, m := range a.errorMails() {
+		for _, n := range needles {
+			if strings.Contains(m.Subject, n) || strings.Contains(html.UnescapeString(m.HTML), n) {
+				t.Errorf("testkit: an error mail holds a value the test marked sensitive (%.4s...): %.200s", n, m.Subject)
+			}
+		}
 	}
 	logMail := a.Config.Mail.Transport == "log"
 	sc := bufio.NewScanner(strings.NewReader(a.log.String()))
