@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/netguard"
 	"github.com/diegovogel/klog/internal/proc"
@@ -226,7 +227,9 @@ const (
 
 // ShotProgress is told what Run does, as it does it.
 type ShotProgress struct {
-	Found func(n int) error
+	// Waiting (nil is allowed) is called when another run has to end first.
+	Waiting func() error
+	Found   func(n int) error
 	// Item gets the error of a ShotFailed clipping. An error either returns
 	// ends the run.
 	Item func(url string, o ShotOutcome, err error) error
@@ -240,8 +243,16 @@ type ShotResult struct{ Total, Captured, Remaining int }
 // above 0). Each try is counted before it is made, and a clipping that fails
 // keeps what it had, is logged and does not stop the others. A canceled ctx
 // does: what it interrupts is not a failed capture.
+//
+// Runs take turns, the CLI's and the server's: two that chose the same
+// clipping would each leave it a screenshot.
 func (s *Screenshotter) Run(ctx context.Context, limit int64, force bool, p ShotProgress) (ShotResult, error) {
 	var res ShotResult
+	release, err := s.takeTurn(ctx, p.Waiting)
+	if err != nil {
+		return res, err
+	}
+	defer release()
 	query := store.ClippingsNeedingScreenshot
 	if force {
 		query = store.ClippingsToRecapture
@@ -279,6 +290,19 @@ func (s *Screenshotter) Run(ctx context.Context, limit int64, force bool, p Shot
 	}
 	res.Remaining, err = store.CountClippingsNeedingScreenshot(ctx, s.DB.Read())
 	return res, err
+}
+
+func (s *Screenshotter) takeTurn(ctx context.Context, waiting func() error) (release func(), err error) {
+	release, ok, err := config.TryFlock(s.Data, config.ScreenshotsLock, false)
+	if err != nil || ok {
+		return release, err
+	}
+	if waiting != nil {
+		if err := waiting(); err != nil {
+			return nil, err
+		}
+	}
+	return config.Flock(ctx, s.Data, config.ScreenshotsLock, false, config.LockRetry)
 }
 
 // screenshot captures one clipping and stores the picture.

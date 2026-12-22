@@ -52,6 +52,9 @@ const (
 	// HeavyLock is held exclusively around each ffmpeg, libheif or
 	// Chromium run, by the server and by CLI commands.
 	HeavyLock = "heavy.lock"
+	// ScreenshotsLock is held exclusively by a screenshot run, from choosing
+	// its clippings to storing the last picture.
+	ScreenshotsLock = "locks/screenshots"
 	// LockRetry is how often Flock tries again while another holds a
 	// conflicting lock.
 	LockRetry = 250 * time.Millisecond

@@ -47,6 +47,7 @@ func screenshotClippings(ctx context.Context, a *app.App, stdio IO, limit int64,
 	}
 	say, warn := console(stdio)
 	res, err := a.Screenshotter().Run(ctx, limit, force, clippings.ShotProgress{
+		Waiting: func() error { return say("<info>Waiting for another screenshot run to finish.</info>") },
 		Found: func(n int) error {
 			if n == 0 {
 				return say("<info>All web clippings already have screenshots.</info>")

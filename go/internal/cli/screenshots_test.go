@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -292,6 +293,63 @@ func TestScreenshotClippings_ClippingsScreenshot_SkipsClippingsThatHaveReachedMa
 	execOn(t, a.App, "UPDATE web_clippings SET screenshot_attempts = 14 WHERE id = ?", c.ID)
 	if out := a.shoot(t); out != "All web clippings already have screenshots.\n" {
 		t.Errorf("output %q", out)
+	}
+}
+
+// Two runs at once would each give the clipping a screenshot.
+func TestScreenshotClippings_RunsTakeTurns(t *testing.T) {
+	for _, args := range [][]string{nil, {"--force"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			a := newShotApp(t)
+			clipping := a.clipping(t, "page")
+			if args != nil {
+				a.withScreenshot(t, clipping.ID)
+			}
+			started, release := make(chan struct{}, 2), make(chan struct{})
+			a.browser.Capture = func(_ context.Context, shot clippings.Shot) error {
+				started <- struct{}{}
+				<-release
+				_, err := shot.Out.Write(testkit.PNG())
+				return err
+			}
+			first := make(chan string, 1)
+			go func() { first <- a.shoot(t, args...) }()
+			<-started
+
+			limit, force, err := parseScreenshotFlags(args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, w := io.Pipe()
+			second := make(chan error, 1)
+			go func() {
+				err := screenshotClippings(context.Background(), a.App.App, IO{In: strings.NewReader(""), Out: w}, limit, force)
+				_ = w.CloseWithError(err)
+				second <- err
+			}()
+			lines := bufio.NewReader(out)
+			if line, err := lines.ReadString('\n'); err != nil || line != "Waiting for another screenshot run to finish.\n" {
+				t.Errorf("the second run began with %q (%v)", line, err)
+			}
+			close(release)
+			wantLines(t, <-first, "Captured 1/1 screenshots. 0 failed.")
+			rest, err := io.ReadAll(lines)
+			if err := errors.Join(err, <-second); err != nil {
+				t.Fatal(err)
+			}
+			want := "All web clippings already have screenshots."
+			if force {
+				want = "Captured 1/1 screenshots. 0 failed."
+			}
+			wantLines(t, string(rest), want)
+
+			if rows := screenshotRows(t, a.App); len(rows) != 1 {
+				t.Errorf("live screenshots %v", rows)
+			}
+			if files := filesUnder(t, a.App, "media"); len(files) != 1 {
+				t.Errorf("files %v", files)
+			}
+		})
 	}
 }
 
