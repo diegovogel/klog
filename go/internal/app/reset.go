@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -18,9 +20,18 @@ import (
 // harness allows it in an otherwise quiet log.
 const DemoResetMsg = "Demo reset complete"
 
-// demoResetSkipped is an automatic reset refusing data it did not make
-// (D138). PHP's schedule and deploy script wipe it.
-const demoResetSkipped = "Demo reset skipped: the database has users but no demo account. Run klog demo reset to wipe it."
+// An automatic reset refusing data the demo did not make (D138). PHP's
+// schedule and deploy script wipe it.
+const (
+	demoResetSkipped = "Demo reset skipped: the database has an account the demo did not make, a deactivated one " +
+		"or no demo account. Run klog demo reset to wipe it."
+	demoResetSkippedFiles = "Demo reset skipped: the database has no accounts, but media/ or chunks/ holds files. " +
+		"Run klog demo reset to wipe them."
+)
+
+// resetMarker is what a reset writes into the maintenance marker, which says
+// after one that did not finish that the files without accounts are its own.
+const resetMarker = "demo reset"
 
 var (
 	// ErrNotDemo is a reset outside demo mode, where it would delete a
@@ -30,13 +41,12 @@ var (
 	ErrResetRunning = errors.New("app: a demo reset is already running")
 )
 
-const (
-	// resetWait is how long a reset waits for the running writes, and for
-	// the running job to stop.
-	resetWait = 30 * time.Second
-	// resetWrite bounds the transaction that replaces the rows.
-	resetWrite = 2 * time.Minute
-)
+// resetWait is how long a reset waits for the running writes, and for the
+// running job to stop. Tests shorten it.
+var resetWait = 30 * time.Second
+
+// resetWrite bounds the transaction that replaces the rows.
+const resetWrite = 2 * time.Minute
 
 // DemoEnabled reports whether cfg is a demo server's, for a command that
 // must know before it opens anything.
@@ -45,7 +55,7 @@ func DemoEnabled(cfg *config.Config) bool { return demo.New(cfg.Demo).On() }
 // ResetOptions say who asked for a reset.
 type ResetOptions struct {
 	// Automatic is a reset nobody typed (at start, on the schedule). It
-	// wipes only an empty database or one with the demo account (D138).
+	// wipes only what the demo can have made (D138).
 	Automatic bool
 	// Step, when set, is told each step as it starts, in demo:reset's words.
 	Step func(line string)
@@ -78,12 +88,12 @@ func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 	}
 	email, password := a.Demo.LoginAccount()
 	if o.Automatic {
-		ours, err := a.demoOwnsData(ctx, email)
+		refusal, err := a.resetRefusal(ctx, email)
 		if err != nil {
 			return err
 		}
-		if !ours {
-			a.Logger.LogAttrs(ctx, slog.LevelError, demoResetSkipped, slog.String("task", "demo reset"))
+		if refusal != "" {
+			a.Logger.LogAttrs(ctx, slog.LevelError, refusal, slog.String("task", "demo reset"))
 			return nil
 		}
 	}
@@ -124,12 +134,12 @@ func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 		return err
 	}
 
-	if err := SetMaintenance(a.Data, true); err != nil {
+	if err := a.Data.WriteFile(config.MaintenanceMarker, []byte(resetMarker), 0o600); err != nil {
 		return fmt.Errorf("demo reset: %w", err)
 	}
 	step("Application is now in maintenance mode.")
-	if err := a.replaceDemo(ctx, d, email, hashes, release, step); err != nil {
-		return fmt.Errorf("demo reset aborted at: %w. Leaving the app in maintenance mode.", err)
+	if at, err := a.replaceDemo(ctx, d, email, hashes, release, step); err != nil {
+		return fmt.Errorf("demo reset aborted at: %s %w. Leaving the app in maintenance mode.", at, err)
 	}
 	if err := SetMaintenance(a.Data, false); err != nil {
 		return fmt.Errorf("demo reset: %w", err)
@@ -139,48 +149,96 @@ func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 	return nil
 }
 
-// replaceDemo is the part of a reset that maintenance mode covers.
+// replaceDemo is the part of a reset that maintenance mode covers. at is the
+// step an error stopped it in.
 func (a *App) replaceDemo(ctx context.Context, d seed.Deps, email string, hashes seed.Hashes, release func(),
-	step func(string)) error {
-	step("Clearing demo media…")
+	step func(string)) (at string, err error) {
+	begin := func(line string) {
+		at = line
+		step(line)
+	}
+	begin("Clearing demo media…")
 	if err := a.Removals.Empty(a.Data); err != nil {
-		return err
+		return at, err
 	}
 	now := a.Clock.Now()
 	photos, err := seed.PlaceDemo(d, now)
 	if err != nil {
-		return err
+		return at, err
 	}
 	// The wipe and the seed are one transaction: the database holds the old
-	// demo or the new one. The sessions go with the wipe.
-	step("Rebuilding database…")
+	// demo or the new one. The sessions go with the wipe. The lines are
+	// printed first, since a Write's callback prints nothing.
+	const rebuilding, seeding = "Rebuilding database…", "Seeding demo content…"
+	step(rebuilding)
 	step("Evicting stale sessions…")
-	step("Seeding demo content…")
+	step(seeding)
+	at = rebuilding
 	if err := a.Store.WriteFor(ctx, resetWrite, func(tx *store.Tx) error {
 		if err := seed.WipeAll(tx.Context(), tx); err != nil {
 			return err
 		}
+		at = seeding
 		return seed.Demo(tx.Context(), tx, seed.DemoInput{Email: email, Hashes: hashes, Photos: photos, Now: now})
 	}); err != nil {
-		return err
+		return at, err
 	}
 	release()
-	step("Rebuilding search index…")
+	begin("Rebuilding search index…")
 	if err := store.CheckSearchIndex(ctx, a.Store.Read()); err != nil {
-		return err
+		return at, err
 	}
 	if err := a.Store.Checkpoint(ctx); err != nil {
 		a.Logger.Warn("The database could not be checkpointed after the demo reset", "error", err.Error())
 	}
-	return nil
+	return "", nil
 }
 
-// demoOwnsData is D138's condition: no accounts yet, or the demo's among
-// them.
-func (a *App) demoOwnsData(ctx context.Context, email string) (bool, error) {
-	if _, ok, err := store.UserByEmail(ctx, a.Store.Read(), email); err != nil || ok {
-		return ok, err
+// resetRefusal is D138's condition: why a reset nobody typed leaves the data
+// folder alone, or "" when all of it can be the demo's. A visitor can neither
+// add an account nor deactivate one. Without accounts there may be no files
+// either, unless an unfinished reset left them.
+func (a *App) resetRefusal(ctx context.Context, email string) (string, error) {
+	users, err := store.SettingsUsers(ctx, a.Store.Read())
+	if err != nil {
+		return "", err
 	}
-	users, err := store.UsersByName(ctx, a.Store.Read())
-	return err == nil && len(users) == 0, err
+	if len(users) == 0 {
+		if raw, err := a.Data.ReadFile(config.MaintenanceMarker); err == nil && string(raw) == resetMarker {
+			return "", nil
+		}
+		files, err := holdsFiles(a.Data, "media", "chunks")
+		if err != nil || !files {
+			return "", err
+		}
+		return demoResetSkippedFiles, nil
+	}
+	demoAccount := false
+	for _, u := range users {
+		if u.DeactivatedAt.Valid || u.Email != email && u.Email != seed.CoParentEmail(email) {
+			return demoResetSkipped, nil
+		}
+		demoAccount = demoAccount || u.Email == email
+	}
+	if !demoAccount {
+		return demoResetSkipped, nil
+	}
+	return "", nil
+}
+
+// holdsFiles reports whether anything but folders is under dirs in data.
+func holdsFiles(data *os.Root, dirs ...string) (found bool, err error) {
+	for _, dir := range dirs {
+		err := fs.WalkDir(data.FS(), dir, func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			found = true
+			return fs.SkipAll
+		})
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+	}
+	return found, nil
 }

@@ -549,3 +549,40 @@ func TestWakeJobs_KeepsOneNudge(t *testing.T) {
 		t.Errorf("worker %+v", w)
 	}
 }
+
+// The server's worker takes no job in maintenance mode, as queue:work.
+func TestServe_WorkerTakesNoJobInMaintenance(t *testing.T) {
+	a, _ := serveApp(t)
+	defer a.Close(context.Background())
+	a.JobHandlers["probe"] = jobs.Handler{Run: func(context.Context, jobs.Job) error { return nil }, Timeout: time.Minute}
+	enqueueJob(t, a, "probe", 1)
+	w := a.Worker()
+	for _, down := range []bool{true, false} {
+		if err := SetMaintenance(a.Data, down); err != nil {
+			t.Fatal(err)
+		}
+		if ran, err := w.RunOnce(context.Background()); ran == down || err != nil {
+			t.Errorf("in maintenance %v: ran %v, %v", down, ran, err)
+		}
+	}
+}
+
+// The daily housekeeping also sweeps what a killed command left under tmp/.
+func TestServe_HousekeepingSweepsGoneProcessesFolders(t *testing.T) {
+	a, _ := serveApp(t)
+	defer a.Close(context.Background())
+	root := dataRoot(t, a.Config.DataDir)
+	leave(t, root, "tmp/999999")
+	if err := root.WriteFile("tmp/999999/"+ownerLock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Housekeep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := root.Stat("tmp/999999"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder is left: %v", err)
+	}
+	if _, err := root.Stat(a.Tmp); err != nil {
+		t.Errorf("the server's own folder: %v", err)
+	}
+}

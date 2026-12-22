@@ -165,7 +165,9 @@ added then.
 | D135 | PHP's reset leaves the chunk files of unfinished uploads and lets a running request finish against the new database | `DemoReset.php` | Accept: Go empties `data/chunks/`, waits for the running writes and answers 503 to a write that arrived before or during the reset and has not started | 10 | n/a |
 | D136 | `artisan demo:reset` works beside the running app | `DemoReset.php` | Accept: `klog demo reset` skips while a server holds the data folder, and says so; the server resets at start and on its cron | 10 | n/a |
 | D137 | `db:seed` asks only in production; its factories add a random number of extra users and memories, and URLs on random domains | `DatabaseSeeder.php` and its seeders | Accept: `klog seed` always asks (unless `--force`), shows what the database holds, makes 2 users and exactly 400 memories with `example.com` URLs, and refuses a second run (which fails in PHP too) | 10 | n/a |
-| D138 | PHP's scheduled and deployed `demo:reset` wipes whatever database a demo-mode app holds | `routes/console.php`, `DemoReset.php` | Fixed in Go: a reset nobody typed (at start, on the cron) runs only when `users` is empty or holds `KLOG_DEMO_EMAIL`; otherwise it changes nothing and logs an error. A typed `klog demo reset` wipes without this check | 10 | n/a |
+| D138 | PHP's scheduled and deployed `demo:reset` wipes whatever database a demo-mode app holds | `routes/console.php`, `DemoReset.php` | Fixed in Go: a reset nobody typed (at start, on the cron) runs only when the data folder holds nothing the demo did not make. With accounts, `KLOG_DEMO_EMAIL` is among them, none is deactivated and none is beyond it and the seeder's co-parent (a visitor can neither add nor deactivate one). Without, `media/` and `chunks/` hold no file, unless an unfinished reset left them (it writes `demo reset` into the maintenance marker). Otherwise it changes nothing and logs an error. A typed `klog demo reset` wipes without this check | 10 | n/a |
+| D139 | An address PHP cannot put on a mail (no `@`, as only a hand edit or an import leaves) ends the error mail for that record: `RfcComplianceException` is not a transport exception, so no other address is tried and nothing is cached. One bad maintainer setting or first user silences all error mail | `EmailLogHandler::sendErrorEmail` | Owner to decide. Go copies PHP; an address the forms accept that only Go refuses (D113) is passed over. Recommended: catch it beside the transport exception in PHP, then drop the stop in Go | Cutover | Copy |
+| D140 | The message of an upload whose size does not match carries the two numbers the client chose, so each is a new error to mail: a public demo visitor can make every such request send one, within the write throttle (30 a minute per IP) | `UploadController` ("Assembled file size mismatch"), `EmailLogHandler` | Owner to decide. Go copies PHP. Recommended: log the numbers as context and keep them out of the message, in PHP, then port | Cutover | Copy |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -2226,7 +2228,8 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
   own to one address (D126): first one resolved address,
   the first non-empty of `app_settings.maintainer_email`, `KLOG_MAINTAINER_EMAIL` and
   `app_settings.maintainer_email_autodiscovered`, the last only while it is, byte for byte, the email of a user in
-  the list below (D101). The next one is not tried when sending to it fails. If there is
+  the list below (D101). The next one is not tried when sending to it fails. An address PHP cannot put on a mail ends
+  the attempt and starts no window (D139). If there is
   none, or sending to it fails, the users of `getUserEmailsInOrder` in turn: `deactivated_at IS NULL AND NOT EXISTS
   (SELECT 1 FROM user_invites WHERE user_id = users.id AND accepted_at IS NULL) ORDER BY id`, which includes users
   created by `klog user create` (they have no invite row) and excludes pending invitees. The first user address
@@ -2691,15 +2694,15 @@ Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling 
 `serve`'s start, the scheduler and `klog demo reset` call it, and whoever calls it logs its failure):
 
 1. Refuse unless demo is on. An in-process mutex refuses a second reset during the first.
-2. A reset nobody typed (at start, on the cron) does nothing but log an error when `users` has rows and none is
-   `KLOG_DEMO_EMAIL` (D138).
+2. A reset nobody typed (at start, on the cron) does nothing but log an error when the data folder holds anything
+   the demo did not make (D138).
 3. Hash the two passwords and take the file-removals lock (4.6), waiting for a `klog backup --media`. Both can be
    slow, and nothing is closed yet.
 4. Close `demo.Gate`, which waits up to 30 s for the writes under way (2.2 step 14). Pause the worker and cancel its
    running job (its child process group is killed; the job is requeued with `context.WithoutCancel`, and the wipe
    removes it anyway), waiting up to 30 s. Both come before maintenance, so a long `optimize_media` run (up to
    1200 s) never keeps the public demo on a 503 page.
-5. Maintenance on.
+5. Maintenance on, the marker saying a reset wrote it (D138 reads that after one that did not finish).
 6. Empty `data/media/` and `data/chunks/`, and copy the embedded photos into `media/uploads/YYYY/MM/`.
 7. In one `store.WriteFor`: delete every row of every table but `schema_versions`, sessions, `kv` and jobs included,
    and the `sqlite_sequence` rows; then `seed.Demo` (rows through `store`, content through the same `<p>` wrapping

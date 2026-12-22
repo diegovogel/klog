@@ -134,6 +134,34 @@ func TestWorker_PausedClaimsNothing(t *testing.T) {
 	runOnce(t, w)
 }
 
+// TestWorker_AnOutcomeThatCannotBeWrittenIsNotTriedAgain: only a busy
+// database is waited for. Any other failure would repeat until the stop.
+func TestWorker_AnOutcomeThatCannotBeWrittenIsNotTriedAgain(t *testing.T) {
+	w, logs := newWorker(t, nil)
+	w.Handlers = map[string]jobs.Handler{"probe": {
+		Run: func(context.Context, jobs.Job) error {
+			return w.DB.Write(context.Background(), func(tx *store.Tx) error {
+				_, err := tx.ExecContext(tx.Context(), `DELETE FROM jobs`)
+				return err
+			})
+		},
+		Timeout: time.Minute,
+	}}
+	w.SettleRetry = time.Hour
+	enqueue(t, w.DB, "probe", "{}", 2)
+	done := make(chan error, 1)
+	go func() {
+		_, err := w.RunOnce(context.Background())
+		done <- err
+	}()
+	if err := receive(t, done, "RunOnce"); err == nil || !strings.Contains(err.Error(), "no longer running") {
+		t.Errorf("RunOnce: %v", err)
+	}
+	if strings.Contains(logs.String(), "trying again") {
+		t.Error("it was tried again")
+	}
+}
+
 // holdWrite takes db's write lock until the returned release.
 func holdWrite(t *testing.T, db *store.DB) (release func()) {
 	t.Helper()

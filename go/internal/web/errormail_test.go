@@ -3,14 +3,18 @@ package web_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/ncruces/go-sqlite3"
 
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/store"
@@ -83,6 +87,52 @@ func TestErrorMail_ClientGoneIsNotMailed(t *testing.T) {
 	}
 	logs := a.Logs()
 	if !strings.Contains(logs, `"level":"WARN"`) || !strings.Contains(logs, "write: broken pipe") || strings.Contains(logs, `"level":"ERROR"`) {
+		t.Errorf("logs:\n%s", logs)
+	}
+}
+
+// D130: what a client's leaving or a shutdown's cut caused is a warning, in
+// either form the database gives it. The same failures of a request still
+// there, and others of one that is gone, are errors.
+func TestErrorMail_CutRequestLevels(t *testing.T) {
+	a := mailingApp(t)
+	srv := server(t, a)
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	canceled := fmt.Errorf("query: %w", context.Canceled)
+	interrupted := fmt.Errorf("query: %w", sqlite3.INTERRUPT)
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want slog.Level
+	}{
+		{"cancelled", gone, canceled, slog.LevelWarn},
+		{"interrupted", gone, interrupted, slog.LevelWarn},
+		{"another failure of a gone request", gone, errors.New("disk full"), slog.LevelError},
+		{"cancelled in a live request", context.Background(), canceled, slog.LevelError},
+		{"interrupted in a live request", context.Background(), interrupted, slog.LevelError},
+	} {
+		if got := srv.ErrorLevel(c.ctx, c.err); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestErrorMail_CutSettingsActionIsNotMailed(t *testing.T) {
+	a := mailingApp(t)
+	var srv *web.Server
+	srv = server(t, a, web.Route{Method: "GET", Pattern: "/_cut", Access: web.Public,
+		Handle: func(w http.ResponseWriter, rq *web.Request) error {
+			gone, leave := context.WithCancel(rq.R.Context())
+			leave()
+			return srv.ActionFailed(gone, w, rq, context.Canceled)
+		}})
+	testkit.NewClient(t, a, srv).Get("/_cut").Status(http.StatusFound)
+	if mails := a.ErrorMails(t); len(mails) != 0 {
+		t.Errorf("mails %+v", mails)
+	}
+	if logs := a.Logs(); !strings.Contains(logs, `"level":"WARN","msg":"Changing a role failed"`) {
 		t.Errorf("logs:\n%s", logs)
 	}
 }

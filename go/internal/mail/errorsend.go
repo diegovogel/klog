@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/validate"
 )
 
 // The queue and the sender of ErrorHandler.
@@ -174,8 +176,7 @@ func (c *errorCore) send(m pendingMail) {
 	if remembered && until.After(c.o.Now()) || c.mailed(db, root, m.key) {
 		return
 	}
-	c.deliver(db, m.report)
-	if c.ctx.Err() == nil { // else close cut the attempt short
+	if c.deliver(db, m.report) && c.ctx.Err() == nil { // else close cut the attempt short
 		c.remember(db, root, m.key)
 	}
 }
@@ -250,26 +251,35 @@ func (c *errorCore) mark(root *os.Root, name string, until time.Time) {
 // deliver is EmailLogHandler::sendErrorEmail: the resolved maintainer, and
 // when there is none or the send fails, each user in turn until one gets it.
 // Every attempt is a mail of its own (D126). Without a database there is only
-// the configured address.
-func (c *errorCore) deliver(db *store.DB, r ErrorReport) {
+// the configured address. It reports false when an address ended the attempt
+// (refused), which starts no window.
+func (c *errorCore) deliver(db *store.DB, r ErrorReport) bool {
 	ctx, cancel := context.WithTimeout(c.ctx, queryTimeout)
 	defer cancel()
 	to := c.o.Env
 	if db != nil {
 		to = Maintainer(ctx, db.Read(), c.o.Env)
 	}
-	if to != "" && c.try(to, r) || db == nil {
-		return
+	if to != "" {
+		if err := c.try(to, r); err == nil || refused(to, err) {
+			return err == nil
+		}
+	}
+	if db == nil {
+		return true
 	}
 	// The attempt above may have outlived the first context.
 	users, stop := context.WithTimeout(c.ctx, queryTimeout)
 	defer stop()
 	emails, err := store.ErrorMailRecipients(users, db.Read())
 	if err != nil {
-		return
+		return true
 	}
 	for _, email := range emails {
-		if !c.try(email, r) {
+		if err := c.try(email, r); err != nil {
+			if refused(email, err) {
+				return false
+			}
 			continue
 		}
 		write, done := context.WithTimeout(c.ctx, queryTimeout)
@@ -277,18 +287,26 @@ func (c *errorCore) deliver(db *store.DB, r ErrorReport) {
 		_ = db.Write(write, func(tx *store.Tx) error {
 			return store.SetSetting(write, tx, DiscoveredMaintainerSetting, store.Text{V: email, Valid: true}, c.o.Now())
 		})
-		return
+		return true
 	}
+	return true
+}
+
+// refused reports an address PHP cannot build a mail for either. Its
+// exception is not a transport's, so PHP tries no other address and caches
+// nothing (D139). One that only this mailer refuses (D113) is not one.
+func refused(to string, err error) bool {
+	return errors.Is(err, ErrAddress) && !validate.Addressable(strings.TrimSpace(to))
 }
 
 // try sends one mail. Why it failed goes to the log alone.
-func (c *errorCore) try(to string, r ErrorReport) bool {
-	if c.ctx.Err() != nil {
-		return false
+func (c *errorCore) try(to string, r ErrorReport) error {
+	if err := c.ctx.Err(); err != nil {
+		return err
 	}
 	err := c.o.Sender.Send(c.ctx, ErrorOccurred(c.o.Site, Address{Email: to}, r))
 	if err != nil && c.ctx.Err() == nil {
 		c.log.WarnContext(c.ctx, "Klog could not send an error email: "+err.Error())
 	}
-	return err == nil
+	return err
 }

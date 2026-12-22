@@ -92,6 +92,15 @@ type DemoInput struct {
 	Now    time.Time
 }
 
+// CoParentEmail is the address of the demo's second account, which must never
+// be the configured demo address, email.
+func CoParentEmail(email string) string {
+	if email == "alex@example.com" {
+		return "alex.rivera@example.com"
+	}
+	return "alex@example.com"
+}
+
 // Demo is DemoSeeder::run on empty tables: two accounts, two children and
 // the memories.
 func Demo(ctx context.Context, tx *store.Tx, in DemoInput) error {
@@ -102,11 +111,7 @@ func Demo(ctx context.Context, tx *store.Tx, in DemoInput) error {
 		return err
 	}
 
-	// The co-parent's address must never be the configured demo address.
-	coParent := "alex@example.com"
-	if in.Email == coParent {
-		coParent = "alex.rivera@example.com"
-	}
+	coParent := CoParentEmail(in.Email)
 	var authors [2]int64
 	for i, u := range []store.NewUserRow{
 		sam:  {Name: "Sam Rivera", Email: in.Email, Password: in.Hashes.Demo, Role: store.RoleAdmin},

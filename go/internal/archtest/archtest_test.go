@@ -129,7 +129,7 @@ var table = map[string]rule{
 	"demo":      {only: []string{"config"}},
 	"session":   {only: []string{"store", "secret", "validate"}},
 	"auth":      {not: []string{"web", "cli", "app", "seed", "importer", "media", "memories", "clippings", "jobs"}},
-	"mail":      {only: []string{"store", "secret", "sanitize"}},
+	"mail":      {only: []string{"store", "secret", "sanitize", "validate"}},
 	"media":     {not: []string{"web", "cli", "app", "auth", "memories", "clippings", "seed", "importer"}},
 	"memories":  {not: []string{"web", "cli", "app", "auth", "seed", "importer"}},
 	"clippings": {not: []string{"web", "cli", "app", "auth", "memories", "seed", "importer"}},

@@ -42,10 +42,7 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{
-		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
-		MailDrain: app.ServeMailDrain,
-	})
+	a, err := app.New(ctx, cfg, serveAppOptions(env))
 	if err != nil {
 		return err
 	}
@@ -91,6 +88,15 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 		Grace:    shutdownGrace,
 		Cut:      shutdownCut,
 	})
+}
+
+// serveAppOptions are how serve opens the app. Its wait for error mail is
+// shorter than a command's: the supervisor kills it at stopwaitsecs.
+func serveAppOptions(env *environment) app.Options {
+	return app.Options{
+		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
+		MailDrain: app.ServeMailDrain,
+	}
 }
 
 // envValue is the value of name in a process environment, "" when unset.

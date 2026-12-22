@@ -3,14 +3,20 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
@@ -154,5 +160,61 @@ func TestDemoReset_FailureIsMailedOnceAndRefusalsAreNot(t *testing.T) {
 	}
 	if mails := sink.got(); len(mails) != 1 || !strings.Contains(mails[0], "seed boom") {
 		t.Errorf("mails %q", mails)
+	}
+}
+
+// serve gives the web server the gate a reset closes: a write it overtook is
+// answered as the maintenance page.
+func TestDemoMode_ServeRefusesAWriteAResetOvertook(t *testing.T) {
+	var served *app.App
+	beforeServe = func(a *app.App) { served = a }
+	defer func() { beforeServe = nil }()
+	env, _ := testEnv(t, "KLOG_DEMO=true")
+	addr, stop := startServe(t, env)
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &http.Client{Jar: jar, Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	page, err := client.Get("http://" + addr + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(page.Body)
+	page.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := regexp.MustCompile(`name="_token" value="([^"]+)"`).FindSubmatch(body)
+	if token == nil {
+		t.Fatalf("no token on the login page: %s", body)
+	}
+
+	if err := served.Gate.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.PostForm("http://"+addr+"/demo/login", url.Values{"_token": {string(token[1])}})
+	served.Gate.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") != "5" {
+		t.Errorf("status %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if code, stderr := stop(); code != 0 {
+		t.Errorf("exit %d: %s", code, stderr)
+	}
+}
+
+// A server waits less for its error mail than a command: the supervisor
+// kills it at stopwaitsecs=60 (go/deploy/README.md).
+func TestServe_WaitsAShorterTimeForErrorMail(t *testing.T) {
+	got := serveAppOptions(&environment{}).MailDrain
+	stop := app.DefaultGrace + app.DefaultCut + app.DefaultWorkerStop + app.DefaultRemovalsDrain + got
+	if got != app.ServeMailDrain || stop >= time.Minute {
+		t.Errorf("serve waits %v for mail, %v in all", got, stop)
 	}
 }

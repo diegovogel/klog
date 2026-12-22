@@ -701,6 +701,114 @@ func TestErrorMail_SameMessageQueuedOnce(t *testing.T) {
 	}
 }
 
+// A repeating error takes one place in the queue, so it cannot fill it.
+func TestErrorMail_SameMessageTakesOnePlace(t *testing.T) {
+	s := &sender{began: make(chan struct{}, 10), hold: make(chan struct{})}
+	h, logs := bare(s, 1, time.Now)
+	log := slog.New(h)
+	log.Error("A")
+	<-s.began
+	log.Error("B")
+	log.Error("B")
+	log.Error("B")
+	if strings.Contains(logs.String(), "queue is full") {
+		t.Errorf("a repeat was counted as another record:\n%s", logs)
+	}
+	close(s.hold)
+	drain(t, h)
+	if got := s.messages(); !slices.Equal(got, []string{"A", "B"}) {
+		t.Errorf("sent %v", got)
+	}
+}
+
+// The full queue is warned about again once it has emptied in between.
+func TestErrorMail_FullQueueWarnsAgainAfterItEmptied(t *testing.T) {
+	s := &sender{began: make(chan struct{}, 10), hold: make(chan struct{})}
+	h, logs := bare(s, 1, time.Now)
+	log := slog.New(h)
+	for round, names := range [][3]string{{"A", "B", "C"}, {"D", "E", "F"}} {
+		log.Error(names[0])
+		<-s.began
+		log.Error(names[1])
+		log.Error(names[2])
+		if got := strings.Count(logs.String(), "queue is full"); got != round+1 {
+			t.Errorf("round %d: %d warnings", round, got)
+		}
+		// One release each for the send under way and the queued one.
+		s.hold <- struct{}{}
+		<-s.began
+		s.hold <- struct{}{}
+		drain(t, h)
+	}
+}
+
+// A send that Close cut short was not made, so no window starts and the next
+// start mails it.
+func TestErrorMail_CutSendStartsNoWindow(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	held := &sender{began: make(chan struct{}, 10), hold: make(chan struct{})}
+	h, _ := bare(held, 0, time.Now)
+	h.UseData(root)
+	slog.New(h).Error("cut")
+	<-held.began
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := h.Close(ended); err == nil {
+		t.Fatal("close reports nothing")
+	}
+	s := &sender{}
+	again, _ := bare(s, 0, time.Now)
+	again.UseData(root)
+	slog.New(again).Error("cut")
+	drain(t, again)
+	if got := s.messages(); !slices.Equal(got, []string{"cut"}) {
+		t.Errorf("sent %v", got)
+	}
+}
+
+// D139: an address PHP cannot put on a mail ends its attempt, and caches
+// nothing. One that only this mailer refuses (D113) is passed over.
+func TestErrorMail_UnusableAddress(t *testing.T) {
+	for _, c := range []struct {
+		name, stored, first string
+		tried               []string
+		window              bool
+	}{
+		{"the maintainer's", "nonsense", "user1@example.com", []string{"nonsense"}, false},
+		{"a user's", "", "nonsense", []string{"nonsense"}, false},
+		{"only Go's", "a @example.com", "user1@example.com", []string{"a @example.com", "user1@example.com"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := errorApp(t, "")
+			a.CreateUser(t, c.first, store.RoleMember)
+			a.CreateUser(t, "user2@example.com", store.RoleMember)
+			if c.stored != "" {
+				saveSetting(t, a, mail.MaintainerSetting, c.stored)
+			}
+			var tried []string
+			a.Mail().OnSend(func(m mail.Message) error {
+				tried = append(tried, m.To.Email)
+				if m.To.Email == c.stored || m.To.Email == "nonsense" {
+					return fmt.Errorf("mail: to: %w", &mail.AddressError{Address: m.To.Email})
+				}
+				return nil
+			})
+			a.Logger.Error("Test error")
+			a.DrainErrorMail(t)
+			if !slices.Equal(tried, c.tried) {
+				t.Errorf("tried %q, want %q", tried, c.tried)
+			}
+			if got := windowSet(t, a, "Test error"); got != c.window {
+				t.Errorf("window %v, want %v", got, c.window)
+			}
+		})
+	}
+}
+
 func TestErrorMail_DrainEndsWithItsContext(t *testing.T) {
 	s := &sender{began: make(chan struct{}, 10), hold: make(chan struct{})}
 	h, logs := bare(s, 0, time.Now)
