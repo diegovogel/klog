@@ -108,6 +108,7 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	go	internal/cli.TestDeleteMemories_MemoryDelete_SoftDeletesAllMemoriesAndTheirRelations	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it removes a screenshot stored just before its clipping is deleted	go	internal/cli.TestDeleteMemories_MemoryDelete_RemovesAScreenshotStoredJustBeforeItsClippingIsDeleted	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	go	internal/cli.TestDeleteMemories_MemoryDelete_ShowsMessageWhenNoMemoriesMatch	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	go	internal/cli.TestDeleteMemories_MemoryDelete_AsksForConfirmationInInteractiveMode	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	go	internal/cli.TestDeleteMemories_MemoryDelete_ProceedsWhenConfirmationIsAccepted	

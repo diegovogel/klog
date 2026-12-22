@@ -38,6 +38,11 @@
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
+
+    &:focus-visible {
+        outline: 2px solid var(--klog-text);
+        outline-offset: 2px;
+    }
 }
 
 .web-clippings__message {

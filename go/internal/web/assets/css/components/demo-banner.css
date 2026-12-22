@@ -14,4 +14,5 @@
 
 .demo-banner__text {
     display: inline-block;
+    text-wrap: balance;
 }

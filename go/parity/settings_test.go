@@ -260,11 +260,16 @@ func TestSettings_ArrayInput(t *testing.T) {
 		{http.MethodPost, "/settings/log-out-other-devices", mustBeString, url.Values{"password[]": {"a"}}},
 		{http.MethodPost, "/settings/two-factor/enable", mustBeString, url.Values{"method": {"email"}, "password[]": {"a"}}},
 		{http.MethodPost, "/settings/two-factor/disable", mustBeString, url.Values{"password[]": {"a"}}},
-		{http.MethodPost, "/settings/two-factor/recovery-codes", mustBeString, url.Values{"password[]": {"a"}}},
 	} {
 		wantText(t, settingsForm(t, c, send.method, send.action, send.form), send.message)
 	}
 	wantEffects(t, "array input", before, snapshotUser(t, app, id))
+	// This one's message is under the regenerate field, which only an account
+	// with two-factor on has.
+	settingsForm(t, c, http.MethodPost, "/settings/two-factor/enable", url.Values{"method": {"email"}, "password": {"correct-horse"}})
+	before = snapshotUser(t, app, id)
+	wantText(t, settingsForm(t, c, http.MethodPost, "/settings/two-factor/recovery-codes", url.Values{"password[]": {"a"}}), mustBeString)
+	wantEffects(t, "array input with two-factor on", before, snapshotUser(t, app, id))
 }
 
 // settingsAdmin is an admin signed in to a new browser.

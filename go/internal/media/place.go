@@ -53,7 +53,7 @@ func Place(root *os.Root, spooled string, now time.Time, id, ext string) (string
 	if _, err := root.Lstat("media/" + rel); err == nil {
 		return "", fmt.Errorf("media: %s already exists", rel)
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("media: %s: %w", rel, err)
+		return "", &fileError{what: "checking the upload's place", err: err}
 	}
 	if err := root.Rename(spooled, "media/"+rel); err != nil {
 		return "", &fileError{what: "placing the upload", err: err}

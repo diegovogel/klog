@@ -4,6 +4,7 @@ use App\Enums\TwoFactorMethod;
 use App\Models\User;
 use App\Services\AuthenticatorService;
 use App\Services\TwoFactorService;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->user = User::factory()->create(['password' => 'password']);
@@ -150,9 +151,13 @@ describe('regenerate recovery codes', function () {
             'two_factor_confirmed_at' => now(),
         ]);
 
-        $this->post(route('two-factor.recovery-codes'), [
+        $page = $this->from(route('settings'))->followingRedirects()->post(route('two-factor.recovery-codes'), [
             'password' => 'wrong-password',
-        ])->assertSessionHasErrors('password');
+        ])->getContent();
+
+        // Under the field it was typed into, not under the disable form's.
+        expect(Str::after($page, 'id="regen-password"'))->toContain('The password is incorrect.')
+            ->and(Str::before($page, 'id="regen-password"'))->not->toContain('The password is incorrect.');
     });
 });
 

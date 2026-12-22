@@ -56,6 +56,21 @@ describe('memory:delete', function () {
         Storage::disk('local')->assertMissing($media->path);
     });
 
+    it('removes a screenshot stored just before its clipping is deleted', function () {
+        Storage::fake('local');
+        $clipping = WebClipping::factory()->create();
+        // A capture that commits as the delete runs (clippings:screenshot).
+        WebClipping::deleting(function (WebClipping $clipping) {
+            Storage::disk('local')->put('uploads/late.png', 'late');
+            $clipping->screenshot()->create(Media::factory()->image()->raw(['path' => 'uploads/late.png', 'mediable_id' => $clipping->id]));
+        });
+
+        $clipping->memory->forceDeleteWithRelations();
+
+        expect(Media::withTrashed()->count())->toBe(0)
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
+    });
+
     it('shows message when no memories match', function () {
         $this->artisan('memory:delete --before=2020-01-01 --no-interaction')
             ->expectsOutputToContain('No memories found')

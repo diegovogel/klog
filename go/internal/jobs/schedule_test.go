@@ -3,6 +3,7 @@ package jobs_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -236,8 +237,8 @@ func TestScheduler_DropsWhatIsDueInMaintenance(t *testing.T) {
 }
 
 // TestScheduler_ClockJumps: minutes jumped over are not replayed, and a
-// clock set back a little reruns none, as cron does; one corrected by three
-// hours or more goes on from its new time.
+// clock set back a little reruns none; one corrected by three hours or more
+// goes on from its new time.
 func TestScheduler_ClockJumps(t *testing.T) {
 	ev := newEvents()
 	l := start(t, at("00:58:00"), recorder(t, ev, "one", "0 1 * * *"), recorder(t, ev, "two", "0 2 * * *"),
@@ -330,5 +331,28 @@ func TestScheduler_LogsFailuresAndGoesOn(t *testing.T) {
 	s.RunDue(context.Background(), at("00:00:00"))
 	if n := len(logs.errorRecords(t)); n != len(want) || len(ev.all()) != 1 {
 		t.Errorf("tasks ran in maintenance mode: %d records, %q", n, ev.all())
+	}
+}
+
+// detailedError keeps a detail out of its text, as an upload's errors do.
+type detailedError struct{}
+
+func (detailedError) Error() string { return "cleanup failed" }
+func (detailedError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.String("upload_id", "the-session")}
+}
+
+// TestScheduler_LogsWhatAnErrorKeepsOutOfItsText: a task's error is logged
+// with what it leaves out of its message.
+func TestScheduler_LogsWhatAnErrorKeepsOutOfItsText(t *testing.T) {
+	ev := newEvents()
+	l := start(t, at("00:00:00"), task(t, "cleanup", "1 0 * * *", func(context.Context) error {
+		return fmt.Errorf("run: %w", detailedError{})
+	}), recorder(t, ev, "after", "1 0 * * *"))
+	l.tick(at("00:01:00"))
+	ev.wait(t, "after")
+	records := l.logs.errorRecords(t)
+	if len(records) != 1 || records[0]["msg"] != "run: cleanup failed" || records[0]["upload_id"] != "the-session" {
+		t.Errorf("records %v", records)
 	}
 }

@@ -65,9 +65,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   CSS and JS, as it got them when they were static files. With no bundler, nothing is added or checked at build
   time: every import needs its full relative specifier including `.js`, and `user-select` and `backdrop-filter`
   need a hand-written `-webkit-` twin on the line above for Safari (Vite used to add it);
-  `tests/Feature/FrontendSourceTest.php` checks both. `resources/js/lib/http.js` has JavaScript tests in
-  `tests/js/http.test.mjs` (Node's built-in runner, no packages), which `tests/Feature/HttpHelperTest.php`
-  runs as part of the PHP suite when `node` is on the PATH.
+  `tests/Feature/FrontendSourceTest.php` checks both. The JavaScript tests in `tests/js/*.test.mjs` (Node's
+  built-in runner, no packages) are run by `tests/Feature/HttpHelperTest.php` as part of the PHP suite when `node` is
+  on the PATH.
 - **Session-based auth with optional 2FA** — no public registration, no password reset flow. Users are created
   via `php artisan user:create` or admin invite (see "Two-tier roles" below). Public routes: `/login` and
   `/invites/{token}`. Two-factor authentication supports two methods: email (always available) and authenticator

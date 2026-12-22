@@ -21,7 +21,7 @@
       "app/Enums/ProcessingStatus.php": "1cb38729317a0807c3bec665af00346af2c4c5a77f1d59c3825dca2f5561f9c9",
       "app/Enums/TwoFactorMethod.php": "c08b666a9c31116ada1391baddf7420e76ba80ce9431f493a1043cd6006be9cd",
       "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
-      "app/Http/Controllers/TwoFactorSettingsController.php": "c7b51d8eb2aec8f8ff4f274690a27517e099b801051dc8016914de0bb10e5d5a",
+      "app/Http/Controllers/TwoFactorSettingsController.php": "531223bbd3c2d5b6f6f0b7d9855ff51afdc98db0db0f0beb0c5e6c6e50058679",
       "app/Http/Requests/Auth/AcceptInviteRequest.php": "9efdd23543858a2ddbe131266042ce3dd6e75870ee2ee8192d3b95d370536dd9",
       "app/Http/Requests/Auth/LoginRequest.php": "083a1e3f2f07769472a34da1a6b60728832be81a71060d7920e5a6a6f0f1227f",
       "app/Http/Requests/Auth/TwoFactorChallengeRequest.php": "3fe57f92edadd9b5bfde8305d676e893f2ced4e91b537e7d2084deda64195309",
@@ -70,7 +70,7 @@
       "database/migrations/2026_12_16_110115_add_session_epoch_to_users_table.php": "c7a9c8c17a0ac8de9e5fd2963373ffa75b58566cda29082bbcf7c8773cb9ea64",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "go/tools/golden/php/validation.php": "7b4f4dc9c6942d4faf881965934de91507e47503cb635006b3f6c91c3b0bfc9d"
+      "go/tools/golden/php/validation.php": "0243f64a5d4cfb6924a495acd13d8d1a6970ad01eae6e84cd245d25ed98b4e74"
     }
   },
   "data": {
@@ -1239,7 +1239,7 @@
       },
       "two-factor.recovery-codes": {
         "source": "App\\Http\\Controllers\\TwoFactorSettingsController@regenerateRecoveryCodes",
-        "bag": "default",
+        "bag": "regenerate",
         "cases": [
           {"name":"empty","raw":[],"json":false,"method":"POST","input":[],"errors":[["password",["The password field is required."]]]},
           {"name":"wrong","raw":[["password","nope"]],"json":false,"method":"POST","input":[["password","nope"]],"errors":[["password",["The password is incorrect."]]]},

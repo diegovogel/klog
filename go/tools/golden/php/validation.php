@@ -193,9 +193,9 @@ return golden_script(function (): array {
             return [$e->errors(), $e->errorBag, $form->all()];
         }
     };
-    $inline = fn (array $rules) => function (Request $request) use ($rules): array {
+    $inline = fn (array $rules, string $bag = 'default') => function (Request $request) use ($rules, $bag): array {
         try {
-            $request->validate($rules);
+            $bag === 'default' ? $request->validate($rules) : $request->validateWithBag($bag, $rules);
 
             return [[], 'default', $request->all()];
         } catch (ValidationException $e) {
@@ -476,10 +476,10 @@ return golden_script(function (): array {
         'upper' => [['method' => 'EMAIL', 'password' => 'correct-horse']],
         'array password' => [['method' => 'email', 'password' => ['x']]],
     ]);
-    foreach (['disable' => 'two-factor.disable', 'regenerateRecoveryCodes' => 'two-factor.recovery-codes'] as $action => $route) {
+    foreach (['disable' => ['two-factor.disable', 'default'], 'regenerateRecoveryCodes' => ['two-factor.recovery-codes', 'regenerate']] as $action => [$route, $bag]) {
         $form($route, "App\\Http\\Controllers\\TwoFactorSettingsController@{$action}", $inline([
             'password' => ['bail', 'required', 'string', 'current_password'],
-        ]), [
+        ], $bag), [
             'empty' => [[]],
             'wrong' => [['password' => 'nope']],
             'right' => [['password' => 'correct-horse']],

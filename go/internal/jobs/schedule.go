@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"runtime/debug"
@@ -78,8 +79,8 @@ func (s *Scheduler) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		now := s.Now()
 		minute := now.Truncate(time.Minute)
-		// A clock stepped back reruns no minute, as cron. A step of three
-		// hours or more is a corrected clock, which goes on from there.
+		// A clock stepped back reruns no minute. A step of three hours or
+		// more is a corrected clock, which goes on from there.
 		if minute.After(last) || last.Sub(minute) >= 3*time.Hour {
 			last = minute
 			for i, t := range s.Tasks {
@@ -146,7 +147,13 @@ func (s *Scheduler) run(ctx context.Context, t Task) {
 		return t.Run(taskCtx)
 	}()
 	if err != nil && ctx.Err() == nil {
-		s.Logger.LogAttrs(logCtx, slog.LevelError, err.Error(), name, slog.Any("err", err))
+		attrs := []slog.Attr{name, slog.Any("err", err)}
+		// What an error keeps out of its text, as web.Server.logError adds it.
+		var detailed interface{ LogAttrs() []slog.Attr }
+		if errors.As(err, &detailed) {
+			attrs = append(attrs, detailed.LogAttrs()...)
+		}
+		s.Logger.LogAttrs(logCtx, slog.LevelError, err.Error(), attrs...)
 	}
 }
 

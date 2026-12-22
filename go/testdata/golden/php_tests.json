@@ -18,7 +18,7 @@
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "aeb8b5151f03eddb3dffd13f3c58e61de8e06460f88f21f2391a590a8aa93d25",
-      "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
+      "tests/Feature/Commands/DeleteMemoriesTest.php": "8333acdf97fc7f7f3a28b44ca49f5237e07fa9e97415630b7e8a617a3ca84c06",
       "tests/Feature/Commands/FetchClippingContentTest.php": "b130fb46cec298e6de22a6db669bb5a4d0112d6ece3334e8ee5e71b131508d36",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
@@ -102,7 +102,7 @@
       "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
       "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
       "tests/Feature/Settings/SettingsErrorRenderingTest.php": "4269fe7062725d70a58cb27724ad5cae46e32f025cafbafb12aff960f22eed63",
-      "tests/Feature/Settings/SettingsHardeningTest.php": "907373f7e974d1ebd26533574af0944d7ec1be91666554be37904482c18c73e3",
+      "tests/Feature/Settings/SettingsHardeningTest.php": "b2718ba71b6c1718ebe5cea948c09497e3fe4cffeb955f4fa964135127e777e9",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "374dee718866283ea5ca833517c9bf80989f96189c9a16e1fa84ad4c2cab1403",
@@ -114,7 +114,7 @@
       "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
       "tests/Feature/TwoFactorChallengeTest.php": "70c400e5865a134f72b86cb5785f546496c380c257d57699c3c32cfd66b54803",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
-      "tests/Feature/TwoFactorSettingsTest.php": "67bbc8aa4a25e5b76242c62ecf6c10ee72c0c12c18aeb0c5b7d3bf5134e01266",
+      "tests/Feature/TwoFactorSettingsTest.php": "3a79c210e2f8a1bbe67d1ec5c9a53ce7a8a360493485e3093bd43b526a256337",
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "6d0798112cb2ccc7888284294eb74a04c4c16c8122ff3f93e6f49156e3e0058f",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
@@ -706,6 +706,11 @@
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
       "describe": "memory delete",
       "it": "it permanently deletes with_ force and removes files from disk"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it removes a screenshot stored just before its clipping is deleted"
     },
     {
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",

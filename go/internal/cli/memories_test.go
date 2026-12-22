@@ -148,6 +148,24 @@ func TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesF
 	}
 }
 
+// A capture stores its screenshot in one Write, so one that commits just
+// before the delete is found by it.
+func TestDeleteMemories_MemoryDelete_RemovesAScreenshotStoredJustBeforeItsClippingIsDeleted(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	c := a.CreateClipping(t, m.ID, "https://example.com/")
+	shot := withMediaFile(t, a, a.CreateMedia(t, store.MediableWebClipping, c.ID, testkit.MediaImage()))
+
+	code, out, errOut := memoriesRun(t, a, "", "--force", "--no-interaction")
+	wantRun(t, code, out, errOut, 0, "Done. 1 memories deleted.")
+	if n := countOf(t, a, `SELECT count(*) FROM media`); n != 0 {
+		t.Errorf("%d media rows, want 0", n)
+	}
+	if _, err := a.Data.Stat("media/" + shot.Path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("media/%s still there: %v", shot.Path, err)
+	}
+}
+
 func TestDeleteMemories_MemoryDelete_ShowsMessageWhenNoMemoriesMatch(t *testing.T) {
 	a := testkit.New(t)
 	code, out, errOut := memoriesRun(t, a, "", "--before=2020-01-01", "--no-interaction")

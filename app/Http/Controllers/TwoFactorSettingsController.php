@@ -68,7 +68,8 @@ class TwoFactorSettingsController extends Controller
 
     public function regenerateRecoveryCodes(Request $request): RedirectResponse
     {
-        $request->validate([
+        // Its own bag: the disable form's password field has the same name.
+        $request->validateWithBag('regenerate', [
             'password' => ['bail', 'required', 'string', 'current_password'],
         ]);
 

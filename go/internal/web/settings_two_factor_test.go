@@ -126,7 +126,12 @@ func TestTwoFactorSettings_RegenerateRecoveryCodes_RegeneratesRecoveryCodesWithV
 func TestTwoFactorSettings_RegenerateRecoveryCodes_RejectsRegenerationWithWrongPassword(t *testing.T) {
 	a := testkit.New(t)
 	u, cl := settingsClient(t, a, testkit.TwoFactor(store.TwoFactorEmail), testkit.RecoveryCodes("AAAAA-BBBBB"))
-	cl.Post(codesPath, url.Values{"password": {"wrong-password"}}).SessionHasErrors("default", "password")
+	cl.Post(codesPath, url.Values{"password": {"wrong-password"}}).SessionHasErrors("regenerate", "password")
+	// Under the field it was typed into, not under the disable form's.
+	above, below, _ := strings.Cut(cl.Get(settingsPage).Text(), `id="regen-password"`)
+	if !strings.Contains(below, "The password is incorrect.") || strings.Contains(above, "The password is incorrect.") {
+		t.Error("the message is not under the regenerate field")
+	}
 	if a.User(t, u.ID).TwoFactorRecoveryCodes != u.TwoFactorRecoveryCodes {
 		t.Error("the codes changed")
 	}

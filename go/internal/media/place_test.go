@@ -176,3 +176,26 @@ func TestSyncFolders_OncePerFolder(t *testing.T) {
 		t.Error("a failed sync was not returned")
 	}
 }
+
+// TestPlace_NamesNoFileInAnError: a destination that cannot be looked at is
+// the same error for every upload, so that one cause is one error mail.
+func TestPlace_NamesNoFileInAnError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not stop root")
+	}
+	root, _ := dataRoot(t)
+	if err := root.WriteFile("tmp/1/http/req/0.part", []byte("photo"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.MkdirAll("media/uploads/2026/02", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Chmod("media/uploads/2026/02", 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Chmod("media/uploads/2026/02", 0o700) })
+	_, err := Place(root, "tmp/1/http/req/0.part", time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC), testUUID, "jpg")
+	if err == nil || strings.Contains(err.Error(), testUUID) || !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("error: %v", err)
+	}
+}

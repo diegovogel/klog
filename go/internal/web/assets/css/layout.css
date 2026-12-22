@@ -93,6 +93,10 @@ textarea.form-input {
     font-size: 0.8125rem;
     color: var(--klog-text-muted);
     margin-block-start: var(--klog-space-xs);
+
+    & code {
+        overflow-wrap: anywhere;
+    }
 }
 
 .form-error {
@@ -222,6 +226,12 @@ textarea.form-input {
     background-color: #eff6ff;
     border: 1px solid #bfdbfe;
     color: #1e40af;
+
+    /* Pico colors these itself. */
+    & p,
+    & strong {
+        color: inherit;
+    }
 }
 
 /* ===== Card ===== */

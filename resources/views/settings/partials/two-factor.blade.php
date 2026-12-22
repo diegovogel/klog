@@ -33,6 +33,9 @@
                 <div class="form-group">
                     <label for="regen-password" class="form-label">Password</label>
                     <input id="regen-password" name="password" type="password" class="form-input" autocomplete="current-password" required>
+                    @error('password', 'regenerate')
+                    <p class="form-error">{{ $message }}</p>
+                    @enderror
                 </div>
                 <button type="submit" class="btn btn--secondary">Regenerate recovery codes</button>
             </form>
