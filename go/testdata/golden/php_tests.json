@@ -102,7 +102,7 @@
       "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
       "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
       "tests/Feature/Settings/SettingsErrorRenderingTest.php": "4269fe7062725d70a58cb27724ad5cae46e32f025cafbafb12aff960f22eed63",
-      "tests/Feature/Settings/SettingsHardeningTest.php": "5b9cbf06e95296ea559893a1f24efd5cab6316fcdcad4e0028181e1bfcc3072c",
+      "tests/Feature/Settings/SettingsHardeningTest.php": "907373f7e974d1ebd26533574af0944d7ec1be91666554be37904482c18c73e3",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
@@ -120,7 +120,7 @@
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
       "tests/Feature/WebClippingContentServiceTest.php": "86340e9e95058bd0fd37f43fb1b399a2b1b704ab3aec0a50a7ca77a77352b3b4",
       "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
-      "tests/Pest.php": "3bb2320d37e4e46d872c12fee57270ee79e19e6f6bcb22023d1af386056a26ec",
+      "tests/Pest.php": "720a24df653629dd86d1c348a3480660f8be8b5addb3d8c639ba648a0561ded3",
       "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
       "tests/Unit/ExampleTest.php": "d86e67e8dbb5e66fa3f63b8eaaf98529bf11786e3345e76dc2e1e1635e20ea56",
       "tests/Unit/HostValidatorTest.php": "db2faf8ba809a8db8d86677fabb8201ce96071f8a857743cbd193f232fb74676",
@@ -3788,6 +3788,16 @@
       "file": "tests/Feature/Settings/SettingsHardeningTest.php",
       "describe": "a new session id",
       "it": "it follows logging out other devices"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows the password step of authenticator setup"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows regenerating the recovery codes"
     },
     {
       "file": "tests/Feature/Settings/SettingsHardeningTest.php",

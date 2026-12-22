@@ -21,7 +21,7 @@
       "app/Enums/ProcessingStatus.php": "1cb38729317a0807c3bec665af00346af2c4c5a77f1d59c3825dca2f5561f9c9",
       "app/Enums/TwoFactorMethod.php": "c08b666a9c31116ada1391baddf7420e76ba80ce9431f493a1043cd6006be9cd",
       "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
-      "app/Http/Controllers/TwoFactorSettingsController.php": "f8e5fb18fbd45de2ce1e10b5deb518a958c8b63796c02718343cb188b8175e46",
+      "app/Http/Controllers/TwoFactorSettingsController.php": "a80e7c289d03fad281273f6b46fe82f8d84411a6bfc57eb296c1e363e28d0913",
       "app/Http/Requests/Auth/AcceptInviteRequest.php": "9efdd23543858a2ddbe131266042ce3dd6e75870ee2ee8192d3b95d370536dd9",
       "app/Http/Requests/Auth/LoginRequest.php": "083a1e3f2f07769472a34da1a6b60728832be81a71060d7920e5a6a6f0f1227f",
       "app/Http/Requests/Auth/TwoFactorChallengeRequest.php": "3fe57f92edadd9b5bfde8305d676e893f2ced4e91b537e7d2084deda64195309",

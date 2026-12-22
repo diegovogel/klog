@@ -690,6 +690,8 @@ tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows 
 tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after confirming an authenticator	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows a password change	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows logging out other devices	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows the password step of authenticator setup	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows regenerating the recovery codes	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows turning on two factor	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php		it answers an array where a password belongs with a validation message	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php		it renders the settings page when old input is an array	pending		9

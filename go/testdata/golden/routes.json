@@ -21,7 +21,7 @@
       "app/Http/Controllers/ScreenshotSettingsController.php": "eae84ef8543c276f70cf5a42a52570bd6d78ca73d2a2df84579aacafd9cd083a",
       "app/Http/Controllers/SearchController.php": "600a72b584f44d8032d5561e8ca953fd1fab3f9fdd497746e1b613cc3ca505cf",
       "app/Http/Controllers/SettingsController.php": "7c4dddd0397c15e1cd8db80af584c32de70419a6133a16ecb1190bb167cae459",
-      "app/Http/Controllers/TwoFactorSettingsController.php": "f8e5fb18fbd45de2ce1e10b5deb518a958c8b63796c02718343cb188b8175e46",
+      "app/Http/Controllers/TwoFactorSettingsController.php": "a80e7c289d03fad281273f6b46fe82f8d84411a6bfc57eb296c1e363e28d0913",
       "app/Http/Controllers/UploadController.php": "c4655af10765def6ee3106fe473a2068fca44f743a62409e508ef6d83581b451",
       "app/Http/Controllers/UrlCheckController.php": "c564fa7989d2a7c4f15a2f225617b2fe4d091945b01b9ddf2996f0416227e37e",
       "app/Http/Controllers/UserManagementController.php": "eda6c048901e5ff197a4660fa08f8d85919c21883445d3b1ef146575dedd8a60",

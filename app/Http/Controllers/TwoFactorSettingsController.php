@@ -36,7 +36,9 @@ class TwoFactorSettingsController extends Controller
             }
 
             // The password was just checked: setup and confirm accept that
-            // for ten minutes, with a secret nobody has seen yet.
+            // for ten minutes, with a secret nobody has seen yet. The new id
+            // keeps that from a copy of the old cookie.
+            $request->session()->migrate(true);
             $request->session()->forget('two_factor_setup_secret');
             $request->session()->put(self::SETUP_AUTHORIZED_KEY, now()->getTimestamp());
 
@@ -75,6 +77,9 @@ class TwoFactorSettingsController extends Controller
         $request->user()->update([
             'two_factor_recovery_codes' => TwoFactorService::hashRecoveryCodes($codes),
         ]);
+
+        // A copy of the old cookie must not get to read the flashed codes.
+        $request->session()->migrate(true);
 
         return redirect()->route('settings')
             ->with('recovery_codes', $codes)

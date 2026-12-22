@@ -115,6 +115,20 @@ describe('a new session id', function () {
         expect(session()->getId())->not->toBe($this->old);
     });
 
+    it('follows the password step of authenticator setup', function () {
+        fakeAuthenticator();
+        $this->post(route('two-factor.enable'), ['method' => 'authenticator', 'password' => 'password'])
+            ->assertSessionHas('two_factor_setup_authorized_at');
+
+        expect(session()->getId())->not->toBe($this->old);
+    });
+
+    it('follows regenerating the recovery codes', function () {
+        $this->post(route('two-factor.recovery-codes'), ['password' => 'password'])->assertSessionHas('recovery_codes');
+
+        expect(session()->getId())->not->toBe($this->old);
+    });
+
     it('follows turning on two-factor', function () {
         $this->post(route('two-factor.enable'), ['method' => 'email', 'password' => 'password'])->assertSessionHas('success');
 
