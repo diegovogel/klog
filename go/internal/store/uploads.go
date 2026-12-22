@@ -95,7 +95,9 @@ func CreateUploadSession(ctx context.Context, tx *Tx, s NewUploadSession, now ti
 
 // UploadAssemblingKey is the kv marker the chunk that completes a session
 // takes, so exactly one request assembles it. Assembly deletes it in the
-// Write that completes the session; a failed assembly leaves it to expire.
+// Write that completes the session, and RemoveChunkIndex when a failed one
+// is reopened; otherwise (a set short of its size, a process that died) it
+// expires.
 func UploadAssemblingKey(id string) string { return "upload.assembling:" + id }
 
 // uploadAssemblingTTL is how long the marker lives.
@@ -151,6 +153,33 @@ func AddChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time
 		}
 	}
 	return out, nil
+}
+
+// RemoveChunkIndex is takeBackChunk, for a chunk whose assembly failed
+// (D146): the index leaves the session's recorded ones and the assembling
+// marker goes, so the chunk is accepted again and assembles again. A row that
+// is gone or completed stays as it is.
+func RemoveChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time.Time) error {
+	if err := DeleteKV(ctx, tx, UploadAssemblingKey(id)); err != nil {
+		return err
+	}
+	s, ok, err := UploadSessionByRouteKey(ctx, tx, id)
+	if err != nil || !ok || s.CompletedAt.Valid {
+		return err
+	}
+	indices, err := ChunkIndices(s.ReceivedChunkIndices)
+	if err != nil {
+		return forSession(fmt.Errorf("store: upload session: %w", err), id)
+	}
+	indices = slices.DeleteFunc(indices, func(i int64) bool { return i == index })
+	list, err := json.Marshal(indices)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, recordChunkSQL, int64(len(indices)), string(list), NewText(FormatTime(now)), id); err != nil {
+		return forSession(fmt.Errorf("store: take back an upload chunk: %w", err), fmt.Sprintf("%s, chunk %d", id, index))
+	}
+	return nil
 }
 
 // ChunkIndices reads received_chunk_indices as

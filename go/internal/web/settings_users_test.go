@@ -101,6 +101,19 @@ func TestUserManagement_Invite_RejectsDuplicateEmail(t *testing.T) {
 	}
 }
 
+func TestUserManagement_Invite_RefusesAnAddressThatDiffersFromAUserSOnlyInLetterCase(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := adminClient(t, a)
+	a.CreateUser(t, "dup@example.com", store.RoleMember)
+	cl.Post(invitePath, newInvite("Dup", "Dup@Example.COM", store.RoleMember)).SessionHasErrors("invite", "email")
+	if msg := pageError(cl, "invite", "email"); msg != "The email has already been taken." {
+		t.Errorf("message %q", msg)
+	}
+	if _, ok := userByEmail(t, a, "Dup@Example.COM"); ok || len(a.Mail().Sent()) != 0 {
+		t.Error("a second account or a mail for one mailbox")
+	}
+}
+
 func TestUserManagement_Invite_ForbidsNonAdmins(t *testing.T) {
 	a := testkit.New(t)
 	_, cl := settingsClient(t, a)

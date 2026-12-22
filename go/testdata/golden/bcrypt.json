@@ -10,7 +10,7 @@
     },
     "sources": {
       "app/Auth/TimingSafeUserProvider.php": "4c99cddc6a841656b56cf485d6695fd1784f65e0fc544dba5c7acdb8ecbfaee2",
-      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
+      "app/Models/User.php": "c12a526bf6cb88be861452e96d1d1e14fd7ee64688eaadb6e04da1907d59f203",
       "config/app.php": "78dcd36b226fd7b24057cb95f567cb6e96561c2406653892d8aef6dcea8461e4",
       "config/auth.php": "59c296d07af53551935f493955d85ba6f4d25fb3d6d47ca0a832ade8c6846714",
       "config/cache.php": "b8bcf382283330b94c0a602ff06452de819041ea709e28eea5065d51d1d7d085",

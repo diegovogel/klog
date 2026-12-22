@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/store"
@@ -32,15 +31,6 @@ func wantFound(t *testing.T, p memories.FeedPage, titles ...string) {
 	if p.Total != len(titles) || !slices.Equal(got, titles) {
 		t.Errorf("found %d: %q, want %q", p.Total, got, titles)
 	}
-}
-
-func day(t *testing.T, s string) *time.Time {
-	t.Helper()
-	d, err := time.Parse(time.DateOnly, s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &d
 }
 
 func TestSearchService_ReservedKeywordHardening_ReturnsResultsWithoutExplodingOnAllCapsBooleanWords(t *testing.T) {
@@ -120,7 +110,7 @@ func TestSearchService_FiltersWithoutQuery_FiltersByDateRange(t *testing.T) {
 	for _, d := range []string{"2025-01-15", "2025-06-15", "2025-12-15"} {
 		a.CreateMemory(t, testkit.Title(d), testkit.MemoryDate(d+" 00:00:00"))
 	}
-	f := memories.SearchFilters{From: day(t, "2025-05-01"), To: day(t, "2025-07-01")}
+	f := memories.SearchFilters{From: "2025-05-01", To: "2025-07-01"}
 	wantFound(t, search(t, a, "", f, 1), "2025-06-15")
 	// Both ends take their whole day.
 	a.CreateMemory(t, testkit.Title("late"), testkit.MemoryDate("2025-07-01 23:59:59"))

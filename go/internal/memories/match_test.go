@@ -87,6 +87,12 @@ func TestSearchService_BuildMatchQuery_LowercasesTokensSoFts5ReservedWordsNeverB
 	wantQuery(t, "AND OR NOT hello", "and* or* not* hello*")
 }
 
+func TestSearchService_BuildMatchQuery_CountsARepeatedTermOnceKeepingTheFirstOfEachInOrder(t *testing.T) {
+	wantQuery(t, "Part birth PART part Birth", "part* birth*")
+	// Numbers PHP holds equal are still two terms.
+	wantQuery(t, "1e3 1000 01 1", "1e3* 1000* 01* 1*")
+}
+
 func wantQuery(t *testing.T, in, want string) {
 	t.Helper()
 	if got := memories.MatchQuery(in); got != want {

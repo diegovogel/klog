@@ -906,22 +906,145 @@ func (s *sampleAtEnd) Read(p []byte) (int, error) {
 	return s.r.Read(p)
 }
 
-// TestUploads_SizeMismatchThen409: parts that add up to less than the
-// declared size are a 500 that keeps them, and the completed set then
-// answers every retry with 409, as PHP does.
-func TestUploads_SizeMismatchThen409(t *testing.T) {
+func TestChunkedUpload_ChunkedUpload_Chunk_LetsARetryOfTheLastChunkFinishAnAssemblyThatFailed(t *testing.T) {
+	for _, failure := range []string{"a part that cannot be read", "a name that cannot be given", "a row that cannot be updated"} {
+		t.Run(failure, func(t *testing.T) {
+			a := testkit.New(t)
+			a.Clock().Set(storeNow)
+			cl, u := uploader(t, a)
+			jpeg := fakeJPEG(t, 40, 40)
+			first, second := jpeg[:(len(jpeg)+1)/2], jpeg[(len(jpeg)+1)/2:]
+			s := chunkSession(t, a, testkit.UploadOpts{UserID: u.ID, TotalSize: int64(len(jpeg)), TotalChunks: 2})
+			part0, part1 := "chunks/"+s.ID+"/0.part", "chunks/"+s.ID+"/1.part"
+			cl.PostChunk(chunkPath(s.ID), "0", first).Status(http.StatusOK)
+
+			rnd := a.App.Uploads.Rand
+			switch failure {
+			case "a part that cannot be read":
+				if err := a.App.Data.Chmod(part0, 0); err != nil {
+					t.Fatal(err)
+				}
+			case "a name that cannot be given":
+				// A known file name, and a folder where the finished file goes.
+				a.App.Uploads.Rand = bytes.NewReader(make([]byte, 16))
+				taken := filepath.Join(a.Config.DataDir, "media/uploads/2026/03/00000000-0000-4000-8000-000000000000.jpg/in-the-way")
+				if err := os.MkdirAll(taken, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			case "a row that cannot be updated":
+				execSQL(t, a, `CREATE TRIGGER refused BEFORE UPDATE OF completed_at ON upload_sessions BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+			}
+
+			cl.PostChunk(chunkPath(s.ID), "1", second).Status(http.StatusInternalServerError)
+
+			// The chunk is not recorded, and nothing but parts is stored.
+			got, _ := a.UploadSession(t, s.ID)
+			if got.ReceivedChunks != 1 || got.ReceivedChunkIndices != "[0]" || got.CompletedAt.Valid {
+				t.Errorf("row %+v", got)
+			}
+			sameFiles(t, a, part0, part1)
+
+			switch failure {
+			case "a part that cannot be read":
+				if err := a.App.Data.Chmod(part0, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "a name that cannot be given":
+				a.App.Uploads.Rand = rnd
+			case "a row that cannot be updated":
+				execSQL(t, a, `DROP TRIGGER refused`)
+			}
+
+			res := cl.PostChunk(chunkPath(s.ID), "1", second).Status(http.StatusOK)
+			if c := answer(t, res); c.Received != 2 || !c.Complete {
+				t.Errorf("answer %+v", c)
+			}
+			got, _ = a.UploadSession(t, s.ID)
+			sameFiles(t, a, "media/"+got.Path.V)
+			if b, err := os.ReadFile(filepath.Join(a.Config.DataDir, "media", got.Path.V)); err != nil || !bytes.Equal(b, jpeg) {
+				t.Errorf("the assembled file is %d bytes (%v), want %d", len(b), err, len(jpeg))
+			}
+		})
+	}
+}
+
+func TestChunkedUpload_ChunkedUpload_Chunk_NamesNoSizeInTheErrorOfAnAssembledFileOfTheWrongSize(t *testing.T) {
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	// The client chooses both sizes: every try is one mail.
+	for id, size := range map[string]int64{"0d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f": 10, "1d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f": 11} {
+		s := chunkSession(t, a, testkit.UploadOpts{UserID: u.ID, ID: id, TotalSize: size, TotalChunks: 1})
+		cl.PostChunk(chunkPath(s.ID), "0", []byte("abcd")).Status(http.StatusInternalServerError)
+		if want := fmt.Sprintf("Assembled file size mismatch: expected %d, got 4 (upload session %s)", size, id); !strings.Contains(a.Logs(), want) {
+			t.Errorf("the log lacks %q:\n%s", want, a.Logs())
+		}
+	}
+	mails := a.ErrorMails(t)
+	if len(mails) != 1 || !strings.HasSuffix(mails[0].Subject, "Error: Assembled file size mismatch") ||
+		strings.Contains(mails[0].HTML, "expected") || strings.Contains(mails[0].HTML, "0d6f7b3e") || strings.Contains(mails[0].HTML, "1d6f7b3e") {
+		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+}
+
+func TestChunkedUpload_ChunkedUpload_Chunk_AnswersAResendOfAShortSetWithoutAssemblingItAgain(t *testing.T) {
 	a := testkit.New(t)
 	cl, u := uploader(t, a)
 	s := chunkSession(t, a, testkit.UploadOpts{UserID: u.ID, TotalSize: 10, TotalChunks: 2})
 
-	cl.PostChunk(chunkPath(s.ID), "0", []byte("aaaa")).Status(http.StatusOK)
-	cl.PostChunk(chunkPath(s.ID), "1", []byte("bbbb")).Status(http.StatusInternalServerError)
-	if !strings.Contains(a.Logs(), "Assembled file size mismatch: expected 10, got 8") {
-		t.Errorf("logs: %s", a.Logs())
+	cl.PostChunk(chunkPath(s.ID), "0", []byte("abcd")).Status(http.StatusOK)
+	cl.PostChunk(chunkPath(s.ID), "1", []byte("efgh")).Status(http.StatusInternalServerError)
+	// Taking the index back would let an empty chunk assemble the file again and again.
+	cl.PostChunk(chunkPath(s.ID), "1", []byte("")).Status(http.StatusConflict)
+
+	if n := strings.Count(a.Logs(), `"msg":"Assembled file size mismatch: expected 10, got 8`); n != 1 {
+		t.Errorf("%d assemblies logged:\n%s", n, a.Logs())
+	}
+	if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunkIndices != "[0,1]" {
+		t.Errorf("indices %s", got.ReceivedChunkIndices)
 	}
 	sameFiles(t, a, "chunks/"+s.ID+"/0.part", "chunks/"+s.ID+"/1.part")
+}
 
-	cl.PostChunk(chunkPath(s.ID), "1", []byte("bbbbbb")).Status(http.StatusConflict)
+func TestChunkedUpload_ChunkedUpload_Chunk_AnswersAResendOfAFileTheTypeDetectorFailsOnWithoutAssemblingItAgain(t *testing.T) {
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	// Empty ID3 tags, more than finfo follows.
+	tags := bytes.Repeat([]byte("ID3\x03\x00\x00\x00\x00\x00\x00"), 60)
+	head, last := tags[:len(tags)-1], tags[len(tags)-1:]
+	s := chunkSession(t, a, testkit.UploadOpts{UserID: u.ID, TotalSize: int64(len(tags)), TotalChunks: 2})
+
+	cl.PostChunk(chunkPath(s.ID), "0", head).Status(http.StatusOK)
+	cl.PostChunk(chunkPath(s.ID), "1", last).Status(http.StatusInternalServerError)
+	cl.PostChunk(chunkPath(s.ID), "1", last).Status(http.StatusConflict)
+
+	if mails := a.ErrorMails(t); len(mails) != 1 || !strings.Contains(mails[0].HTML, "indirect count") {
+		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+	if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunkIndices != "[0,1]" {
+		t.Errorf("indices %s", got.ReceivedChunkIndices)
+	}
+	sameFiles(t, a, "chunks/"+s.ID+"/0.part", "chunks/"+s.ID+"/1.part")
+}
+
+func TestChunkedUpload_ChunkedUpload_Chunk_ReportsTheErrorOfAnAssemblyWhoseChunkCannotBeTakenBack(t *testing.T) {
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	jpeg := fakeJPEG(t, 40, 40)
+	s := chunkSession(t, a, testkit.UploadOpts{UserID: u.ID, TotalSize: int64(len(jpeg)), TotalChunks: 1})
+	execSQL(t, a, `CREATE TRIGGER stuck BEFORE UPDATE OF completed_at ON upload_sessions BEGIN SELECT RAISE(ABORT, 'no completion'); END`)
+	execSQL(t, a, `CREATE TRIGGER refused BEFORE UPDATE ON upload_sessions WHEN NEW.received_chunks < OLD.received_chunks BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+
+	cl.PostChunk(chunkPath(s.ID), "0", jpeg).Status(http.StatusInternalServerError)
+
+	if mails := a.ErrorMails(t); len(mails) != 1 || !strings.Contains(mails[0].HTML, "no completion") {
+		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+	if !strings.Contains(a.Logs(), "An upload could not be reopened after a failed assembly") {
+		t.Errorf("logs: %s", a.Logs())
+	}
+	if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunkIndices != "[0]" {
+		t.Errorf("indices %s", got.ReceivedChunkIndices)
+	}
 }
 
 // TestUploads_UnsupportedThen404AndNoFile: contents no rule accepts delete

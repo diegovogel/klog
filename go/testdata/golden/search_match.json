@@ -9,7 +9,7 @@
       "laravel/framework": "v12.77.0"
     },
     "sources": {
-      "app/Services/SearchService.php": "828172336e5c99f1ae600ae933895409300dc81deaf81e6739f19386df2356ed",
+      "app/Services/SearchService.php": "e0d2dcc82b0d5a42b011b7764daaca8b86d67b166abbfdb99036f6d67912dd24",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/search_match.php": "70f90c29d7f05baa9a90164a07620d3d0f3f728fbd82aa837385f3aedfffcf8d"
@@ -795,7 +795,7 @@
       {"id":"cr lf tab","in":"a\r\n\tb","out":"a* b*"},
       {"id":"dotted I","in":"İSTANBUL","out":"i̇stanbul*"},
       {"id":"final sigma","in":"ΟΔΟΣ ΣΟΦΙΑ","out":"οδος* σοφια*"},
-      {"id":"sigmas","in":"ΑΒΣ.Σ Σ","out":"αβς* σ* σ*"},
+      {"id":"sigmas","in":"ΑΒΣ.Σ Σ","out":"αβς* σ*"},
       {"id":"combining mark","in":"école","out":"e* cole*"},
       {"id":"underscores","in":"snake_case __","out":"snake_case* __*"},
       {"id":"all operators","in":"AND OR NOT NEAR(a b)","out":"and* or* not* near* a* b*"},
@@ -814,7 +814,7 @@
       {"id":"cjk","in":"誕生日 パーティー","out":"誕生日* パーティー*"},
       {"id":"new in 16","in":"Ᲊa 𐗀 𮯰","out":"a*"},
       {"id":"mixed","in":"a*b:c^d(e)f\"g-h+i","out":"a* b* c* d* e* f* g* h* i*"},
-      {"id":"long","in":"a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a ","out":"a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a*"},
+      {"id":"long","in":"a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a ","out":"a*"},
       {"id":"long token","in":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","out":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb*"},
       {"id":"bad utf8","in":{"b64":"Y2Fmww=="},"out":""},
       {"id":"bad byte","in":{"b64":"YSD/IGI="},"out":""},
@@ -831,7 +831,7 @@
       {"id":"random 8","in":".  %","out":" *"},
       {"id":"random 9","in":"İ\\=,﻿NOT﻿’","out":"i̇* not*"},
       {"id":"random 10","in":"﻿𮯰Å½²(́²Z\n\r <_𐗀\u0000NEAR𐵐𐵐 ","out":"å½²* ²z* _* near*"},
-      {"id":"random 11","in":"%,,(‍ʰ\t É<^́ É","out":"ʰ* é* é*"},
+      {"id":"random 11","in":"%,,(‍ʰ\t É<^́ É","out":"ʰ* é*"},
       {"id":"random 12","in":" ​﻿>️< &ßcẞ𮯰ǅ=&🎂'ß ","out":" * ßcß* ǆ* ß*"},
       {"id":"random 13","in":" Ᲊ\t<._=\u2028ORß<:^\u000b\u2028ORÉǅ","out":"_* \u2028orß* * \u2028oréǆ*"},
       {"id":"random 14","in":"ΣNOTς\u0000Α9　½),AND_","out":"σnotς* α9　½* and_*"},
@@ -852,7 +852,7 @@
       {"id":"random 29","in":"^_/,σZ\r{'ẞcﬁ","out":"_* * σz* ßcﬁ*"},
       {"id":"random 30","in":"🎂Ᲊ\"ẞ&🎂ʰ&=𐗀(é\f!́c}̈NEAR","out":"ß* ʰ* é* c* near*"},
       {"id":"random 31","in":" ᠎᠎Ɤ>'É~ẞNEAR𐗀cᲉc_٣","out":"᠎᠎* é* ßnear* c* c_٣*"},
-      {"id":"random 32","in":"É𮯰Ᲊé_Α{\f(​² :_‍﻿_\u000b,中{🎂","out":"é* é_α* ²* _* _* 中*"},
+      {"id":"random 32","in":"É𮯰Ᲊé_Α{\f(​² :_‍﻿_\u000b,中{🎂","out":"é* é_α* ²* _* 中*"},
       {"id":"random 33","in":"ʰ̈NEARNOT _½.: ǅ²É~　🎂(한: +","out":"ʰ* nearnot* _½*  ǆ²é* 　* 한*"},
       {"id":"random 34","in":"中٣Ⅻ>","out":"中٣ⅻ*"},
       {"id":"random 35","in":"中'+ % NOT^Σ́!.^Ᲊ=\fΑ","out":"中* not* σ* α*"},
@@ -870,7 +870,7 @@
       {"id":"random 47","in":" É+Bẞ\")’|9Α\f ","out":" é* bß* 9α*  *"},
       {"id":"random 48","in":" )ıⅫ-(éǅé{﻿‍Ⅻ<","out":"ıⅻ* éǆé* ⅻ*"},
       {"id":"random 49","in":"(᠎0\u000b﻿/NEAR᠎ẞ\u0000a​\n","out":"᠎0* near᠎ß* a*"},
-      {"id":"random 50","in":"/\f0 𐵐ﬁ+σßʰ:ßᲉ  <ﬁ𐗀\"!ORßZ ","out":"0 * ﬁ* σßʰ* ß*  * ﬁ* orßz *"},
+      {"id":"random 50","in":"/\f0 𐵐ﬁ+σßʰ:ßᲉ  <ﬁ𐗀\"!ORßZ ","out":"0 * ﬁ* σßʰ* ß*  * orßz *"},
       {"id":"random 51","in":"/","out":""},
       {"id":"random 52","in":"\"½Ⅻ\u0000!Ᲊ‍\n🎂","out":"½ⅻ*"},
       {"id":"random 53","in":"\\\rẞ{?\r(","out":"ß*"},
@@ -898,7 +898,7 @@
       {"id":"random 75","in":"a᠎̈/中‍.? 　한É_\t<́","out":"a᠎* 中*  　한é_*"},
       {"id":"random 76","in":" &+}","out":" *"},
       {"id":"random 77","in":"𮯰ı\"ﬁORNOTNOT ﻿½| ZAND\\~_한éﬁ","out":"ı* ﬁornotnot* ½*  zand* _한éﬁ*"},
-      {"id":"random 78","in":">\\/+_=\fBZΑ!}.Z.~Z{a","out":"_* bzα* z* z* a*"},
+      {"id":"random 78","in":">\\/+_=\fBZΑ!}.Z.~Z{a","out":"_* bzα* z* a*"},
       {"id":"random 79","in":"中ß: 　ǅNEAR中​﻿OR&﻿ẞ\f_É\r","out":"中ß* 　ǆnear中* or* ß* _é*"},
       {"id":"random 80","in":" ǅẞẞ٣OR\"%","out":" ǆßß٣or* *"},
       {"id":"random 81","in":" ß𐗀\\É᠎9᠎Α٣Σ𐗀᠎ς","out":" ß* é᠎9᠎α٣σ* ᠎ς*"},
@@ -933,7 +933,7 @@
       {"id":"random 110","in":"̈ ½|𐵐ﬁẞ한\n　+~={²ı","out":" ½* ﬁß한* 　* ²ı*"},
       {"id":"random 111","in":"\rẞ 🎂,\u000ba","out":"ß * a*"},
       {"id":"random 112","in":"Ɤ²|ﬁ~","out":"²* ﬁ*"},
-      {"id":"random 113","in":"̈ _*.Z🎂a&cNEAR>%🎂 Ba　𐗀;_ ","out":"_* z* a* cnear*  ba　* _*"},
+      {"id":"random 113","in":"̈ _*.Z🎂a&cNEAR>%🎂 Ba　𐗀;_ ","out":"_* z* a* cnear*  ba　*"},
       {"id":"random 114","in":"𐵐﻿Ɤ️Ⅻ\u0000+\u000b>_","out":"ⅻ* _*"},
       {"id":"random 115","in":"한\u2028🎂*%, 𐵐한*½🎂Ɤ̈É中𮯰’\"_% -ß","out":"한\u2028*  * 한* ½* é中* _* ß*"},
       {"id":"random 116","in":"É𐗀>+Å-️B​NOT​>>𐵐","out":"é* å* b* not*"},
@@ -941,7 +941,7 @@
       {"id":"random 118","in":"ß𮯰c​_ 9中ǅ​0\f","out":"ß* c* _ 9中ǆ* 0*"},
       {"id":"random 119","in":"́ﬁc\f️","out":"* ﬁc*"},
       {"id":"random 120","in":"_　&한Α\u000b!Å<","out":"_　* 한α* å*"},
-      {"id":"random 121","in":"B%.́🎂\u0000한NEAR\u0000B=<🎂\nⅫ-&\u000bẞ}","out":"b* * 한near* b* ⅻ* ß*"},
+      {"id":"random 121","in":"B%.́🎂\u0000한NEAR\u0000B=<🎂\nⅫ-&\u000bẞ}","out":"b* * 한near* ⅻ* ß*"},
       {"id":"random 122","in":"Ⅻ0ʰ%Å^","out":"ⅻ0ʰ* å*"},
       {"id":"random 123","in":"½Σ)(Ⅻʰ\n~Σσ𐵐Ⅻ中ΣB\rZẞ️ ","out":"½σ* ⅻʰ* σσ* ⅻ中σb* zß*"},
       {"id":"random 124","in":"\"\t' 🎂\n^ﬁʰé%(&. &½ ­^","out":" * ﬁʰé* ½ *"},
@@ -950,11 +950,11 @@
       {"id":"random 127","in":"ANDẞ\f(_’\r　_ﬁꟋẞ=\n9","out":"andß* _* 　_ﬁ* ß* 9*"},
       {"id":"random 128","in":"İ~​Ⅻ?ß🎂\u000b﻿ ","out":"i̇* ⅻ* ß* *"},
       {"id":"random 129","in":" \\","out":" *"},
-      {"id":"random 130","in":"ς?Å\u000b'Zẞ~Ɤ9Z\n.́　}Å(Ⅻ","out":"ς* å* zß* 9z* 　* å* ⅻ*"},
+      {"id":"random 130","in":"ς?Å\u000b'Zẞ~Ɤ9Z\n.́　}Å(Ⅻ","out":"ς* å* zß* 9z* 　* ⅻ*"},
       {"id":"random 131","in":"\f|‍𐗀0 ’; _^½,中Ⅻ ","out":"0 * _* ½* 中ⅻ *"},
       {"id":"random 132","in":"\\️ꟋΣÉ","out":"σé*"},
       {"id":"random 133","in":"𐵐;","out":""},
-      {"id":"random 134","in":"ẞ́{)ǅ‍Å️|\r\"中᠎^é️_🎂\tᲉÅ","out":"ß* ǆ* å* 中᠎* é* _* å*"},
+      {"id":"random 134","in":"ẞ́{)ǅ‍Å️|\r\"中᠎^é️_🎂\tᲉÅ","out":"ß* ǆ* å* 中᠎* é* _*"},
       {"id":"random 135","in":" &𐵐c/)­?Α|=Å0Ᲊ,!𮯰) _< ","out":" * c* α* å0* _*  *"},
       {"id":"random 136","in":";>᠎AND %}ς","out":"᠎and * ς*"},
       {"id":"random 137","in":"cΣ’\fﬁ᠎한éc中.AND　한a Å\r","out":"cς* ﬁ᠎한éc中* and　한a* å*"},
@@ -965,11 +965,11 @@
       {"id":"random 142","in":"ꟋOR'️\t\u0000/­.0_","out":"or* 0_*"},
       {"id":"random 143","in":"\\𮯰;_","out":"_*"},
       {"id":"random 144","in":"\u2028","out":"\u2028*"},
-      {"id":"random 145","in":"İ?² σᲉǅσ 　ǅAND-ẞ<AND-Ⅻ.Ⅻ​&﻿\n","out":"i̇* ²* σ* ǆσ* 　ǆand* ß* and* ⅻ* ⅻ*"},
+      {"id":"random 145","in":"İ?² σᲉǅσ 　ǅAND-ẞ<AND-Ⅻ.Ⅻ​&﻿\n","out":"i̇* ²* σ* ǆσ* 　ǆand* ß* and* ⅻ*"},
       {"id":"random 146","in":":!%'_ ﻿-9٣٣_’*ʰ𮯰_\n𐵐","out":"_ * 9٣٣_* ʰ* _*"},
       {"id":"random 147","in":"c<𐵐\tNEAR­/ORBꟋ𐗀{","out":"c* near* orb*"},
-      {"id":"random 148","in":"+Å%{̈\u000bß Ᲊ中|_?́­中\n","out":"å* ß * 中* _* 中*"},
-      {"id":"random 149","in":"Z  B\u0000.{᠎^-a’🎂σ%AND 中️}᠎","out":"z*  b* ᠎* a* σ* and 中* ᠎*"},
+      {"id":"random 148","in":"+Å%{̈\u000bß Ᲊ中|_?́­中\n","out":"å* ß * 中* _*"},
+      {"id":"random 149","in":"Z  B\u0000.{᠎^-a’🎂σ%AND 中️}᠎","out":"z*  b* ᠎* a* σ* and 中*"},
       {"id":"random 150","in":"ﬁ̈​ß %;\t\u0000-한%­\u0000","out":"ﬁ* ß* 한*"},
       {"id":"random 151","in":"\tNOT%ς?᠎中Α_\nNEAR&~;';,a ","out":"not* ς* ᠎中α_* near* a *"},
       {"id":"random 152","in":"/ẞσ","out":"ßσ*"},
@@ -977,7 +977,7 @@
       {"id":"random 154","in":"ﬁ}c ½﻿_ΑΣ%%écİ?Å_ß﻿ ́\"","out":"ﬁ* c ½* _ας* éci̇* å_ß*  *"},
       {"id":"random 155","in":"𐵐ʰ^'İßᲉ);-Z >","out":"ʰ* i̇ß* z*"},
       {"id":"random 156","in":"^=½Ɤ\u2028Å;̈Α?:️ \rß*~﻿ʰc𮯰","out":"½* \u2028å* α*  * ß* ʰc*"},
-      {"id":"random 157","in":"Ɤ9Ɤ²;'a OR'ẞ\na ǅẞ<} ","out":"9* ²* a* or* ß* a* ǆß*"},
+      {"id":"random 157","in":"Ɤ9Ɤ²;'a OR'ẞ\na ǅẞ<} ","out":"9* ²* a* or* ß* ǆß*"},
       {"id":"random 158","in":"_²٣ς٣𮯰Ᲊ  &\u0000 \f{","out":"_²٣ς٣*  *"},
       {"id":"random 159","in":"ʰʰ٣‍️Ɤʰ~ (^ıZ?\n -𐗀٣٣","out":"ʰʰ٣* ʰ*  * ız* ٣٣*"},
       {"id":"random 160","in":"Ⅻ}İ²Ɤ","out":"ⅻ* i̇²*"},
@@ -985,8 +985,8 @@
       {"id":"random 162","in":"中\\Σ%>ǅ́ ǅ+","out":"中* σ* ǆ*  ǆ*"},
       {"id":"random 163","in":"<;^AND!=éÅ𐵐­σa,σ\r","out":"and* éå* σa* σ*"},
       {"id":"random 164","in":"‍½𐵐Ⅻ<²B'​\r\ncÉ𐗀𐗀.","out":"½* ⅻ* ²b* cé*"},
-      {"id":"random 165","in":" &>'AND/0{Ɤ ﻿ ,)- Σ","out":"and* 0*  *  * σ*"},
-      {"id":"random 166","in":"σ:\n\"*σ*\u2028>̈","out":"σ* σ* \u2028*"},
+      {"id":"random 165","in":" &>'AND/0{Ɤ ﻿ ,)- Σ","out":"and* 0*  * σ*"},
+      {"id":"random 166","in":"σ:\n\"*σ*\u2028>̈","out":"σ* \u2028*"},
       {"id":"random 167","in":"-᠎Σ0́c%𐗀a","out":"᠎σ0* c* a*"},
       {"id":"random 168","in":"İ\t᠎ς\u000b9+: {","out":"i̇* ᠎ς* 9*  *"},
       {"id":"random 169","in":"𮯰\u2028OR9ÉꟋ- ZAND(𐵐*:0𐵐ǅ","out":"\u2028or9é* zand* 0* ǆ*"},
@@ -1017,7 +1017,7 @@
       {"id":"random 194","in":"NEARᲉ\\Ᲊ\t́Σ_Σ́　É \n+'=𐗀.NOTσNOT","out":"near* σ_σ* 　é* notσnot*"},
       {"id":"random 195","in":"! ̈​̈'ǅı﻿‍ς\f-Ⅻ\\- 9a/\\²​","out":"ǆı* ς* ⅻ*  9a* ²*"},
       {"id":"random 196","in":"ß ’{Α&{NOT'Z %​a/Ɤ!","out":"ß* α* not* z* a*"},
-      {"id":"random 197","in":"9c Σ σ.𐗀\"<﻿中!­ʰʰÅ<ẞ","out":"9c* σ* σ* * 中* ʰʰå* ß*"},
+      {"id":"random 197","in":"9c Σ σ.𐗀\"<﻿中!­ʰʰÅ<ẞ","out":"9c* σ* * 中* ʰʰå* ß*"},
       {"id":"random 198","in":"\fB}̈ᲉʰZ\"\u000bǅ","out":"b* ʰz* ǆ*"},
       {"id":"random 199","in":"Ⅻ|Å­_ǅ","out":"ⅻ* å* _ǆ*"},
       {"id":"random 200","in":"½|İ﻿","out":"½* i̇*"},
@@ -1031,7 +1031,7 @@
       {"id":"random 208","in":"​­ß/;中+","out":"ß* 中*"},
       {"id":"random 209","in":"/<_\u000b\n |ςNEAR中Ⅻ\rᲉ=. .½,\"ς","out":"_* ςnear中ⅻ* ½* ς*"},
       {"id":"random 210","in":"　Σ️'_’|NEAR","out":"　σ* _* near*"},
-      {"id":"random 211","in":"\u2028>̈9𐗀É(9\u000b᠎0_.𐗀^&Σ‍ςʰ½&~^","out":"\u2028* 9* é* 9* ᠎0_* σ* ςʰ½*"},
+      {"id":"random 211","in":"\u2028>̈9𐗀É(9\u000b᠎0_.𐗀^&Σ‍ςʰ½&~^","out":"\u2028* 9* é* ᠎0_* σ* ςʰ½*"},
       {"id":"random 212","in":"𮯰½\"\r🎂AND0","out":"½* and0*"},
       {"id":"random 213","in":"﻿&~Ɤ\r*\"+\u000bİ_‍️\u000b","out":"i̇_*"},
       {"id":"random 214","in":"0 \u2028Αẞ­NOT‍éﬁ𮯰᠎'²=Ⅻ","out":"0 \u2028αß* not* éﬁ* ᠎* ²* ⅻ*"},
@@ -1041,7 +1041,7 @@
       {"id":"random 218","in":"𮯰++=🎂NOT½'́σ  }\\ :🎂","out":"not½* σ  *"},
       {"id":"random 219","in":"<","out":""},
       {"id":"random 220","in":"ﬁ!\r️𮯰σ ","out":"ﬁ* σ *"},
-      {"id":"random 221","in":"\n𐵐\t+٣- ?٣\t^Åé%Α?½","out":"٣*  * ٣* åé* α* ½*"},
+      {"id":"random 221","in":"\n𐵐\t+٣- ?٣\t^Åé%Α?½","out":"٣*  * åé* α* ½*"},
       {"id":"random 222","in":"aOR’﻿\\Å;Σ᠎AND9ﬁ Ⅻ?+(𐵐","out":"aor* å* σ᠎and9ﬁ ⅻ*"},
       {"id":"random 223","in":"_{ <; >\u0000 Å0𐗀𐗀ÅıꟋ­Ᲊ=한​;𮯰\f","out":"_*  *  å0* åı* 한*"},
       {"id":"random 224","in":"cΣᲉÅẞ","out":"cς* åß*"},
@@ -1057,7 +1057,7 @@
       {"id":"random 234","in":"-İ½aΣ{/﻿\f²\u000b","out":"i̇½aς* ²*"},
       {"id":"random 235","in":"cẞ)  ß!Z_= İꟋ-’Σ {᠎٣,🎂","out":"cß*  ß* z_*  i̇* σ* ᠎٣*"},
       {"id":"random 236","in":"️\"=|_*​ẞ?ΑßÅ\"%})=𐗀","out":"* _* ß* αßå*"},
-      {"id":"random 237","in":"9 (İ\" 0Ᲊ&-σ​﻿σ+}\u000b  (~?^/","out":"9* i̇* 0* σ* σ*   *"},
+      {"id":"random 237","in":"9 (İ\" 0Ᲊ&-σ​﻿σ+}\u000b  (~?^/","out":"9* i̇* 0* σ*   *"},
       {"id":"random 238","in":" \\ É|/  |< ½(}(\rBc² Ᲊ\n0","out":" é*   * ½* bc² * 0*"},
       {"id":"random 239","in":"İꟋ.ς_a| 𮯰>٣é中0","out":"i̇* ς_a*  * ٣é中0*"},
       {"id":"random 240","in":"|:Α️","out":"α*"},
@@ -1065,7 +1065,7 @@
       {"id":"random 242","in":";🎂","out":""},
       {"id":"random 243","in":"­)NEARB­.中^🎂.Åc~́𐵐","out":"nearb* 中* åc*"},
       {"id":"random 244","in":"σ%{²)²\t🎂ς .NOT?","out":"σ* ²* ²* ς * not*"},
-      {"id":"random 245","in":"🎂 é️Σ*?é(=,٣\rZ&‍ Ᲊ ","out":"é* σ* é* ٣* z*  *"},
+      {"id":"random 245","in":"🎂 é️Σ*?é(=,٣\rZ&‍ Ᲊ ","out":"é* σ* ٣* z*  *"},
       {"id":"random 246","in":"\f𐵐%\n\u0000ǅ^*ʰꟋ\n,​ \n᠎{’\n","out":"ǆ* ʰ*  * ᠎*"},
       {"id":"random 247","in":"NEAR\"ΑΣ0½;\" -'OR*~​9σB‍’c","out":"near* ας0½*  * or* 9σb* c*"},
       {"id":"random 248","in":"🎂É.9-Å}½ǅ\\;","out":"é* 9* å* ½ǆ*"},
@@ -1090,10 +1090,10 @@
       {"id":"random 267","in":"中̈𮯰Α,ORİıÉ‍~","out":"中* α* ori̇ıé*"},
       {"id":"random 268","in":"OR,ʰé)","out":"or* ʰé*"},
       {"id":"random 269","in":"^̈Σ>:ßÅʰ|%\\ı_","out":"σ* ßåʰ* ı_*"},
-      {"id":"random 270","in":"0,AND~İß́한Α+ẞ\u000b^!'0","out":"0* and* i̇ß* 한α* ß* 0*"},
+      {"id":"random 270","in":"0,AND~İß́한Α+ẞ\u000b^!'0","out":"0* and* i̇ß* 한α* ß*"},
       {"id":"random 271","in":" 　  \rÅc²ANDß\u0000\fNOT𐗀","out":"　* åc²andß* not*"},
       {"id":"random 272","in":"É&^é’NEAR","out":"é* é* near*"},
-      {"id":"random 273","in":"ǅ‍+(9_=Å _c\fNOT!/NOT𮯰","out":"ǆ* 9_* å _c* not* not*"},
+      {"id":"random 273","in":"ǅ‍+(9_=Å _c\fNOT!/NOT𮯰","out":"ǆ* 9_* å _c* not*"},
       {"id":"random 274","in":"🎂̈","out":""},
       {"id":"random 275","in":"\"a\u2028’’Zς*Ᲊ\"​ǅ½c+=ß\u0000𐵐 \u000b ʰ","out":"a\u2028* zς* ǆ½c* ß* ʰ*"},
       {"id":"random 276","in":"한‍\f᠎'+᠎  !","out":"한* ᠎* ᠎  *"},
@@ -1105,14 +1105,14 @@
       {"id":"random 282","in":"?*-(!’\n c a ᠎\u000b|<­'!","out":"*  c* a ᠎*"},
       {"id":"random 283","in":"中’;|NEARΑ*","out":"中* nearα*"},
       {"id":"random 284","in":")}̈.‍AND( /ǅ( -0﻿​_é^","out":"and* ǆ* 0* _é*"},
-      {"id":"random 285","in":"<NOT.NOT\u00000É\"~Ⅻ’|ǅÉ️NOT🎂\u000bıAND","out":"not* not* 0é* ⅻ* ǆé* not* ıand*"},
-      {"id":"random 286","in":"ǅ~ /\u2028+;中)||Ɤ\u2028𐗀𐗀​Ᲊ\u0000-}}́","out":"ǆ*  * \u2028* 中* \u2028*"},
-      {"id":"random 287","in":"ßNOTꟋ\rꟋ𐗀 ‍𐵐a🎂 \u0000́ Σ}\\Bé️ﬁ","out":"ßnot*  * a*  *  σ* bé* ﬁ*"},
+      {"id":"random 285","in":"<NOT.NOT\u00000É\"~Ⅻ’|ǅÉ️NOT🎂\u000bıAND","out":"not* 0é* ⅻ* ǆé* ıand*"},
+      {"id":"random 286","in":"ǅ~ /\u2028+;中)||Ɤ\u2028𐗀𐗀​Ᲊ\u0000-}}́","out":"ǆ*  * \u2028* 中*"},
+      {"id":"random 287","in":"ßNOTꟋ\rꟋ𐗀 ‍𐵐a🎂 \u0000́ Σ}\\Bé️ﬁ","out":"ßnot*  * a*  σ* bé* ﬁ*"},
       {"id":"random 288","in":" ﻿᠎²; _\f𐵐 *}B한","out":" * ᠎²* _* b한*"},
       {"id":"random 289","in":"\"","out":""},
       {"id":"random 290","in":"<\t","out":""},
       {"id":"random 291","in":">}ZΣ​\n a\u000b-σẞ| ٣ﬁ𮯰中,σⅫ","out":"zς* a* σß*  ٣ﬁ* 中* σⅻ*"},
-      {"id":"random 292","in":"ß.Σ*;?)^)_ẞẞB\u2028\\c‍ ꟋΣ𮯰\u000béAND","out":"ß* σ* _ßßb\u2028* c* σ* éand*"},
+      {"id":"random 292","in":"ß.Σ*;?)^)_ẞẞB\u2028\\c‍ ꟋΣ𮯰\u000béAND","out":"ß* σ* _ßßb\u2028* c* éand*"},
       {"id":"random 293","in":"-𮯰 ","out":""},
       {"id":"random 294","in":"​= _\n\fa\t﻿/’٣&NEARᲉ=Åσ-ANDẞ","out":"_* a* ٣* near* åσ* andß*"},
       {"id":"random 295","in":"NEAR)& +(!中한9a\t\n","out":"near* 中한9a*"},
@@ -1130,7 +1130,7 @@
       {"id":"random 307","in":"Ɤc\r<﻿NOTⅫ' aﬁé|𐵐’{ﬁ𐗀Α\u0000","out":"c* notⅻ* aﬁé* ﬁ* α*"},
       {"id":"random 308","in":"ıZ<{.ⅫaᲉ|𐵐\n.ᲉNOT-9","out":"ız* ⅻa* not* 9*"},
       {"id":"random 309","in":"🎂 ½{​\nﬁ","out":" ½* ﬁ*"},
-      {"id":"random 310","in":"σé½NEAR-_’ǅ\\=-<B}<️!=.Ⅻ:​B","out":"σé½near* _* ǆ* b* ⅻ* b*"},
+      {"id":"random 310","in":"σé½NEAR-_’ǅ\\=-<B}<️!=.Ⅻ:​B","out":"σé½near* _* ǆ* b* ⅻ*"},
       {"id":"random 311","in":"É^","out":"é*"},
       {"id":"random 312","in":"_Ᲊ\n'\t ςAND","out":"_*  ςand*"},
       {"id":"random 313","in":"!_­\u2028!NOT Å)️","out":"_* \u2028* not* å*"},
@@ -1152,7 +1152,7 @@
       {"id":"random 329","in":" Ɤ­{=-!﻿’²\"0cÉ)Ⅻ_* ̈.","out":"²* 0cé* ⅻ_*"},
       {"id":"random 330","in":" ","out":" *"},
       {"id":"random 331","in":"0OR\u000bǅ’ﬁ","out":"0or* ǆ* ﬁ*"},
-      {"id":"random 332","in":"ǅ\f/ANDÅ^a:𐵐᠎Ᲊ;Ɤa%'σ́’{,;̈-","out":"ǆ* andå* a* ᠎* a* σ*"},
+      {"id":"random 332","in":"ǅ\f/ANDÅ^a:𐵐᠎Ᲊ;Ɤa%'σ́’{,;̈-","out":"ǆ* andå* a* ᠎* σ*"},
       {"id":"random 333","in":"\u2028NOT&)","out":"\u2028not*"},
       {"id":"random 334","in":"ﬁ ẞᲉ\u000b;\u000b\u2028𮯰}&​᠎,\f{ 🎂 　","out":"ﬁ ß* \u2028* ᠎*  *  　*"},
       {"id":"random 335","in":"σ{ Σ\"‍= _a-İẞ\"","out":"σ* σ* _a* i̇ß*"},
@@ -1216,7 +1216,7 @@
       {"id":"random 393","in":"̈\n\f| Ɤ '","out":" *  *"},
       {"id":"random 394","in":"‍\\<\t\r!\"Σ﻿\r̈﻿B} *AND( ","out":"σ* b*  * and*"},
       {"id":"random 395","in":"\u000bß<_‍~’Ⅻ%=Zı%中!\\","out":"ß* _* ⅻ* zı* 中*"},
-      {"id":"random 396","in":":_\rςÉ‍ ٣ıANDﬁ\\ꟋﬁꟋ_🎂🎂","out":"_* ςé*  ٣ıandﬁ* ﬁ* _*"},
+      {"id":"random 396","in":":_\rςÉ‍ ٣ıANDﬁ\\ꟋﬁꟋ_🎂🎂","out":"_* ςé*  ٣ıandﬁ* ﬁ*"},
       {"id":"random 397","in":"’\u2028^(\\　","out":"\u2028* 　*"},
       {"id":"random 398","in":"É\\:𐵐 Σ","out":"é*  σ*"},
       {"id":"random 399","in":"́﻿ OR'Ɤ‍B\f\u0000́σ½ _a/","out":"or* b* σ½* _a*"},
@@ -1225,7 +1225,7 @@
       {"id":"random 402","in":"한","out":"한*"},
       {"id":"random 403","in":"\"\n\t:σß🎂 ​","out":"σß*  *"},
       {"id":"random 404","in":"٣/‍᠎.^:","out":"٣* ᠎*"},
-      {"id":"random 405","in":"̈٣=*\f<% \\é|Σ​*^OR9\";;~é|0","out":"٣* é* σ* or9* é* 0*"},
+      {"id":"random 405","in":"̈٣=*\f<% \\é|Σ​*^OR9\";;~é|0","out":"٣* é* σ* or9* 0*"},
       {"id":"random 406","in":"_:٣Ᲊ🎂 }\" ,İ\u2028","out":"_* ٣*  * i̇\u2028*"},
       {"id":"random 407","in":"+.é𐗀σﬁ中0~~\"\r","out":"é* σﬁ中0*"},
       {"id":"random 408","in":" &Ᲊ& ​ıa>\r &<\r9 中\"ßΣÉ","out":"ıa*  * 9* 中* ßσé*"},
@@ -1245,13 +1245,13 @@
       {"id":"random 422","in":"️%　%ß\fé Ⅻ","out":"　* ß* é* ⅻ*"},
       {"id":"random 423","in":"0(́ΣⅫ𐵐Ᲊ中c%\n‍","out":"0* σⅻ* 中c*"},
       {"id":"random 424","in":"ß᠎a_c/\t","out":"ß᠎a_c*"},
-      {"id":"random 425","in":"Ⅻ𮯰Z>0>/.ʰ~Z","out":"ⅻ* z* 0* ʰ* z*"},
+      {"id":"random 425","in":"Ⅻ𮯰Z>0>/.ʰ~Z","out":"ⅻ* z* 0* ʰ*"},
       {"id":"random 426","in":"ς­|\ncZ> É","out":"ς* cz*  é*"},
       {"id":"random 427","in":"!<ß *AND﻿<ıÉ﻿ ́٣+ΑÅ٣ﬁOR*","out":"ß * and* ıé*  * ٣* αå٣ﬁor*"},
       {"id":"random 428","in":"ﬁ","out":"ﬁ*"},
       {"id":"random 429","in":"\\Ⅻ&É9'‍~　﻿)​c~한İ","out":"ⅻ* é9* 　* c* 한i̇*"},
       {"id":"random 430","in":"̈0","out":"0*"},
-      {"id":"random 431","in":"\n﻿++ẞ́ß)+_𐵐({ NEAR:᠎\\​:\u000bc%","out":"ß* ß* _*  near* ᠎* c*"},
+      {"id":"random 431","in":"\n﻿++ẞ́ß)+_𐵐({ NEAR:᠎\\​:\u000bc%","out":"ß* _*  near* ᠎* c*"},
       {"id":"random 432","in":"é한́ﬁ!?ẞ²9","out":"é한* ﬁ* ß²9*"},
       {"id":"random 433","in":"É𮯰️*\"²>\"|\\9{Σ-İ\u2028İ\n~,,","out":"é* ²* 9* σ* i̇\u2028i̇*"},
       {"id":"random 434","in":"̈aß","out":"aß*"},
@@ -1260,7 +1260,7 @@
       {"id":"random 437","in":"한","out":"한*"},
       {"id":"random 438","in":"éꟋ² \u000b中0­cΑ}~\f)~‍","out":"é* ²* 中0* cα*"},
       {"id":"random 439","in":"\u000b{}̈^𐗀+️c  ~ÉΣ","out":"c * éς*"},
-      {"id":"random 440","in":"OR\r_&_Ɤ!<|~ ;ßΣ9_ÅNOTꟋ","out":"or* _* _* ßς9_ånot*"},
+      {"id":"random 440","in":"OR\r_&_Ɤ!<|~ ;ßΣ9_ÅNOTꟋ","out":"or* _* ßς9_ånot*"},
       {"id":"random 441","in":"\u2028 */ _🎂","out":"\u2028 * _*"},
       {"id":"random 442","in":">{aⅫ%​ß|ⅫÉ²Bﬁ中𮯰한 𐵐́ { ","out":"aⅻ* ß* ⅻé²bﬁ中* 한 *"},
       {"id":"random 443","in":"' 𐵐{0ı&","out":" * 0ı*"},
@@ -1291,7 +1291,7 @@
       {"id":"random 468","in":"_:ǅ","out":"_* ǆ*"},
       {"id":"random 469","in":"*\r​Ᲊß^\rOR𮯰é\r","out":"ß* or* é*"},
       {"id":"random 470","in":" \\-c中%;) (İÉ𐗀Ɤİ .^","out":" * c中*  * i̇é* i̇ *"},
-      {"id":"random 471","in":"%ǅB\\Å.*中;c |᠎! 中(\":\"‍","out":"ǆb* å* 中* c * ᠎* 中*"},
+      {"id":"random 471","in":"%ǅB\\Å.*中;c |᠎! 中(\":\"‍","out":"ǆb* å* 中* c * ᠎*"},
       {"id":"random 472","in":"‍﻿NEARﬁ²\\BꟋ","out":"nearﬁ²* b*"},
       {"id":"random 473","in":"‍'ᲉÅ","out":"å*"},
       {"id":"random 474","in":"\t,²AND\\~Z \u2028ς&﻿)\\ ;^:️","out":"²and* z* \u2028ς*"},
@@ -1301,7 +1301,7 @@
       {"id":"random 478","in":" ʰ}̈ (a^Σ","out":"ʰ*  * a* σ*"},
       {"id":"random 479","in":"{;|ǅıAND_~Ⅻ̈­ǅ&ß𮯰‍/​𮯰Å한٣","out":"ǆıand_* ⅻ* ǆ* ß* å한٣*"},
       {"id":"random 480","in":"𐗀中²NEARcéσNEARⅫ{\\\"__İÉ🎂’","out":"中²nearcéσnearⅻ* __i̇é*"},
-      {"id":"random 481","in":"*\"\f - 𐗀?Ɤ½한& 𐵐᠎/_Ɤ","out":" *  * ½한*  * ᠎* _*"},
+      {"id":"random 481","in":"*\"\f - 𐗀?Ɤ½한& 𐵐᠎/_Ɤ","out":" * ½한*  * ᠎* _*"},
       {"id":"random 482","in":"̈~­<OR<𮯰{*\u0000NOTB<}­É*/","out":"or* notb* é*"},
       {"id":"random 483","in":"­’ANDNEAR\t٣|Ⅻﬁ­c*NOT　 ,%ʰ,~\r","out":"andnear* ٣* ⅻﬁ* c* not　* ʰ*"},
       {"id":"random 484","in":"|Åﬁc᠎ẞ&>　9~​𮯰&\u0000 ","out":"åﬁc᠎ß* 　9*"},
@@ -1314,7 +1314,7 @@
       {"id":"random 491","in":"\u0000ı﻿İ / a.~^ B² +﻿̈　ς","out":"ı* i̇ *  a*  b² * 　ς*"},
       {"id":"random 492","in":"'*’0한 ı​aNEARB́,ﬁ","out":"0한 ı* anearb* ﬁ*"},
       {"id":"random 493","in":",>a‍̈İ²|’_\u2028İ\u000b\r / ﬁ()Α𐵐","out":"a* i̇²* _\u2028i̇*  *  ﬁ* α*"},
-      {"id":"random 494","in":" }Å한\u0000éÉ!\u00009=!NOT𐵐\\\u000b:Ɤ^%~ ","out":" * å한* éé* 9* not* *  *"},
+      {"id":"random 494","in":" }Å한\u0000éÉ!\u00009=!NOT𐵐\\\u000b:Ɤ^%~ ","out":" * å한* éé* 9* not* *"},
       {"id":"random 495","in":"<Éa*­Ɤ^’½\u0000ANDǅ_’~Å","out":"éa* * ½* andǆ_* å*"},
       {"id":"random 496","in":"𮯰aς. ~","out":"aς*"},
       {"id":"random 497","in":"𐗀&_{|Ɤ🎂OR\\\fı²+\u000bᲉσ|0","out":"_* or* ı²* σ* 0*"},
@@ -1324,7 +1324,7 @@
       {"id":"random 501","in":"+\u000bẞ\u0000&﻿𐵐.*́AND9\n%Å­","out":"ß* and9* å*"},
       {"id":"random 502","in":"_(~𮯰\"é\nΑ中.½","out":"_* é* α中* ½*"},
       {"id":"random 503","in":"Z'BΣİ \f}σ0­.AND́️²!","out":"z* bσi̇* σ0* and* ²*"},
-      {"id":"random 504","in":" ʰ?_^Ⅻ+ +́{ǅcᲉﬁ𐵐AND|ΑꟋ  <","out":"ʰ* _* ⅻ*  * ǆc* ﬁ* and* α*  *"},
+      {"id":"random 504","in":" ʰ?_^Ⅻ+ +́{ǅcᲉﬁ𐵐AND|ΑꟋ  <","out":"ʰ* _* ⅻ*  * ǆc* ﬁ* and* α*"},
       {"id":"random 505","in":"AND 中","out":"and 中*"},
       {"id":"random 506","in":"\\.\u2028‍\\ß́﻿Α᠎/᠎ <","out":"\u2028* ß* α᠎* ᠎*"},
       {"id":"random 507","in":"=","out":""},
@@ -1403,7 +1403,7 @@
       {"id":"random 580","in":".B٣B_Ⅻ_;Ᲊ>Α<OR","out":"b٣b_ⅻ_* α* or*"},
       {"id":"random 581","in":"​","out":""},
       {"id":"random 582","in":"ß","out":"ß*"},
-      {"id":"random 583","in":"!᠎ΑΣß𮯰²& AND^+²\u000b>\u0000)Å+ʰ ️​ ","out":"᠎ασß* ²*  and* ²* å* ʰ*  *"},
+      {"id":"random 583","in":"!᠎ΑΣß𮯰²& AND^+²\u000b>\u0000)Å+ʰ ️​ ","out":"᠎ασß* ²*  and* å* ʰ*  *"},
       {"id":"random 584","in":"️","out":""},
       {"id":"random 585","in":";+","out":""},
       {"id":"random 586","in":"|ʰᲉ̈é𮯰}½=𮯰% ÉʰÅ^Ᲊ‍}a","out":"ʰ* é* ½*  éʰå* a*"},

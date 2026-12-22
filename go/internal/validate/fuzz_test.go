@@ -78,7 +78,7 @@ func FuzzInputShape(f *testing.F) {
 				if strings.Contains(k, "*") {
 					continue // field names are the code's, never a wildcard by accident
 				}
-				v.Field(k, Required, String, Email, Max(10), URL(), Date, Integer, Numeric, Boolean, UUID, BeforeOrEqual("today"))
+				v.Field(k, Required, String, Email, Max(10), URL(), DateFormat("Y-m-d"), Integer, Numeric, Boolean, UUID, BeforeOrEqual("today"))
 				v.Field(k+".*", Integer, Min(1), Confirmed, Password(3))
 			}
 			e := v.Errors()

@@ -364,9 +364,12 @@ func TestCreateUser_HashesThroughTheCast(t *testing.T) {
 		t.Fatalf("created timestamps: %+v", u)
 	}
 
-	_, err := e.svc.CreateUser(ctx, auth.NewUser{Name: "x", Email: "a@example.com", Password: "password"})
-	if !e.db.IsUnique(err) {
-		t.Fatalf("a taken email: %v", err)
+	// The write looks for the address, in any letter case (D124).
+	var err error
+	for _, email := range []string{"a@example.com", "A@Example.COM"} {
+		if _, err = e.svc.CreateUser(ctx, auth.NewUser{Name: "x", Email: email, Password: "password"}); !errors.Is(err, auth.ErrEmailTaken) {
+			t.Fatalf("a taken email: %v", err)
+		}
 	}
 
 	// The hashed cast stores a value password_get_info calls bcrypt as it

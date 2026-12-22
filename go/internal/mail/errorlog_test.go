@@ -250,6 +250,37 @@ func TestEmailLogHandler_EmailLogHandler_ARefusedAddress_IsNotCarriedIntoTheNext
 	}
 }
 
+// The SMTP client says which addresses it cannot use (mail.AddressError, a
+// server without SMTPUTF8); each fails like one the server refuses (D139).
+func TestEmailLogHandler_EmailLogHandler_ARefusedAddress_PassesOverAnAddressTheMailerCannotUse(t *testing.T) {
+	a := errorApp(t, "")
+	// Only a hand edit or an import leaves such addresses.
+	saveSetting(t, a, mail.MaintainerSetting, "not an address")
+	unusable := []string{"not an address", "name(note)@example.test", "", "zoë@example.test"}
+	for _, email := range append(unusable[1:], "user@example.com") {
+		a.CreateUser(t, email, store.RoleMember)
+	}
+	var tried []string
+	a.Mail().OnSend(func(m mail.Message) error {
+		tried = append(tried, m.To.Email)
+		if slices.Contains(unusable, m.To.Email) {
+			return fmt.Errorf("mail: to: %w", &mail.AddressError{Address: m.To.Email})
+		}
+		return nil
+	})
+	a.Logger.Error("Test error")
+	a.DrainErrorMail(t)
+	if want := append(unusable, "user@example.com"); !slices.Equal(tried, want) {
+		t.Errorf("tried %q, want %q", tried, want)
+	}
+	if got := setting(t, a, mail.DiscoveredMaintainerSetting); got != "user@example.com" {
+		t.Errorf("discovered %q", got)
+	}
+	if !windowSet(t, a, "Test error") {
+		t.Error("the message's window did not start")
+	}
+}
+
 func TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsADatabaseErrorWithoutItsSQLAndBoundValues(t *testing.T) {
 	const value = "bound-secret-value"
 	cases := map[string]func(a *testkit.App, err error){
@@ -767,45 +798,6 @@ func TestErrorMail_CutSendStartsNoWindow(t *testing.T) {
 	drain(t, again)
 	if got := s.messages(); !slices.Equal(got, []string{"cut"}) {
 		t.Errorf("sent %v", got)
-	}
-}
-
-// D139: an address PHP cannot put on a mail ends its attempt, and caches
-// nothing. One that only this mailer refuses (D113) is passed over.
-func TestErrorMail_UnusableAddress(t *testing.T) {
-	for _, c := range []struct {
-		name, stored, first string
-		tried               []string
-		window              bool
-	}{
-		{"the maintainer's", "nonsense", "user1@example.com", []string{"nonsense"}, false},
-		{"a user's", "", "nonsense", []string{"nonsense"}, false},
-		{"only Go's", "a @example.com", "user1@example.com", []string{"a @example.com", "user1@example.com"}, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			a := errorApp(t, "")
-			a.CreateUser(t, c.first, store.RoleMember)
-			a.CreateUser(t, "user2@example.com", store.RoleMember)
-			if c.stored != "" {
-				saveSetting(t, a, mail.MaintainerSetting, c.stored)
-			}
-			var tried []string
-			a.Mail().OnSend(func(m mail.Message) error {
-				tried = append(tried, m.To.Email)
-				if m.To.Email == c.stored || m.To.Email == "nonsense" {
-					return fmt.Errorf("mail: to: %w", &mail.AddressError{Address: m.To.Email})
-				}
-				return nil
-			})
-			a.Logger.Error("Test error")
-			a.DrainErrorMail(t)
-			if !slices.Equal(tried, c.tried) {
-				t.Errorf("tried %q, want %q", tried, c.tried)
-			}
-			if got := windowSet(t, a, "Test error"); got != c.window {
-				t.Errorf("window %v, want %v", got, c.window)
-			}
-		})
 	}
 }
 

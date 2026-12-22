@@ -56,7 +56,8 @@ class SearchService
      * Strips FTS5-significant characters (quotes, parens, colons) so input
      * can't escape into operator syntax, then appends a prefix marker to
      * each token so typing "birth" matches "birthday". Tokens are space-
-     * separated, which FTS5 interprets as an implicit AND.
+     * separated, which FTS5 interprets as an implicit AND. A repeated token
+     * counts once: each one is matched again.
      *
      * Returns an empty string when the query has no usable tokens —
      * callers treat that the same as "no query".
@@ -78,7 +79,10 @@ class SearchService
             // like AND / OR / NOT as reserved operators (which would emit a
             // syntax error on `AND*`). Porter is case-insensitive so this
             // changes nothing about what actually matches.
-            ->map(fn (string $token): string => mb_strtolower($token).'*')
+            ->map(fn (string $token): string => mb_strtolower($token))
+            // Strict: unique() takes "1e3" and "1000" for the same.
+            ->uniqueStrict()
+            ->map(fn (string $token): string => $token.'*')
             ->implode(' ');
     }
 }

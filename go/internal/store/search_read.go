@@ -73,7 +73,6 @@ func searchSQL(f SearchFilters, count bool) string {
 	default:
 		b.WriteString(searchListSQL)
 	}
-	// A repeated type repeats its condition, as PHP's query does.
 	var types []string
 	for _, t := range f.Types {
 		switch t {

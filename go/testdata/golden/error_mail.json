@@ -12,10 +12,10 @@
       "symfony/mime": "v7.4.27"
     },
     "sources": {
-      "app/Logging/EmailLogHandler.php": "0e88209491938b45a15a1c69f3a33f510aa5b313d94ad6247b4675e79ee61b2f",
+      "app/Logging/EmailLogHandler.php": "d2df3d984f095d3b5a7b0f77b6104a5e2e4f7dd2c5324fada9e925fc21d6253c",
       "app/Mail/ErrorOccurred.php": "d33f8a27786d8730538ded0dc63eb1b1f416a5b0753396f93aaa04f4510e9363",
       "app/Models/AppSetting.php": "4e87e96cdd52993f2eeb8f9549c923b4d270c6268362827f11b49858f13b511e",
-      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
+      "app/Models/User.php": "c12a526bf6cb88be861452e96d1d1e14fd7ee64688eaadb6e04da1907d59f203",
       "app/Models/UserInvite.php": "47846476cae0e780fa0356db37c251f3a591f9dd98112645f8bde9a838cb419a",
       "app/Services/MaintainerResolverService.php": "8f33d7fc3be1686ec4e2795f5f568d94f017819b95cbac23d14f37d52bde2a01",
       "config/app.php": "78dcd36b226fd7b24057cb95f567cb6e96561c2406653892d8aef6dcea8461e4",

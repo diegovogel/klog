@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -26,7 +28,16 @@ class UpdateAccountRequest extends FormRequest
                 'required',
                 'email',
                 'max:255',
-                Rule::unique('users', 'email')->ignore($this->user()->id),
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    // An address saved unchanged is never refused, also where
+                    // an older account has it in other letter case. Otherwise
+                    // as the unique rule: not asked once the address has failed.
+                    if ($value !== $this->user()->email
+                        && ! $this->getValidatorInstance()->errors()->has($attribute)
+                        && User::emailTaken($value, $this->user()->id)) {
+                        $fail('validation.unique')->translate();
+                    }
+                },
             ],
             'current_password' => [
                 'bail',

@@ -17,7 +17,7 @@
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
-      "tests/Feature/ChunkedUploadTest.php": "aeb8b5151f03eddb3dffd13f3c58e61de8e06460f88f21f2391a590a8aa93d25",
+      "tests/Feature/ChunkedUploadTest.php": "bf9abf346a9ecdf0c6201653a3eed0e01ba4548c1221a65277b94a8d38c849f5",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "60c2979bad98d6cdb3ae8f66209752561d7ecf08ccbdf120550cd3e6cbbd0095",
       "tests/Feature/Commands/FetchClippingContentTest.php": "b130fb46cec298e6de22a6db669bb5a4d0112d6ece3334e8ee5e71b131508d36",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
@@ -26,19 +26,19 @@
       "tests/Feature/Commands/ScreenshotClippingsTest.php": "eac524a1f67005f264056e0e5befeaf07bae37ceb46ca307374586de6a15b9de",
       "tests/Feature/Commands/UninstallAuthenticatorTest.php": "ad15d53317effddbfa1f5fac99e229f3a7619cad6420ddab7018d26e47de717e",
       "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
-      "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
+      "tests/Feature/Commands/UserCommandsTest.php": "0423e3f14d74b553765b42c3cd4b79cde9a69ba38bdf23b160fa4d77ec67094e",
       "tests/Feature/Commands/VerifyScreenshotPipelineTest.php": "d7b1b7862f2d598d71b7fac4671cc72d0f9bfd9b5351b5e34ba34ae9adf421a3",
       "tests/Feature/CorsTest.php": "5e65b66fa76b2e16c141a9d8717068249b3f0c3ee0e6a3bfb458655dbdd62910",
-      "tests/Feature/CreateMemoryTest.php": "86c791559f38513997f5c2e14b9fcb6dfe644ee3ce4025951b1347c66498f125",
+      "tests/Feature/CreateMemoryTest.php": "ff0df70786083a00cbf5320729dda1511c42469b0fdbe88bcbb45f8454298763",
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
-      "tests/Feature/EmailLogHandlerTest.php": "8ac0dfb36799d88d51142c6d0524669d3194dcc52e707bafff05b512f866c261",
+      "tests/Feature/EmailLogHandlerTest.php": "d9875203c44f757acbae88516c67603a577093ebab503e042e615e21db4eb612",
       "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
       "tests/Feature/HealthCheckTest.php": "fca43c77ed5fbef17776c9644a2f557b53abe30cedad0eaf1743f8581eec16d0",
-      "tests/Feature/HttpHelperTest.php": "78fd3d3baae6652f4ad2653f00c86435188c547bea418935ae7bc92f79dcea19",
+      "tests/Feature/HttpHelperTest.php": "f3fd7819a8dc426a6ceb36c2f8d1127834eef79681b4f5b82f4d902af2999dcf",
       "tests/Feature/LoginTimingTest.php": "2c9c19687c24c9a1c833ea1a6774b4f314282ef60c041d4620ce911a99c2b8bc",
       "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
@@ -56,16 +56,16 @@
       "tests/Feature/MemoryStoreTransactionTest.php": "7378f77c1ebb8857b3ff90d7b75e4cdf96f68bb9fdf2b0e2091433ce08513874",
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
       "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
-      "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
+      "tests/Feature/OptimizeMediaJobTest.php": "b98db9235155eb81d025dfe225ddb0318629225635bb0410f1cdaf70f091d2f6",
       "tests/Feature/PublicHttpClientTest.php": "3ad92ca24d87b4af4869a80a5cd1c7f354028ce47d80e1e648ec2895ad026cb8",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
       "tests/Feature/RedirectBackTest.php": "5a05875f55626f9d66e6aa76c4a212b49867845c2a20e69b933b9e4bc209e03f",
       "tests/Feature/ResendInviteFailureTest.php": "8aeac7ef8e9b468a329029ea27239f67d878149bea9cfcb3c6b350d9cf33ff66",
       "tests/Feature/ScreenshotProxyTest.php": "6a5cd8c596aaf7fbdb1753f8ff656cbdd697bedc562181a127ac6112ef82d704",
       "tests/Feature/ScreenshotServiceTest.php": "3bf9b93829bfe0dd344d07221888cc7dcd8e4b3290938092c852babbb6a5b4a2",
-      "tests/Feature/SearchControllerTest.php": "b1251d75ce6e1a05f9633e3974d7aae3af45b1afadd8f5e09459b33e96d4fd0b",
+      "tests/Feature/SearchControllerTest.php": "44316414395d45493cec5e194d6da34296543d475f8d86d957bcb1867ff1774b",
       "tests/Feature/SearchIndexerTest.php": "9d9a6a0842d103ec096174a38d6ce44869a6450b78584ec282d1926ec927e48a",
-      "tests/Feature/SearchServiceTest.php": "1331eef7d6c7b937023b99a90aa26e7227b2ebd3183c330ff2e6a14f1d922eda",
+      "tests/Feature/SearchServiceTest.php": "fcfd2e8e9e7a631bc6065f21ef2bf80702af017b61f87a224b581be4a93bcc93",
       "tests/Feature/SecurityHeadersTest.php": "4aeae12c185da65b916a74af50207e785fb6a21dbafc5caa7481f07e0d475c2f",
       "tests/Feature/Seeders/DatabaseSeederTest.php": "f0c7a8488c5090b95ffe6163e59b4085b4381a954b9efc4dd822ea6e7a14e8eb",
       "tests/Feature/Seeders/MediaSeederTest.php": "ecb45ab51247aa779dfd790f07f0997186d0b38fd38d39257746a8efc9cf21cb",
@@ -73,7 +73,7 @@
       "tests/Feature/Seeders/TagSeederTest.php": "610f58bc5ed618fb62ede340b518f8ac2328285a431210456533fa3882f9d4a2",
       "tests/Feature/Seeders/WebClippingSeederTest.php": "cab1a97f25d1a6f5d89ad2fbbe43a27da6a9731600999ddb3f1546b9e110b656",
       "tests/Feature/SessionEpochTest.php": "149ab7a9a04b78ee6c14f006a5a1f61456a2c2c6d9c83f93a34ab47f28c3d913",
-      "tests/Feature/Settings/AccountSettingsTest.php": "2912f7ffbb73ae5dd7fe30f5c990f306eba160036077f23e3d2e3af8fc6fae38",
+      "tests/Feature/Settings/AccountSettingsTest.php": "4185d9c1982d45cdaa17534f7d4a285a81dd6c0b3499880f92f8217f42122ab2",
       "tests/Feature/Settings/AppSettingsTest.php": "4f69c7e5c20d8a2daa75dd8fc334c8b4315363a9e547f82d07ed08feb84934d7",
       "tests/Feature/Settings/DeactivateCyclesRememberTokenTest.php": "eb5c0efb0d7303448fad6bf515f8e16567cca5c8956f1937a14af118645f643f",
       "tests/Feature/Settings/DeactivationEnforcementTest.php": "0013f3b002c5673762bcc4b11cfc89fe4bfdd7a099be9dab2ee073a67035b0dd",
@@ -105,7 +105,7 @@
       "tests/Feature/Settings/SettingsHardeningTest.php": "b2718ba71b6c1718ebe5cea948c09497e3fe4cffeb955f4fa964135127e777e9",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
-      "tests/Feature/Settings/UserManagementTest.php": "374dee718866283ea5ca833517c9bf80989f96189c9a16e1fa84ad4c2cab1403",
+      "tests/Feature/Settings/UserManagementTest.php": "88e1074528bb97533f711866b3a1f9db504204c8bb25f7890c9bbe2fc1374b39",
       "tests/Feature/StorageRoutesTest.php": "f7be04d1de9f207df44290a0b627e86efdd28869c9fb3268ff000145922c1949",
       "tests/Feature/StoreMemoryRequestTest.php": "29c9ed18e491e18168e52a7aa268d716d4f206cfe59e6c39293fc2f420cd7eec",
       "tests/Feature/StoredContentCheckTest.php": "85a3c0a618831e5ad9bec4bf447c69faabf4c9d952b1c9112d2196424ec6c3bc",
@@ -578,6 +578,36 @@
     {
       "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → chunk",
+      "it": "it lets a retry of the last chunk finish an assembly that failed",
+      "datasets": [
+        "('a part that cannot be read')",
+        "('a name that cannot be given')",
+        "('a row that cannot be updated')"
+      ]
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it names no size in the error of an assembled file of the wrong size"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it answers a resend of a short set without assembling it again"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it answers a resend of a file the type detector fails on without assembling it again"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it reports the error of an assembly whose chunk cannot be taken back"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
       "it": "it rejects chunks for another user session"
     },
     {
@@ -998,6 +1028,11 @@
     },
     {
       "file": "tests/Feature/Commands/UserCommandsTest.php",
+      "describe": "user create",
+      "it": "it should fail when email is taken in other letter case"
+    },
+    {
+      "file": "tests/Feature/Commands/UserCommandsTest.php",
       "describe": "user reset password",
       "it": "it should reset the password for an existing user"
     },
@@ -1275,6 +1310,26 @@
     {
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
+      "it": "it lists the finished uploads again after a validation error"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it says that files are gone for an old upload id that is no finished upload of yours",
+      "datasets": [
+        "('unknown')",
+        "('unfinished')",
+        "('another person's')"
+      ]
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it says nothing about uploads on a fresh create form"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
       "it": "it stores a memory with clippings and media together"
     },
     {
@@ -1294,7 +1349,9 @@
         "new_children nested",
         "new_tags string",
         "new_tags empty",
-        "new_tags nested"
+        "new_tags nested",
+        "uploads string",
+        "uploads nested"
       ]
     },
     {
@@ -1606,6 +1663,11 @@
       "file": "tests/Feature/EmailLogHandlerTest.php",
       "describe": "EmailLogHandler → a refused address",
       "it": "it is not carried into the next send"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → a refused address",
+      "it": "it passes over an address the mailer cannot use"
     },
     {
       "file": "tests/Feature/EmailLogHandlerTest.php",
@@ -2647,6 +2709,11 @@
     {
       "file": "tests/Feature/OptimizeMediaJobTest.php",
       "describe": "OptimizeMedia job",
+      "it": "it reports a failed attempt once_with a message that names no file"
+    },
+    {
+      "file": "tests/Feature/OptimizeMediaJobTest.php",
+      "describe": "OptimizeMedia job",
       "it": "it sets status to failed via failed_ after all retries exhausted"
     },
     {
@@ -3018,6 +3085,28 @@
     },
     {
       "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it takes an empty types or children as no filter"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it takes only a Y m d date for from and to",
+      "datasets": [
+        "a date in words",
+        "a compact date",
+        "a day that does not exist",
+        "a from that is not compared with",
+        "both"
+      ]
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
+      "describe": "query_ filter plumbing",
+      "it": "it counts a repeated type and child once"
+    },
+    {
+      "file": "tests/Feature/SearchControllerTest.php",
       "describe": "author filter visibility",
       "it": "it hides the author filter when only one user exists"
     },
@@ -3135,6 +3224,11 @@
       "file": "tests/Feature/SearchServiceTest.php",
       "describe": "buildMatchQuery",
       "it": "it appends prefix marker to each token"
+    },
+    {
+      "file": "tests/Feature/SearchServiceTest.php",
+      "describe": "buildMatchQuery",
+      "it": "it counts a repeated term once_keeping the first of each in order"
     },
     {
       "file": "tests/Feature/SearchServiceTest.php",
@@ -3430,6 +3524,21 @@
       "file": "tests/Feature/Settings/AccountSettingsTest.php",
       "describe": "account update",
       "it": "it rejects email already in use"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it rejects another user s email in other letter case"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it lets a user change the letter case of their own email"
+    },
+    {
+      "file": "tests/Feature/Settings/AccountSettingsTest.php",
+      "describe": "account update",
+      "it": "it saves an unchanged email that another account has in other letter case"
     },
     {
       "file": "tests/Feature/Settings/AccountSettingsTest.php",
@@ -4005,6 +4114,11 @@
       "file": "tests/Feature/Settings/UserManagementTest.php",
       "describe": "invite",
       "it": "it rejects duplicate email"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it refuses an address that differs from a user s only in letter case"
     },
     {
       "file": "tests/Feature/Settings/UserManagementTest.php",

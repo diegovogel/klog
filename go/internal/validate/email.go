@@ -21,10 +21,6 @@ func validEmailValue(val Value) bool {
 	return rfcEmail(s)
 }
 
-// Addressable reports whether egulias' RFCValidation accepts s as it stands,
-// whatever its length: an address PHP can also put on a mail.
-func Addressable(s string) bool { return rfcEmail(s) }
-
 // Token types of egulias' EmailLexer (its constants).
 const (
 	tEmpty        = -1

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/diegovogel/klog/internal/auth"
@@ -23,13 +24,14 @@ type accountForm struct{ Name, Email string }
 
 // parseAccount is UpdateAccountRequest::rules. taken is the unique rule's
 // lookup and current the current_password rule. The password is asked for
-// whenever the email is not exactly the user's.
+// whenever the email is not exactly the user's, and only then is it looked
+// up: saving it unchanged is never refused.
 func parseAccount(in validate.Input, email string, taken func(string) bool, current validate.Rule) (accountForm, error) {
 	given, _ := in.Get("email")
 	v := validate.New(in)
 	v.Field("name", validate.Required, validate.String, validate.Max(255))
 	v.Field("email", validate.Required, validate.Email, validate.Max(255),
-		validate.Unique(func(val validate.Value) bool { return !taken(val.Str) }))
+		validate.Unique(func(val validate.Value) bool { return val.Str == email || !taken(val.Str) }))
 	v.Field("current_password", validate.Bail,
 		validate.RequiredIf(given.Kind != validate.KindString || given.Str != email),
 		validate.Nullable, validate.String, current)
@@ -70,7 +72,10 @@ func (s *Server) updateAccount(w http.ResponseWriter, rq *Request) error {
 	if err != nil {
 		return err
 	}
-	if err := s.d.Auth.UpdateProfile(ctx, u, f.Name, f.Email); err != nil {
+	switch err := s.d.Auth.UpdateProfile(ctx, u, f.Name, f.Email); {
+	case errors.Is(err, auth.ErrEmailTaken):
+		return emailTaken("account")
+	case err != nil:
 		return err
 	}
 	return s.settingsDone(w, rq, "Account updated.")

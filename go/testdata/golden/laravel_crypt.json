@@ -9,7 +9,7 @@
       "laravel/framework": "v12.77.0"
     },
     "sources": {
-      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
+      "app/Models/User.php": "c12a526bf6cb88be861452e96d1d1e14fd7ee64688eaadb6e04da1907d59f203",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/laravel_crypt.php": "3c2550fc9f275efaea8f12b7329f8a27448caa5e044d41a59d52fb0a400dcef4",
       "go/tools/golden/php/seeded_iv.php": "bcfb41af27a7f3cd0d744004fde21b72322141a307b62d9f96c614b692689ecb"

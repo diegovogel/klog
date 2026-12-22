@@ -92,6 +92,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   middleware alias, registered in `bootstrap/app.php`). New users are invited via `settings.users.invite`, which
   creates a stub user + a single-use 64-char `UserInvite` (2-day expiration), then mails a signed `/invites/{token}`
   setup URL. Removed users are *deactivated* (`users.deactivated_at`), not deleted, so memory authorship survives.
+  No write may give an account an address another one has in any ASCII letter case: the unique index is
+  case-sensitive, so every write of a user's address checks `User::emailTaken` (Go: `store.EmailTaken`, inside the
+  write). Older pairs that clash stay, and two PHP invites at once can still both succeed (D124).
   Login rejects deactivated users with the generic `auth.failed` message. The `EnsureUserActive` middleware
   (alias `user-active`, applied to every authenticated route) kicks deactivated users mid-session on their next
   request — and enforces a per-user **session epoch**, an integer `users.session_epoch`. Every revocation goes
@@ -157,8 +160,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   included) has that path; a cancel keeps such a file too. The `local`
   disk does not throw, so check what a write answers, and keep ids and paths out of an upload error's message
   (`UploadStorageException`). Chunk bytes are bounded by `total_size`, and a chunk
-  and a cancel run under the session's `upload:<id>` lock of the file cache store (D6). Config in `config/klog.php`
-  under `uploads` key. Traditional multipart upload still works as fallback (no-JS).
+  and a cancel run under the session's `upload:<id>` lock of the file cache store (D6). The chunk folder goes only
+  once the row says completed, and an assembly that fails for any reason but the file itself takes the last chunk's
+  index back, so a retry assembles again (D146). After a failed save the create form lists the finished uploads
+  again from the old `uploads[]` ids (D147). Config in `config/klog.php` under `uploads` key. Traditional multipart upload still works as fallback (no-JS).
 - **Server-side media optimization** — HEIC/HEIF/AVIF images are converted to JPEG and MOV/WebM videos
   are re-encoded to H.264 MP4 via queued `OptimizeMedia` jobs. Requires PHP Imagick extension (with HEIC
   delegates) and FFmpeg/FFprobe binaries. `MediaOptimizationService` handles conversion logic.
@@ -189,6 +194,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   finds reliably). So no log channel may fill in
   `{placeholders}` (`replace_placeholders`, `PsrLogMessageProcessor`): in a stack it rewrites the message for every
   channel. Each recipient gets a new `Mailable` (`Mail::to()` appends to one).
+  An error that one person's files or a demo visitor can cause has one mailed text per cause: keep ids, paths, sizes
+  and tool output out of the message (log context, or a wrapper with a fixed message, as `MediaConversionException`)
+  (D140).
 - **Full-text search via SQLite FTS5** — search is powered by a `memories_fts` virtual table (FTS5, porter
   tokenizer + unicode61 with diacritic folding) kept in sync with the source via the `MemoryObserver` and
   `SearchIndexer` service. Searchable fields: memory title, memory content (HTML stripped), tag names, and

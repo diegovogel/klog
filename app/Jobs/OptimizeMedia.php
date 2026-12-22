@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\ProcessingStatus;
 use App\Models\Media;
+use App\Services\MediaConversionException;
 use App\Services\MediaOptimizationService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -42,13 +43,14 @@ class OptimizeMedia implements ShouldQueue
                 $media->update(['processing_status' => ProcessingStatus::Complete]);
             }
         } catch (\Throwable $e) {
-            Log::error("Media optimization failed for Media #{$media->id}", [
+            // Not an error: the attempt's one report is the exception below (D140).
+            Log::warning("Media optimization failed for Media #{$media->id}", [
                 'error' => $e->getMessage(),
                 'path' => $media->path,
                 'mime_type' => $media->mime_type,
             ]);
 
-            throw $e;
+            throw new MediaConversionException($e, $media->id, $media->path);
         }
     }
 

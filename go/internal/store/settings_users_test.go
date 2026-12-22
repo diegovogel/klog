@@ -64,7 +64,7 @@ func TestSettingsUsers_OrderedByNameWithTheirInvites(t *testing.T) {
 	}
 }
 
-func TestEmailTaken_AnotherUsersExactAddress(t *testing.T) {
+func TestEmailTaken_AnotherUsersAddressInAnyLetterCase(t *testing.T) {
 	db := storetest.Open(t, sqlite.Default)
 	u := insertUser(t, db, "a@example.com", store.RoleMember, writeNow)
 	other := insertUser(t, db, "b@example.com", store.RoleMember, writeNow)
@@ -75,8 +75,9 @@ func TestEmailTaken_AnotherUsersExactAddress(t *testing.T) {
 	}{
 		{"b@example.com", u.ID, true},
 		{"a@example.com", u.ID, false},
-		{"B@example.com", u.ID, false},
+		{"B@Example.COM", u.ID, true},
 		{"b@example.com", other.ID, false},
+		{"B@example.com", other.ID, false},
 		{"c@example.com", u.ID, false},
 	} {
 		if got, err := store.EmailTaken(context.Background(), db.Read(), c.email, c.except); got != c.taken || err != nil {

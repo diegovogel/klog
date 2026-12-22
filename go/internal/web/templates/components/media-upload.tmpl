@@ -16,7 +16,13 @@
          data-upload-chunk-url="{{.Upload.ChunkURL}}"
          data-upload-cancel-url="{{.Upload.CancelURL}}"
          class="media-upload">
+        {{- range .Upload.Finished}}
+        <data value="{{.ID}}" data-name="{{.OriginalFilename}}" data-type="{{.MimeType}}" data-size="{{.TotalSize}}" data-media-upload-old hidden></data>
+        {{- end}}
         <div data-media-upload-preview class="media-upload__preview"></div>
+        {{- if .Upload.Gone}}
+        <p class="form-error">Some files are no longer on the server. Add them again.</p>
+        {{- end}}
 
         <label class="media-upload__dropzone" data-media-upload-dropzone>
             <input

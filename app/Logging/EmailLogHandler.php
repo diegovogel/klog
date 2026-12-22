@@ -10,7 +10,10 @@ use Illuminate\Support\Facades\Mail;
 use Monolog\Handler\AbstractProcessingHandler;
 use Monolog\Level;
 use Monolog\LogRecord;
+use Symfony\Component\Mailer\Exception\InvalidArgumentException as MailerArgumentException;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Exception\ExceptionInterface as MimeException;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
 
 class EmailLogHandler extends AbstractProcessingHandler
@@ -84,26 +87,47 @@ class EmailLogHandler extends AbstractProcessingHandler
         );
 
         $maintainerEmail = $resolver->resolve();
-        if ($maintainerEmail !== null) {
-            try {
-                Mail::to($maintainerEmail)->send($mailable());
-
-                return;
-            } catch (TransportExceptionInterface) {
-                // Fall through to user iteration
-            }
+        if ($maintainerEmail !== null && $this->sent($maintainerEmail, $mailable())) {
+            return;
         }
 
-        $userEmails = $resolver->getUserEmailsInOrder();
-        foreach ($userEmails as $email) {
-            try {
-                Mail::to($email)->send($mailable());
+        foreach ($resolver->getUserEmailsInOrder() as $email) {
+            if ($this->sent($email, $mailable())) {
                 $resolver->saveDiscoveredEmail($email);
 
                 return;
-            } catch (TransportExceptionInterface) {
-                continue;
             }
+        }
+    }
+
+    /**
+     * False when this address did not get the mail and the next one is tried:
+     * the server refused it, or the mailer cannot use it.
+     */
+    private function sent(?string $email, ErrorOccurred $mailable): bool
+    {
+        // Built here, by itself: the same exceptions from send() can mean a
+        // broken sender, which no other recipient mends and which belongs in
+        // PHP's log.
+        try {
+            $recipient = new Address((string) $email);
+        } catch (MimeException) {
+            return false;
+        }
+
+        try {
+            Mail::to($email)->send($mailable);
+
+            return true;
+        } catch (TransportExceptionInterface) {
+            return false;
+        } catch (MailerArgumentException $e) {
+            // A server without SMTPUTF8 cannot take this mailbox.
+            if (! $recipient->hasUnicodeLocalpart()) {
+                throw $e;
+            }
+
+            return false;
         }
     }
 

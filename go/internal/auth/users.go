@@ -32,7 +32,7 @@ func (e NotNullError) Error() string { return "NOT NULL constraint failed: users
 
 // CreateUser is User::create: the password goes through the hashed cast
 // before the Write, then the row is inserted and read back. A taken email
-// fails on users_email_unique (store.DB.IsUnique). An empty Name or Password
+// is ErrEmailTaken, checked inside the Write. An empty Name or Password
 // is PHP's null: the cast skips a null password and runs when create()
 // fills the attributes, so a hashing error comes before the INSERT's NOT
 // NULL failure, which names the first null column (name, then password).
@@ -52,6 +52,9 @@ func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error
 	}
 	var u store.User
 	err := s.o.DB.Write(ctx, func(tx *store.Tx) error {
+		if err := freeEmail(tx, in.Email, 0); err != nil {
+			return err
+		}
 		id, err := store.InsertUser(tx.Context(), tx, store.NewUserRow{Name: in.Name, Email: in.Email, Password: hash, Role: in.Role}, s.o.Now())
 		if err != nil {
 			return err
@@ -138,6 +141,19 @@ func (s *Service) Reactivate(ctx context.Context, userID int64) error {
 		}
 		return store.ReactivateUser(tx.Context(), tx, userID, s.o.Now())
 	})
+}
+
+// freeEmail refuses (ErrEmailTaken) an address a user other than exceptID
+// has. Inside the Write that stores it, no other write can take it first.
+func freeEmail(tx *store.Tx, email string, exceptID int64) error {
+	taken, err := store.EmailTaken(tx.Context(), tx, email, exceptID)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrEmailTaken
+	}
+	return nil
 }
 
 // lockedUser reads the user inside the Write (PHP's lockForUpdate()->

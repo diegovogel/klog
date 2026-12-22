@@ -52,12 +52,6 @@ var (
 		other, _ := v.data.walkSegs(confirmationSegs(a.segs))
 		return identical(val, other)
 	})
-	Date Rule = simple("Date", func(_ *Validator, _ attribute, val Value, _ []string) bool {
-		if val.Kind != KindString && val.Kind != KindNumber {
-			return false
-		}
-		return validDate(phpString(val))
-	})
 	UUID Rule = simple("Uuid", func(_ *Validator, _ attribute, val Value, _ []string) bool {
 		return val.Kind == KindString && uuidRE.MatchString(val.Str)
 	})
@@ -176,7 +170,7 @@ func (v *Validator) timestamp(val Value) (int64, bool) {
 			return t.Unix(), true
 		}
 	}
-	t, ok := CarbonDate(val)
+	t, ok := carbonDate(val)
 	if !ok {
 		return 0, false
 	}

@@ -18,8 +18,10 @@ use App\Http\Requests\StoreMemoryRequest;
 use App\Models\Child;
 use App\Models\Memory;
 use App\Models\Tag;
+use App\Models\UploadSession;
 use App\Services\HtmlSanitizer;
 use App\Services\MediaStorageService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
@@ -114,6 +116,7 @@ Route::middleware(['auth', 'user-active'])->group(function () {
 
             return view('memories.create', [
                 'latestMemoryDate' => $latestMemoryDate,
+                'finishedUploads' => UploadSession::finishedFor((int) Auth::id(), old('uploads')),
                 'children' => Child::orderBy('name')->get(),
                 'tags' => Tag::orderBy('name')->get(),
             ]);

@@ -13,7 +13,8 @@ import (
 // what the user typed, or "" when nothing in it is searchable. Every
 // character but a letter, a number, "_" and white space becomes a space, so
 // no quote, bracket or operator sign reaches FTS5; each token is lowercased,
-// so AND, OR, NOT and NEAR stay words, and gets a prefix "*".
+// so AND, OR, NOT and NEAR stay words, and gets a prefix "*". A repeated
+// token counts once: each one is matched again.
 //
 // Which characters are letters, numbers and spaces, and how they lowercase,
 // follow PHP's tables, not Go's Unicode version.
@@ -32,8 +33,13 @@ func MatchQuery(query string) string {
 	// PHP splits without /u, at ASCII white space only: a no-break space or
 	// an ideographic space stays inside its token.
 	tokens := strings.FieldsFunc(clean, func(r rune) bool { return r < utf8.RuneSelf && sanitize.IsSpace(byte(r)) })
-	for i, t := range tokens {
-		tokens[i] = sanitize.MBStrToLower(t) + "*"
+	seen := make(map[string]bool, len(tokens))
+	terms := tokens[:0]
+	for _, t := range tokens {
+		if t = sanitize.MBStrToLower(t); !seen[t] {
+			seen[t] = true
+			terms = append(terms, t+"*")
+		}
 	}
-	return strings.Join(tokens, " ")
+	return strings.Join(terms, " ")
 }

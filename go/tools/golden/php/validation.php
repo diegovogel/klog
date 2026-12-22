@@ -334,12 +334,16 @@ return golden_script(function (): array {
         'missing user' => [['user_id' => '99']],
         'negative user' => [['user_id' => '-1']],
         'all types' => [['types' => $types]],
-        // An empty types or children passes here; filters() then fails (D80).
+        // Null, which filters() reads as no filter (D80).
         'types empty string' => [['types' => '']],
         'children empty string' => [['children' => '']],
         'compact date' => [['from' => '20260105', 'to' => '1/5/2026']],
         'offset date' => [['from' => '2026-01-05T23:00:00+05:00', 'to' => '2026-01-05 24:00']],
         'word from' => [['from' => 'tomorrow', 'to' => '2026-01-01']],
+        // A from that is not a day is not compared with `to`.
+        'word after to' => [['from' => 'tomorrow', 'to' => '2000-01-01']],
+        'array from' => [['from' => ['2026-01-01'], 'to' => '2025-01-01']],
+        'year zero' => [['from' => '0000-01-01', 'to' => '1970-01-01']],
         'impossible from' => [['from' => '2026-02-30', 'to' => '2026-01-01']],
         // timelib's signed date has dashes only.
         'signed dates' => [['from' => '+2026-01-05', 'to' => '+2026/01/05']],
@@ -516,6 +520,7 @@ return golden_script(function (): array {
         'empty' => [[]],
         'ok' => [['name' => 'Carol', 'email' => 'carol@example.com', 'role' => 'member']],
         'taken' => [['name' => 'Bob', 'email' => 'bob@example.com', 'role' => 'owner']],
+        'taken other case' => [['name' => 'Bob', 'email' => 'Bob@Example.COM', 'role' => 'member']],
         'bad' => [['name' => $long(256), 'email' => 'nope', 'role' => ['admin']]],
         'long email' => [['name' => 'C', 'email' => $long(250).'@e.co', 'role' => 'admin']],
     ]);

@@ -11,13 +11,20 @@ import (
 	"github.com/diegovogel/klog/internal/store"
 )
 
-// sizeMismatchError is assembly's RuntimeException: its text is PHP's
-// message, which the error log shows.
-type sizeMismatchError struct{ expected, got int64 }
+// sizeMismatchError is assembly's UploadStorageException. The error log gets
+// the sizes and the session, and the mail PHP's message without them: the
+// client chooses the sizes, so naming them would mail each try (D140).
+type sizeMismatchError struct {
+	expected, got int64
+	session       string
+}
 
 func (e *sizeMismatchError) Error() string {
-	return fmt.Sprintf("Assembled file size mismatch: expected %d, got %d", e.expected, e.got)
+	return fmt.Sprintf("Assembled file size mismatch: expected %d, got %d (upload session %s)", e.expected, e.got, e.session)
 }
+
+// Mailed is the message without what a request can change.
+func (e *sizeMismatchError) Mailed() string { return "Assembled file size mismatch" }
 
 func (e *sizeMismatchError) Unwrap() error { return ErrSizeMismatch }
 
@@ -25,9 +32,10 @@ func (e *sizeMismatchError) Unwrap() error { return ErrSizeMismatch }
 // are all recorded, run by the request that took the session's assembling
 // marker. The parts are joined into media/uploads/YYYY/MM/<uuid>.part (a
 // fresh UUID, the month of now in UTC). A size other than the declared one
-// removes it and is ErrSizeMismatch, keeping the chunks (and the marker, so
-// a retry gets the 409 PHP gives). Otherwise the file takes the type its
-// contents show (Resolve, never the client's claim alone): none deletes the
+// removes it and is ErrSizeMismatch. Every failure but the file's type keeps
+// the chunks, and StoreChunk then takes back the last one, so its retry
+// assembles again (D146), unless the parts were short or made the sniffer
+// fail. Otherwise the file takes the type its contents show (Resolve, never the client's claim alone): none deletes the
 // file and the row (ErrUnsupportedUpload); otherwise the file gets that
 // type's extension and the row its type, path and completed_at in one Write,
 // which also drops the marker. A row a cancel deleted meanwhile removes the
@@ -36,9 +44,8 @@ func (e *sizeMismatchError) Unwrap() error { return ErrSizeMismatch }
 // finishes once begun.
 //
 // The chunk folder goes only after the Write that completes or deletes the
-// row (PHP removes it before the sniff): until then the row records every
-// index, and `klog backup --media` may take its snapshot, which must find
-// the parts it names.
+// row, as in PHP: until then the row records every index, and `klog backup
+// --media` may take its snapshot, which must find the parts it names.
 func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.UploadSession, error) {
 	uuid, err := secret.UUID4(u.Rand)
 	if err != nil {
@@ -56,7 +63,7 @@ func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.Up
 	}
 	if size != s.TotalSize {
 		u.remove(part)
-		return s, &sizeMismatchError{expected: s.TotalSize, got: size}
+		return s, &sizeMismatchError{expected: s.TotalSize, got: size, session: s.ID}
 	}
 
 	detected, err := u.sniffFile(part, size)

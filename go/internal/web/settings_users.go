@@ -54,6 +54,14 @@ func parseInvite(in validate.Input, taken func(string) bool) (auth.NewInvite, er
 	return auth.NewInvite{Name: name, Email: email, Role: store.UserRole(role)}, nil
 }
 
+// emailTaken is the unique rule's answer, as when the rule itself finds the
+// user: the write found the address in use.
+func emailTaken(bag string) error {
+	var taken validate.Errors
+	taken.Add("email", validate.Message("unique", "email", nil))
+	return &ValidationError{Bag: bag, Errors: taken}
+}
+
 // inviteUser is UserManagementController::invite.
 func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 	ctx := rq.R.Context()
@@ -69,10 +77,7 @@ func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 	_, err = s.d.Auth.Invite(send, invite, s.inviteURL)
 	switch {
 	case errors.Is(err, auth.ErrEmailTaken):
-		// The unique rule's answer, as when the rule itself finds the user.
-		var taken validate.Errors
-		taken.Add("email", validate.Message("unique", "email", nil))
-		return &ValidationError{Bag: "invite", Errors: taken}
+		return emailTaken("invite")
 	case err != nil:
 		return s.actionFailed(w, rq, "invite", inviteFailed, "Sending an invitation failed", err)
 	}

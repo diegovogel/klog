@@ -49,8 +49,9 @@ const (
 	refusedAccepted    = "User has already accepted their invite."
 )
 
-// ErrEmailTaken is an invite whose insert found its address in use: another
-// request made that user after this one's rules ran (D123).
+// ErrEmailTaken is a write that found its address in use
+// (store.EmailTaken): another request took it after this one's rules ran
+// (D123, D124).
 var ErrEmailTaken = errors.New("auth: the email is already in use")
 
 // ErrInviteConsumed is InviteAlreadyConsumedException: another accept
@@ -108,8 +109,8 @@ func (s *Service) sendInvite(ctx context.Context, u store.User, inv store.UserIn
 // (a resend or an accept that ran during the send wins), and then puts the
 // AUTOINCREMENT sequences back where PHP's rollback would leave them, unless
 // a later row took a higher id (D35). The send error is returned. The loser
-// of two parallel invites for one address fails on users_email_unique before
-// any mail, with ErrEmailTaken.
+// of two parallel invites for one address finds it taken before any mail:
+// ErrEmailTaken.
 func (s *Service) Invite(ctx context.Context, in NewInvite, acceptURL func(token string) string) (store.UserInvite, error) {
 	stub, err := secret.Alphanumeric(s.o.Rand, stubPasswordLength)
 	if err != nil {
@@ -126,6 +127,9 @@ func (s *Service) Invite(ctx context.Context, in NewInvite, acceptURL func(token
 	)
 	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
 		tctx := tx.Context()
+		if err := freeEmail(tx, in.Email, 0); err != nil {
+			return err
+		}
 		// Read inside the Write, right before the inserts, so the values
 		// are the ones a rollback of exactly these inserts would restore.
 		var err error

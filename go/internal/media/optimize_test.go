@@ -178,10 +178,90 @@ func TestOptimizeMediaJob_OptimizeMediaJob_RethrowsExceptionsToAllowQueueRetries
 		t.Errorf("status %s, want processing", got.ProcessingStatus)
 	}
 	recs := records(t, a, fmt.Sprintf("Media optimization failed for Media #%d", m.ID))
-	if len(recs) != 1 || recs[0]["level"] != "ERROR" || recs[0]["error"] != "Imagick not available" ||
+	if len(recs) != 1 || recs[0]["level"] != "WARN" || recs[0]["error"] != "Imagick not available" ||
 		recs[0]["path"] != m.Path || recs[0]["mime_type"] != "image/heic" {
 		t.Errorf("log %v", recs)
 	}
+}
+
+// The worker's report is the attempt's one mail, and it names no file: both
+// attempts of both files are one message (D140).
+func TestOptimizeMediaJob_OptimizeMediaJob_ReportsAFailedAttemptOnceWithAMessageThatNamesNoFile(t *testing.T) {
+	a := testkit.New(t)
+	a.RegisterMediaJobs(&optConv{a: a, image: func(_ context.Context, in, _ string) (media.ImageResult, error) {
+		return media.ImageResult{}, fmt.Errorf("heif-dec: %w", &fs.PathError{Op: "decode", Path: in, Err: errors.New("no decode delegate")})
+	}})
+	w := a.Worker()
+	var files []store.Media
+	for range 2 {
+		m := optMedia(t, a, testkit.MediaHEIC(), testkit.MediaStatus(store.ProcessingPending))
+		files = append(files, m)
+		enqueue(t, a, m.ID)
+	}
+	for range 4 {
+		if ran, err := w.RunOnce(context.Background()); !ran || err != nil {
+			t.Fatal(ran, err)
+		}
+	}
+
+	const sentence = "A photo or video could not be converted; the server log says which file and why."
+	mails := a.ErrorMails(t)
+	if len(mails) != 1 || !strings.HasSuffix(mails[0].Subject, "Error: "+sentence) {
+		t.Fatalf("%d error mails: %v", len(mails), mails)
+	}
+	for _, leak := range []string{"decode delegate", "heif-dec", files[0].Filename, files[1].Filename} {
+		if strings.Contains(mails[0].HTML, leak) {
+			t.Errorf("the mail holds %q", leak)
+		}
+	}
+	// The log says which file and why, below the level that is mailed, and
+	// so does the job.
+	for _, m := range files {
+		recs := records(t, a, fmt.Sprintf("Media optimization failed for Media #%d", m.ID))
+		if len(recs) != 2 {
+			t.Fatalf("%d lines for Media #%d, want 2", len(recs), m.ID)
+		}
+		cause, _ := recs[0]["error"].(string)
+		if recs[0]["level"] != "WARN" || recs[0]["path"] != m.Path || !strings.Contains(cause, "no decode delegate") {
+			t.Errorf("log %v", recs[0])
+		}
+	}
+	// The reported record names it too, for a server that logs errors only.
+	var reported []any
+	for _, r := range records(t, a, "heif-dec: decode media/"+files[0].Path+": no decode delegate") {
+		if r["level"] == "ERROR" && r["path"] == files[0].Path {
+			reported = append(reported, r["media_id"])
+		}
+	}
+	if len(reported) != 2 || reported[0] != float64(files[0].ID) {
+		t.Errorf("reported media ids %v", reported)
+	}
+	for _, last := range queryLastErrors(t, a) {
+		if !strings.Contains(last, "no decode delegate") {
+			t.Errorf("last_error %q", last)
+		}
+	}
+}
+
+func queryLastErrors(t *testing.T, a *testkit.App) []string {
+	t.Helper()
+	rows, err := a.Store.Read().QueryContext(context.Background(), `SELECT last_error FROM jobs`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil || len(out) == 0 {
+		t.Fatalf("%d jobs: %v", len(out), err)
+	}
+	return out
 }
 
 func TestOptimizeMediaJob_OptimizeMediaJob_SetsStatusToFailedViaFailedAfterAllRetriesExhausted(t *testing.T) {

@@ -23,6 +23,8 @@ const UNPREVIEWABLE_IMAGE_TYPES = ['image/heic', 'image/heif', 'image/avif']
  *   - data-upload-init-url for the chunked upload init endpoint
  *   - data-upload-chunk-url for the chunk endpoint (with __ID__ placeholder)
  *   - data-upload-cancel-url for the cancel endpoint (with __ID__ placeholder)
+ *   - [data-media-upload-old] uploads that finished before a failed save, one
+ *     each: the id as value, data-name, data-type and data-size
  */
 document.querySelectorAll('[data-media-upload]').forEach(upload => {
     const input = upload.querySelector('[data-media-upload-input]')
@@ -47,6 +49,7 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
      * Per-file state entries.
      * Each entry: { file, status, progress, uploadId, abortController, el, errorMsg }
      * status: 'resizing' | 'uploading' | 'uploaded' | 'error'
+     * A restored entry has no File, only { name, type, size }.
      */
     const entries = []
 
@@ -104,6 +107,45 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
         e.preventDefault()
         dropzone.classList.remove('is-dragover')
         addFiles(e.dataTransfer.files)
+    })
+
+    // Uploads this tab has cancelled. Back can bring up any copy of the page,
+    // also from another history entry, which still lists them.
+    const removedUploads = () => {
+        try {
+            return JSON.parse(window.sessionStorage.getItem('removedUploads')) ?? []
+        } catch {
+            return []
+        }
+    }
+
+    // A page the browser kept whole does not run this script again.
+    window.addEventListener('pageshow', e => {
+        if (!e.persisted) return
+
+        const removed = removedUploads()
+        entries.filter(en => removed.includes(en.uploadId)).forEach(dropEntry)
+    })
+
+    // Uploads that finished before a failed save come back as they were. The
+    // server has the files, so nothing is sent, and focus stays where it is.
+    upload.querySelectorAll('[data-media-upload-old]').forEach(old => {
+        if (removedUploads().includes(old.value)) return
+
+        const entry = {
+            file: { name: old.dataset.name, type: old.dataset.type, size: Number(old.dataset.size) },
+            status: 'uploaded',
+            progress: 100,
+            uploadId: old.value,
+            abortController: null,
+            el: null,
+            errorMsg: null,
+            restored: true,
+        }
+        entries.push(entry)
+        createPreviewElement(entry)
+        updateCounter()
+        old.remove()
     })
 
     // Accept files from media-capture component
@@ -208,8 +250,19 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
         // Clean up server-side if upload was started
         if (entry.uploadId && cancelUrlTemplate) {
             cancelUpload(cancelUrlTemplate.replace('__ID__', entry.uploadId))
+
+            try {
+                window.sessionStorage.setItem('removedUploads', JSON.stringify([...removedUploads(), entry.uploadId]))
+            } catch {
+                // Storage is blocked: only Back can then list the upload again.
+            }
         }
 
+        dropEntry(entry)
+    }
+
+    // Takes an entry off the page and out of the save.
+    function dropEntry (entry) {
         // Revoke blob URLs for videos (images revoke on load, videos keep theirs)
         if (entry.el) {
             const video = entry.el.querySelector('video')
@@ -219,7 +272,7 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
             entry.el.remove()
         }
 
-        entries.splice(index, 1)
+        entries.splice(entries.indexOf(entry), 1)
 
         // Re-bind remove buttons with updated indices
         entries.forEach((en, i) => {
@@ -300,7 +353,10 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
         const thumb = document.createElement('div')
         thumb.className = 'media-upload__thumb'
 
-        if (file.type.startsWith('image/') && !UNPREVIEWABLE_IMAGE_TYPES.includes(file.type)) {
+        // A restored entry has no bytes to preview.
+        const previewable = !entry.restored
+
+        if (previewable && file.type.startsWith('image/') && !UNPREVIEWABLE_IMAGE_TYPES.includes(file.type)) {
             const img = document.createElement('img')
             img.src = URL.createObjectURL(file)
             img.alt = file.name
@@ -313,13 +369,15 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
             icon.textContent = '\uD83D\uDDBC' // framed picture emoji
             thumb.appendChild(icon)
         } else if (file.type.startsWith('video/')) {
-            const video = document.createElement('video')
-            video.src = URL.createObjectURL(file)
-            video.muted = true
-            video.preload = 'metadata'
-            // Don't revoke — video needs the blob URL to keep displaying the frame.
-            // The URL is revoked when the entry is removed via removeFile().
-            thumb.appendChild(video)
+            if (previewable) {
+                const video = document.createElement('video')
+                video.src = URL.createObjectURL(file)
+                video.muted = true
+                video.preload = 'metadata'
+                // Don't revoke, the video needs the blob URL to keep displaying the frame.
+                // The URL is revoked when the entry is removed via removeFile().
+                thumb.appendChild(video)
+            }
             const icon = document.createElement('span')
             icon.className = 'media-upload__icon'
             icon.textContent = '\u25B6'

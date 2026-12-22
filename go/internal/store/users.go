@@ -24,8 +24,8 @@ session_invalidated_at, session_epoch FROM users WHERE email = ? LIMIT 1`
 	// (user_invites is unique on user_id).
 	settingsUsersSQL = `SELECT u.id, u.name, u.email, u.role, u.deactivated_at, i.id IS NOT NULL, i.accepted_at
 FROM users u LEFT JOIN user_invites i ON i.user_id = u.id ORDER BY u.name, u.id`
-	// Rule::unique('users', 'email')->ignore($id).
-	emailTakenSQL = `SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1 AND id <> ?2)`
+	// User::emailTaken. NOCASE folds the ASCII letters only.
+	emailTakenSQL = `SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1 COLLATE NOCASE AND id <> ?2)`
 	// getUserEmailsInOrder(): an active user with no pending invite.
 	mayGetErrorMailSQL = `SELECT EXISTS (SELECT 1 FROM users u WHERE u.email = ?1 AND u.deactivated_at IS NULL
 AND NOT EXISTS (SELECT 1 FROM user_invites i WHERE i.user_id = u.id AND i.accepted_at IS NULL))`
@@ -74,8 +74,8 @@ func SettingsUsers(ctx context.Context, q Querier) ([]SettingsUser, error) {
 	})
 }
 
-// EmailTaken reports whether a user other than exceptID has email, compared
-// byte for byte.
+// EmailTaken reports whether a user other than exceptID has email, ASCII
+// letters compared without case: two accounts must not share a mailbox.
 func EmailTaken(ctx context.Context, q Querier, email string, exceptID int64) (bool, error) {
 	var taken bool
 	if err := q.QueryRowContext(ctx, emailTakenSQL, email, exceptID).Scan(&taken); err != nil {

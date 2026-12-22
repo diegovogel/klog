@@ -61,6 +61,18 @@ describe('user:create', function () {
 
         expect(User::where('email', 'taken@example.com')->count())->toBe(1);
     });
+
+    it('should fail when email is taken in other letter case', function () {
+        User::factory()->create(['email' => 'taken@example.com']);
+
+        $this->artisan('user:create')
+            ->expectsQuestion('Name', 'Jane Doe')
+            ->expectsQuestion('Email', 'Taken@Example.com')
+            ->expectsOutput('The email has already been taken.')
+            ->assertFailed();
+
+        expect(User::count())->toBe(1);
+    });
 });
 
 describe('user:reset-password', function () {

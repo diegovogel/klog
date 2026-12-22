@@ -12,8 +12,9 @@ class UploadStorageException extends RuntimeException
 {
     /**
      * @param  array<string, mixed>  $context
+     * @param  bool  $retryable  false when the file itself is the cause, so storing it again fails the same way
      */
-    public function __construct(string $message, private array $context = [], ?\Throwable $previous = null)
+    public function __construct(string $message, private array $context = [], ?\Throwable $previous = null, public readonly bool $retryable = true)
     {
         parent::__construct($message, previous: $previous);
     }
@@ -23,7 +24,7 @@ class UploadStorageException extends RuntimeException
      *
      * @param  array<string, mixed>  $context
      */
-    public static function from(\Throwable $e, array $context): self
+    public static function from(\Throwable $e, array $context, bool $retryable = true): self
     {
         $message = preg_replace(
             ['/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i', '/\b\d+\.part\b/', '/\b\d+ bytes\b/'],
@@ -31,7 +32,7 @@ class UploadStorageException extends RuntimeException
             $e->getMessage(),
         );
 
-        return new self('Could not store the upload: '.$message, $context + ['error' => $e->getMessage()], $e);
+        return new self('Could not store the upload: '.$message, $context + ['error' => $e->getMessage()], $e, $retryable);
     }
 
     /**

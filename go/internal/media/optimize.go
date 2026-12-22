@@ -60,6 +60,29 @@ var ErrBadJob = errors.New("media: the optimize_media payload names no media row
 // once.
 var ErrUnconvertible = errors.New("media: the row cannot be converted")
 
+// conversionError is MediaConversionException: a failed conversion. Its text
+// is the cause, which the error log and jobs.last_error keep, and the mail
+// gets one sentence that names no file, path or program output, so odd files
+// make no new mails (D140).
+type conversionError struct {
+	err   error
+	media store.Media
+}
+
+func (e *conversionError) Error() string { return e.err.Error() }
+func (e *conversionError) Unwrap() error { return e.err }
+
+// LogAttrs is MediaConversionException's context: the worker's report names
+// the file in the log at any level, and the mail takes only the error.
+func (e *conversionError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.Int64("media_id", e.media.ID), slog.String("path", e.media.Path)}
+}
+
+// Mailed is MediaConversionException's message.
+func (e *conversionError) Mailed() string {
+	return "A photo or video could not be converted; the server log says which file and why."
+}
+
 // finishTimeout bounds the Write that records a finished conversion. It
 // runs even when the worker is stopping, so a conversion that took
 // minutes is not thrown away for a stop that came at its end (serve waits
@@ -96,12 +119,13 @@ func mediaID(payload string) (int64, bool) {
 // Run is OptimizeMedia::handle for one attempt of job jobID. A row that
 // is gone (or trashed) or already complete is left alone; a failed one
 // is tried again. Otherwise the row is set processing, then converted, or
-// set complete when its type needs no conversion. A failure is logged at
-// error as PHP logs it and returned: the worker retries it, or fails the
-// job and runs Failed. An attempt the worker's shutdown stopped is not
-// logged: the worker queues it again, as Laravel's worker never runs a job
-// it is told to stop. ErrToolMissing (the server cannot convert at all),
-// ErrBadJob and ErrUnconvertible come back as they are, for the caller to
+// set complete when its type needs no conversion. A failure is logged as a
+// warning that names the file, as PHP logs it, and returned: the worker
+// reports it, once for the attempt, and retries it, or fails the job and
+// runs Failed. An attempt the worker's shutdown stopped is not logged: the
+// worker queues it again, as Laravel's worker never runs a job it is told to
+// stop. ErrToolMissing (the server cannot convert at all), ErrBadJob and
+// ErrUnconvertible are still found in the returned error, for the caller to
 // fail the job at once.
 func (o *Optimizer) Run(ctx context.Context, jobID int64, payload string) error {
 	id, ok := mediaID(payload)
@@ -126,8 +150,12 @@ func (o *Optimizer) Run(ctx context.Context, jobID int64, payload string) error 
 	// Canceled is the shutdown; DeadlineExceeded (the job's 1200 s) is a
 	// failure and is logged.
 	if err != nil && !errors.Is(ctx.Err(), context.Canceled) {
-		o.Logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError, fmt.Sprintf("Media optimization failed for Media #%d", m.ID),
+		o.Logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelWarn, fmt.Sprintf("Media optimization failed for Media #%d", m.ID),
 			slog.String("error", err.Error()), slog.String("path", m.Path), slog.String("mime_type", m.MimeType))
+		// A missing tool's text is fixed and says what to install.
+		if !errors.Is(err, ErrToolMissing) {
+			return &conversionError{err, m}
+		}
 	}
 	return err
 }

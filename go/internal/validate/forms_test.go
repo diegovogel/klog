@@ -3,6 +3,7 @@ package validate
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,7 +35,7 @@ func slicesContains(ids []int64, n int64) bool {
 func emailFree(taken ...string) func(Value) bool {
 	return func(v Value) bool {
 		for _, t := range taken {
-			if phpString(v) == t {
+			if strings.EqualFold(phpString(v), t) {
 				return false
 			}
 		}
@@ -146,7 +147,9 @@ var forms = map[string]form{
 	"settings.account.update": {build: func(v *Validator, in Input) {
 		email, ok := in.Get("email")
 		v.Field("name", Required, String, Max(255))
-		v.Field("email", Required, Email, Max(255), Unique(emailFree("bob@example.com")))
+		free := emailFree("bob@example.com")
+		same := ok && email.Kind == KindString && email.Str == "alice@example.com"
+		v.Field("email", Required, Email, Max(255), Unique(func(val Value) bool { return same || free(val) }))
 		v.Field("current_password", Bail, RequiredIf(!(ok && email.Kind == KindString && email.Str == "alice@example.com")), Nullable, String, CurrentPassword(alicePassword))
 		v.Messages(map[string]string{
 			"current_password.required":         "Your current password is required to change your email address.",
@@ -187,12 +190,18 @@ var forms = map[string]form{
 	}},
 }
 
-func searchForm(v *Validator, _ Input) {
+func searchForm(v *Validator, in Input) {
 	v.Field("q", Nullable, String, Max(200))
 	v.Field("types", Nullable, Array)
 	v.Field("types.*", String, In("photo", "video", "audio", "webclip", "text"))
-	v.Field("from", Nullable, Date)
-	v.Field("to", Nullable, Date, AfterOrEqual("from"))
+	v.Field("from", Bail, Nullable, DateFormat("Y-m-d"))
+	to := []Rule{Bail, Nullable, DateFormat("Y-m-d")}
+	day := New(in)
+	day.Field("from", DateFormat("Y-m-d"))
+	if !day.Fails() {
+		to = append(to, AfterOrEqual("from"))
+	}
+	v.Field("to", to...)
 	v.Field("children", Nullable, Array)
 	v.Field("children.*", Integer, Exists(idIn(1, 2, 3)))
 	v.Field("user_id", Nullable, Integer, Exists(idIn(1, 2)))

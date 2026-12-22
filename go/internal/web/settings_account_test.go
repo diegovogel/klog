@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"testing"
@@ -56,6 +57,53 @@ func TestAccountSettings_AccountUpdate_RejectsEmailAlreadyInUse(t *testing.T) {
 		SessionHasErrors("account", "email")
 	if a.User(t, u.ID).Email != u.Email {
 		t.Error("the email changed")
+	}
+}
+
+func TestAccountSettings_AccountUpdate_RejectsAnotherUserSEmailInOtherLetterCase(t *testing.T) {
+	a := testkit.New(t)
+	u, cl := settingsClient(t, a)
+	a.CreateUser(t, "taken@example.com", store.RoleMember)
+	cl.Patch(accountPath, url.Values{"name": {u.Name}, "email": {"Taken@Example.com"}, "current_password": {"password"}}).
+		SessionHasErrors("account", "email")
+	if msg := pageError(cl, "account", "email"); msg != "The email has already been taken." {
+		t.Errorf("message %q", msg)
+	}
+	if a.User(t, u.ID).Email != u.Email {
+		t.Error("the email changed")
+	}
+}
+
+func TestAccountSettings_AccountUpdate_LetsAUserChangeTheLetterCaseOfTheirOwnEmail(t *testing.T) {
+	a := testkit.New(t)
+	u, cl := settingsClient(t, a)
+	const email = "Sam@example.test"
+	cl.Patch(accountPath, url.Values{"name": {u.Name}, "email": {email}, "current_password": {"password"}}).
+		RedirectsTo(settingsPage)
+	if got := a.User(t, u.ID).Email; got != email {
+		t.Errorf("email %q", got)
+	}
+}
+
+func TestAccountSettings_AccountUpdate_SavesAnUnchangedEmailThatAnotherAccountHasInOtherLetterCase(t *testing.T) {
+	a := testkit.New(t)
+	u, cl := settingsClient(t, a)
+	a.CreateUser(t, "Sam@example.test", store.RoleMember)
+	cl.Patch(accountPath, url.Values{"name": {"New Name"}, "email": {u.Email}}).RedirectsTo(settingsPage)
+	if got := a.User(t, u.ID).Name; got != "New Name" || pageError(cl, "account", "email") != "" {
+		t.Errorf("name %q, error %q", got, pageError(cl, "account", "email"))
+	}
+}
+
+// D124: the write looks again, so an address taken after the rules ran is
+// refused.
+func TestSettings_AccountAddressTakenAtTheWrite(t *testing.T) {
+	a := testkit.New(t)
+	u := a.CreateUser(t, "sam@example.test", store.RoleMember)
+	a.CreateUser(t, "taken@example.com", store.RoleMember)
+	err := a.Auth().UpdateProfile(context.Background(), u, u.Name, "Taken@Example.com")
+	if !errors.Is(err, auth.ErrEmailTaken) || a.User(t, u.ID).Email != u.Email {
+		t.Errorf("err %v, email %q", err, a.User(t, u.ID).Email)
 	}
 }
 
