@@ -105,5 +105,9 @@
             codeInput.value = '';
             codeInput.focus();
         });
+
+        @if(old('recovery'))
+        document.getElementById('toggle-recovery').click();
+        @endif
     </script>
 </x-layouts.public>

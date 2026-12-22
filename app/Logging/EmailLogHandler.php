@@ -54,9 +54,11 @@ class EmailLogHandler extends AbstractProcessingHandler
             } catch (\Throwable) {
                 // Cache may not be available
             }
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
             // A mailer that cannot be built must not turn a logged error into
-            // a failed request. The other log channels have the error.
+            // a failed request. The other log channels have the error; why it
+            // was not mailed goes to PHP's own log, as Log would recurse.
+            error_log('Klog could not send an error email: '.$e->getMessage());
         } finally {
             self::$sending = false;
         }

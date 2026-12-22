@@ -187,9 +187,17 @@ describe('EmailLogHandler', function () {
             config()->set('mail.from.address', 'not-an-address');
             config()->set('logging.default', 'email');
             $user = User::factory()->create(['two_factor_method' => TwoFactorMethod::EMAIL, 'two_factor_confirmed_at' => now()]);
+            $phpLog = tempnam(sys_get_temp_dir(), 'klog-test-');
+            $before = ini_set('error_log', $phpLog);
 
-            $this->actingAs($user)->get(route('two-factor.challenge'))->assertOk()
-                ->assertSee('The code could not be sent.');
+            try {
+                $this->actingAs($user)->get(route('two-factor.challenge'))->assertOk()
+                    ->assertSee('The code could not be sent.');
+                expect(file_get_contents($phpLog))->toContain('Klog could not send an error email: ', 'not-an-address');
+            } finally {
+                ini_set('error_log', $before);
+                unlink($phpLog);
+            }
         });
     });
 

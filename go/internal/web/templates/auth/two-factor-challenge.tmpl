@@ -104,6 +104,10 @@
             codeInput.value = '';
             codeInput.focus();
         });
+
+        {{if .Old.Truthy "recovery"}}
+        document.getElementById('toggle-recovery').click();
+        {{end}}
     </script>
 {{end}}
 {{- template "components/layouts/public" .}}

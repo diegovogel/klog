@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,5 +156,8 @@ func TestAuth_RecoveryCodePassesTwoFactorOnce(t *testing.T) {
 	c2 := app.NewClient(t)
 	wantRedirect(t, c2.Login("bea@example.test", "correct-horse"), "/")
 	wantRedirect(t, c2.Submit(challenge, http.MethodPost, challenge, form), challenge)
+	if !strings.Contains(c2.Get(challenge).Body, "document.getElementById('toggle-recovery').click();") {
+		t.Error("the form is not in recovery mode after a refused recovery code")
+	}
 	wantRedirect(t, c2.Get("/"), "/two-factor/challenge")
 }

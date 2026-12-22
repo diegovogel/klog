@@ -15,7 +15,7 @@
       "app/Http/Controllers/Auth/DemoLoginController.php": "bbfa630a4e403a537dc2e25f662c5cabf96130c2e9ff10111e9ae5b3409a92cc",
       "app/Http/Controllers/Auth/InviteController.php": "941748fe62f28eb7c8729dc507e6cff07826ebf6ebac7a2b5cd640d7f9fedf99",
       "app/Http/Controllers/Auth/LoginController.php": "2e2c265fb2470580d8af2850e76c0f3f770986635a3db7f90df0754c084d5132",
-      "app/Http/Controllers/Auth/TwoFactorChallengeController.php": "3eaad71079e81b1ccf67ba5574f96e2894d18f5260c9adabca9faccd75caa3d7",
+      "app/Http/Controllers/Auth/TwoFactorChallengeController.php": "64c8cef1fce2d5677f7b7b4b4f951f52f8ee358ee2c3b0399d6ec9c3b7c416ec",
       "app/Http/Controllers/Controller.php": "25d1c1ef8e6cc8a376553faacfba2b07d9dfaee9bdbb84f14f77517580e9deb1",
       "app/Http/Controllers/MediaController.php": "4d71f18d514d12199e9cec6e0b69575bc9f2cafd3259c6e34795fb027b2012e3",
       "app/Http/Controllers/ScreenshotSettingsController.php": "eae84ef8543c276f70cf5a42a52570bd6d78ca73d2a2df84579aacafd9cd083a",

@@ -99,7 +99,7 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	if !allowed {
-		return s.backWithCodeError(w, rq, msgTooManyChallenges)
+		return s.refuseCode(w, rq, msgTooManyChallenges, f.Recovery)
 	}
 	var verified bool
 	if f.Recovery {
@@ -111,7 +111,7 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	if !verified {
-		return s.backWithCodeError(w, rq, msgInvalidCode)
+		return s.refuseCode(w, rq, msgInvalidCode, f.Recovery)
 	}
 	if err := s.d.Auth.ClearChallenge(ctx, u.ID); err != nil {
 		return err
@@ -126,6 +126,16 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 		http.SetCookie(w, s.d.Sessions.NewCookie(auth.DeviceCookie, token, time.Duration(days)*24*time.Hour, rq.HTTPS))
 	}
 	return s.redirectIntended(w, rq, "/")
+}
+
+// refuseCode is TwoFactorChallengeController::refuse: back to the form in the
+// mode it was sent in. In the other mode the next recovery code would be
+// refused as a verification code.
+func (s *Server) refuseCode(w http.ResponseWriter, rq *Request, message string, recovery bool) error {
+	var old validate.Input
+	old.Set("recovery", validate.Value{Kind: validate.KindBool, Bool: recovery})
+	rq.Session.FlashInput(old)
+	return s.backWithCodeError(w, rq, message)
 }
 
 // backWithCodeError is back()->withErrors(['code' => $message]): no old

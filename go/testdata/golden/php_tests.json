@@ -33,7 +33,7 @@
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
-      "tests/Feature/EmailLogHandlerTest.php": "4f220b20ed86b32eeb0399e1233bc368d652b0ba3db7492d7b5ac3fa63f36b5d",
+      "tests/Feature/EmailLogHandlerTest.php": "9f926f4e5976951e0e6c90a86ff8db964b01fd5e89d5c4afb1a63f6cf5fa9aae",
       "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
@@ -112,7 +112,7 @@
       "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
       "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
       "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
-      "tests/Feature/TwoFactorChallengeTest.php": "6f16ad2942f7c03a3f12cf7bf0fb61e9cb8ac404cbe7ab9024b0b35b35592fed",
+      "tests/Feature/TwoFactorChallengeTest.php": "70c400e5865a134f72b86cb5785f546496c380c257d57699c3c32cfd66b54803",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
       "tests/Feature/TwoFactorSettingsTest.php": "2a9924275e8badf3cf453776a24ed4335f8eda2b16931ae815720635357e9bfe",
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
@@ -4254,6 +4254,11 @@
       "file": "tests/Feature/TwoFactorChallengeTest.php",
       "describe": "two factor challenge → verify code",
       "it": "it verifies a valid recovery code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it stays in recovery mode after a refused recovery code"
     },
     {
       "file": "tests/Feature/TwoFactorChallengeTest.php",

@@ -217,6 +217,29 @@ func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidRecovery
 	}
 }
 
+func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_StaysInRecoveryModeAfterARefusedRecoveryCode(t *testing.T) {
+	a := testkit.New(t)
+	u := tfaUser(t, a, store.TwoFactorEmail)
+	cl := tfaPending(t, a, u)
+	refused := func(recovery, message string) {
+		t.Helper()
+		cl.Get(tfaChallenge)
+		cl.Post(tfaChallenge, url.Values{"code": {"WRONG-CODES"}, "recovery": {recovery}})
+		page := cl.Get(tfaChallenge).Status(200).Contains(message).Text()
+		if strings.Contains(page, "document.getElementById('toggle-recovery').click();") != (recovery == "1") {
+			t.Errorf("recovery %s, %q: wrong mode", recovery, message)
+		}
+		if strings.Contains(page, "WRONG-CODES") {
+			t.Error("the page holds the submitted code")
+		}
+	}
+	for range 4 {
+		refused("1", "The provided code is invalid.")
+	}
+	refused("0", "The provided code is invalid.")
+	refused("1", "Too many attempts.")
+}
+
 func TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_SetsARememberCookieWhenRequested(t *testing.T) {
 	a := testkit.New(t)
 	u := tfaUser(t, a, store.TwoFactorEmail)

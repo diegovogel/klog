@@ -43,15 +43,13 @@ class TwoFactorChallengeController extends Controller
     public function verify(TwoFactorChallengeRequest $request): RedirectResponse
     {
         $user = $request->user();
+        $isRecovery = $request->boolean('recovery');
 
         if ($this->twoFactorService->isRateLimited($user)) {
-            return back()->withErrors([
-                'code' => 'Too many attempts. Please wait before trying again.',
-            ]);
+            return $this->refuse('Too many attempts. Please wait before trying again.', $isRecovery);
         }
 
         $code = $request->validated('code');
-        $isRecovery = $request->boolean('recovery');
 
         $verified = $isRecovery
             ? $this->twoFactorService->verifyRecoveryCode($user, $code)
@@ -60,7 +58,7 @@ class TwoFactorChallengeController extends Controller
         if (! $verified) {
             $this->twoFactorService->hitRateLimit($user);
 
-            return back()->withErrors(['code' => 'The provided code is invalid.']);
+            return $this->refuse('The provided code is invalid.', $isRecovery);
         }
 
         $this->twoFactorService->clearRateLimit($user);
@@ -89,6 +87,15 @@ class TwoFactorChallengeController extends Controller
         }
 
         return back()->with('status', 'A new code has been sent to your email.');
+    }
+
+    /**
+     * Back to the form in the mode it was sent in: in the other mode the next
+     * recovery code would be refused as a verification code.
+     */
+    private function refuse(string $message, bool $isRecovery): RedirectResponse
+    {
+        return back()->withInput(['recovery' => $isRecovery])->withErrors(['code' => $message]);
     }
 
     private function sendEmailCode($user): bool

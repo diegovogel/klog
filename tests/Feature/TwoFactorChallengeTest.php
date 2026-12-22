@@ -159,6 +159,21 @@ describe('two-factor challenge', function () {
                 ->assertRedirect('/');
         });
 
+        it('stays in recovery mode after a refused recovery code', function () {
+            $user = User::factory()->withTwoFactor(TwoFactorMethod::EMAIL)->create();
+            $switch = "document.getElementById('toggle-recovery').click();";
+            $this->actingAs($user)->from(route('two-factor.challenge'));
+            $refused = fn (string $recovery) => $this->followingRedirects()
+                ->post(route('two-factor.verify'), ['code' => 'WRONG-CODES', 'recovery' => $recovery]);
+
+            for ($i = 0; $i < config('klog.two_factor.max_attempts', 5) - 1; $i++) {
+                $refused('1')->assertSee('The provided code is invalid.')->assertSee($switch, false)
+                    ->assertDontSee('WRONG-CODES');
+            }
+            $refused('0')->assertSee('The provided code is invalid.')->assertDontSee($switch, false);
+            $refused('1')->assertSee('Too many attempts.')->assertSee($switch, false);
+        });
+
         it('sets a remember cookie when requested', function () {
             $user = User::factory()->withTwoFactor(TwoFactorMethod::EMAIL)->create();
             $service = app(TwoFactorService::class);
