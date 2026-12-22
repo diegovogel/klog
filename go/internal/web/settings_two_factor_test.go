@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -444,5 +445,53 @@ func TestSettings_AuthenticatorCodeIsSixCharacters(t *testing.T) {
 	cl.Post(confirmPath, url.Values{"code": {"12345"}})
 	if got := cl.Session().Errors("default").First("code"); got != "The code field must be 6 characters." {
 		t.Errorf("error %q", got)
+	}
+}
+
+func TestTwoFactorSettings_PasswordManagersAndHistory_OffersTheCurrentPasswordToEveryTwoFactorPasswordField(t *testing.T) {
+	a := testkit.New(t)
+	u, cl := settingsClient(t, a)
+	wantField := func(body, id string) {
+		t.Helper()
+		if !regexp.MustCompile(`<input id="` + id + `"[^>]* autocomplete="current-password"`).MatchString(body) {
+			t.Errorf("%s is not marked as the current password", id)
+		}
+	}
+	wantField(cl.Get(settingsPage).Status(200).Text(), "enable-password")
+
+	if _, err := a.Auth().EnableTwoFactor(context.Background(), u.ID, store.TwoFactorEmail, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	enabled := cl.Get(settingsPage).Status(200).Text()
+	wantField(enabled, "disable-password")
+	wantField(enabled, "regen-password")
+}
+
+func TestTwoFactorSettings_PasswordManagersAndHistory_KeepsAPageThatShowsRecoveryCodesOutOfTheBrowserCache(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := settingsClient(t, a)
+	if got := cl.Get(settingsPage).Status(200).Header.Get("Cache-Control"); got != "no-cache, private" {
+		t.Errorf("Cache-Control %q", got)
+	}
+
+	cl.Post(enablePath, url.Values{"method": {"email"}, "password": {"password"}}).RedirectsTo(settingsPage)
+	page := cl.Get(settingsPage).Status(200)
+	if len(shownCodes(t, a, page.Text())) == 0 {
+		t.Fatal("no codes on the page")
+	}
+	if got := page.Header.Get("Cache-Control"); got != "no-store, private" {
+		t.Errorf("Cache-Control %q", got)
+	}
+}
+
+func TestTwoFactorSettings_PasswordManagersAndHistory_KeepsTheAuthenticatorSetupPageOutOfTheBrowserCache(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := settingsClient(t, a)
+	cl.Post(enablePath, url.Values{"method": {"authenticator"}, "password": {"password"}}).RedirectsTo(setupPage)
+
+	page := cl.Get(setupPage).Status(200)
+	shownKey(t, a, page.Text())
+	if got := page.Header.Get("Cache-Control"); got != "no-store, private" {
+		t.Errorf("Cache-Control %q", got)
 	}
 }

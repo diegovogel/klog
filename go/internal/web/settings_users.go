@@ -66,7 +66,14 @@ func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 	// A browser that goes away must not leave the invite half made.
 	send, done := s.outliveClient(ctx)
 	defer done()
-	if _, err := s.d.Auth.Invite(send, invite, s.inviteURL); err != nil {
+	_, err = s.d.Auth.Invite(send, invite, s.inviteURL)
+	switch {
+	case errors.Is(err, auth.ErrEmailTaken):
+		// The unique rule's answer, as when the rule itself finds the user.
+		var taken validate.Errors
+		taken.Add("email", "The email has already been taken.")
+		return &ValidationError{Bag: "invite", Errors: taken}
+	case err != nil:
 		return s.actionFailed(w, rq, "invite", inviteFailed, "Sending an invitation failed", err)
 	}
 	return s.settingsDone(w, rq, "Invitation sent.")

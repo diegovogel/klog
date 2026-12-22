@@ -4,6 +4,9 @@ use App\Enums\UserRole;
 use App\Mail\UserInvited;
 use App\Models\User;
 use App\Models\UserInvite;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 
 beforeEach(function () {
@@ -48,6 +51,52 @@ describe('invite', function () {
             'email' => 'x@example.com',
             'role' => UserRole::MEMBER->value,
         ])->assertForbidden();
+    });
+
+    it('answers a second identical invite with the address message, not a mail failure', function () {
+        Exceptions::fake();
+        // The first request's user appears between this one's rules and its insert.
+        User::creating(function (User $user) {
+            DB::table('users')->insert(['name' => 'First', 'email' => $user->email, 'password' => 'x']);
+        });
+
+        $this->from(route('settings'))->post(route('settings.users.invite'), [
+            'name' => 'Twice',
+            'email' => 'twice@example.com',
+            'role' => UserRole::MEMBER->value,
+        ])->assertRedirect(route('settings'))
+            ->assertSessionHasErrors(['email' => 'The email has already been taken.'], null, 'invite')
+            ->assertSessionDoesntHaveErrors(['invite'])
+            ->assertSessionHasInput('email', 'twice@example.com');
+
+        Exceptions::assertNothingReported();
+        Mail::assertNothingSent();
+    });
+
+    it('still reports another unique violation as a failed invite', function () {
+        Exceptions::fake();
+        UserInvite::creating(function (UserInvite $invite) {
+            DB::table('user_invites')->insert(['user_id' => $this->admin->id, 'token' => $invite->token, 'expires_at' => now()]);
+        });
+
+        $this->post(route('settings.users.invite'), [
+            'name' => 'Newbie',
+            'email' => 'newbie@example.com',
+            'role' => UserRole::MEMBER->value,
+        ])->assertSessionHasErrors(['invite' => 'Could not send the invitation. Check the mail configuration and try again.']);
+
+        Exceptions::assertReported(UniqueConstraintViolationException::class);
+        expect(User::where('email', 'newbie@example.com')->exists())->toBeFalse();
+    });
+});
+
+describe('users table', function () {
+    it('names each role select after its user', function () {
+        User::factory()->create(['name' => 'Mo Member']);
+
+        $this->get(route('settings'))
+            ->assertSee('aria-label="Role for Mo Member"', false)
+            ->assertSee('aria-label="Role for '.e($this->admin->name).'"', false);
     });
 });
 

@@ -214,8 +214,8 @@ func (s *Server) showAuthenticatorSetup(w http.ResponseWriter, rq *Request) erro
 	if err != nil {
 		return err
 	}
-	return s.render(w, rq, http.StatusOK, "settings/two-factor-authenticator-setup",
-		AuthenticatorSetupPage{Page: s.page(rq, ""), Secret: secret, QR: qrView(matrix)})
+	return s.renderCached(w, rq, http.StatusOK, "settings/two-factor-authenticator-setup",
+		AuthenticatorSetupPage{Page: s.page(rq, ""), Secret: secret, QR: qrView(matrix)}, noStore)
 }
 
 // parseConfirm is the rules of

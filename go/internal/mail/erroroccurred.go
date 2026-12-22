@@ -35,7 +35,7 @@ func ErrorOccurred(site Site, to Address, r ErrorReport) Message {
     <strong>If you are not the owner of ` + app + ` (` + url + `), please forward this
         to
         them.</strong><br>
-    <em>Tip: a recipient for errors can be specified in <code>.env</code>, please see the README for more info.</em>
+    <em>Tip: a recipient for errors can be specified on the Settings page or with <code>KLOG_MAINTAINER_EMAIL</code>.</em>
 </p>
 
 <h2 style="color: #dc2626;">` + escape(r.Level) + ` in ` + app + `</h2>

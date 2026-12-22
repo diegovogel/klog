@@ -62,8 +62,15 @@ func TestErrorOccurred_MatchesPHP(t *testing.T) {
 			if m.Subject != want {
 				t.Errorf("subject %q, want %q", m.Subject, want)
 			}
-			if m.HTML != c.HTML.s {
-				t.Errorf("html differs\n got: %q\nwant: %q", m.HTML, c.HTML.s)
+			// Planned difference 10 (D114): the tip names where Klog, not
+			// the PHP app, takes a recipient from.
+			const phpTip = `specified in <code>.env</code>, please see the README for more info.`
+			const goTip = `specified on the Settings page or with <code>KLOG_MAINTAINER_EMAIL</code>.`
+			if n := strings.Count(c.HTML.s, phpTip); n != 1 {
+				t.Fatalf("PHP's tip is in the mail %d times", n)
+			}
+			if want := strings.Replace(c.HTML.s, phpTip, goTip, 1); m.HTML != want {
+				t.Errorf("html differs\n got: %q\nwant: %q", m.HTML, want)
 			}
 		})
 	}

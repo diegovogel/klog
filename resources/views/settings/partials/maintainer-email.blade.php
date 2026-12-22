@@ -19,6 +19,6 @@
             @endif
         </div>
 
-        <button type="submit" class="btn btn--primary">Save</button>
+        <button type="submit" class="btn btn--primary">Save maintainer email</button>
     </form>
 </section>

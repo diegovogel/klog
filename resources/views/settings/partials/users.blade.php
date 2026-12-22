@@ -64,7 +64,7 @@
                     <form method="POST" action="{{ route('settings.users.role.update', $u) }}" class="settings-table__inline-form">
                         @csrf
                         @method('PATCH')
-                        <select name="role" onchange="this.form.submit()" {{ $u->id === $currentUser->id ? 'disabled' : '' }}>
+                        <select name="role" aria-label="Role for {{ $u->name }}" onchange="this.form.submit()" {{ $u->id === $currentUser->id ? 'disabled' : '' }}>
                             @foreach(\App\Enums\UserRole::cases() as $role)
                                 <option value="{{ $role->value }}" {{ $u->role === $role ? 'selected' : '' }}>
                                     {{ ucfirst($role->value) }}

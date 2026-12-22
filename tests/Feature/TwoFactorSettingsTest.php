@@ -166,6 +166,42 @@ describe('authenticator setup', function () {
     });
 });
 
+describe('password managers and history', function () {
+    it('offers the current password to every two-factor password field', function () {
+        $field = fn (string $id) => '~<input id="'.$id.'"[^>]* autocomplete="current-password"~';
+
+        expect($this->get(route('settings'))->getContent())->toMatch($field('enable-password'));
+
+        $this->user->update(['two_factor_method' => TwoFactorMethod::EMAIL, 'two_factor_confirmed_at' => now()]);
+        $enabled = $this->get(route('settings'))->getContent();
+
+        expect($enabled)->toMatch($field('disable-password'))->toMatch($field('regen-password'));
+    });
+
+    it('keeps a page that shows recovery codes out of the browser cache', function () {
+        $this->get(route('settings'))->assertHeader('Cache-Control', 'no-cache, private');
+
+        $this->withSession(['recovery_codes' => ['AAAAA-BBBBB']])
+            ->get(route('settings'))
+            ->assertSee('AAAAA-BBBBB')
+            ->assertHeader('Cache-Control', 'no-store, private');
+    });
+
+    it('keeps the authenticator setup page out of the browser cache', function () {
+        $mock = $this->mock(AuthenticatorService::class);
+        $mock->shouldReceive('isAvailable')->andReturn(true);
+        $mock->shouldReceive('generateSecret')->andReturn('JBSWY3DPEHPK3PXP');
+        $mock->shouldReceive('qrCodeUri')->andReturn('otpauth://totp/test');
+        $mock->shouldReceive('generateQrCodeSvg')->andReturn('<svg></svg>');
+
+        $this->withSession(['two_factor_setup_authorized_at' => time()])
+            ->get(route('two-factor.authenticator.setup'))
+            ->assertOk()
+            ->assertSee('JBSWY3DPEHPK3PXP')
+            ->assertHeader('Cache-Control', 'no-store, private');
+    });
+});
+
 describe('authenticator confirmation', function () {
     it('rejects confirmation without a session secret', function () {
         $this->withSession(['two_factor_setup_authorized_at' => time()])

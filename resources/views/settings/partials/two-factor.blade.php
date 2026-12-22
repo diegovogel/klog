@@ -18,7 +18,7 @@
                 @csrf
                 <div class="form-group">
                     <label for="disable-password" class="form-label">Password</label>
-                    <input id="disable-password" name="password" type="password" class="form-input" required>
+                    <input id="disable-password" name="password" type="password" class="form-input" autocomplete="current-password" required>
                     @error('password')
                     <p class="form-error">{{ $message }}</p>
                     @enderror
@@ -32,7 +32,7 @@
                 @csrf
                 <div class="form-group">
                     <label for="regen-password" class="form-label">Password</label>
-                    <input id="regen-password" name="password" type="password" class="form-input" required>
+                    <input id="regen-password" name="password" type="password" class="form-input" autocomplete="current-password" required>
                 </div>
                 <button type="submit" class="btn btn--secondary">Regenerate recovery codes</button>
             </form>
@@ -47,7 +47,7 @@
 
             <div class="form-group">
                 <label for="enable-password" class="form-label">Password</label>
-                <input id="enable-password" name="password" type="password" class="form-input" required>
+                <input id="enable-password" name="password" type="password" class="form-input" autocomplete="current-password" required>
                 @error('password')
                 <p class="form-error">{{ $message }}</p>
                 @enderror

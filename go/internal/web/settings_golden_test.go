@@ -59,6 +59,13 @@ var (
 	screenshotsSection = regexp.MustCompile(`(?s)<section class="settings-section" data-screenshots-section>.*?</section>`)
 )
 
+// Planned difference 10 (D114): the maintainer field's hint names the Go
+// app's setting.
+const (
+	phpMaintainerHint = `A <code>MAINTAINER_EMAIL</code> env var is set`
+	goMaintainerHint  = `A <code>KLOG_MAINTAINER_EMAIL</code> env var is set`
+)
+
 // normalizeSettings makes Blade's and Go's pages comparable: PHP's absolute
 // URLs become paths, the QR code and the screenshots section are cut out, white
 // space is read as normalizeHTML reads it, and entities become the characters
@@ -239,7 +246,11 @@ func TestSettings_PageGolden(t *testing.T) {
 				t.Errorf("the screenshots section belongs to an admin's page (%v) on both sides", admin)
 			}
 			got := normalizeSettings(strings.ReplaceAll(mainElement(body), token, "golden-csrf"))
-			want = normalizeSettings(want)
+			if admin := u.Role == store.RoleAdmin; strings.Contains(want, phpMaintainerHint) !=
+				(admin && c.State.EnvMaintainer != "") {
+				t.Error("PHP's maintainer hint belongs to an admin's page with the variable set")
+			}
+			want = normalizeSettings(strings.Replace(want, phpMaintainerHint, goMaintainerHint, 1))
 			if got != want {
 				i := 0
 				for i < len(got) && i < len(want) && got[i] == want[i] {

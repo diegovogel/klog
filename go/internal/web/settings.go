@@ -113,6 +113,9 @@ func (s *Server) showSettings(w http.ResponseWriter, rq *Request) error {
 		}
 		page.Admin = &admin
 	}
+	if len(page.RecoveryCodes) > 0 {
+		return s.renderCached(w, rq, http.StatusOK, "settings/index", page, noStore)
+	}
 	return s.render(w, rq, http.StatusOK, "settings/index", page)
 }
 

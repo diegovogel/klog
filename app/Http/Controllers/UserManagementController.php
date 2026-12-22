@@ -9,9 +9,11 @@ use App\Models\User;
 use App\Services\InviteRefusedException;
 use App\Services\LastAdminException;
 use App\Services\UserInviteService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class UserManagementController extends Controller
 {
@@ -25,6 +27,17 @@ class UserManagementController extends Controller
                 'email' => $request->validated('email'),
                 'role' => UserRole::from($request->validated('role')),
             ]);
+        } catch (UniqueConstraintViolationException $e) {
+            // The same invite sent twice at once passes validation twice, and
+            // the second insert finds the first one's user. The driver's own
+            // text names the column; the outer message also holds the values.
+            if (! str_contains((string) $e->getPrevious()?->getMessage(), 'users.email')) {
+                return $this->inviteMailFailed($e);
+            }
+
+            throw ValidationException::withMessages([
+                'email' => __('validation.unique', ['attribute' => 'email']),
+            ])->errorBag('invite');
         } catch (\Throwable $e) {
             return $this->inviteMailFailed($e);
         }

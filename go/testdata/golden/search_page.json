@@ -75,7 +75,7 @@
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/search_page.php": "f5df5fb6965af583b7f2b0fb98f8ca7716030caf780bdbcc0f5a46180a55cf63",
       "resources/views/components/child-selector.blade.php": "dd45ab48219c15eff4a6bd5a9db5eaa194306298b47ae26e108acf1e2a24e8f3",
-      "resources/views/components/demo-banner.blade.php": "3267e326b4b86d23c6f41cd3528430f5e4c5bd370a957c6910e81bfb953ac9c2",
+      "resources/views/components/demo-banner.blade.php": "80bfa8588b9e4d0a1d208d31e15433f6cbe448ce36866dd9f9b0de7e0af17fa9",
       "resources/views/components/layouts/app.blade.php": "f0b6c332df53d714a1fedaf67486fae09fb8948de8104a1bf9c7c4463ace5bd1",
       "resources/views/components/layouts/assets.blade.php": "a928c665865acf19062729cc45e7a7a5ab1d8a9e7ca3aec05206062216e51575",
       "resources/views/components/layouts/public.blade.php": "1e31e09674b2d7c960885a8aa4ddc3cdf36f29fe71a59633bbbaf9c27374dbbc",

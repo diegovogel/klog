@@ -19,14 +19,23 @@ import (
 )
 
 // render executes a page into a buffer, then writes it (3.2).
-func (s *Server) render(w http.ResponseWriter, _ *Request, status int, page string, data any) error {
+func (s *Server) render(w http.ResponseWriter, rq *Request, status int, page string, data any) error {
+	return s.renderCached(w, rq, status, page, data, "no-cache, private")
+}
+
+// noStore is the Cache-Control of a page that shows a secret, which the
+// browser's history must not keep (D125).
+const noStore = "no-store, private"
+
+// renderCached is render with a Cache-Control of its own.
+func (s *Server) renderCached(w http.ResponseWriter, _ *Request, status int, page string, data any, cache string) error {
 	body, err := s.views.Bytes(page, data)
 	if err != nil {
 		return err
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Cache-Control", "no-cache, private")
+	h.Set("Cache-Control", cache)
 	w.WriteHeader(status)
 	_, err = w.Write(body)
 	return err

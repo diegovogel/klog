@@ -218,6 +218,12 @@ textarea.form-input {
     color: #854d0e;
 }
 
+.alert--info {
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1e40af;
+}
+
 /* ===== Card ===== */
 .card {
     background-color: var(--klog-bg-card);

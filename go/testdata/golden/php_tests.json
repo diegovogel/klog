@@ -97,7 +97,7 @@
       "tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php": "66060765ed4d45f4992ed3e5195303e54c17ad14c66302283bc1e9f7f8d0f2ee",
       "tests/Feature/Settings/ScreenshotReserveAtomicityTest.php": "520fa64b2f102de7bf9aeb3c72bdccab7f80a0a15517f07ed1e10569c5958ec1",
       "tests/Feature/Settings/ScreenshotScheduleGuardTest.php": "5841007992dda4c50bd6e2a01f5449f29d1060eb2ba24080aab106db5a7e776c",
-      "tests/Feature/Settings/ScreenshotSettingsTest.php": "e137c166bf96db69ccf25b496da10bbc981cb20b056c41066778524084b713e4",
+      "tests/Feature/Settings/ScreenshotSettingsTest.php": "07ad9a15f70c2dc62ce4360d97df3b5dd6187f44fc2e9f9e0778a00f6eaad295",
       "tests/Feature/Settings/ScreenshotStuckQueuedTest.php": "45263dbd6c5d5b2b843bc1be197ea3385c621e27358dc2311c3aed4bdb1616d7",
       "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
       "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
@@ -105,7 +105,7 @@
       "tests/Feature/Settings/SettingsHardeningTest.php": "907373f7e974d1ebd26533574af0944d7ec1be91666554be37904482c18c73e3",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
-      "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
+      "tests/Feature/Settings/UserManagementTest.php": "374dee718866283ea5ca833517c9bf80989f96189c9a16e1fa84ad4c2cab1403",
       "tests/Feature/StorageRoutesTest.php": "f7be04d1de9f207df44290a0b627e86efdd28869c9fb3268ff000145922c1949",
       "tests/Feature/StoreMemoryRequestTest.php": "29c9ed18e491e18168e52a7aa268d716d4f206cfe59e6c39293fc2f420cd7eec",
       "tests/Feature/StoredContentCheckTest.php": "85a3c0a618831e5ad9bec4bf447c69faabf4c9d952b1c9112d2196424ec6c3bc",
@@ -114,7 +114,7 @@
       "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
       "tests/Feature/TwoFactorChallengeTest.php": "70c400e5865a134f72b86cb5785f546496c380c257d57699c3c32cfd66b54803",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
-      "tests/Feature/TwoFactorSettingsTest.php": "2a9924275e8badf3cf453776a24ed4335f8eda2b16931ae815720635357e9bfe",
+      "tests/Feature/TwoFactorSettingsTest.php": "67bbc8aa4a25e5b76242c62ecf6c10ee72c0c12c18aeb0c5b7d3bf5134e01266",
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "6d0798112cb2ccc7888284294eb74a04c4c16c8122ff3f93e6f49156e3e0058f",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
@@ -3743,6 +3743,11 @@
       "it": "it exposes status as JSON"
     },
     {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "status poll",
+      "it": "it does not reload the page while recovery codes are shown"
+    },
+    {
       "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
       "describe": "",
       "it": "it allows re reservation when the prior reservation is stuck in queued state"
@@ -3961,6 +3966,21 @@
       "file": "tests/Feature/Settings/UserManagementTest.php",
       "describe": "invite",
       "it": "it forbids non admins"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it answers a second identical invite with the address message_not a mail failure"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it still reports another unique violation as a failed invite"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "users table",
+      "it": "it names each role select after its user"
     },
     {
       "file": "tests/Feature/Settings/UserManagementTest.php",
@@ -4562,6 +4582,21 @@
       "file": "tests/Feature/TwoFactorSettingsTest.php",
       "describe": "authenticator setup",
       "it": "it returns 404 when authenticator is not available"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "password managers and history",
+      "it": "it offers the current password to every two factor password field"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "password managers and history",
+      "it": "it keeps a page that shows recovery codes out of the browser cache"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "password managers and history",
+      "it": "it keeps the authenticator setup page out of the browser cache"
     },
     {
       "file": "tests/Feature/TwoFactorSettingsTest.php",
