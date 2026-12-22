@@ -109,11 +109,9 @@ class WebClippingContentService
         // Remove elements that should be stripped entirely (tag + contents)
         foreach (self::STRIP_ELEMENTS as $tag) {
             $html = preg_replace(self::elementPattern($tag.'\b', '.*?', $tag), '', $html);
-            // Handle self-closing variants. Nothing may follow [^>]* but ">":
-            // a second pattern over the same characters backtracks
-            // quadratically on a long run of whitespace.
+            // Handle self-closing variants, stopping at a tag that never ends
             $html = preg_replace(
-                '/<'.$tag.'\b[^>]*>/si',
+                '/<'.$tag.'\b(?:[^>]*+>|(*COMMIT)(*FAIL))/si',
                 '',
                 $html
             );

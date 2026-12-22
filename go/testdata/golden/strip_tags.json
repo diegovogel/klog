@@ -8,7 +8,7 @@
     "packages": {},
     "sources": {
       "app/Services/HtmlSanitizer.php": "1d0404818f28b18ebf867149cb1c8c60b70a31247bd3c9d99f7cd09788d6d495",
-      "app/Services/WebClippingContentService.php": "20dc6ebda5b51362431c4fc6664d08ba4d9f055d9a45ea2750efb3aacb713c7d",
+      "app/Services/WebClippingContentService.php": "b04cc9fc5257d1049974486976f0ceb46ac2b4e93d1c5a61333f4178c2e6288e",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",
       "go/tools/golden/php/html_fuzz.php": "118d10b185f4424d4e6704241c7b58c57f705b1cc688fb296df75a107701247a",

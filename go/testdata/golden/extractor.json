@@ -7,7 +7,7 @@
     "lc_ctype": "C",
     "packages": {},
     "sources": {
-      "app/Services/WebClippingContentService.php": "20dc6ebda5b51362431c4fc6664d08ba4d9f055d9a45ea2750efb3aacb713c7d",
+      "app/Services/WebClippingContentService.php": "b04cc9fc5257d1049974486976f0ceb46ac2b4e93d1c5a61333f4178c2e6288e",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/extractor.php": "4218bdba40367b433534c29528fc5671d0b403a5210e69dff1cf08be6f619ee4",
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",

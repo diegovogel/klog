@@ -256,19 +256,20 @@ describe('WebClippingContentService', function () {
                 require 'vendor/autoload.php';
                 $class = new ReflectionClass(App\Services\WebClippingContentService::class);
                 $service = $class->newInstanceWithoutConstructor();
-                foreach (['<script>a', '<nav>a', '<title>a', '<body>a', '<body ', '<script '] as $open) {
-                    $html = '<p>before</p>'.str_repeat($open, intdiv(300_000, strlen($open)));
+                $limit = App\Services\PublicHttpClient::MAX_BODY_BYTES;
+                foreach (['<script>a', '<nav>a', '<title>a', '<body>a', '<body ', '<script ', '<nav '] as $open) {
+                    $html = str_pad('<p>before</p>', $limit, $open);
                     $class->getMethod('extractTitle')->invoke($service, $html);
                     $class->getMethod('extractContent')->invoke($service, $html);
                 }
                 echo $class->getMethod('extractContent')->invoke(
                     $service,
-                    '<body><p>before</p><script'.str_repeat(' ', 600_000),
+                    str_pad('<body><p>before</p><script', $limit),
                 );
                 PHP;
 
-            // Quadratic backtracking takes half a minute for one of these.
-            $result = Process::path(base_path())->timeout(10)
+            // Quadratic time is 40 seconds or more for any one of these.
+            $result = Process::path(base_path())->timeout(30)
                 ->run([PHP_BINARY, '-d', 'pcre.jit='.$jit, '-d', 'pcre.backtrack_limit=1000000000', '-r', $script]);
 
             expect($result->output())->toBe('<p>before</p>');
