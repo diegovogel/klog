@@ -15,8 +15,7 @@ import (
 	"github.com/diegovogel/klog/internal/testkit"
 )
 
-// Ports of tests/Feature/Settings/SettingsHardeningTest.php. The admin
-// routes' cases come with those routes.
+// Ports of tests/Feature/Settings/SettingsHardeningTest.php.
 
 func TestSettingsHardening_KeepsTheRecoveryCodeFormWhenTheCodeCannotBeMailed(t *testing.T) {
 	a := testkit.New(t)
@@ -268,4 +267,115 @@ func TestSettingsHardening_AnswersAnArrayWhereAPasswordBelongsWithAValidationMes
 			}
 		})
 	}
+}
+
+// refuseWrites makes every statement on ("UPDATE ON users") fail with why.
+func refuseWrites(t *testing.T, a *testkit.App, on, why string) {
+	t.Helper()
+	err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), "CREATE TRIGGER refuse BEFORE "+on+" BEGIN SELECT RAISE(ABORT, '"+why+"'); END")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSettingsHardening_RendersTheSettingsPageWhenOldInputIsAnArray(t *testing.T) {
+	array := []string{"a"}
+	for name, c := range map[string]struct {
+		method, path string
+		form         url.Values
+	}{
+		"account name":     {"PATCH", accountPath, url.Values{"name[]": array, "email": {"a@example.com"}}},
+		"account email":    {"PATCH", accountPath, url.Values{"name": {"A"}, "email[]": array}},
+		"invite name":      {"POST", invitePath, url.Values{"name[]": array, "email": {"b@example.com"}, "role": {"member"}}},
+		"invite email":     {"POST", invitePath, url.Values{"name": {"B"}, "email[]": array, "role": {"member"}}},
+		"maintainer email": {"PATCH", maintainerPath, url.Values{"maintainer_email[]": array}},
+		"remember days":    {"PATCH", daysPath, url.Values{"remember_days[]": {"5"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := testkit.New(t)
+			_, cl := adminClient(t, a)
+			send := cl.Post
+			if c.method == "PATCH" {
+				send = cl.Patch
+			}
+			send(c.path, c.form, "Referer", "http://localhost/settings").RedirectsTo(settingsPage)
+			if cl.Session().Errors("default").Empty() && cl.Session().Errors("account").Empty() &&
+				cl.Session().Errors("invite").Empty() {
+				t.Fatal("the form was not refused")
+			}
+			cl.Get(settingsPage).Status(200).Contains("Existing users").Contains("</html>")
+		})
+	}
+}
+
+func TestSettingsHardening_ReportsAFailedRoleChangeOrDeactivationAndShowsAFixedText(t *testing.T) {
+	for _, c := range []struct {
+		name, method, action, key, text string
+		form                            url.Values
+	}{
+		{"role", "PATCH", "role", "role", "Could not change the role. Try again.", url.Values{"role": {"admin"}}},
+		{"deactivate", "POST", "deactivate", "deactivate", "Could not deactivate the user. Try again.", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t)
+			_, cl := adminClient(t, a)
+			other := a.CreateUser(t, "other@example.com", store.RoleMember)
+			refuseWrites(t, a, "UPDATE ON users", "secret detail")
+			send := cl.Post
+			if c.method == "PATCH" {
+				send = cl.Patch
+			}
+			send(userPath(other, c.action), c.form).RedirectsTo(settingsPage)
+			if got := pageError(cl, "default", c.key); got != c.text {
+				t.Errorf("error %q", got)
+			}
+			if !strings.Contains(a.Logs(), "secret detail") {
+				t.Error("the failure is not logged")
+			}
+			page := cl.Get(settingsPage).Status(200).Contains(c.text).Text()
+			if strings.Contains(page, "secret detail") {
+				t.Error("the page shows the failure's message")
+			}
+			if got := a.User(t, other.ID); got != other {
+				t.Error("the user row changed")
+			}
+		})
+	}
+}
+
+// resendRefused runs meanwhile while the resend's mail is being sent, so
+// the check inside the Write is the one that has to answer.
+func resendRefused(t *testing.T, meanwhile func(a *testkit.App, userID int64) error, text string) {
+	t.Helper()
+	a := testkit.New(t)
+	_, cl := adminClient(t, a)
+	u := a.CreateUser(t, "n@example.com", store.RoleMember)
+	old := a.CreateInvite(t, u.ID)
+	a.Mail().OnSend(func(mail.Message) error { return meanwhile(a, u.ID) })
+	cl.Post(userPath(u, "resend-invite"), nil).RedirectsTo(settingsPage)
+	if got := pageError(cl, "default", "invite"); got != text {
+		t.Errorf("error %q", got)
+	}
+	if got, ok := invite(t, a, u.ID); !ok || got.Token != old.Token {
+		t.Error("the invite was replaced")
+	}
+}
+
+func TestSettingsHardening_RefusesAResendWhenTheInviteWasAcceptedAfterTheUserWasLoaded(t *testing.T) {
+	resendRefused(t, func(a *testkit.App, userID int64) error {
+		return a.Store.Write(context.Background(), func(tx *store.Tx) error {
+			_, err := tx.ExecContext(tx.Context(), "UPDATE user_invites SET accepted_at = ? WHERE user_id = ?",
+				store.FormatTime(a.Clock().Now()), userID)
+			return err
+		})
+	}, "User has already accepted their invite.")
+}
+
+func TestSettingsHardening_RefusesAResendWhenTheUserWasDeactivatedAfterBeingLoaded(t *testing.T) {
+	resendRefused(t, func(a *testkit.App, userID int64) error {
+		return a.Auth().Deactivate(context.Background(), userID)
+	}, resendRefusal)
 }

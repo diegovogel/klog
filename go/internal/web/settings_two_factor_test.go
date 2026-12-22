@@ -338,7 +338,10 @@ func TestSettings_PendingSecretSurvivesANewSessionID(t *testing.T) {
 // Demo mode refuses every write of the settings page.
 func TestSettings_DemoBlocksEveryWrite(t *testing.T) {
 	a := testkit.New(t, testkit.WithDemo())
-	u, cl := settingsClient(t, a)
+	u, cl := adminClient(t, a)
+	other := a.CreateUser(t, "other@example.com", store.RoleMember)
+	old := a.CreateInvite(t, other.ID)
+	gone := a.CreateUser(t, "gone@example.com", store.RoleMember, testkit.Deactivated())
 	for _, c := range []struct {
 		method, path string
 		form         url.Values
@@ -350,6 +353,15 @@ func TestSettings_DemoBlocksEveryWrite(t *testing.T) {
 		{"POST", disablePath, url.Values{"password": {"password"}}},
 		{"POST", codesPath, url.Values{"password": {"password"}}},
 		{"POST", confirmPath, url.Values{"code": {"123456"}}},
+		{"PATCH", maintainerPath, url.Values{"maintainer_email": {"x@example.com"}}},
+		{"PATCH", daysPath, url.Values{"remember_days": {"7"}}},
+		{"PATCH", screenshotsPath, url.Values{"enabled": {"0"}}},
+		{"POST", installPath, nil},
+		{"POST", invitePath, newInvite("New", "new@example.com", store.RoleMember)},
+		{"POST", userPath(other, "resend-invite"), nil},
+		{"PATCH", userPath(other, "role"), roleForm(store.RoleAdmin)},
+		{"POST", userPath(other, "deactivate"), nil},
+		{"POST", userPath(gone, "reactivate"), nil},
 	} {
 		if c.method == "PATCH" {
 			cl.Patch(c.path, c.form, "Referer", "http://localhost/settings").RedirectsTo(settingsPage)
@@ -360,7 +372,39 @@ func TestSettings_DemoBlocksEveryWrite(t *testing.T) {
 			t.Errorf("%s: error %q", c.path, got)
 		}
 	}
-	if got := a.User(t, u.ID); got != u {
-		t.Errorf("the user row changed")
+	for _, want := range []store.User{u, other, gone} {
+		if got := a.User(t, want.ID); got != want {
+			t.Errorf("the row of user %d changed", want.ID)
+		}
+	}
+	if got, ok := invite(t, a, other.ID); !ok || got != old {
+		t.Error("the invite changed")
+	}
+	if _, ok := userByEmail(t, a, "new@example.com"); ok || len(a.Mail().Sent()) != 0 || len(checkJobs(t, a)) != 0 {
+		t.Error("a user, a mail or a job was made")
+	}
+	for _, key := range []string{"maintainer_email", "two_factor_remember_days", "screenshots_enabled"} {
+		if _, ok := setting(t, a, key); ok {
+			t.Errorf("%s was stored", key)
+		}
+	}
+}
+
+// Route model binding runs before the gates, as in PHP: an unknown user is a
+// 404 even to someone who may not act on users.
+func TestSettings_UnknownUserIsA404BeforeTheGates(t *testing.T) {
+	a := testkit.New(t)
+	target := a.CreateUser(t, "other@example.com", store.RoleMember)
+	_, member := settingsClient(t, a)
+	member.Post("/settings/users/999/deactivate", nil).Status(404)
+	member.Post(userPath(target, "deactivate"), nil).Status(403)
+
+	pending := a.Client(t)
+	pending.ActingAs(a.CreateUser(t, "tfa@example.com", store.RoleAdmin, testkit.TwoFactor(store.TwoFactorEmail)),
+		testkit.PendingTwoFactor())
+	pending.Post("/settings/users/999/deactivate", nil).Status(404)
+	pending.Post(userPath(target, "deactivate"), nil).RedirectsTo("/two-factor/challenge")
+	if a.User(t, target.ID).DeactivatedAt.Valid {
+		t.Error("the user was deactivated")
 	}
 }

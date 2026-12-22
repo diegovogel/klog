@@ -36,7 +36,7 @@ type NewInvite struct {
 }
 
 // RefusedError is InviteRefusedException: a resend that does not apply to
-// the user. Message is the text phase 9 shows under `invite`.
+// the user. Message is the text the settings page shows under `invite`.
 type RefusedError struct{ Message string }
 
 func (e *RefusedError) Error() string { return e.Message }
@@ -102,7 +102,7 @@ func (s *Service) sendInvite(ctx context.Context, u store.User, inv store.UserIn
 // invite and the user, but only while both are still what this call wrote
 // (a resend or an accept that ran during the send wins), and then puts the
 // AUTOINCREMENT sequences back where PHP's rollback would leave them, unless
-// a later row took a higher id (D35). The send error is returned; phase 9
+// a later row took a higher id (D35). The send error is returned; the route
 // shows its fixed text for any error here, a taken email included (the
 // loser of two parallel invites fails on users_email_unique, D35).
 func (s *Service) Invite(ctx context.Context, in NewInvite, acceptURL func(token string) string) (store.UserInvite, error) {

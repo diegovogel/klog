@@ -58,9 +58,9 @@ type Deps struct {
 	Removals *media.Removals
 	// Uploads serves the uploads routes (architecture 9.3).
 	Uploads *media.Uploads
-	// JobsWake, when set, is called after a memories.store commit with
-	// media, which may have queued jobs, so the worker starts them without
-	// waiting for its next poll.
+	// JobsWake, when set, is called after a commit that may have queued
+	// jobs (a memory with media, a Chromium check), so the worker starts
+	// them without waiting for its next poll.
 	JobsWake func()
 	// Net sends the URL check's requests.
 	Net *netguard.Client
@@ -84,6 +84,13 @@ type Server struct {
 	// beforeBodyParse, when set, runs as a urlencoded or JSON body starts
 	// to parse (tests).
 	beforeBodyParse func()
+}
+
+// wakeJobs tells the worker that a job may be waiting.
+func (s *Server) wakeJobs() {
+	if s.d.JobsWake != nil {
+		s.d.JobsWake()
+	}
 }
 
 // New builds the server: the asset manifest, the route table (which

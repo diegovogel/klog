@@ -57,8 +57,8 @@ func (s *Server) storeMemory(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	// A memory with media may have queued optimize_media jobs.
-	if s.d.JobsWake != nil && len(in.Uploads)+len(in.Files) > 0 {
-		s.d.JobsWake()
+	if len(in.Uploads)+len(in.Files) > 0 {
+		s.wakeJobs()
 	}
 	if err := rq.Session.Flash("success", "Memory saved."); err != nil {
 		return err

@@ -30,13 +30,9 @@ import (
 
 const (
 	matrixTable    = "../../parity/testdata/matrix.tsv"
-	matrixPhase    = "../../parity/GO_PHASE"
 	matrixPassword = "matrix-password"
 	matrixRecovery = "MATRX-00000"
 )
-
-// matrixNotPortedLog is the error line a not-ported handler logs.
-var matrixNotPortedLog = `"msg":"` + web.ErrNotPorted.Error() + `"`
 
 var matrixStates = []string{"anonymous", "guest", "member", "admin", "pending", "deactivated", "stale", "remember"}
 
@@ -87,19 +83,6 @@ func matrixRead(t *testing.T) []matrixLine {
 		t.Fatalf("%s has no lines", matrixTable)
 	}
 	return out
-}
-
-func matrixGoPhase(t *testing.T) int {
-	t.Helper()
-	b, err := os.ReadFile(matrixPhase)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil {
-		t.Fatalf("%s: %v", matrixPhase, err)
-	}
-	return n
 }
 
 // matrixRouteKey is a row as the table names it: Laravel's URI pattern, so
@@ -286,15 +269,10 @@ func matrixSend(cl *testkit.Client, method, path, token string) *testkit.Respons
 }
 
 // TestMatrix_RoutesMatchTable runs every line of the table against the Go
-// server. A line above GO_PHASE may still be the 500 of a handler a later
-// phase ports: its gates answered as the line's state lets through, so the
-// mark hides nothing else. Once that handler is ported (a phase in
-// progress ports its handlers before GO_PHASE moves), the line must match.
-// Every row of the table is in the matrix, and the PHP route Go does not
+// server. Every row of the table is in the matrix, and the PHP route Go does not
 // register (planned difference 2) is a 404.
 func TestMatrix_RoutesMatchTable(t *testing.T) {
 	lines := matrixRead(t)
-	goPhase := matrixGoPhase(t)
 
 	rows := map[string]bool{}
 	for _, r := range newMatrixState(t).srv.Routes() {
@@ -323,14 +301,7 @@ func TestMatrix_RoutesMatchTable(t *testing.T) {
 				}
 				method, _, _ := strings.Cut(l.Route, " ")
 				cl, token := m.prepare(state, method != http.MethodGet)
-				before := strings.Count(m.a.Logs(), matrixNotPortedLog)
 				r := matrixSend(cl, method, l.Path, token)
-				notPorted := r.Code == http.StatusInternalServerError && strings.Count(m.a.Logs(), matrixNotPortedLog) == before+1
-				if l.Phase > goPhase && notPorted {
-					continue
-				}
-				// A handler of the phase in progress may be ported before
-				// GO_PHASE reaches it; it must then answer as the line says.
 				// Planned difference 1, as parity's matrixGoDifference: the
 				// authenticator needs no add-on, so its setup page asks for
 				// the password where PHP answers 404.

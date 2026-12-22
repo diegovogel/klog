@@ -2,10 +2,8 @@ package web
 
 // table is the route table of architecture 2.1: the 41 routes of
 // routes/web.php in file order except row 36 (planned difference 2), then
-// the rows PHP serves outside routes/web.php. Handlers of later phases share
-// notPorted.
+// the rows PHP serves outside routes/web.php.
 func (s *Server) table() []Route {
-	np := s.notPorted
 	rows := []Route{
 		{Name: "pwa.manifest", Method: "GET", Pattern: "/manifest.webmanifest", Access: Public, Handle: s.pwaManifest, PHP: "routes/web.php closure"},
 		{Name: "offline", Method: "GET", Pattern: "/offline", Access: Public, Handle: s.offline, PHP: "routes/web.php closure, offline.blade.php"},
@@ -38,15 +36,15 @@ func (s *Server) table() []Route {
 		{Name: "two-factor.recovery-codes", Method: "POST", Pattern: "/settings/two-factor/recovery-codes", Access: Member, Demo: true, Body: AnyBody, Handle: s.regenerateRecoveryCodes, PHP: "TwoFactorSettingsController@regenerateRecoveryCodes"},
 		{Name: "two-factor.authenticator.confirm", Method: "POST", Pattern: "/settings/two-factor/authenticator/confirm", Access: Member, Demo: true, Body: AnyBody, Handle: s.confirmAuthenticator, PHP: "TwoFactorSettingsController@confirmAuthenticator"},
 		{Name: "settings.screenshots.status", Method: "GET", Pattern: "/settings/screenshots/status", Access: Admin, Handle: s.screenshotStatus, PHP: "ScreenshotSettingsController@status"},
-		{Name: "settings.maintainer-email.update", Method: "PATCH", Pattern: "/settings/maintainer-email", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "AppSettingsController@updateMaintainerEmail, UpdateMaintainerEmailRequest.php"},
-		{Name: "settings.two-factor-expiration.update", Method: "PATCH", Pattern: "/settings/two-factor-expiration", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "AppSettingsController@updateTwoFactorExpiration, UpdateTwoFactorExpirationRequest.php"},
-		{Name: "settings.screenshots.update", Method: "PATCH", Pattern: "/settings/screenshots", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "ScreenshotSettingsController@updateFlag"},
-		{Name: "settings.screenshots.install", Method: "POST", Pattern: "/settings/screenshots/install", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "ScreenshotSettingsController@install (planned difference 2)"},
-		{Name: "settings.users.invite", Method: "POST", Pattern: "/settings/users/invite", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "UserManagementController@invite, InviteUserRequest.php"},
-		{Name: "settings.users.resend-invite", Method: "POST", Pattern: "/settings/users/{user}/resend-invite", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: np, PHP: "UserManagementController@resendInvite"},
-		{Name: "settings.users.role.update", Method: "PATCH", Pattern: "/settings/users/{user}/role", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: np, PHP: "UserManagementController@updateRole, UpdateUserRoleRequest.php"},
-		{Name: "settings.users.deactivate", Method: "POST", Pattern: "/settings/users/{user}/deactivate", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: np, PHP: "UserManagementController@deactivate"},
-		{Name: "settings.users.reactivate", Method: "POST", Pattern: "/settings/users/{user}/reactivate", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: np, PHP: "UserManagementController@reactivate"},
+		{Name: "settings.maintainer-email.update", Method: "PATCH", Pattern: "/settings/maintainer-email", Access: Admin, Demo: true, Body: AnyBody, Handle: s.updateMaintainerEmail, PHP: "AppSettingsController@updateMaintainerEmail, UpdateMaintainerEmailRequest.php"},
+		{Name: "settings.two-factor-expiration.update", Method: "PATCH", Pattern: "/settings/two-factor-expiration", Access: Admin, Demo: true, Body: AnyBody, Handle: s.updateTwoFactorExpiration, PHP: "AppSettingsController@updateTwoFactorExpiration, UpdateTwoFactorExpirationRequest.php"},
+		{Name: "settings.screenshots.update", Method: "PATCH", Pattern: "/settings/screenshots", Access: Admin, Demo: true, Body: AnyBody, Handle: s.updateScreenshots, PHP: "ScreenshotSettingsController@updateFlag"},
+		{Name: "settings.screenshots.install", Method: "POST", Pattern: "/settings/screenshots/install", Access: Admin, Demo: true, Body: AnyBody, Handle: s.installScreenshots, PHP: "ScreenshotSettingsController@install (planned difference 2)"},
+		{Name: "settings.users.invite", Method: "POST", Pattern: "/settings/users/invite", Access: Admin, Demo: true, Body: AnyBody, Handle: s.inviteUser, PHP: "UserManagementController@invite, InviteUserRequest.php"},
+		{Name: "settings.users.resend-invite", Method: "POST", Pattern: "/settings/users/{user}/resend-invite", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: s.resendInvite, PHP: "UserManagementController@resendInvite"},
+		{Name: "settings.users.role.update", Method: "PATCH", Pattern: "/settings/users/{user}/role", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: s.updateUserRole, PHP: "UserManagementController@updateRole, UpdateUserRoleRequest.php"},
+		{Name: "settings.users.deactivate", Method: "POST", Pattern: "/settings/users/{user}/deactivate", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: s.deactivateUser, PHP: "UserManagementController@deactivate"},
+		{Name: "settings.users.reactivate", Method: "POST", Pattern: "/settings/users/{user}/reactivate", Access: Admin, Demo: true, Body: AnyBody, Bind: []string{"user"}, Handle: s.reactivateUser, PHP: "UserManagementController@reactivate"},
 
 		{Name: "assets.show", Method: "GET", Pattern: "/assets/{version}/{path...}", Access: Static, Handle: s.asset, PHP: "bootstrap/app.php, AssetController.php"},
 	}

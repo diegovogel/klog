@@ -236,7 +236,7 @@ app after cutover would not be there, which is acceptable for one occasional use
    schedule stay. The browser is one the server installs itself, which PHP's Puppeteer download was not: full
    Chromium or Google Chrome in headless mode, found by klog or named by `KLOG_CHROMIUM_PATH`, checked with
    `klog screenshots check`. Google Chrome tries to reach Google on its own; klog points that at a name the capture
-   proxy refuses. Diego reviews this section of the settings page when it is built (phase 9).
+   proxy refuses. This section of the settings page is built (phase 9) and waits for Diego's review.
 3. **No separate queue worker or cron entry.** The binary runs the job worker and the scheduler itself.
 4. **ImageMagick is no longer required.** libheif's command-line decoder reads HEIC, HEIF and AVIF, and FFmpeg
    does the rest. Once the server's FFmpeg is 8.1 or later, FFmpeg alone is enough (see "Spike results").
@@ -323,7 +323,7 @@ green.
 | 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Done: media parity tests pass on both targets (`GO_PHASE` 6) and the real-file conversion tests pass in CI. Open: the same tests on the server with real originals (owner action O1) |
 | 7 | Search: indexer, service, filters, reindex | Done: search parity tests pass on both targets (`GO_PHASE` 7) |
 | 8 | Web clippings: URL check and host validation, content fetch, screenshots | Done: clipping parity tests pass on both targets (`GO_PHASE` 8). Open: the browser on the server with real pages |
-| 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, maintainer resolution, user management | Diego has reviewed the screenshots settings section |
+| 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, maintainer resolution, user management | Built: settings parity tests pass on both targets (`GO_PHASE` 9) and every route is ported. Open: Diego's review of the screenshots settings section, and D30 |
 | 10 | Operations: error mail, scheduler, demo mode, demo reset, `klog seed` | |
 | 11 | Hardening: coverage, fuzzing, mutation testing, importer tests complete, page comparison, browser tests, security review, Codex review | All gates green, allowlists reviewed |
 | 12 | Rehearsal and cutover | See below |
@@ -427,8 +427,8 @@ Decryption, TOTP, the QR encoder and the new AES-256-GCM format for stored secre
 - The importer accepts `APP_PREVIOUS_KEYS`, checks every decrypted secret and reports bad rows one by one.
 - The app secret is part of every backup. Without it, 2FA secrets and recovery codes cannot be read.
 - **The QR code on the authenticator setup page may be broken in PHP.** By reading the library source, the page
-  fails or prints text instead of a picture, and no test covers it. It is checked on a PHP install with the add-on
-  before phase 9 and, if broken, fixed in PHP first. Go then shows the same code with its own SVG markup.
+  fails or prints text instead of a picture, and no test covers it. It has not been run on a PHP install with the
+  add-on (register D30, open). Go draws its own QR code, which a second reader and `zbarimg` read back.
 
 ### Media conversion: libheif and FFmpeg, run by `os/exec`
 

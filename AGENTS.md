@@ -205,7 +205,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `DemoSeeder` (separate from `DatabaseSeeder`, invoked only by the reset) seeds a fictional family with bundled
   people-free photos under `database/seeders/demo-assets/`. `demo:reset` wipes + reseeds (maintenance mode +
   file-store lock, hard `IS_DEMO` guard) on a configurable cron (`DEMO_RESET_CRON`, default every 2h), and also
-  runs on every deploy.
+  runs on every deploy. A demo visitor is an admin and can read every admin section of `/settings`, so the demo
+  server must not set `MAINTAINER_EMAIL`.
 
 ## Go port (in progress)
 

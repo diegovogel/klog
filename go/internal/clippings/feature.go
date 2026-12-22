@@ -43,6 +43,10 @@ const (
 	StateStuck   = "stuck"
 )
 
+// CheckJobKind is the job that checks the browser. It stands where PHP's
+// package install does.
+const CheckJobKind = "chromium_check"
+
 // CheckAction is the status's action. The settings script knows PHP's
 // "install", which the check stands in for.
 const CheckAction = "install"
@@ -171,6 +175,14 @@ func (f *Feature) Reserve(ctx context.Context, tx *store.Tx) (bool, error) {
 		return false, nil
 	}
 	return true, f.Mark(ctx, tx, StateQueued, "Waiting for worker\u2026")
+}
+
+// QueueCheck queues the browser check. autoEnable marks one that switching
+// screenshots on asked for: it does nothing once they are off again.
+func (f *Feature) QueueCheck(ctx context.Context, tx *store.Tx, autoEnable bool) error {
+	payload := `{"auto_enable":` + strconv.FormatBool(autoEnable) + `}`
+	// Two attempts, so a server killed during the check runs it again.
+	return store.EnqueueJob(ctx, tx, CheckJobKind, payload, 2, f.Now())
 }
 
 // Clear forgets the status.

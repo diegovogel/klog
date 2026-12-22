@@ -54,9 +54,8 @@ func TestAuth_SignedInUserGetsHome(t *testing.T) {
 	}
 }
 
-// The logout form's token comes from the challenge page, the one signed-in
-// page phase 4 builds (/settings is phase 9), so the user has 2FA: logout
-// works at the challenge, before 2FA is passed.
+// The logout form's token comes from the challenge page, so the user has 2FA:
+// logout works at the challenge, before 2FA is passed.
 func TestAuth_LogoutEndsTheSession(t *testing.T) {
 	harness.GoFrom(t, 4)
 	t.Parallel()

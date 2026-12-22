@@ -4,18 +4,22 @@
 // go/internal/web's templates and view models.
 //
 // Each case is one signed-in user and what its session holds, sent through the
-// HTTP kernel. It records the HTML inside <main>. The Go test puts the same
-// state in a session of its own, so a case names it in data: the user's
-// two-factor state, the flashed messages, the error bags and the old input.
+// HTTP kernel. It records the HTML inside <main>. The Go test makes the same
+// users and puts the same state in a session of its own, so data names them:
+// each user's row, and for a case the flashed messages, the error bags, the old
+// input, MAINTAINER_EMAIL and the app_settings rows.
 // The authenticator add-on is not installed here, so a stand-in answers for
 // it: the Go app has it built in (planned difference 1), and the setup page's
-// QR code is drawn by each app its own way and cut from the comparison.
+// QR code is drawn by each app its own way. The screenshots section differs by
+// planned difference 2. The Go test cuts both from the comparison.
 
 declare(strict_types=1);
 
 require_once __DIR__.'/lib.php';
 
+use App\Models\AppSetting;
 use App\Models\User;
+use App\Models\UserInvite;
 use App\Services\AuthenticatorService;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -61,8 +65,21 @@ return golden_script(function (): array {
 
     $codes = fn (int $n): array => array_map(fn (int $i) => "golden-hash-{$i}", range(1, $n));
     $users = [];
-    foreach (['off' => [null, 0], 'email' => ['email', 8], 'one-code' => ['email', 1], 'authenticator' => ['authenticator', 2]] as $kind => [$method, $left]) {
-        $user = User::factory()->create(['name' => "Golden {$kind}", 'email' => "{$kind}@example.test"]);
+    $rows = [];
+    // kind => [name, two-factor method, unused codes, role, deactivated, invite]
+    foreach ([
+        'off' => ['Golden off', null, 0, 'member', false, null],
+        'email' => ['Golden email', 'email', 8, 'member', false, null],
+        'one-code' => ['Golden one-code', 'email', 1, 'member', false, null],
+        'authenticator' => ['Golden authenticator', 'authenticator', 2, 'member', false, null],
+        'admin' => ['Golden admin', null, 0, 'admin', false, null],
+        'invited' => ['Invited Ivy', null, 0, 'member', false, 'pending'],
+        'expired' => ['Expired Ed', null, 0, 'admin', false, 'expired'],
+        'accepted' => ['Accepted Ann <"A" & \'co\'>', null, 0, 'member', false, 'accepted'],
+        'deactivated' => ['Gone Gus', null, 0, 'member', true, null],
+        'left' => ["Left O'Brien", null, 0, 'member', true, 'pending'],
+    ] as $kind => [$name, $method, $left, $role, $deactivated, $invite]) {
+        $user = User::factory()->create(['name' => $name, 'email' => "{$kind}@example.test", 'role' => $role]);
         if ($method !== null) {
             $user->forceFill([
                 'two_factor_method' => $method,
@@ -70,10 +87,31 @@ return golden_script(function (): array {
                 'two_factor_recovery_codes' => $codes($left),
             ])->save();
         }
+        if ($deactivated) {
+            $user->forceFill(['deactivated_at' => Carbon::now()])->save();
+        }
+        if ($invite !== null) {
+            $factory = UserInvite::factory()->for($user);
+            match ($invite) {
+                'pending' => $factory->create(),
+                'expired' => $factory->expired()->create(),
+                'accepted' => $factory->accepted()->create(),
+            };
+        }
         $users[$kind] = $user->fresh();
+        $rows[] = [
+            'id' => $user->id, 'kind' => $kind, 'name' => $name, 'email' => $user->email, 'role' => $role,
+            'method' => (string) $method, 'codes' => $left, 'deactivated' => $deactivated, 'invite' => (string) $invite,
+        ];
     }
 
     $send = function (string $name, string $kind, array $state, string $path = '/settings') use ($kernel, $users): array {
+        config()->set('klog.maintainer_email', $state['env_maintainer'] ?? null);
+        AppSetting::query()->delete();
+        foreach ($state['settings'] ?? [] as $key => $value) {
+            AppSetting::setValue($key, $value);
+        }
+
         $session = ['_token' => 'golden-csrf', 'two_factor_confirmed' => true];
         foreach (['success', 'error', 'recovery_codes'] as $key) {
             if (isset($state[$key])) {
@@ -129,7 +167,7 @@ return golden_script(function (): array {
 
     $setup = '/settings/two-factor/authenticator/setup';
 
-    return ['cases' => [
+    return ['users' => $rows, 'cases' => [
         $send('two-factor off', 'off', []),
         $send('email codes', 'email', []),
         $send('one recovery code', 'one-code', []),
@@ -173,5 +211,61 @@ return golden_script(function (): array {
             'setup' => true,
             'errors' => ['default' => ['code' => ['The provided code is invalid. Please try again.']]],
         ], $setup),
+        $send('admin', 'admin', []),
+        $send('admin success', 'admin', ['success' => 'Invitation sent.']),
+        $send('admin maintainer from the environment', 'admin', ['env_maintainer' => 'env@example.test']),
+        $send('admin saved maintainer and remember days', 'admin', [
+            'env_maintainer' => 'env@example.test',
+            'settings' => ['maintainer_email' => 'saved@example.test', 'two_factor_remember_days' => '7'],
+        ]),
+        $send('admin discovered maintainer', 'admin', [
+            'settings' => ['maintainer_email_autodiscovered' => 'accepted@example.test'],
+        ]),
+        $send('admin discovered maintainer with a pending invite', 'admin', [
+            'settings' => ['maintainer_email_autodiscovered' => 'invited@example.test'],
+        ]),
+        $send('admin discovered maintainer deactivated', 'admin', [
+            'settings' => ['maintainer_email_autodiscovered' => 'deactivated@example.test'],
+        ]),
+        $send('admin listed errors', 'admin', ['errors' => ['default' => [
+            'screenshots' => ['A screenshot operation is already in progress.'],
+            'deactivate' => ['You cannot deactivate yourself.'],
+            'role' => ['You cannot demote yourself.'],
+            'invite' => ['This user was not invited; cannot resend an invite.'],
+        ]]]),
+        $send('admin refused invite', 'admin', [
+            'errors' => ['invite' => [
+                'name' => ['The name field is required.'],
+                'email' => ['The email has already been taken.'],
+                'role' => ['The selected role is invalid.'],
+            ]],
+            'old' => ['name' => 'Typed <&> "name"', 'email' => 'typed@example.test', 'role' => 'admin'],
+        ]),
+        $send('admin refused invite with array old input', 'admin', [
+            'errors' => ['invite' => ['name' => ['The name field must be a string.']]],
+            'old' => ['name' => ['x'], 'email' => ['y'], 'role' => ['admin']],
+        ]),
+        $send('admin refused invite without a role', 'admin', [
+            'errors' => ['invite' => ['role' => ['The role field is required.']]],
+            'old' => ['name' => 'Typed', 'email' => 'typed@example.test'],
+        ]),
+        $send('admin maintainer error', 'admin', [
+            'env_maintainer' => 'env@example.test',
+            'errors' => ['default' => ['maintainer_email' => ['The maintainer email field must be a valid email address.']]],
+            'old' => ['maintainer_email' => 'nope'],
+        ]),
+        $send('admin maintainer error with array old input', 'admin', [
+            'env_maintainer' => 'env@example.test',
+            'errors' => ['default' => ['maintainer_email' => ['The maintainer email field must be a valid email address.']]],
+            'old' => ['maintainer_email' => ['x']],
+        ]),
+        $send('admin remember days error', 'admin', [
+            'errors' => ['default' => ['remember_days' => ['The remember days field must not be greater than 365.']]],
+            'old' => ['remember_days' => '1000'],
+        ]),
+        $send('admin remember days error with array old input', 'admin', [
+            'errors' => ['default' => ['remember_days' => ['The remember days field must be an integer.']]],
+            'old' => ['remember_days' => ['5']],
+        ]),
     ]];
 });

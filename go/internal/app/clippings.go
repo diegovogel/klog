@@ -13,12 +13,8 @@ import (
 	"github.com/diegovogel/klog/internal/store"
 )
 
-// The job that checks the browser. It stands where PHP's package install
-// does, so phase 9's settings queue it too.
-const (
-	checkJobKind    = "chromium_check"
-	checkJobTimeout = 120 * time.Second
-)
+// The browser check's time (clippings.CheckJobKind).
+const checkJobTimeout = 120 * time.Second
 
 // Screenshotter captures the screenshots of web clippings. It needs the
 // app's work folder (Options.Tmp): captures run under tmp/<pid>/chromium/.
@@ -50,7 +46,7 @@ func (a *App) StartScreenshots(ctx context.Context) error {
 	if a.Tmp == "" {
 		return errors.New("app: screenshots need the app's work folder (Options.Tmp)")
 	}
-	a.JobHandlers[checkJobKind] = jobs.Handler{
+	a.JobHandlers[clippings.CheckJobKind] = jobs.Handler{
 		Run: a.checkChromium, Timeout: checkJobTimeout,
 		// Given up, after a server that was killed twice during it: nothing
 		// is left that says a check is running.
@@ -75,11 +71,10 @@ func (a *App) StartScreenshots(ctx context.Context) error {
 		}
 		// One already queued, or left running for Serve's recovery, stays the
 		// only one, also when its status is old enough to count as stuck.
-		if open, err := store.JobOpen(tx.Context(), tx, checkJobKind); err != nil || open {
+		if open, err := store.JobOpen(tx.Context(), tx, clippings.CheckJobKind); err != nil || open {
 			return err
 		}
-		// Two attempts, so a server killed during the check runs it again.
-		return store.EnqueueJob(tx.Context(), tx, checkJobKind, `{"auto_enable":false}`, 2, a.Clock.Now())
+		return f.QueueCheck(tx.Context(), tx, false)
 	})
 }
 

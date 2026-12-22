@@ -17,8 +17,8 @@ import (
 // signed-in sessions before and after a step, and names the fields the step
 // may change: every other field must be byte for byte the same.
 //
-// Revocations go through SQL here, not through the settings routes, which
-// phase 9 builds: bumping session_epoch alone is what "log out other
+// Revocations go through SQL here, not through the settings routes, so each
+// case moves one thing: bumping session_epoch alone is what "log out other
 // devices" does to the other sessions, without the password rehash.
 
 // The fields of userEffects, as wantEffects names them.
@@ -246,7 +246,7 @@ func TestAuth_DeactivatedKickKeepsRememberToken(t *testing.T) {
 	wantRedirect(t, loginRemembered(t, a, "ana@example.test", "correct-horse"), "/")
 	cookie := rememberCookie(t, a)
 
-	// deactivated_at alone: the settings route (phase 9) would also cycle the
+	// deactivated_at alone: the settings route would also cycle the
 	// token and delete the sessions, which is not what is tested here.
 	app.SQL(fmt.Sprintf("UPDATE users SET deactivated_at = '2020-01-02 00:00:00' WHERE id = %d", id))
 	before := snapshotUser(t, app, id)

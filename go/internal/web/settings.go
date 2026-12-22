@@ -5,8 +5,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -103,7 +105,51 @@ func (s *Server) showSettings(w http.ResponseWriter, rq *Request) error {
 	for _, key := range adminErrorKeys {
 		page.AdminErrors = append(page.AdminErrors, errs.Get(key)...)
 	}
+	// Only an admin's page reads the other users and the settings.
+	if u.Role == store.RoleAdmin {
+		admin, err := s.adminView(rq, page.Old)
+		if err != nil {
+			return err
+		}
+		page.Admin = &admin
+	}
 	return s.render(w, rq, http.StatusOK, "settings/index", page)
+}
+
+// adminView is what SettingsController::show reads for an admin. old is the
+// flashed input, which the fields of a refused form keep.
+func (s *Server) adminView(rq *Request, old OldView) (AdminView, error) {
+	ctx := rq.R.Context()
+	env := s.d.Config.Mail.MaintainerEmail
+	v := AdminView{
+		MaintainerFromEnv: env != "",
+		MaintainerValue:   tmplOld(old, "maintainer_email", mail.Maintainer(ctx, s.d.DB.Read(), env)),
+		RememberDays:      tmplOld(old, "remember_days", strconv.Itoa(s.d.Auth.RememberDays(ctx))),
+		Invite:            InviteView{SelectedRole: string(store.RoleMember), Errors: ErrorsView{e: rq.Session.Errors("invite")}},
+	}
+	if v.Invite.Errors.Any() {
+		v.Invite.Name, v.Invite.Email = old.Get("name"), old.Get("email")
+		// PHP compares the role with ===, so only a string selects one.
+		v.Invite.SelectedRole = old.String("role")
+	}
+
+	var err error
+	if v.Screenshots, err = s.screenshotsView(ctx); err != nil {
+		return AdminView{}, err
+	}
+	users, err := store.SettingsUsers(ctx, s.d.DB.Read())
+	if err != nil {
+		return AdminView{}, err
+	}
+	for _, u := range users {
+		v.Users = append(v.Users, UserRow{
+			ID: u.ID, Name: u.Name, Email: u.Email, Role: string(u.Role),
+			Deactivated: u.DeactivatedAt.Valid,
+			Invited:     u.Invited && !u.InviteAcceptedAt.Valid,
+			Self:        u.ID == rq.User.ID,
+		})
+	}
+	return v, nil
 }
 
 // settingsDone is redirect()->route('settings')->with('success', $text).

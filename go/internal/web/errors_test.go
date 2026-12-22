@@ -146,10 +146,3 @@ func TestErrors_ServerErrorIsLogged(t *testing.T) {
 		t.Errorf("a 404 was logged as an error:\n%s", logs)
 	}
 }
-
-func TestErrors_NotPortedIs500(t *testing.T) {
-	a := testkit.New(t)
-	cl := a.Client(t)
-	cl.ActingAs(a.CreateUser(t, "admin@example.test", "admin"))
-	cl.Post("/settings/users/invite", nil, "Accept", jsonAccept).Status(500).Contains(`"message": "Server Error"`)
-}

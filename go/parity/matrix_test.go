@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/parity/harness"
 )
@@ -386,6 +387,14 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 			t.Run(state, func(t *testing.T) {
 				t.Parallel()
 				app := harness.New(t, harness.Options{Env: map[string]string{"QUEUE_CONNECTION": "database"}})
+				// Go's screenshots install queues a browser check, and the
+				// instance has no browser: the failed check would be logged.
+				// A check already queued makes the route refuse, with the
+				// same redirect. PHP's job is queued and never run.
+				if app.Target == harness.TargetGo {
+					app.SQL(fmt.Sprintf(`INSERT INTO kv (key, value) VALUES ('screenshots.install.status',
+'{"state":"queued","action":"install","state_changed_at":%d}')`, time.Now().Unix()))
+				}
 				for n, r := range routes {
 					line := matrixLine{Route: r.key(), Path: r.path, State: state, Phase: matrixLinePhase(r, state)}
 					w, listed := want[line.key()]
