@@ -2704,7 +2704,9 @@ Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling 
    1200 s) never keeps the public demo on a 503 page.
 5. Maintenance on, the marker saying a reset wrote it (D138 reads that after one that did not finish). A full disk
    refuses that text: the reset logs a warning and goes on, since the next step is what frees space.
-6. Empty `data/media/` and `data/chunks/`, and copy the embedded photos into `media/uploads/YYYY/MM/`.
+6. Empty `data/media/` and `data/chunks/`, and copy the embedded photos into `media/uploads/YYYY/MM/`. Files go
+   before rows, against 4.6's rule, as in PHP: everything here is being deleted anyway, a full disk is freed before
+   anything is written, and a failure from here on keeps maintenance on until another reset replaces the rows too.
 7. In one `store.WriteFor`: delete every row of every table but `schema_versions`, sessions, `kv` and jobs included,
    and the `sqlite_sequence` rows; then `seed.Demo` (rows through `store`, content through the same `<p>` wrapping
    as `DemoSeeder::paragraphs`). The database holds the old demo or the new one, never half of one. PHP rebuilds with

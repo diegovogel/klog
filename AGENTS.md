@@ -254,8 +254,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `echo yes | klog memories delete` deletes; `-n` deletes without asking.
 - Remove files under `data/media/` or `data/chunks/` only through `media.Removals.Remove`, never `os.Remove`, and only
   after the commit that stops a row naming them: it takes the `data/locks/file-removals` lock that
-  `klog backup --media` holds, so a backup's files match its database snapshot. Server notes (supervisor entry, apt
-  packages, backups) are in `go/deploy/README.md`.
+  `klog backup --media` holds, so a backup's files match its database snapshot. The one exception is the demo reset,
+  which empties both folders before its transaction, on purpose (architecture 15). Server notes (supervisor entry,
+  apt packages, backups) are in `go/deploy/README.md`.
 - A record logged at error is mailed to the maintainer (`mail.ErrorHandler`, behind `app.App.Logger`), with the
   text of its `err` attribute: log at error only what PHP would report, and put no secret, bound value, token or
   per-request name in an error or panic text. Log expected failures at warn. A test counting mail leaves error mails

@@ -174,6 +174,8 @@ func (a *App) replaceDemo(ctx context.Context, d seed.Deps, email string, hashes
 		at = line
 		step(line)
 	}
+	// Before the rows that name them, as PHP: all of it is being deleted, and
+	// a full disk has no room for the new photos or the transaction until then.
 	begin("Clearing demo media…")
 	if err := a.Removals.Empty(a.Data); err != nil {
 		return at, err
