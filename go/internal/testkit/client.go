@@ -41,6 +41,8 @@ func (a *App) Deps(t testing.TB) web.Deps {
 		Removals:  a.Removals,
 		Uploads:   a.App.Uploads,
 		JobsWake:  a.WakeJobs,
+		Net:       a.App.Net,
+		Shots:     a.Screenshots(),
 		Sessions:  a.App.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,

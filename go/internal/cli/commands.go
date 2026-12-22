@@ -41,7 +41,9 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err})
+	a, err := app.New(ctx, cfg, app.Options{
+		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
+	})
 	if err != nil {
 		return err
 	}
@@ -61,6 +63,12 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	// After the listener, so a taken port fails before the programs run;
 	// before Serve, whose recovery runs the job's failure hook.
 	if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
+		_ = ln.Close()
+		_ = a.Close(context.Background())
+		return err
+	}
+	// Before Serve too, whose recovery settles a check left running.
+	if err := a.StartScreenshots(ctx); err != nil {
 		_ = ln.Close()
 		_ = a.Close(context.Background())
 		return err
@@ -111,6 +119,8 @@ func newWebServer(a *app.App) (*web.Server, error) {
 		Removals:  a.Removals,
 		Uploads:   a.Uploads,
 		JobsWake:  a.WakeJobs,
+		Net:       a.Net,
+		Shots:     a.Screenshots(),
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,

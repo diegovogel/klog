@@ -233,8 +233,10 @@ app after cutover would not be there, which is acceptable for one occasional use
    "enable with authenticator" button always shows.
 2. **Screenshots need only a Chromium on the host.** No Composer or npm install. In settings, "Install toolchain"
    and "Uninstall toolchain" are replaced by a Chromium check that runs the pipeline test. The enable switch and
-   schedule stay. Nothing is designed yet. Diego reviews this section of the settings page when it is built
-   (phase 8).
+   schedule stay. The browser is one the server installs itself, which PHP's Puppeteer download was not: full
+   Chromium or Google Chrome in headless mode, found by klog or named by `KLOG_CHROMIUM_PATH`, checked with
+   `klog screenshots check`. Google Chrome tries to reach Google on its own; klog points that at a name the capture
+   proxy refuses. Diego reviews this section of the settings page when it is built (phase 9).
 3. **No separate queue worker or cron entry.** The binary runs the job worker and the scheduler itself.
 4. **ImageMagick is no longer required.** libheif's command-line decoder reads HEIC, HEIF and AVIF, and FFmpeg
    does the rest. Once the server's FFmpeg is 8.1 or later, FFmpeg alone is enough (see "Spike results").
@@ -320,7 +322,7 @@ green.
 | 5 | Memories: feed, create (including the no-JS form), delete, tags, children, sanitizer, memory card | Done: memory parity tests pass on both targets (`GO_PHASE` 5) |
 | 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Done: media parity tests pass on both targets (`GO_PHASE` 6) and the real-file conversion tests pass in CI. Open: the same tests on the server with real originals (owner action O1) |
 | 7 | Search: indexer, service, filters, reindex | Done: search parity tests pass on both targets (`GO_PHASE` 7) |
-| 8 | Web clippings: URL check and host validation, content fetch, screenshots | |
+| 8 | Web clippings: URL check and host validation, content fetch, screenshots | Done: clipping parity tests pass on both targets (`GO_PHASE` 8). Open: the browser on the server with real pages |
 | 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, user management | Diego has reviewed the screenshots settings section |
 | 10 | Operations: error mail and maintainer resolution, scheduler, demo mode, demo reset, `klog seed` | |
 | 11 | Hardening: coverage, fuzzing, mutation testing, importer tests complete, page comparison, browser tests, security review, Codex review | All gates green, allowlists reviewed |
@@ -401,7 +403,7 @@ would add three modules and 38,000 lines.
 - Above roughly 85,000 px the bottom of the picture is blank, with no error. PHP has the same limit. Tests check
   pixels at the bottom of a tall page, not just the size.
 - Nothing has run on the server yet. The sandbox, the process cleanup and the choice of browser (Google Chrome from
-  apt first, because the system keeps it patched) are confirmed there in phase 8.
+  apt is recommended, because the system keeps it patched, and not yet decided) are still to be confirmed there.
 - **Chromium reaches pages only through a proxy in the binary**, as PHP does since
   [PR 53](https://github.com/diegovogel/klog/pull/53). A check of the URL before capture is not enough: a public page
   can redirect, meta-refresh or script the browser to an internal address, and Chromium's own Local Network Access

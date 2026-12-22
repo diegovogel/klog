@@ -53,6 +53,7 @@ RETURNING id, kind, payload, state, attempts, max_attempts, run_after, started_a
 	requeueJobSQL       = `UPDATE jobs SET state = 'queued', attempts = max(attempts - ?1, 0) WHERE id = ?2 AND state = 'running'`
 	staleRunningJobsSQL = `SELECT id, kind, payload, state, attempts, max_attempts, run_after, started_at, finished_at,
 last_error, created_at FROM jobs WHERE state = 'running' ORDER BY id`
+	jobOpenSQL = `SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = ? AND state IN ('queued', 'running'))`
 	jobByIDSQL = `SELECT id, kind, payload, state, attempts, max_attempts, run_after, started_at, finished_at,
 last_error, created_at FROM jobs WHERE id = ?`
 )
@@ -136,6 +137,15 @@ func RequeueJob(ctx context.Context, tx *Tx, id int64, refund bool) (bool, error
 // worker runs any, so a process that died left them (jobs.Recover).
 func StaleRunningJobs(ctx context.Context, q Querier) ([]Job, error) {
 	return queryRows(ctx, q, "running jobs", staleRunningJobsSQL, scanJob)
+}
+
+// JobOpen reports whether a job of the kind is queued or running.
+func JobOpen(ctx context.Context, q Querier, kind string) (bool, error) {
+	var open bool
+	if err := q.QueryRowContext(ctx, jobOpenSQL, kind).Scan(&open); err != nil {
+		return false, fmt.Errorf("store: open %s job: %w", kind, err)
+	}
+	return open, nil
 }
 
 // JobByID reads a jobs row.

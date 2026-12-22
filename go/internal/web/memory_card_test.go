@@ -226,6 +226,18 @@ func TestMemoryCard_ClippingHrefAsBlade(t *testing.T) {
 	}
 }
 
+// A fetched title keeps the page's bytes, and the archived text's heading
+// prints them as Blade does: a NUL stays, a bad byte is U+FFFD.
+func TestMemoryCard_ClippingHeadingAsBlade(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	a.CreateClipping(t, m.ID, "https://example.com/a", testkit.ClippingTitle("caf\xe9\x00 'x'"),
+		testkit.ClippingContent("<p>Body</p>"))
+
+	signedInMember(t, a, "member@example.test").Get("/").Status(200).
+		Contains("<h2>caf\uFFFD\x00 &#039;x&#039;</h2>")
+}
+
 var (
 	cardRE     = regexp.MustCompile(`(?s)<article class="memory-card">.*?</article>`)
 	cardIDRE   = regexp.MustCompile(`action="/memories/(\d+)"`)

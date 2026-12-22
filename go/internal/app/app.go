@@ -21,11 +21,14 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
 	"github.com/diegovogel/klog/internal/jobs"
 	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/media"
+	"github.com/diegovogel/klog/internal/netguard"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/sqlite"
@@ -72,6 +75,17 @@ type Options struct {
 	Mail mail.Sender
 	// Sleep waits out the login timebox. Nil: time.Sleep.
 	Sleep func(time.Duration)
+	// Resolver and Dial replace what outbound requests reach the network
+	// with (testkit's fake internet). Nil: the system resolver, and a
+	// dialer that refuses non-public addresses.
+	Resolver netguard.Resolver
+	Dial     netguard.DialFunc
+	// Browser takes the screenshots of web clippings (testkit's fake).
+	// Nil: the Chromium KLOG_CHROMIUM_PATH names or one that is found.
+	Browser clippings.Browser
+	// SearchPath is the PATH the browser is looked up in, the server
+	// process's. "" is proc.DefaultPath.
+	SearchPath string
 }
 
 // App holds the shared parts.
@@ -106,6 +120,11 @@ type App struct {
 	// Uploads stores chunks, assembles them and cancels upload sessions
 	// (architecture 9.3); its per-session locks are the process's.
 	Uploads *media.Uploads
+	// Net sends requests to addresses users supply.
+	Net *netguard.Client
+	// Browser takes screenshots, one at a time across the data folder's
+	// processes (data/heavy.lock).
+	Browser clippings.Browser
 	// JobHandlers are the worker's handlers by job kind (architecture
 	// 8.1). A job of a kind with none fails at once.
 	JobHandlers map[string]jobs.Handler
@@ -155,6 +174,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 	}
 	a.Box = box
 	a.Demo = demo.New(cfg.Demo)
+	a.Net = netguard.NewClient(netguard.Config{Resolver: o.Resolver, Dial: o.Dial})
 
 	root, err := os.OpenRoot(cfg.DataDir)
 	if err != nil {
@@ -177,8 +197,12 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 		return nil, fmt.Errorf("creating the data folder's tmp/: %w", err)
 	}
 	if o.Tmp {
-		if a.Tmp, a.tmpLock, err = takeTmp(root, os.Getpid(), a.Rand); err != nil {
+		left := a.leftovers()
+		if a.Tmp, a.tmpLock, err = takeTmp(root, os.Getpid(), a.Rand, left); err != nil {
 			return nil, fmt.Errorf("taking the data folder's work folder: %w", err)
+		}
+		for _, err := range left.errs {
+			a.Logger.Warn("A program left in the work folder could not be stopped", "error", err.Error())
 		}
 	}
 	// A fresh data folder has no media/, and OpenRoot needs it.
@@ -189,6 +213,13 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 		return nil, fmt.Errorf("opening the data folder's media/: %w", err)
 	}
 	a.Removals = media.NewRemovals(root, a.Logger)
+	a.Browser = o.Browser
+	if a.Browser == nil {
+		a.Browser = &clippings.Chrome{
+			Configured: cfg.Media.ChromiumPath, SearchPath: o.SearchPath, NoSandbox: cfg.Media.ChromiumNoSandbox,
+			Exec: &proc.Exec{Heavy: a.heavyGate}, Log: a.Logger,
+		}
+	}
 
 	drv := sqlite.Default
 	if o.Driver != nil {

@@ -7,11 +7,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
 
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/proc"
 )
 
 // The per-process work folders under the data folder's tmp/ (architecture
@@ -36,11 +39,12 @@ const (
 // whose closing releases the lock.
 //
 // A folder left under the same pid by a process that is gone (pid reuse)
-// is emptied, its owner.lock kept, once the lock is held. A new lock file
+// is emptied, its owner.lock kept, once the lock is held and what still
+// runs in it is stopped. A new lock file
 // is created as owner.lock.<random> with O_EXCL, locked, and only then
 // renamed to owner.lock, so a sweep in another process never finds an
 // owner.lock that exists but is not locked yet.
-func takeTmp(root *os.Root, pid int, r io.Reader) (dir string, lock *os.File, err error) {
+func takeTmp(root *os.Root, pid int, r io.Reader, left *leftovers) (dir string, lock *os.File, err error) {
 	dir = tmpRoot + "/" + strconv.Itoa(pid)
 	if err := root.MkdirAll(dir, 0o700); err != nil {
 		return "", nil, fmt.Errorf("creating %s: %w", dir, err)
@@ -67,6 +71,8 @@ func takeTmp(root *os.Root, pid int, r io.Reader) (dir string, lock *os.File, er
 	default:
 		return "", nil, fmt.Errorf("opening %s: %w", name, err)
 	}
+	left.stop(root, dir)
+	proc.RemoveShortTemps(pid)
 	if err := emptyExcept(root, dir, ownerLock); err != nil {
 		_ = f.Close()
 		return "", nil, err
@@ -158,9 +164,37 @@ func lockNB(f *os.File) error {
 	return err
 }
 
+// leftovers stops the programs a gone process left running in a work
+// folder, which a killed server's Chromium or FFmpeg does, and keeps count.
+type leftovers struct {
+	programs []string // configured program names, beside proc's own
+	killed   int
+	errs     []error
+}
+
+func (a *App) leftovers() *leftovers {
+	l := &leftovers{}
+	m := a.Config.Media
+	for _, path := range []string{m.ChromiumPath, m.FFmpegPath, m.FFprobePath} {
+		if path != "" {
+			l.programs = append(l.programs, filepath.Base(path))
+		}
+	}
+	return l
+}
+
+func (l *leftovers) stop(root *os.Root, dir string) {
+	n, err := proc.KillUsing(filepath.Join(root.Name(), dir), l.programs...)
+	l.killed += n
+	if err != nil {
+		l.errs = append(l.errs, err)
+	}
+}
+
 // SweepReport is what SweepTmp removed and what it could not.
 type SweepReport struct {
 	Removed []string // folders, as paths in the data root
+	Killed  int      // programs found running in them
 	Errors  []error
 }
 
@@ -174,11 +208,15 @@ type SweepReport struct {
 // With the data folder's lock held (serve), phase 3's tmp/http/ is removed
 // too. Entries of tmp/ that are not such folders are left alone.
 //
-// The scan for programs a killed process left running is phase 8's.
+// What still runs in a folder that is being removed is killed first.
 func (a *App) SweepTmp() SweepReport { return a.sweepTmp(time.Now()) }
 
-func (a *App) sweepTmp(now time.Time) SweepReport {
-	var rep SweepReport
+func (a *App) sweepTmp(now time.Time) (rep SweepReport) {
+	left := a.leftovers()
+	defer func() {
+		rep.Killed = left.killed
+		rep.Errors = append(rep.Errors, left.errs...)
+	}()
 	entries, err := fs.ReadDir(a.Data.FS(), tmpRoot)
 	if err != nil {
 		rep.Errors = append(rep.Errors, fmt.Errorf("reading %s: %w", tmpRoot, err))
@@ -203,7 +241,7 @@ func (a *App) sweepTmp(now time.Time) SweepReport {
 		if !isPid(e.Name()) {
 			continue
 		}
-		removed, err := sweepOne(a.Data, dir, now)
+		removed, err := sweepOne(a.Data, dir, now, left)
 		if err != nil {
 			rep.Errors = append(rep.Errors, err)
 		}
@@ -215,7 +253,7 @@ func (a *App) sweepTmp(now time.Time) SweepReport {
 }
 
 // sweepOne removes one tmp/<n>/ if its owner is gone.
-func sweepOne(root *os.Root, dir string, now time.Time) (bool, error) {
+func sweepOne(root *os.Root, dir string, now time.Time, left *leftovers) (bool, error) {
 	name := dir + "/" + ownerLock
 	f, err := root.OpenFile(name, os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -226,8 +264,9 @@ func sweepOne(root *os.Root, dir string, now time.Time) (bool, error) {
 		if now.Sub(fi.ModTime()) <= locklessAge {
 			return false, nil
 		}
-		if err := root.RemoveAll(dir); err != nil {
-			return false, fmt.Errorf("removing %s: %w", dir, err)
+		left.stop(root, dir)
+		if err := removeDead(root, dir); err != nil {
+			return false, err
 		}
 		return true, nil
 	}
@@ -240,10 +279,19 @@ func sweepOne(root *os.Root, dir string, now time.Time) (bool, error) {
 	} else if err != nil {
 		return false, fmt.Errorf("locking %s: %w", name, err)
 	}
-	if err := root.RemoveAll(dir); err != nil {
-		return false, fmt.Errorf("removing %s: %w", dir, err)
+	left.stop(root, dir)
+	if err := removeDead(root, dir); err != nil {
+		return false, err
 	}
 	return true, nil
+}
+
+// removeDead removes a gone process's work folder, and what it left in /tmp.
+func removeDead(root *os.Root, dir string) error {
+	if pid, err := strconv.Atoi(path.Base(dir)); err == nil {
+		proc.RemoveShortTemps(pid)
+	}
+	return proc.RemoveFolder(root, dir)
 }
 
 // isPid is a folder name a process id gives: decimal digits, no leading

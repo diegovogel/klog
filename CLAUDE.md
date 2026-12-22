@@ -129,7 +129,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`; one over
   50 MiB is deleted and the attempt fails. The app works without it. Failed URLs are retried up to 14 times.
   `--force` recaptures all clippings, replacing existing screenshots; an old one is deleted only after the new one
-  is stored, and an error page (400 to 599) never replaces one. Before capture, `ScreenshotService` injects CSS and
+  is stored, and a page that answers 400 to 599 never replaces one. Before capture, `ScreenshotService` injects CSS and
   JS to dismiss cookie banners, consent dialogs, and other overlays (three-phase: selector-based click → text-based
   button click → removal of large fixed overlays).
   Chromium reaches the page only through `resources/node/screenshot-proxy.cjs` (`ScreenshotProxy`, started per
@@ -245,10 +245,21 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   after the commit that stops a row naming them: it takes the `data/locks/file-removals` lock that
   `klog backup --media` holds, so a backup's files match its database snapshot. Server notes (supervisor entry, apt
   packages, backups) are in `go/deploy/README.md`.
+- Send every request to a user-supplied address through `internal/netguard` (`app.App.Net`). A testkit app has no
+  network unless given one (`testkit.NewInternet`, `WithInternet`).
 - Go converts media in its job worker, after the response (PHP's sync queue converts during the request). Unit
   tests run jobs with testkit's `DrainJobs`; parity cases wait with `WaitForMedia`. Real-tool tests need `ffmpeg`,
   `ffprobe` and, for HEIC, libheif's tools (the parity picture cases also a PHP Imagick that decodes HEIC): they skip
   locally without them and fail in CI.
+- The screenshot tests against a real browser run Playwright's headless shell or a Chromium on the machine
+  (`CHROMIUM_TEST_PATH` picks one; on macOS never the user's Google Chrome) and skip without one; CI fails without
+  the runner's Google Chrome. Run them with both a headless shell and a full Chrome: the two differ (PDFs, password
+  prompts), and Klog must act like PHP's headless shell with either.
+  No other test or command may find a real browser: a testkit app has a fake one (`testkit.WithBrowser`), and the
+  parity harness pins `KLOG_CHROMIUM_PATH=/usr/bin/false`.
+- A browser Klog starts to load a page reaches the network only through the capture proxy
+  (`internal/clippings/proxy.go`), and is started with `proc.StartPiped`. What a killed server leaves running is found
+  by its work folder (`proc.KillUsing`, Linux only) when the folder is swept.
 
 ## Data Model
 

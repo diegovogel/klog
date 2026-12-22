@@ -114,6 +114,13 @@ jobs:
           heif-info --version || true
           php -r 'echo Imagick::getVersion()["versionString"], PHP_EOL, implode(",", Imagick::queryFormats("HEI*")), PHP_EOL;'
 
+      # The screenshot tests drive the runner's Google Chrome, sandbox included,
+      # and fail here, not skip, without it. They reach only pages they serve.
+      - name: Print the browser and sandbox settings
+        run: |
+          /opt/google/chrome/chrome --version
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+
       # The parity suite uploads HEIC and AVIF to the PHP app too, which converts
       # them with Imagick. As in the php job, only a decode proves it can.
       - name: Check that Imagick decodes HEIC

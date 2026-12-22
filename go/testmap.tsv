@@ -111,17 +111,17 @@ tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message whe
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	go	internal/cli.TestDeleteMemories_MemoryDelete_AsksForConfirmationInInteractiveMode	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	go	internal/cli.TestDeleteMemories_MemoryDelete_ProceedsWhenConfirmationIsAccepted	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it deletes every matching memory when more than a thousand match	go	internal/cli.TestDeleteMemories_MemoryDelete_DeletesEveryMatchingMemoryWhenMoreThanAThousandMatch	
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it reports when all clippings already have content	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches nothing for a clipping on a private address_and logs no error	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches content for clippings without it	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it skips clippings that already have content	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it handles fetch failures gracefully and continues	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it respects the_ limit option	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it increments fetch_attempts on each try	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it skips clippings that have reached max attempts	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it warns when content extraction returns empty	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content size limit	it archives a page of exactly 5 MiB	pending		8
-tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content size limit	it refuses a longer page_counting the attempt without logging an error	pending		8
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it reports when all clippings already have content	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_ReportsWhenAllClippingsAlreadyHaveContent	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches nothing for a clipping on a private address_and logs no error	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_FetchesNothingForAClippingOnAPrivateAddressAndLogsNoError	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it fetches content for clippings without it	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_FetchesContentForClippingsWithoutIt	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it skips clippings that already have content	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_SkipsClippingsThatAlreadyHaveContent	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it handles fetch failures gracefully and continues	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_HandlesFetchFailuresGracefullyAndContinues	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it respects the_ limit option	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_RespectsTheLimitOption	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it increments fetch_attempts on each try	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_IncrementsFetchAttemptsOnEachTry	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it skips clippings that have reached max attempts	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_SkipsClippingsThatHaveReachedMaxAttempts	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content	it warns when content extraction returns empty	go	internal/cli.TestFetchClippingContent_ClippingsFetchContent_WarnsWhenContentExtractionReturnsEmpty	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content size limit	it archives a page of exactly 5 MiB	go	internal/cli.TestFetchClippingContent_ClippingsFetchContentSizeLimit_ArchivesAPageOfExactly5MiB	
+tests/Feature/Commands/FetchClippingContentTest.php	clippings fetch content size limit	it refuses a longer page_counting the attempt without logging an error	go	internal/cli.TestFetchClippingContent_ClippingsFetchContentSizeLimit_RefusesALongerPageCountingTheAttemptWithoutLoggingAnError	
 tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it reports failure when composer require fails	dropped		planned difference 1
 tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it reports failure when pipeline verification fails	dropped		planned difference 1
 tests/Feature/Commands/InstallAuthenticatorTest.php	2fa install authenticator	it succeeds when all steps complete	dropped		planned difference 1
@@ -133,21 +133,21 @@ tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install scre
 tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it skips already installed packages	dropped		planned difference 2
 tests/Feature/Commands/ReindexSearchCommandTest.php		it rebuilds the index for every memory	go	internal/cli.TestReindexSearchCommand_RebuildsTheIndexForEveryMemory	
 tests/Feature/Commands/ReindexSearchCommandTest.php		it reports zero when there are no memories to index	go	internal/cli.TestReindexSearchCommand_ReportsZeroWhenThereAreNoMemoriesToIndex	
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it counts an oversized screenshot as a failed attempt and stores nothing	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it fails when Browsershot is not installed	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it reports when all clippings already have screenshots	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips a clipping on a private address without starting a browser or logging an error	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it captures screenshots for clippings without one	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that already have a screenshot	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it handles capture failures gracefully and continues	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it respects the_ limit option	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it increments screenshot_attempts on each try	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that have reached max screenshot attempts	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it recaptures all clippings when_ force is used	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when a forced capture fails	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when storing a forced capture fails	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps only the old screenshot when its row cannot be deleted	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it counts an oversized screenshot as a failed attempt and stores nothing	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_CountsAnOversizedScreenshotAsAFailedAttemptAndStoresNothing	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it fails when Browsershot is not installed	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_FailsWhenBrowsershotIsNotInstalled	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it reports when all clippings already have screenshots	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_ReportsWhenAllClippingsAlreadyHaveScreenshots	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips a clipping on a private address without starting a browser or logging an error	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_SkipsAClippingOnAPrivateAddressWithoutStartingABrowserOrLoggingAnError	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it captures screenshots for clippings without one	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_CapturesScreenshotsForClippingsWithoutOne	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that already have a screenshot	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_SkipsClippingsThatAlreadyHaveAScreenshot	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it handles capture failures gracefully and continues	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_HandlesCaptureFailuresGracefullyAndContinues	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it respects the_ limit option	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_RespectsTheLimitOption	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it increments screenshot_attempts on each try	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_IncrementsScreenshotAttemptsOnEachTry	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that have reached max screenshot attempts	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_SkipsClippingsThatHaveReachedMaxScreenshotAttempts	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it recaptures all clippings when_ force is used	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_RecapturesAllClippingsWhenForceIsUsed	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when a forced capture fails	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsTheOldScreenshotWhenAForcedCaptureFails	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when storing a forced capture fails	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsTheOldScreenshotWhenStoringAForcedCaptureFails	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps only the old screenshot when its row cannot be deleted	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsOnlyTheOldScreenshotWhenItsRowCannotBeDeleted	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_IncludesClippingsAtMaxAttemptsWhenForceIsUsed	
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it migrates confirmed authenticator users to email method	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it clears unconfirmed authenticator setups	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it reports failure when package removal fails	dropped		planned difference 1
@@ -169,10 +169,10 @@ tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when
 tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when role is invalid	go	internal/cli.TestUserCommands_UserChangeRole_ShouldFailWhenRoleIsInvalid	
 tests/Feature/Commands/UserCommandsTest.php	user change role	it should refuse to demote the last active admin	go	internal/cli.TestUserCommands_UserChangeRole_ShouldRefuseToDemoteTheLastActiveAdmin	
 tests/Feature/Commands/UserCommandsTest.php	user change role	it should be a no op when the user already has the requested role	go	internal/cli.TestUserCommands_UserChangeRole_ShouldBeANoOpWhenTheUserAlreadyHasTheRequestedRole	
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it succeeds when the pipeline returns true	pending		8
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	pending		8
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	pending		8
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it succeeds when the pipeline returns true	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_SucceedsWhenThePipelineReturnsTrue	
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_ReportsAClearErrorWhenThePipelineReturnsFalse	
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_SurfacesTheUnderlyingExceptionMessageWhenTestPipelineThrows	
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_AlsoSurfacesAPreviousExceptionMessageWhenPresent	
 tests/Feature/CorsTest.php	CORS	it answers a preflight on api_ as any unknown path_without CORS headers	go	internal/web.TestCors_CORS_AnswersAPreflightOnApiAsAnyUnknownPathWithoutCORSHeaders	
 tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	go	internal/web.TestCreateMemory_CreateMemory_ShowsTheCreateFormToAuthenticatedUsers	
 tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	go	internal/web.TestCreateMemory_CreateMemory_RedirectsGuestsToLogin	
@@ -373,11 +373,11 @@ tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image t
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioWebmWhenClientReportsAudioButFinfoDetectsVideoWebm	
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioMp4WhenClientReportsAudioButFinfoDetectsVideoMp4	
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresM4aFilesDetectedAsAudioXM4aAsAudioMp4	
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it creates no media row when the file cannot be written	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it creates no media row when the file cannot be written	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_CreatesNoMediaRowWhenTheFileCannotBeWritten	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_StoresAScreenshotFileAndCreatesAMediaRecord	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_GeneratesAUUIDBasedFilenameForScreenshots	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_StoresScreenshotsInTheUploadsYearMonthPath	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_AttachesTheScreenshotToTheCorrectClippingViaMorphRelationship	
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed	
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotN1TheAuthorRelationOnSearchResults	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsProcessingIndicatorForPendingImages	
@@ -385,8 +385,8 @@ tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it 
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedImages	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed videos	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedVideos	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it renders normal img tag for complete images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_RendersNormalImgTagForCompleteImages	
-tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	pending		8
-tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	pending		8
+tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	go	internal/web.TestMemoryCardScreenshot_RendersAScreenshotAsAClickableThumbnailThatOpensADialog	
+tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	go	internal/web.TestMemoryCardScreenshot_DoesNotRenderScreenshotMarkupWhenClippingHasNoScreenshot	
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows the child selector on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsTheChildSelectorOnTheCreateForm	
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows existing children as options on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsExistingChildrenAsOptionsOnTheCreateForm	
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with existing children	go	internal/web.TestMemoryChildTagging_ChildTagging_StoresAMemoryWithExistingChildren	
@@ -463,16 +463,16 @@ tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it does not dispatc
 tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it sets processing_status to pending when dispatching	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_SetsProcessingStatusToPendingWhenDispatching	
 tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it leaves processing_status as complete for non optimizable files	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_LeavesProcessingStatusAsCompleteForNonOptimizableFiles	
 tests/Feature/OptimizeMediaJobTest.php	optimization dispatch	it dispatches for chunked uploads via attachUploadSessions	go	internal/memories.TestOptimizeMediaJob_OptimizationDispatch_DispatchesForChunkedUploadsViaAttachUploadSessions	
-tests/Feature/PublicHttpClientTest.php		it connects to the address it checked	pending		8
-tests/Feature/PublicHttpClientTest.php		it follows a redirect to a public host	pending		8
-tests/Feature/PublicHttpClientTest.php		it stops at a redirect to a non public host_even when the caller turns redirects on	pending		8
-tests/Feature/PublicHttpClientTest.php		it tries every address the host resolves to_not only the last	pending		8
-tests/Feature/PublicHttpClientTest.php		it ignores a proxy set by the caller	pending		8
+tests/Feature/PublicHttpClientTest.php		it connects to the address it checked	go	internal/netguard.TestPublicHttpClient_ConnectsToTheAddressItChecked	
+tests/Feature/PublicHttpClientTest.php		it follows a redirect to a public host	go	internal/netguard.TestPublicHttpClient_FollowsARedirectToAPublicHost	
+tests/Feature/PublicHttpClientTest.php		it stops at a redirect to a non public host_even when the caller turns redirects on	go	internal/netguard.TestPublicHttpClient_StopsAtARedirectToANonPublicHostEvenWhenTheCallerTurnsRedirectsOn	
+tests/Feature/PublicHttpClientTest.php		it tries every address the host resolves to_not only the last	go	internal/netguard.TestPublicHttpClient_TriesEveryAddressTheHostResolvesToNotOnlyTheLast	
+tests/Feature/PublicHttpClientTest.php		it ignores a proxy set by the caller	go	internal/netguard.TestPublicHttpClient_IgnoresAProxySetByTheCaller	
 tests/Feature/PublicHttpClientTest.php		it removes a caller s stream option_which would drop the pin and the cap	dropped		D84: netguard takes no caller options
-tests/Feature/PublicHttpClientTest.php		it refuses a host cURL cannot pin	pending		8
-tests/Feature/PublicHttpClientTest.php	a body size limit	it reads a body of exactly the limit	pending		8
-tests/Feature/PublicHttpClientTest.php	a body size limit	it refuses a longer body_counted after decompression	pending		8
-tests/Feature/PublicHttpClientTest.php	a body size limit	it counts each request on its own	pending		8
+tests/Feature/PublicHttpClientTest.php		it refuses a host cURL cannot pin	go	internal/netguard.TestPublicHttpClient_RefusesAHostCURLCannotPin	
+tests/Feature/PublicHttpClientTest.php	a body size limit	it reads a body of exactly the limit	go	internal/netguard.TestPublicHttpClient_ABodySizeLimit_ReadsABodyOfExactlyTheLimit	
+tests/Feature/PublicHttpClientTest.php	a body size limit	it refuses a longer body_counted after decompression	go	internal/netguard.TestPublicHttpClient_ABodySizeLimit_RefusesALongerBodyCountedAfterDecompression	
+tests/Feature/PublicHttpClientTest.php	a body size limit	it counts each request on its own	go	internal/netguard.TestPublicHttpClient_ABodySizeLimit_CountsEachRequestOnItsOwn	
 tests/Feature/PwaTest.php	PWA manifest	it returns valid JSON with correct content type	go	internal/web.TestPwa_PWAManifest_ReturnsValidJSONWithCorrectContentType	
 tests/Feature/PwaTest.php	PWA manifest	it uses app name from config	go	internal/web.TestPwa_PWAManifest_UsesAppNameFromConfig	
 tests/Feature/PwaTest.php	PWA manifest	it includes required manifest fields	go	internal/web.TestPwa_PWAManifest_IncludesRequiredManifestFields	
@@ -492,21 +492,21 @@ tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a s
 tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	go	internal/web.TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly	
 tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_reports the failure and hides its message	pending		9
 tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal	pending		9
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it reports a refused page or frame as a document_and anything else not	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it stops when asked	pending		8
-tests/Feature/ScreenshotServiceTest.php		it sends every browser request through the proxy_loopback included	pending		8
-tests/Feature/ScreenshotServiceTest.php		it percent encodes what the browser library would refuse	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it refuses an error page when asked to	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it keeps a screenshot of exactly 50 MiB	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it deletes a longer one and fails	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it deletes what a failed capture left behind	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it counts a capture that failed after a refusal as non public_not as an error	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it passes on a failure the proxy had no part in	pending		8
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_RefusesEveryNonPublicHostByTunnelOrPlainRequestAndReportsIt	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_PassesRequestsToAnAddressTheListAllowsByTunnelOrPlainRequest	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_TriesEveryAddressAHostResolvesToNotOnlyTheFirst	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it reports a refused page or frame as a document_and anything else not	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_ReportsARefusedPageOrFrameAsADocumentAndAnythingElseNot	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it stops when asked	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_StopsWhenAsked	
+tests/Feature/ScreenshotServiceTest.php		it sends every browser request through the proxy_loopback included	go	internal/clippings.TestScreenshotService_SendsEveryBrowserRequestThroughTheProxyLoopbackIncluded	
+tests/Feature/ScreenshotServiceTest.php		it percent encodes what the browser library would refuse	go	internal/clippings.TestScreenshotService_PercentEncodesWhatTheBrowserLibraryWouldRefuse	
+tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	go	internal/clippings.TestScreenshotService_Capture_WhenTheBrowserSavesAScreenshot_ReturnsItWhenTheProxyRefusedNoPage	
+tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	go	internal/clippings.TestScreenshotService_Capture_WhenTheBrowserSavesAScreenshot_DiscardsItWhenThePageNavigatedToANonPublicAddress	
+tests/Feature/ScreenshotServiceTest.php	capture	it refuses an error page when asked to	go	internal/clippings.TestScreenshotService_Capture_RefusesAnErrorPageWhenAskedTo	
+tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it keeps a screenshot of exactly 50 MiB	go	internal/clippings.TestScreenshotService_Capture_TheSizeLimit_KeepsAScreenshotOfExactly50MiB	
+tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it deletes a longer one and fails	go	internal/clippings.TestScreenshotService_Capture_TheSizeLimit_DeletesALongerOneAndFails	
+tests/Feature/ScreenshotServiceTest.php	capture	it deletes what a failed capture left behind	go	internal/clippings.TestScreenshotService_Capture_DeletesWhatAFailedCaptureLeftBehind	
+tests/Feature/ScreenshotServiceTest.php	capture	it counts a capture that failed after a refusal as non public_not as an error	go	internal/clippings.TestScreenshotService_Capture_CountsACaptureThatFailedAfterARefusalAsNonPublicNotAsAnError	
+tests/Feature/ScreenshotServiceTest.php	capture	it passes on a failure the proxy had no part in	go	internal/clippings.TestScreenshotService_Capture_PassesOnAFailureTheProxyHadNoPartIn	
 tests/Feature/SearchControllerTest.php	auth	it redirects guests to login	go	internal/web.TestSearchController_Auth_RedirectsGuestsToLogin	
 tests/Feature/SearchControllerTest.php	auth	it loads the search page for authenticated users	go	internal/web.TestSearchController_Auth_LoadsTheSearchPageForAuthenticatedUsers	
 tests/Feature/SearchControllerTest.php	initial state	it shows all memories when no query or filters are present	go	internal/web.TestSearchController_InitialState_ShowsAllMemoriesWhenNoQueryOrFiltersArePresent	
@@ -617,7 +617,7 @@ tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessi
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	pending		9
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the account form errors into the invite form	pending		9
 tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it does not overwrite a mid flight admin disable when install completes	dropped		planned difference 2
-tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it a fresh install still ends up effectively enabled via isEnabled_ default	pending		8
+tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it a fresh install still ends up effectively enabled via isEnabled_ default	go	internal/clippings.TestInstallPreservesAdminFlag_AFreshInstallStillEndsUpEffectivelyEnabledViaIsEnabledDefault	
 tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when both packages were already installed before the run	dropped		planned difference 2
 tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when only the composer package was already installed and the install added nothing new	dropped		planned difference 2
 tests/Feature/Settings/InstallRollbackTest.php		it removes only the puppeteer package when the install added it on top of an existing composer install	dropped		planned difference 2
@@ -647,37 +647,37 @@ tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks dem
 tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	go	internal/web.TestSameSecondLoginAfterInvalidation_DoesNotKickAFreshLoginThatLandsInTheSameSecondAsAPriorInvalidation	
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		8
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	pending		8
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		8
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		9
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		9
 tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as not installed when puppeteer node module is missing	dropped		planned difference 2
 tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as installed only when both Browsershot and puppeteer are present	dropped		planned difference 2
-tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one finished successfully	pending		8
-tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one failed	pending		8
-tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it still rejects a reservation while a job is queued or running	pending		8
-tests/Feature/Settings/ScreenshotReserveAtomicityTest.php		it exclusively reserves only one of two simultaneous reservation attempts	pending		8
-tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled	pending		8
-tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it runs the daily clippings screenshot when both enabled and installed	pending		8
-tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot when disabled_regardless of install state	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install on the sync queue driver to avoid blocking the request	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it does NOT allow re reservation while a worker is actively running within the threshold	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when running has been stuck longer than the worker timeout	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when queued past the threshold	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when running past the worker timeout	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state through the status JSON endpoint	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		8
-tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		8
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one finished successfully	go	internal/clippings.TestScreenshotReserveAfterCompletion_LetsANewOperationStartAfterThePreviousOneFinishedSuccessfully	
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one failed	go	internal/clippings.TestScreenshotReserveAfterCompletion_LetsANewOperationStartAfterThePreviousOneFailed	
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it still rejects a reservation while a job is queued or running	go	internal/clippings.TestScreenshotReserveAfterCompletion_StillRejectsAReservationWhileAJobIsQueuedOrRunning	
+tests/Feature/Settings/ScreenshotReserveAtomicityTest.php		it exclusively reserves only one of two simultaneous reservation attempts	go	internal/clippings.TestScreenshotReserveAtomicity_ExclusivelyReservesOnlyOneOfTwoSimultaneousReservationAttempts	
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled	go	internal/app.TestScreenshotScheduleGuard_SkipsTheDailyClippingsScreenshotRunWhenTheToolchainIsNotInstalledEvenIfEnabled	
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it runs the daily clippings screenshot when both enabled and installed	go	internal/app.TestScreenshotScheduleGuard_RunsTheDailyClippingsScreenshotWhenBothEnabledAndInstalled	
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot when disabled_regardless of install state	go	internal/app.TestScreenshotScheduleGuard_SkipsTheDailyClippingsScreenshotWhenDisabledRegardlessOfInstallState	
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install on the sync queue driver to avoid blocking the request	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	go	internal/web.TestScreenshotSettings_InstallUninstallDispatch_ExposesStatusAsJSON	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenThePriorReservationIsStuckInQueuedState	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it does NOT allow re reservation while a worker is actively running within the threshold	go	internal/clippings.TestScreenshotStuckQueued_DoesNOTAllowReReservationWhileAWorkerIsActivelyRunningWithinTheThreshold	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when running has been stuck longer than the worker timeout	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenRunningHasBeenStuckLongerThanTheWorkerTimeout	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when queued past the threshold	go	internal/clippings.TestScreenshotStuckQueued_ReportsStuckViaStatusWhenQueuedPastTheThreshold	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when running past the worker timeout	go	internal/clippings.TestScreenshotStuckQueued_ReportsStuckViaStatusWhenRunningPastTheWorkerTimeout	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state through the status JSON endpoint	go	internal/web.TestScreenshotStuckQueued_ExposesStuckStateThroughTheStatusJSONEndpoint	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	go	internal/clippings.TestScreenshotStuckQueued_LogsAWarningOncePerStuckEventIgnoringRepeatStatusPolls	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		9
+tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		9
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session whose timestamp predates session_invalidated_at_even after reactivation	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	pending		9
@@ -800,75 +800,75 @@ tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes the file of a comp
 tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a media row still uses	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionAMediaRowStillUses	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps the file of a completed session a soft deleted media row uses	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsTheFileOfACompletedSessionASoftDeletedMediaRowUses	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it keeps a completed session newer than 7 days and its file	go	internal/media.TestUploadCleanup_UploadCleanup_KeepsACompletedSessionNewerThan7DaysAndItsFile	
-tests/Feature/UrlCheckControllerTest.php		it redirects guests to login	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports ok for a 2xx response	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it follows redirects and reports the final status	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports auth reason for 401	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports auth reason for 403	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable for 404	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable for 500	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable when the connection fails	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it falls back to a GET with a tiny Range when HEAD returns 405	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects missing url	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects non http schemes	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects malformed urls	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects loopback IPs without making any request	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects link local IPs_cloud metadata service 	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_10 0 0 0 8 	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_192 168 0 0 16 	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_172 16 0 0 12 	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects IPv6 loopback	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects when any resolved IP is private_mixed result hostname 	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it allows public IP literals	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it accepts public IPv6 literal URLs	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it reports unreachable when redirects exceed the hop cap	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it blocks redirects to non public hosts	pending		8
-tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns true for hostnames that need DNS pinning	pending		8
-tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for IPv4 literal hosts	pending		8
-tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bracketed IPv6 literal hosts_no DNS lookup happens_cURL rejects bracketed_ resolve entries 	pending		8
-tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bare IPv6 literal hosts	pending		8
-tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it lists every address in one entry_so cURL tries each instead of only the last	pending		8
-tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it brackets IPv6 addresses	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_GET after a refused HEAD 	it connects to the checked address and reads only the status	pending		8
-tests/Feature/UrlCheckControllerTest.php	url check_GET after a refused HEAD 	it gives up on a redirect body past the size limit	pending		8
+tests/Feature/UrlCheckControllerTest.php		it redirects guests to login	go	internal/web.TestUrlCheckController_RedirectsGuestsToLogin	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports ok for a 2xx response	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_ReportsOkForA2xxResponse	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it follows redirects and reports the final status	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_FollowsRedirectsAndReportsTheFinalStatus	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports auth reason for 401	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_ReportsAuthReasonFor401	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports auth reason for 403	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_ReportsAuthReasonFor403	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable for 404	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_ReportsUnreachableFor404	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable for 500	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_ReportsUnreachableFor500	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it reports unreachable when the connection fails	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_ReportsUnreachableWhenTheConnectionFails	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it falls back to a GET with a tiny Range when HEAD returns 405	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_FallsBackToAGETWithATinyRangeWhenHEADReturns405	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects missing url	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_RejectsMissingUrl	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects non http schemes	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_RejectsNonHttpSchemes	
+tests/Feature/UrlCheckControllerTest.php	url check_authenticated 	it rejects malformed urls	go	internal/web.TestUrlCheckController_UrlCheckAuthenticated_RejectsMalformedUrls	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects loopback IPs without making any request	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsLoopbackIPsWithoutMakingAnyRequest	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects link local IPs_cloud metadata service 	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsLinkLocalIPsCloudMetadataService	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_10 0 0 0 8 	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsRFC1918IPs100008	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_192 168 0 0 16 	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsRFC1918IPs1921680016	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects RFC1918 IPs_172 16 0 0 12 	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsRFC1918IPs172160012	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects IPv6 loopback	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsIPv6Loopback	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it rejects when any resolved IP is private_mixed result hostname 	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_RejectsWhenAnyResolvedIPIsPrivateMixedResultHostname	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it allows public IP literals	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_AllowsPublicIPLiterals	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it accepts public IPv6 literal URLs	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_AcceptsPublicIPv6LiteralURLs	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it reports unreachable when redirects exceed the hop cap	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_ReportsUnreachableWhenRedirectsExceedTheHopCap	
+tests/Feature/UrlCheckControllerTest.php	url check_SSRF protection 	it blocks redirects to non public hosts	go	internal/web.TestUrlCheckController_UrlCheckSSRFProtection_BlocksRedirectsToNonPublicHosts	
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns true for hostnames that need DNS pinning	go	internal/netguard.TestUrlCheckController_HostValidatorShouldPinDns_ReturnsTrueForHostnamesThatNeedDNSPinning	
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for IPv4 literal hosts	go	internal/netguard.TestUrlCheckController_HostValidatorShouldPinDns_ReturnsFalseForIPv4LiteralHosts	
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bracketed IPv6 literal hosts_no DNS lookup happens_cURL rejects bracketed_ resolve entries 	go	internal/netguard.TestUrlCheckController_HostValidatorShouldPinDns_ReturnsFalseForBracketedIPv6LiteralHostsNoDNSLookupHappensCURLRejectsBracketedResolveEntries	
+tests/Feature/UrlCheckControllerTest.php	HostValidator_shouldPinDns	it returns false for bare IPv6 literal hosts	go	internal/netguard.TestUrlCheckController_HostValidatorShouldPinDns_ReturnsFalseForBareIPv6LiteralHosts	
+tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it lists every address in one entry_so cURL tries each instead of only the last	go	internal/netguard.TestUrlCheckController_HostValidatorCurlResolveEntry_ListsEveryAddressInOneEntrySoCURLTriesEachInsteadOfOnlyTheLast	
+tests/Feature/UrlCheckControllerTest.php	HostValidator_curlResolveEntry	it brackets IPv6 addresses	go	internal/netguard.TestUrlCheckController_HostValidatorCurlResolveEntry_BracketsIPv6Addresses	
+tests/Feature/UrlCheckControllerTest.php	url check_GET after a refused HEAD 	it connects to the checked address and reads only the status	go	internal/web.TestUrlCheckController_UrlCheckGETAfterARefusedHEAD_ConnectsToTheCheckedAddressAndReadsOnlyTheStatus	
+tests/Feature/UrlCheckControllerTest.php	url check_GET after a refused HEAD 	it gives up on a redirect body past the size limit	go	internal/web.TestUrlCheckController_UrlCheckGETAfterARefusedHEAD_GivesUpOnARedirectBodyPastTheSizeLimit	
 tests/Feature/UserRoleTest.php	User role	it defaults new users to member	go	internal/store.TestUserRole_UserRole_DefaultsNewUsersToMember	
 tests/Feature/UserRoleTest.php	User role	it creates admins via the factory state	go	internal/store.TestUserRole_UserRole_CreatesAdminsViaTheFactoryState	
 tests/Feature/UserRoleTest.php	manage app settings gate	it allows admins	go	internal/web.TestUserRole_ManageAppSettingsGate_AllowsAdmins	
 tests/Feature/UserRoleTest.php	manage app settings gate	it denies members	go	internal/web.TestUserRole_ManageAppSettingsGate_DeniesMembers	
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it extracts title and content from a simple page	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it fetches nothing from a private address	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it stops at a redirect to a private address	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it follows a redirect to another public page	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null for failed HTTP requests	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null content for empty pages	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null title when no title tag exists	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it decodes HTML entities in title	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips script and style elements with their contents	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips nav_header_footer_and aside elements	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips form_button_and menu elements	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves heading tags	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves list tags	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves blockquote tags	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips attributes from preserved tags	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips non structural tags but keeps their text	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it decodes HTML entities in content	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it collapses excessive whitespace	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it removes empty tags	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it extracts title and content from a simple page	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_ExtractsTitleAndContentFromASimplePage	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it fetches nothing from a private address	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_FetchesNothingFromAPrivateAddress	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it stops at a redirect to a private address	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_StopsAtARedirectToAPrivateAddress	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it follows a redirect to another public page	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_FollowsARedirectToAnotherPublicPage	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null for failed HTTP requests	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_ReturnsNullForFailedHTTPRequests	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null content for empty pages	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_ReturnsNullContentForEmptyPages	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it returns null title when no title tag exists	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_ReturnsNullTitleWhenNoTitleTagExists	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → extractText	it decodes HTML entities in title	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ExtractText_DecodesHTMLEntitiesInTitle	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips script and style elements with their contents	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsScriptAndStyleElementsWithTheirContents	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips nav_header_footer_and aside elements	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsNavHeaderFooterAndAsideElements	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips form_button_and menu elements	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsFormButtonAndMenuElements	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves heading tags	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_PreservesHeadingTags	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves list tags	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_PreservesListTags	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it preserves blockquote tags	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_PreservesBlockquoteTags	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips attributes from preserved tags	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsAttributesFromPreservedTags	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips non structural tags but keeps their text	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsNonStructuralTagsButKeepsTheirText	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it decodes HTML entities in content	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_DecodesHTMLEntitiesInContent	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it collapses excessive whitespace	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_CollapsesExcessiveWhitespace	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it removes empty tags	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_RemovesEmptyTags	
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it extracts a page past PCRE s default backtrack limit_and puts the limit back	golden	extractor.json#pcre-limit-001	D41, the pcre-limit cases
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it reads a hostile page in linear time	dropped		D41: RE2 does not backtrack
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it puts the backtrack limit back when extraction throws	dropped		D41: RE2 has no backtrack limit
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it processes documents without a body tag	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips iframe and svg elements	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips noscript elements	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips encoded script tags after entity decoding	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips encoded img tags with event handlers after entity decoding	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips attributes from encoded allowed tags after entity decoding	pending		8
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → output contract	it only ever outputs allowed tags with no attributes	pending		8
-tests/Feature/WebClippingModelTest.php		it should belong to a memory	pending		8
-tests/Feature/WebClippingModelTest.php		it should have a screenshot	pending		8
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it processes documents without a body tag	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_ProcessesDocumentsWithoutABodyTag	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips iframe and svg elements	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsIframeAndSvgElements	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips noscript elements	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsNoscriptElements	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips encoded script tags after entity decoding	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsEncodedScriptTagsAfterEntityDecoding	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips encoded img tags with event handlers after entity decoding	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsEncodedImgTagsWithEventHandlersAfterEntityDecoding	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips attributes from encoded allowed tags after entity decoding	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_ContentExtraction_StripsAttributesFromEncodedAllowedTagsAfterEntityDecoding	
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → output contract	it only ever outputs allowed tags with no attributes	go	internal/clippings.TestWebClippingContentService_WebClippingContentService_OutputContract_OnlyEverOutputsAllowedTagsWithNoAttributes	
+tests/Feature/WebClippingModelTest.php		it should belong to a memory	go	internal/store.TestWebClippingModel_ShouldBelongToAMemory	
+tests/Feature/WebClippingModelTest.php		it should have a screenshot	go	internal/store.TestWebClippingModel_ShouldHaveAScreenshot	
 tests/Unit/ExampleTest.php		that true is true	dropped		no behavior: it asserts true
-tests/Unit/HostValidatorTest.php	resolvePublic	it refuses an address that is not on the public internet	pending		8
-tests/Unit/HostValidatorTest.php	resolvePublic	it allows a public address	pending		8
+tests/Unit/HostValidatorTest.php	resolvePublic	it refuses an address that is not on the public internet	go	internal/netguard.TestHostValidator_ResolvePublic_RefusesAnAddressThatIsNotOnThePublicInternet	
+tests/Unit/HostValidatorTest.php	resolvePublic	it allows a public address	go	internal/netguard.TestHostValidator_ResolvePublic_AllowsAPublicAddress	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for null input	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_ReturnsNullForNullInput	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for empty string	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_ReturnsNullForEmptyString	
 tests/Unit/HtmlSanitizerTest.php	HtmlSanitizer	it returns null for whitespace only input	go	internal/sanitize.TestHtmlSanitizer_HtmlSanitizer_ReturnsNullForWhitespaceOnlyInput	

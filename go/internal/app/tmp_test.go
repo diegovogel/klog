@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -116,7 +117,7 @@ func TestTmp_OwnFolderLocked(t *testing.T) {
 	if !lockedByOther(t, root, want+"/owner.lock") {
 		t.Error("owner.lock is not locked")
 	}
-	if _, _, err := takeTmp(root, os.Getpid(), bytes.NewReader(make([]byte, 64))); err == nil {
+	if _, _, err := takeTmp(root, os.Getpid(), bytes.NewReader(make([]byte, 64)), &leftovers{}); err == nil {
 		t.Error("a second taker got the folder")
 	}
 	if rep := a.SweepTmp(); len(rep.Removed) != 0 || len(rep.Errors) != 0 {
@@ -162,7 +163,7 @@ func TestTmp_PidReuseEmptied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, lock, err := takeTmp(root, 4242, r)
+	dir, lock, err := takeTmp(root, 4242, r, &leftovers{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestTmp_PidReuseEmptied(t *testing.T) {
 	if !lockedByOther(t, root, "tmp/4242/owner.lock") {
 		t.Error("owner.lock is not locked")
 	}
-	if _, _, err := takeTmp(root, 4242, r); err == nil || !strings.Contains(err.Error(), "another process, or another app in this one, holds it") {
+	if _, _, err := takeTmp(root, 4242, r, &leftovers{}); err == nil || !strings.Contains(err.Error(), "another process, or another app in this one, holds it") {
 		t.Errorf("taking a held folder: %v", err)
 	}
 	lock.Close()
@@ -187,7 +188,7 @@ func TestTmp_PidReuseEmptied(t *testing.T) {
 	if err := root.WriteFile("tmp/4343/owner.lock.0011223344556677", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	dir, lock, err = takeTmp(root, 4343, r)
+	dir, lock, err = takeTmp(root, 4343, r, &leftovers{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +210,7 @@ func TestTmp_SweepSkipsLiveOwner(t *testing.T) {
 	if err := root.MkdirAll("tmp", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, other, err := takeTmp(root, 4444, bytes.NewReader(make([]byte, 64)))
+	_, other, err := takeTmp(root, 4444, bytes.NewReader(make([]byte, 64)), &leftovers{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,16 +346,16 @@ func TestTmp_TakeErrors(t *testing.T) {
 	if err := root.WriteFile("tmp/5050", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := takeTmp(root, 5050, bytes.NewReader(make([]byte, 64))); err == nil {
+	if _, _, err := takeTmp(root, 5050, bytes.NewReader(make([]byte, 64)), &leftovers{}); err == nil {
 		t.Error("tmp/<pid> as a file: no error")
 	}
 	if err := root.MkdirAll("tmp/5151/owner.lock", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := takeTmp(root, 5151, bytes.NewReader(make([]byte, 64))); err == nil {
+	if _, _, err := takeTmp(root, 5151, bytes.NewReader(make([]byte, 64)), &leftovers{}); err == nil {
 		t.Error("owner.lock as a folder: no error")
 	}
-	if _, _, err := takeTmp(root, 5252, failReader{}); err == nil || !strings.Contains(err.Error(), "no randomness") {
+	if _, _, err := takeTmp(root, 5252, failReader{}, &leftovers{}); err == nil || !strings.Contains(err.Error(), "no randomness") {
 		t.Errorf("a failing random source: %v", err)
 	}
 	if names := entries(t, root, "tmp/5252"); len(names) != 0 {
@@ -363,7 +364,7 @@ func TestTmp_TakeErrors(t *testing.T) {
 	if err := root.MkdirAll("tmp/5353/owner.lock.0000000000000000", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := takeTmp(root, 5353, bytes.NewReader(make([]byte, 64))); err == nil {
+	if _, _, err := takeTmp(root, 5353, bytes.NewReader(make([]byte, 64)), &leftovers{}); err == nil {
 		t.Error("a temporary lock name in use: no error")
 	}
 	if _, err := New(context.Background(), cfg, Options{Tmp: true, Rand: failReader{}}); err == nil || !strings.Contains(err.Error(), "work folder") {
@@ -403,7 +404,7 @@ type sweepingReader struct {
 }
 
 func (s *sweepingReader) Read(p []byte) (int, error) {
-	removed, err := sweepOne(s.root, s.dir, time.Now())
+	removed, err := sweepOne(s.root, s.dir, time.Now(), &leftovers{})
 	if err != nil {
 		s.t.Error(err)
 	}
@@ -425,7 +426,7 @@ func TestTmp_ReusedOldLocklessFolderSurvivesASweep(t *testing.T) {
 	}
 	age(t, cfg.DataDir, "tmp/5454", time.Hour)
 	r := &sweepingReader{t: t, root: root, dir: "tmp/5454"}
-	_, lock, err := takeTmp(root, 5454, r)
+	_, lock, err := takeTmp(root, 5454, r, &leftovers{})
 	if err != nil {
 		t.Fatalf("takeTmp: %v", err)
 	}
@@ -464,7 +465,7 @@ func TestTmp_LockReplacedWhileTakenIsAnError(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, lock, err := takeTmp(root, tc.pid, bytes.NewReader(make([]byte, 64))); err == nil || !strings.Contains(err.Error(), "changed while it was being locked") {
+		if _, lock, err := takeTmp(root, tc.pid, bytes.NewReader(make([]byte, 64)), &leftovers{}); err == nil || !strings.Contains(err.Error(), "changed while it was being locked") {
 			if lock != nil {
 				lock.Close()
 			}
@@ -502,5 +503,37 @@ func TestTmp_CloseRunningLeavesTheFolder(t *testing.T) {
 	b := newTmpApp(t, cfg, true)
 	if names := entries(t, root, b.Tmp); b.Tmp != dir || !slices.Equal(names, []string{"owner.lock"}) {
 		t.Errorf("the next start: %s holds %v", b.Tmp, names)
+	}
+}
+
+// What a killed klog's browser used under /tmp goes with its work folder.
+func TestSweepTmp_RemovesAGoneProcesssShortTemps(t *testing.T) {
+	gone := exec.Command("/usr/bin/true")
+	if err := gone.Run(); err != nil {
+		t.Fatal(err)
+	}
+	pid := strconv.Itoa(gone.Process.Pid)
+	a := newTmpApp(t, testConfig(t), false)
+	for _, lock := range []bool{true, false} {
+		temp, err := os.MkdirTemp("/tmp", "klog-"+pid+"-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(temp) })
+		dir := filepath.Join(a.Config.DataDir, "tmp", pid)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if lock {
+			if err := os.WriteFile(filepath.Join(dir, "owner.lock"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if rep := a.sweepTmp(time.Now().Add(time.Hour)); len(rep.Errors) != 0 || len(rep.Removed) != 1 {
+			t.Fatalf("sweep: %+v", rep)
+		}
+		if _, err := os.Stat(temp); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("with a lock file %v: %v", lock, err)
+		}
 	}
 }

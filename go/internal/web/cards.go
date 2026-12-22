@@ -41,7 +41,7 @@ type ClippingView struct {
 	ScreenshotURL string
 	HasContent    bool
 	Content       sanitize.HTML
-	DialogTitle   string
+	DialogTitle   sanitize.HTML
 }
 
 // MediaView is one media row of a card: its media.show URL and mime type,
@@ -97,10 +97,13 @@ func (s *Server) cardView(rq *Request, c memories.Card, csrf string) (CardView, 
 		if clip.Title.Valid {
 			text = clip.Title.V
 		}
-		cv := ClippingView{Link: sanitize.Link(clip.URL, text), DialogTitle: "Archived text"}
+		heading := "Archived text"
 		if clip.Title.Valid {
-			cv.DialogTitle = clip.Title.V
+			heading = clip.Title.V
 		}
+		// A fetched title keeps the page's bytes, so it is printed as PHP
+		// prints it: html/template reads a NUL and bad UTF-8 otherwise.
+		cv := ClippingView{Link: sanitize.Link(clip.URL, text), DialogTitle: sanitize.Escape(heading)}
 		if cc.Screenshot != nil {
 			u, err := s.mediaURL(*cc.Screenshot)
 			if err != nil {

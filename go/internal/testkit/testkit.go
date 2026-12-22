@@ -20,6 +20,7 @@ import (
 
 	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -85,6 +86,8 @@ type options struct {
 	cost     int
 	hasher   auth.Hasher
 	realMail bool
+	internet *Internet
+	browser  clippings.Browser
 }
 
 // WithDemo turns demo mode on.
@@ -111,11 +114,16 @@ func WithHasher(h auth.Hasher) Option { return func(o *options) { o.hasher = h }
 // log transport by default) instead of the MailRecorder.
 func WithRealMail() Option { return func(o *options) { o.realMail = true } }
 
+// WithBrowser gives the app b to take screenshots with; without it there is
+// none installed.
+func WithBrowser(b clippings.Browser) Option { return func(o *options) { o.browser = b } }
+
 // New builds an app in a temporary data folder and closes it when the test
-// ends.
+// ends. Without WithInternet it has no network: it knows no host name and
+// connects nowhere.
 func New(t testing.TB, opts ...Option) *App {
 	t.Helper()
-	o := &options{cost: DefaultBcryptCost}
+	o := &options{cost: DefaultBcryptCost, browser: &Browser{}}
 	for _, opt := range opts {
 		opt(o)
 	}
@@ -146,8 +154,9 @@ func New(t testing.TB, opts ...Option) *App {
 	}
 	ao := app.Options{
 		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true, Tmp: true,
-		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep,
+		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep, Browser: o.browser,
 	}
+	ao.Resolver, ao.Dial = o.internet.network()
 	if !o.realMail {
 		ao.Mail = ta.mail
 	}

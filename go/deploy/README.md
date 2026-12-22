@@ -33,6 +33,11 @@ The server holds `data/klog.lock`, so a second `serve` on the same data folder (
 start; supervisor retries it. It works in its own `data/tmp/<pid>/` and removes the folders of dead processes at
 start.
 
+## Outbound HTTPS
+
+The URL check and the clipping fetch verify certificates against the system's roots, so the server needs
+`ca-certificates` (`sudo apt-get install ca-certificates`).
+
 ## Media tools (Ubuntu 24.04)
 
 ```sh
@@ -60,12 +65,37 @@ read the "Media conversion" line before trusting its conversions.
 
 The work folder needs room for one decoded photo at a time: about 36 MB for a 12 MP photo, 146 MB for 48 MP.
 
+## Screenshots (Ubuntu 24.04)
+
+Screenshots of web clippings need a Chromium on the server. **Recommended, not yet decided:** Google Chrome from
+Google's apt repository. Ubuntu's AppArmor profile lets it use its sandbox, and apt keeps it patched. Ubuntu's own
+`chromium` is a snap. `chrome-headless-shell` is lighter, but has no apt package and no AppArmor profile.
+
+Set up Google's repository as [Google describes](https://www.google.com/linuxrepositories/), then:
+
+```sh
+sudo apt-get update
+sudo apt-get install google-chrome-stable fonts-noto-color-emoji
+klog --env-file=klog.env screenshots check
+```
+
+- `apt-get update` has to succeed first; fix any repository that fails it.
+- `fonts-noto-color-emoji`: without it, emoji in a page show as empty boxes.
+- Add Google's repository to unattended-upgrades, so a program that opens untrusted pages stays patched.
+- klog finds Google Chrome by itself; `KLOG_CHROMIUM_PATH` names another browser.
+- Keep `KLOG_CHROMIUM_NO_SANDBOX=false`. If the check fails with "could not start its sandbox", read why before
+  turning the sandbox off.
+- Run the check as the daemon's user. `serve` also runs it once at start when there are clippings and no result.
+
+Memory: a browser takes several hundred MB for an ordinary page and can pass 1 GB for a very tall one. klog runs one
+browser or converter at a time, and a page that does not fit fails that capture. Keep a swap file on a small server.
+
 ## Search index
 
 `klog --env-file=klog.env search reindex` rebuilds it beside the live server, as the daemon's user. It runs in one
 transaction, which holds the database's write lock, so page requests wait until it ends, and answer 500 if that
 takes more than 5 s. A family-sized archive rebuilds in under a second. For a very large one (tens of thousands of
-memories), run `klog maintenance on` first and `off` after.
+memories), run `klog --env-file=klog.env maintenance on` first and the same with `off` after.
 
 ## Backups
 

@@ -34,7 +34,7 @@
                 <button type="button" class="memory-card__clipping-archived-btn" onclick="this.nextElementSibling.showModal()">Archived text</button>
                 <dialog class="clipping-content-dialog">
                     <header class="clipping-content-dialog__header">
-                        <h2>{{.DialogTitle}}</h2>
+                        <h2>{{.DialogTitle.Template}}</h2>
                         <button type="button" onclick="this.closest('dialog').close()">Close</button>
                     </header>
                     <div class="clipping-content-dialog__body">{{.Content.Template}}</div>
