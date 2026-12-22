@@ -91,8 +91,12 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	bg := context.WithoutCancel(ctx)
 
 	step("sweep")
-	for _, err := range a.SweepTmp().Errors {
+	swept := a.SweepTmp()
+	for _, err := range swept.Errors {
 		a.Logger.Warn("A work folder under tmp/ could not be swept", "error", err.Error())
+	}
+	if swept.Killed > 0 {
+		a.Logger.Warn("Programs a stopped process left running were stopped", "count", swept.Killed)
 	}
 
 	step("recover")

@@ -379,6 +379,15 @@ var generators = []generator{
 			"routes/web.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"guzzlehttp/guzzle", "guzzlehttp/psr7", "laravel/framework"},
 	},
+	// The goldens of internal/clippings.
+	{
+		file:   "screenshot_overlay.json",
+		script: "screenshot_overlay.php",
+		// The service holds the CSS, the script and the settings; the
+		// package puts them into the browser's command.
+		sources:  globs("app/Services/ScreenshotService.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"spatie/browsershot"},
+	},
 }
 
 // The helpers the sanitize scripts require.

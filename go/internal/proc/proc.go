@@ -91,32 +91,80 @@ type Exec struct {
 
 // Run runs c and waits for it. See Runner for what is an error.
 func (e *Exec) Run(ctx context.Context, c Cmd) (Result, error) {
+	if err := e.check(c); err != nil {
+		return Result{}, err
+	}
+	release, err := e.acquire(ctx, c)
+	if err != nil {
+		return Result{}, err
+	}
+	defer release()
+
+	runCtx, cancel := context.WithTimeout(ctx, c.Timeout)
+	defer cancel()
+	stdout := &headBuffer{max: c.MaxStdout}
+	stderr := &tailBuffer{max: c.MaxStderr}
+	cmd := e.command(runCtx, c)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+
+	unlock := lockThread()
+	defer unlock()
+	if err := cmd.Start(); err != nil {
+		return Result{}, startError(ctx, runCtx, c, cmd.Path, err)
+	}
+	waitErr := cmd.Wait()
+
+	r, err := finished(ctx, runCtx, c, cmd, waitErr)
+	r.Stdout, r.Stderr, r.Truncated = stdout.bytes(), stderr.bytes(), stdout.dropped
+	if err != nil {
+		return r, err
+	}
+	if errors.Is(waitErr, exec.ErrWaitDelay) {
+		return r, fmt.Errorf("proc: %s ended but its output stayed open for %s: %w", c.Path, waitDelay, waitErr)
+	}
+	return r, nil
+}
+
+// check refuses a Cmd before anything is started.
+func (e *Exec) check(c Cmd) error {
 	if !filepath.IsAbs(c.Path) {
-		return Result{}, fmt.Errorf("proc: program path %q is not absolute", c.Path)
+		return fmt.Errorf("proc: program path %q is not absolute", c.Path)
 	}
 	if !filepath.IsAbs(c.Dir) {
-		return Result{}, fmt.Errorf("proc: work folder %q is not absolute", c.Dir)
+		return fmt.Errorf("proc: work folder %q is not absolute", c.Dir)
 	}
 	if c.Timeout <= 0 {
-		return Result{}, fmt.Errorf("proc: %s has no timeout", c.Path)
+		return fmt.Errorf("proc: %s has no timeout", c.Path)
 	}
 	if e.Prlimit != "" && !filepath.IsAbs(e.Prlimit) {
-		return Result{}, fmt.Errorf("proc: prlimit path %q is not absolute", e.Prlimit)
+		return fmt.Errorf("proc: prlimit path %q is not absolute", e.Prlimit)
 	}
-	if c.Heavy {
-		if e.Heavy == nil {
-			return Result{}, ErrNoHeavyGate
-		}
-		release, err := e.Heavy(ctx)
-		if err != nil {
-			return Result{}, fmt.Errorf("proc: waiting for the heavy gate for %s: %w", c.Path, err)
-		}
-		if release == nil {
-			return Result{}, fmt.Errorf("proc: the heavy gate for %s returned no release", c.Path)
-		}
-		defer release()
-	}
+	return nil
+}
 
+// acquire takes the heavy gate for a Heavy command, and does nothing for
+// another.
+func (e *Exec) acquire(ctx context.Context, c Cmd) (release func(), err error) {
+	if !c.Heavy {
+		return func() {}, nil
+	}
+	if e.Heavy == nil {
+		return nil, ErrNoHeavyGate
+	}
+	release, err = e.Heavy(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("proc: waiting for the heavy gate for %s: %w", c.Path, err)
+	}
+	if release == nil {
+		return nil, fmt.Errorf("proc: the heavy gate for %s returned no release", c.Path)
+	}
+	return release, nil
+}
+
+// command is c ready to start, without its output: in its own process group,
+// which ctx's end kills whole, with an environment built from scratch.
+func (e *Exec) command(ctx context.Context, c Cmd) *exec.Cmd {
 	path, args := c.Path, c.Args
 	if c.FSize > 0 && e.Prlimit != "" {
 		path = e.Prlimit
@@ -126,53 +174,47 @@ func (e *Exec) Run(ctx context.Context, c Cmd) (Result, error) {
 	if childPath == "" {
 		childPath = DefaultPath
 	}
-
-	runCtx, cancel := context.WithTimeout(ctx, c.Timeout)
-	defer cancel()
-	stdout := &headBuffer{max: c.MaxStdout}
-	stderr := &tailBuffer{max: c.MaxStderr}
-	cmd := exec.CommandContext(runCtx, path, args...)
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = c.Dir
 	cmd.Env = []string{"PATH=" + childPath, "HOME=" + c.Dir, "LANG=C.UTF-8", "TMPDIR=" + c.Dir}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
 	cmd.SysProcAttr = sysProcAttr()
-	cmd.Cancel = func() error {
-		// The negative pid is the group: the program and every child it
-		// forked, which a kill of the leader alone would leave running.
-		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return nil
-		}
-		return err
-	}
+	// The group is the program and every child it forked, which a kill of
+	// the leader alone would leave running.
+	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
 	cmd.WaitDelay = waitDelay
+	return cmd
+}
 
-	unlock := lockThread()
-	defer unlock()
-	if err := cmd.Start(); err != nil {
-		if ctxErr := ended(ctx, runCtx, c); ctxErr != nil {
-			return Result{}, ctxErr
-		}
-		return Result{}, fmt.Errorf("proc: starting %s: %w", path, err)
+// killGroup SIGKILLs the process group pid leads. A group that is gone is
+// not an error.
+func killGroup(pid int) error {
+	err := syscall.Kill(-pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return nil
 	}
-	waitErr := cmd.Wait()
+	return err
+}
 
+func startError(ctx, runCtx context.Context, c Cmd, path string, err error) error {
+	if ctxErr := ended(ctx, runCtx, c); ctxErr != nil {
+		return ctxErr
+	}
+	return fmt.Errorf("proc: starting %s: %w", path, err)
+}
+
+// finished reads how a waited-for command ended. The error is for a run its
+// context stopped.
+func finished(ctx, runCtx context.Context, c Cmd, cmd *exec.Cmd, waitErr error) (Result, error) {
 	state := cmd.ProcessState
 	if state == nil {
 		return Result{}, fmt.Errorf("proc: waiting for %s: %w", c.Path, waitErr)
 	}
-	r := Result{ExitCode: state.ExitCode(), Stdout: stdout.bytes(), Stderr: stderr.bytes(), Truncated: stdout.dropped}
+	r := Result{ExitCode: state.ExitCode()}
 	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
 		r.Signal = status.Signal()
 	}
 	if !state.Success() {
-		if ctxErr := ended(ctx, runCtx, c); ctxErr != nil {
-			return r, ctxErr
-		}
-	}
-	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		return r, fmt.Errorf("proc: %s ended but its output stayed open for %s: %w", c.Path, waitDelay, waitErr)
+		return r, ended(ctx, runCtx, c)
 	}
 	return r, nil
 }

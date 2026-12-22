@@ -21,12 +21,14 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
 	"github.com/diegovogel/klog/internal/jobs"
 	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/netguard"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/sqlite"
@@ -78,6 +80,12 @@ type Options struct {
 	// dialer that refuses non-public addresses.
 	Resolver netguard.Resolver
 	Dial     netguard.DialFunc
+	// Browser takes the screenshots of web clippings (testkit's fake).
+	// Nil: the Chromium KLOG_CHROMIUM_PATH names or one that is found.
+	Browser clippings.Browser
+	// SearchPath is the PATH the browser is looked up in, the server
+	// process's. "" is proc.DefaultPath.
+	SearchPath string
 }
 
 // App holds the shared parts.
@@ -114,6 +122,9 @@ type App struct {
 	Uploads *media.Uploads
 	// Net sends requests to addresses users supply.
 	Net *netguard.Client
+	// Browser takes screenshots, one at a time across the data folder's
+	// processes (data/heavy.lock).
+	Browser clippings.Browser
 	// JobHandlers are the worker's handlers by job kind (architecture
 	// 8.1). A job of a kind with none fails at once.
 	JobHandlers map[string]jobs.Handler
@@ -186,8 +197,12 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 		return nil, fmt.Errorf("creating the data folder's tmp/: %w", err)
 	}
 	if o.Tmp {
-		if a.Tmp, a.tmpLock, err = takeTmp(root, os.Getpid(), a.Rand); err != nil {
+		left := a.leftovers()
+		if a.Tmp, a.tmpLock, err = takeTmp(root, os.Getpid(), a.Rand, left); err != nil {
 			return nil, fmt.Errorf("taking the data folder's work folder: %w", err)
+		}
+		for _, err := range left.errs {
+			a.Logger.Warn("A program left in the work folder could not be stopped", "error", err.Error())
 		}
 	}
 	// A fresh data folder has no media/, and OpenRoot needs it.
@@ -198,6 +213,13 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 		return nil, fmt.Errorf("opening the data folder's media/: %w", err)
 	}
 	a.Removals = media.NewRemovals(root, a.Logger)
+	a.Browser = o.Browser
+	if a.Browser == nil {
+		a.Browser = &clippings.Chrome{
+			Configured: cfg.Media.ChromiumPath, SearchPath: o.SearchPath, NoSandbox: cfg.Media.ChromiumNoSandbox,
+			Exec: &proc.Exec{Heavy: a.heavyGate},
+		}
+	}
 
 	drv := sqlite.Default
 	if o.Driver != nil {

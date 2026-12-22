@@ -492,12 +492,12 @@ tests/Feature/RedirectBackTest.php	redirect back	it goes to the root without a s
 tests/Feature/RedirectBackTest.php	redirect back	it sends a failed form back to a same origin Referer only	go	internal/web.TestRedirectBack_RedirectBack_SendsAFailedFormBackToASameOriginRefererOnly	
 tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it shows the fixed text_reports the failure and hides its message	pending		9
 tests/Feature/ResendInviteFailureTest.php	resending an invite when the mail fails	it still shows the refusal	pending		9
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it reports a refused page or frame as a document_and anything else not	pending		8
-tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it stops when asked	pending		8
-tests/Feature/ScreenshotServiceTest.php		it sends every browser request through the proxy_loopback included	pending		8
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it refuses every non public host_by tunnel or plain request_and reports it	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_RefusesEveryNonPublicHostByTunnelOrPlainRequestAndReportsIt	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it passes requests to an address the list allows_by tunnel or plain request	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_PassesRequestsToAnAddressTheListAllowsByTunnelOrPlainRequest	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a host resolves to_not only the first	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_TriesEveryAddressAHostResolvesToNotOnlyTheFirst	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it reports a refused page or frame as a document_and anything else not	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_ReportsARefusedPageOrFrameAsADocumentAndAnythingElseNot	
+tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it stops when asked	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_StopsWhenAsked	
+tests/Feature/ScreenshotServiceTest.php		it sends every browser request through the proxy_loopback included	go	internal/clippings.TestScreenshotService_SendsEveryBrowserRequestThroughTheProxyLoopbackIncluded	
 tests/Feature/ScreenshotServiceTest.php		it percent encodes what the browser library would refuse	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	pending		8

@@ -251,6 +251,12 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   tests run jobs with testkit's `DrainJobs`; parity cases wait with `WaitForMedia`. Real-tool tests need `ffmpeg`,
   `ffprobe` and, for HEIC, libheif's tools (the parity picture cases also a PHP Imagick that decodes HEIC): they skip
   locally without them and fail in CI.
+- The screenshot tests against a real browser run Playwright's headless shell or a Chromium on the machine
+  (`CHROMIUM_TEST_PATH` picks one), never the user's Google Chrome, and skip without one; CI fails without the
+  runner's Google Chrome.
+- A browser Klog starts reaches the network only through the capture proxy (`internal/clippings/proxy.go`), and is
+  started with `proc.StartPiped`. What a killed server leaves running is found by its work folder (`proc.KillUsing`,
+  Linux only) when the folder is swept.
 
 ## Data Model
 
