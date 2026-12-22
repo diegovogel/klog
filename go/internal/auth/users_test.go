@@ -453,3 +453,39 @@ func TestResetPassword_RevokesEveryDevice(t *testing.T) {
 		t.Fatalf("unknown user: %v", err)
 	}
 }
+
+// A reset ends a pending invite (User::changePassword). An accepted one, and
+// another user's, stay.
+func TestResetPassword_EndsOnlyThePendingInvite(t *testing.T) {
+	e := coreSetup(t)
+	ctx := context.Background()
+	invited := func(email, token string, accepted bool) store.User {
+		u := coreUser(t, e, email, store.RoleMember)
+		coreWrite(t, e, func(tx *store.Tx) error {
+			now := e.clock.Now()
+			inv, err := store.InsertInvite(tx.Context(), tx, u.ID, token, now.Add(time.Hour), now)
+			if err != nil || !accepted {
+				return err
+			}
+			_, err = store.ClaimInvite(tx.Context(), tx, inv.ID, now)
+			return err
+		})
+		return u
+	}
+	pending := invited("pending@example.com", "a", false)
+	accepted := invited("accepted@example.com", "b", true)
+	other := invited("other@example.com", "c", false)
+	for _, u := range []store.User{pending, accepted} {
+		if err := e.svc.ResetPassword(ctx, u.ID, "new-secret-1234"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		u    store.User
+		want bool
+	}{{pending, false}, {accepted, true}, {other, true}} {
+		if _, ok, err := store.InviteByUser(ctx, e.db.Read(), c.u.ID); err != nil || ok != c.want {
+			t.Errorf("%s: invite present %v (%v), want %v", c.u.Email, ok, err, c.want)
+		}
+	}
+}

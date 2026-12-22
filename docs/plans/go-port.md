@@ -323,8 +323,8 @@ green.
 | 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Done: media parity tests pass on both targets (`GO_PHASE` 6) and the real-file conversion tests pass in CI. Open: the same tests on the server with real originals (owner action O1) |
 | 7 | Search: indexer, service, filters, reindex | Done: search parity tests pass on both targets (`GO_PHASE` 7) |
 | 8 | Web clippings: URL check and host validation, content fetch, screenshots | Done: clipping parity tests pass on both targets (`GO_PHASE` 8). Open: the browser on the server with real pages |
-| 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, user management | Diego has reviewed the screenshots settings section |
-| 10 | Operations: error mail and maintainer resolution, scheduler, demo mode, demo reset, `klog seed` | |
+| 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, maintainer resolution, user management | Diego has reviewed the screenshots settings section |
+| 10 | Operations: error mail, scheduler, demo mode, demo reset, `klog seed` | |
 | 11 | Hardening: coverage, fuzzing, mutation testing, importer tests complete, page comparison, browser tests, security review, Codex review | All gates green, allowlists reviewed |
 | 12 | Rehearsal and cutover | See below |
 
@@ -531,7 +531,7 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
   [PR 53](https://github.com/diegovogel/klog/pull/53).
 - Old input that is an array where a page prints a text field (`email[]=a` on the login form, `name[]=a` on the
   invite form) made the next page a 500: fixed for login in phase 3, for the invite page in phase 4 (register
-  D45) and for the memory form in phase 5 (D59); the settings forms follow in phase 9.
+  D45), for the memory form in phase 5 (D59) and for the settings forms before phase 9.
 - The media bugs found by the spike, plus media served as `public`, unbounded chunk bytes, an upload attachable to
   several memories, a signed chunk index, and a newline in an original filename: fixed before phase 6 on the
   branch `fix/media-before-go-port` (register D2, D6, D9, D29, D74 and D76).
@@ -539,4 +539,10 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
   pages, a URL check that could be led to an internal address, URLs with non-ASCII characters never captured, a
   failed screenshot write that still made its row, and `--force` deleting a screenshot before its replacement
   existed: fixed before phase 8 on the branch `fix/clipping-limits` (register D4, D39, D41, D84 to D87 and D89).
+- The settings and account bugs: authenticator setup that did not ask for the password, database errors shown as
+  role refusals, array passwords that were a 500, recovery codes never shown when two-factor was turned on, a
+  password reset that left the invite pending, invite resends checked outside their transaction, a session id kept
+  across a password change, error mail to a user no longer eligible, and a challenge page that failed with the mail
+  server: fixed before phase 9 on the branch `fix/settings-before-go-port` (register D5, D44, D45, D48, D97 to D101
+  and D103).
 - Still to fix before their phase: the rows of the architecture's defects register marked "Fix in PHP".

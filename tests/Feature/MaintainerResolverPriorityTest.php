@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AppSetting;
+use App\Models\User;
 use App\Services\MaintainerResolverService;
 
 it('does not let auto-discovered fallback override a configured env value', function () {
@@ -16,6 +17,7 @@ it('does not let auto-discovered fallback override a configured env value', func
 
 it('uses auto-discovered fallback when neither admin-configured nor env value exists', function () {
     config()->set('klog.maintainer_email', null);
+    User::factory()->create(['email' => 'discovered@example.com']);
 
     $service = app(MaintainerResolverService::class);
     $service->saveDiscoveredEmail('discovered@example.com');

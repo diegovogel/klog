@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\LastAdminException;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -46,12 +47,12 @@ class ChangeUserRoleCommand extends Command
 
                 if ($locked->isAdmin() && $locked->isActive() && $newRole !== UserRole::ADMIN
                     && $this->activeAdminCountForUpdate() <= 1) {
-                    throw new \RuntimeException('At least one admin must remain.');
+                    throw new LastAdminException('At least one admin must remain.');
                 }
 
                 $locked->forceFill(['role' => $newRole])->save();
             });
-        } catch (\RuntimeException $e) {
+        } catch (LastAdminException $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;

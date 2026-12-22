@@ -28,12 +28,14 @@ class TwoFactorChallengeController extends Controller
             return redirect('/');
         }
 
-        if ($user->usesTwoFactorMethod(TwoFactorMethod::EMAIL)) {
-            $this->sendEmailCode($user);
-        }
+        // A mail failure must not take the page with it: the recovery code
+        // form on it is the way in while mail is down.
+        $sendFailed = $user->usesTwoFactorMethod(TwoFactorMethod::EMAIL)
+            && ! $this->sendEmailCode($user);
 
         return view('auth.two-factor-challenge', [
             'method' => $user->two_factor_method,
+            'sendFailed' => $sendFailed,
             'rememberDays' => $this->twoFactorConfig->rememberDays(),
         ]);
     }
@@ -80,18 +82,28 @@ class TwoFactorChallengeController extends Controller
     {
         $user = $request->user();
 
-        if ($user->hasTwoFactorEnabled() && $user->usesTwoFactorMethod(TwoFactorMethod::EMAIL)) {
-            $this->sendEmailCode($user);
+        if ($user->hasTwoFactorEnabled()
+            && $user->usesTwoFactorMethod(TwoFactorMethod::EMAIL)
+            && ! $this->sendEmailCode($user)) {
+            return back()->withErrors(['code' => 'The code could not be sent. Use a recovery code, or try again later.']);
         }
 
         return back()->with('status', 'A new code has been sent to your email.');
     }
 
-    private function sendEmailCode($user): void
+    private function sendEmailCode($user): bool
     {
         $code = $this->twoFactorService->issueEmailCode($user);
         $ttl = config('klog.two_factor.email_code_ttl', 10);
 
-        Mail::to($user)->send(new TwoFactorCodeMail($code, $ttl));
+        try {
+            Mail::to($user)->send(new TwoFactorCodeMail($code, $ttl));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+
+        return true;
     }
 }

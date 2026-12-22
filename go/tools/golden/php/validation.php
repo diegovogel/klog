@@ -21,14 +21,12 @@
 // The database holds two users (ids 1 and 2; the first signed in, with the
 // password "correct-horse"), children 1, 2 and the soft-deleted 3, and tags
 // 1 and the soft-deleted 2. The clock is 2026-01-15 12:00:00 UTC.
-//
-// Left out: submissions PHP answers with a TypeError (a 500) rather than a
-// validation error: current_password with an array value (Hash::check).
 
 declare(strict_types=1);
 
 require_once __DIR__.'/lib.php';
 
+use App\Enums\TwoFactorMethod;
 use App\Http\Requests\Auth\AcceptInviteRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\TwoFactorChallengeRequest;
@@ -44,7 +42,6 @@ use App\Http\Requests\Settings\UpdateTwoFactorExpirationRequest;
 use App\Http\Requests\Settings\UpdateUserRoleRequest;
 use App\Http\Requests\StoreChunkRequest;
 use App\Http\Requests\StoreMemoryRequest;
-use App\Enums\TwoFactorMethod;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
@@ -447,6 +444,8 @@ return golden_script(function (): array {
         'long email' => [['name' => 'A', 'email' => $long(250).'@e.co']],
         'same email wrong password' => [['name' => 'A', 'email' => 'alice@example.com', 'current_password' => 'nope']],
         'array name' => [['name' => ['A'], 'email' => ['alice@example.com']]],
+        'array current password' => [['name' => 'Alice', 'email' => 'new@example.com', 'current_password' => ['x']]],
+        'array current password, same email' => [['name' => 'Alice', 'email' => 'alice@example.com', 'current_password' => ['x']]],
     ]);
 
     $form('settings.password.update', UpdatePasswordRequest::class, $formRequest(UpdatePasswordRequest::class), [
@@ -455,32 +454,36 @@ return golden_script(function (): array {
         'wrong current' => [['current_password' => 'nope', 'password' => 'short', 'password_confirmation' => 'short']],
         'mismatch' => [['current_password' => 'correct-horse', 'password' => 'new-password', 'password_confirmation' => 'new-passwore']],
         'array new' => [['current_password' => 'correct-horse', 'password' => ['x'], 'password_confirmation' => ['x']]],
+        'array current' => [['current_password' => ['x'], 'password' => 'new-password', 'password_confirmation' => 'new-password']],
     ]);
 
     $form('settings.log-out-other-devices', LogOutOtherDevicesRequest::class, $formRequest(LogOutOtherDevicesRequest::class), [
         'empty' => [[]],
         'wrong' => [['password' => 'nope']],
         'right' => [['password' => 'correct-horse']],
+        'array' => [['password' => ['x']]],
     ]);
 
     $methods = TwoFactorMethod::values();
     $form('two-factor.enable', 'App\Http\Controllers\TwoFactorSettingsController@enable', $inline([
         'method' => ['required', Rule::in($methods)],
-        'password' => ['required', 'current_password'],
+        'password' => ['bail', 'required', 'string', 'current_password'],
     ]), [
         'empty' => [[]],
         'ok' => [['method' => 'email', 'password' => 'correct-horse']],
         'bad' => [['method' => 'sms', 'password' => 'nope']],
         'array method' => [['method' => ['email'], 'password' => 'correct-horse']],
         'upper' => [['method' => 'EMAIL', 'password' => 'correct-horse']],
+        'array password' => [['method' => 'email', 'password' => ['x']]],
     ]);
     foreach (['disable' => 'two-factor.disable', 'regenerateRecoveryCodes' => 'two-factor.recovery-codes'] as $action => $route) {
         $form($route, "App\\Http\\Controllers\\TwoFactorSettingsController@{$action}", $inline([
-            'password' => ['required', 'current_password'],
+            'password' => ['bail', 'required', 'string', 'current_password'],
         ]), [
             'empty' => [[]],
             'wrong' => [['password' => 'nope']],
             'right' => [['password' => 'correct-horse']],
+            'array' => [['password' => ['x']]],
         ]);
     }
     $form('two-factor.authenticator.confirm', 'App\Http\Controllers\TwoFactorSettingsController@confirmAuthenticator', $inline([

@@ -28,7 +28,7 @@
       "app/Models/Tag.php": "07619270779f29c66eb6d0d815633264116bd3d839f74f3e540b28f8355d03db",
       "app/Models/TwoFactorRememberedDevice.php": "fe1a0db69b4648c130241889cfe12559dbe4f5147a2836ef283621f131544204",
       "app/Models/UploadSession.php": "2583f68413252e3d51cbf4472dc5f30ca27913e3cc321168dd41dcf00814b0f7",
-      "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
+      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
       "app/Models/UserInvite.php": "47846476cae0e780fa0356db37c251f3a591f9dd98112645f8bde9a838cb419a",
       "app/Models/WebClipping.php": "8d9c9a2f7054fd92758c14cd8bd2a6e9e6d8d8ec762d906bb2387d047070d242",
       "app/Observers/MemoryObserver.php": "577d648f8901f3d7aa91be135c7b84ef99a0245426130c36e2862e116d3636fb",

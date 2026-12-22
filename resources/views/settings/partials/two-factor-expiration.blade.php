@@ -12,7 +12,7 @@
                    class="form-input form-input--narrow"
                    min="{{ \App\Services\TwoFactorConfigService::MIN_DAYS }}"
                    max="{{ \App\Services\TwoFactorConfigService::MAX_DAYS }}"
-                   value="{{ old('remember_days', $rememberDays) }}" required>
+                   value="{{ is_array(old('remember_days')) ? '' : old('remember_days', $rememberDays) }}" required>
             @error('remember_days')
             <p class="form-error">{{ $message }}</p>
             @enderror

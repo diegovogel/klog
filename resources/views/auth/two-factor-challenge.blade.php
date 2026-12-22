@@ -6,7 +6,9 @@
             <div class="login-card__header">
                 <h1 class="login-card__logo">{{ config('app.name', 'Klog') }}</h1>
                 <p class="login-card__tagline" id="instructions">
-                    @if($method === \App\Enums\TwoFactorMethod::EMAIL)
+                    @if($sendFailed)
+                        The code could not be sent. Use a recovery code, or try Resend code.
+                    @elseif($method === \App\Enums\TwoFactorMethod::EMAIL)
                         A verification code has been sent to your email.
                     @else
                         Enter the code from your authenticator app.
@@ -94,7 +96,9 @@
                 codeInput.placeholder = '';
                 codeInput.inputMode = 'numeric';
                 codeInput.autocomplete = 'one-time-code';
-                instructions.textContent = @if($method === \App\Enums\TwoFactorMethod::EMAIL)
+                instructions.textContent = @if($sendFailed)
+                    'The code could not be sent. Use a recovery code, or try Resend code.';
+                @elseif($method === \App\Enums\TwoFactorMethod::EMAIL)
                     'A verification code has been sent to your email.';
                 @else
                     'Enter the code from your authenticator app.';

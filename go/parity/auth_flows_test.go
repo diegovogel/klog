@@ -272,6 +272,30 @@ func TestAuth_ResendCode(t *testing.T) {
 	waitMail(t, app, 7)
 }
 
+// A code that cannot be mailed does not take the challenge page with it: the
+// page and the resend say so, and a recovery code still signs the user in.
+func TestAuth_ChallengeWithMailDown(t *testing.T) {
+	harness.GoFrom(t, 4)
+	t.Parallel()
+	// Both apps log each failed send.
+	app := harness.New(t, harness.Options{ErrorsExpected: true})
+	app.CreateUser(harness.User{Email: "bea@example.test", Password: "correct-horse", TwoFactor: "email",
+		RecoveryCodes: []string{"ABCDE-12345"}})
+	c := app.NewClient(t)
+	wantRedirect(t, c.Login("bea@example.test", "correct-horse"), "/")
+	app.Mail.Refuse()
+
+	page := c.Get(challengePath)
+	wantStatus(t, page, 200)
+	wantText(t, page, "The code could not be sent. Use a recovery code, or try Resend code.")
+	token := page.Token(t)
+	wantRedirect(t, send(t, app, c, call{method: http.MethodPost, path: "/two-factor/resend", form: url.Values{"_token": {token}},
+		header: map[string]string{"Referer": app.BaseURL + challengePath}}), challengePath)
+	wantText(t, c.Get(challengePath), "The code could not be sent. Use a recovery code, or try again later.")
+	wantRedirect(t, c.Post(challengePath, url.Values{"_token": {token}, "code": {"abcde-12345"}, "recovery": {"1"}}), "/")
+	wantRedirect(t, c.Get(challengePath), "/") // passed
+}
+
 // DemoLoginController: without the active demo account the login page has
 // no demo panel and a demo login is a 503 (its message in JSON only); with
 // it, the panel shows the account and a demo login signs in without a

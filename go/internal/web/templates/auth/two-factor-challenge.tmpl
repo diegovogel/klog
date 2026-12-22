@@ -5,7 +5,9 @@
             <div class="login-card__header">
                 <h1 class="login-card__logo">{{.AppName}}</h1>
                 <p class="login-card__tagline" id="instructions">
-                    {{if .Email}}
+                    {{if .SendFailed}}
+                        The code could not be sent. Use a recovery code, or try Resend code.
+                    {{else if .Email}}
                         A verification code has been sent to your email.
                     {{else}}
                         Enter the code from your authenticator app.
@@ -94,7 +96,9 @@
                 codeInput.inputMode = 'numeric';
                 codeInput.autocomplete = 'one-time-code';
                 {{- /* The sentence is literal script text in each branch, never a value printed into the script. */}}
-                instructions.textContent = {{if .Email}}
+                instructions.textContent = {{if .SendFailed}}
+                    'The code could not be sent. Use a recovery code, or try Resend code.';
+                {{else if .Email}}
                     'A verification code has been sent to your email.';
                 {{else}}
                     'Enter the code from your authenticator app.';

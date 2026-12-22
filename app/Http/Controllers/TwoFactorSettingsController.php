@@ -12,6 +12,10 @@ use Illuminate\View\View;
 
 class TwoFactorSettingsController extends Controller
 {
+    private const SETUP_AUTHORIZED_KEY = 'two_factor_setup_authorized_at';
+
+    private const SETUP_AUTHORIZED_SECONDS = 600;
+
     public function __construct(
         private TwoFactorService $twoFactorService,
         private AuthenticatorService $authenticatorService,
@@ -21,7 +25,7 @@ class TwoFactorSettingsController extends Controller
     {
         $request->validate([
             'method' => ['required', Rule::in(TwoFactorMethod::values())],
-            'password' => ['required', 'current_password'],
+            'password' => ['bail', 'required', 'string', 'current_password'],
         ]);
 
         $method = TwoFactorMethod::from($request->input('method'));
@@ -31,10 +35,16 @@ class TwoFactorSettingsController extends Controller
                 return back()->withErrors(['method' => 'Authenticator app is not available.']);
             }
 
+            // The password was just checked: setup and confirm accept that
+            // for ten minutes, with a secret nobody has seen yet.
+            $request->session()->forget('two_factor_setup_secret');
+            $request->session()->put(self::SETUP_AUTHORIZED_KEY, now()->getTimestamp());
+
             return redirect()->route('two-factor.authenticator.setup');
         }
 
         $recoveryCodes = $this->twoFactorService->enable($request->user(), $method);
+        $this->passChallenge($request);
 
         return redirect()->route('settings')
             ->with('recovery_codes', $recoveryCodes)
@@ -44,7 +54,7 @@ class TwoFactorSettingsController extends Controller
     public function disable(Request $request): RedirectResponse
     {
         $request->validate([
-            'password' => ['required', 'current_password'],
+            'password' => ['bail', 'required', 'string', 'current_password'],
         ]);
 
         $this->twoFactorService->disable($request->user());
@@ -57,7 +67,7 @@ class TwoFactorSettingsController extends Controller
     public function regenerateRecoveryCodes(Request $request): RedirectResponse
     {
         $request->validate([
-            'password' => ['required', 'current_password'],
+            'password' => ['bail', 'required', 'string', 'current_password'],
         ]);
 
         $codes = TwoFactorService::generateRecoveryCodes();
@@ -71,10 +81,14 @@ class TwoFactorSettingsController extends Controller
             ->with('success', 'Recovery codes have been regenerated.');
     }
 
-    public function showAuthenticatorSetup(Request $request): View
+    public function showAuthenticatorSetup(Request $request): View|RedirectResponse
     {
         if (! $this->authenticatorService->isAvailable()) {
             abort(404);
+        }
+
+        if (! $this->setupAuthorized($request)) {
+            return $this->askForPasswordAgain();
         }
 
         $secret = $request->session()->get('two_factor_setup_secret')
@@ -97,6 +111,10 @@ class TwoFactorSettingsController extends Controller
             'code' => ['required', 'string', 'size:6'],
         ]);
 
+        if (! $this->setupAuthorized($request)) {
+            return $this->askForPasswordAgain();
+        }
+
         $secret = $request->session()->get('two_factor_setup_secret');
 
         if (! $secret || ! $this->authenticatorService->verify($secret, $request->input('code'))) {
@@ -109,10 +127,36 @@ class TwoFactorSettingsController extends Controller
 
         $recoveryCodes = $this->twoFactorService->enable($user, TwoFactorMethod::AUTHENTICATOR);
 
-        $request->session()->forget('two_factor_setup_secret');
+        $request->session()->forget(['two_factor_setup_secret', self::SETUP_AUTHORIZED_KEY]);
+        $this->passChallenge($request);
 
         return redirect()->route('settings')
             ->with('recovery_codes', $recoveryCodes)
             ->with('success', 'Authenticator app has been configured.');
+    }
+
+    /**
+     * Whoever just turned 2FA on has proved the password, so this session does
+     * not meet the challenge on its next request, which would drop the flashed
+     * recovery codes. The id changes, so a copy of the old cookie does not
+     * pass with it.
+     */
+    private function passChallenge(Request $request): void
+    {
+        $request->session()->migrate(true);
+        $request->session()->put('two_factor_confirmed', true);
+    }
+
+    private function setupAuthorized(Request $request): bool
+    {
+        $at = $request->session()->get(self::SETUP_AUTHORIZED_KEY);
+
+        return is_int($at) && now()->getTimestamp() - $at <= self::SETUP_AUTHORIZED_SECONDS;
+    }
+
+    private function askForPasswordAgain(): RedirectResponse
+    {
+        return redirect()->route('settings')
+            ->with('error', 'Enter your password again to set up an authenticator app.');
     }
 }
