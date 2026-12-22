@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class MediaStorageService
 {
@@ -48,7 +49,15 @@ class MediaStorageService
         $directory = sprintf('uploads/%s/%s', $now->format('Y'), $now->format('m'));
         $path = $directory.'/'.$filename;
 
-        Storage::disk(self::DISK)->put($path, file_get_contents($tempFilePath));
+        // The local disk doesn't throw: an unchecked failure (a full disk)
+        // would leave a media row whose file is missing or cut short.
+        if (! Storage::disk(self::DISK)->put($path, file_get_contents($tempFilePath))) {
+            Storage::disk(self::DISK)->delete($path);
+
+            throw new RuntimeException("Could not write the screenshot to {$path}");
+        }
+        // As in storeFile(): a caller's rollback leaves no file without a row.
+        DB::afterRollBack(fn () => Storage::disk(self::DISK)->delete($path));
 
         return $clipping->screenshot()->create([
             'filename' => $uuid,

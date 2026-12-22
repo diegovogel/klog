@@ -226,7 +226,7 @@ var confined = map[string][]string{
 var confinedCalls = map[string][]string{
 	"time.Now":                  {"app"},
 	"time.Since":                {"app"},
-	"time.Until":                {"app"},
+	"time.Until":                {"app", "netguard"}, // netguard shares a dial's real deadline between addresses
 	"os.Getenv":                 {"cmd/klog", "cli"},
 	"os.Environ":                {"cmd/klog", "cli"},
 	"os.LookupEnv":              {"cmd/klog", "cli"},

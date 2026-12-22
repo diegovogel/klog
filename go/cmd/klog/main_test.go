@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"os"
 	"os/exec"
+	"os/signal"
 	"regexp"
 	"strings"
 	"syscall"
@@ -26,8 +27,11 @@ func TestHelperMain(t *testing.T) {
 }
 
 func TestMain_ExitsOnSignal(t *testing.T) {
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
 		t.Run(sig.String(), func(t *testing.T) {
+			if signal.Ignored(sig) {
+				t.Skip("this process ignores it, and so would klog")
+			}
 			cmd := exec.Command(os.Args[0], "-test.run=^TestHelperMain$")
 			cmd.Env = []string{
 				"PATH=" + os.Getenv("PATH"),

@@ -17,9 +17,7 @@ import (
 
 // runMemories is `klog memories delete [--before=DATE] [--force] [-n]`
 // (architecture 12), in place of memory:delete (DeleteMemoriesCommand.php).
-// Like the user commands it opens the database without the data folder's
-// lock and without migrating, as artisan does, so it runs beside a live
-// server.
+// Like the user commands it runs beside a live server (withApp).
 func runMemories(ctx context.Context, env *environment, args []string) error {
 	if len(args) == 0 || args[0] != "delete" {
 		return errUsage
@@ -28,19 +26,15 @@ func runMemories(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := env.config()
-	if err != nil {
+	return env.withApp(ctx, func(a *app.App) error {
+		err := memoriesDelete(ctx, a, env.io, opts)
+		// A removal a media backup deferred waits for it here, as long as
+		// the command runs.
+		if drainErr := a.Removals.Drain(ctx); err == nil {
+			err = drainErr
+		}
 		return err
-	}
-	a, err := app.New(ctx, cfg, app.Options{LogOut: env.io.Err})
-	if err != nil {
-		return err
-	}
-	err = memoriesDelete(ctx, a, env.io, opts)
-	if closeErr := a.Close(context.Background()); err == nil {
-		err = closeErr
-	}
-	return err
+	})
 }
 
 // deleteOptions are memory:delete's options: --before, --force, and
@@ -118,7 +112,7 @@ func memoriesDelete(ctx context.Context, a *app.App, stdio IO, o deleteOptions) 
 	if err != nil {
 		return err
 	}
-	d := memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock.Now, Rand: a.Rand, Logger: a.Logger}
+	d := memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock.Now, Rand: a.Rand, Logger: a.Logger, Removals: a.Removals}
 	deleted := 0
 	for _, m := range found {
 		if o.force {

@@ -176,6 +176,23 @@ var generators = []generator{
 			"symfony/http-kernel"},
 	},
 	{
+		file:   "media_headers.json",
+		script: "media_headers.php",
+		// The controller, its route and the middleware decide the response;
+		// the enum decides the Content-Type; the model, the factories and
+		// the migrations write the rows, config/filesystems.php puts the
+		// local disk where the files go, and config/app.php gives the 404
+		// page its lang. Symfony's BinaryFileResponse sends the file,
+		// Laravel the rest.
+		sources: globs("app/Http/Controllers/MediaController.php", "routes/web.php", "bootstrap/app.php",
+			"app/Http/Middleware/*.php", "app/Providers/AppServiceProvider.php", "app/Models/Media.php",
+			"app/Models/Memory.php", "app/Models/User.php", "app/Enums/MimeType.php", "app/Enums/MediaType.php",
+			"config/app.php", "config/filesystems.php", "config/session.php", "database/migrations/*.php",
+			"database/factories/MediaFactory.php", "database/factories/MemoryFactory.php",
+			"database/factories/UserFactory.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "symfony/http-foundation"},
+	},
+	{
 		file:     "expects_json.json",
 		script:   "expects_json.php",
 		sources:  globs("go/tools/golden/php/lib.php"),
@@ -264,11 +281,35 @@ var generators = []generator{
 		packages: []string{"laravel/framework"},
 	},
 	{
+		file:   "search_page.json",
+		script: "search_page.php",
+		// The search route through the app's middleware: the request, the
+		// controller, the service and the scopes decide the results, and
+		// the page, its layout, components and paginator view the HTML.
+		sources: globs("app/Http/Controllers/SearchController.php", "app/Http/Requests/SearchRequest.php",
+			"app/Services/SearchService.php", "app/Services/SearchIndexer.php", "app/Observers/MemoryObserver.php",
+			"app/Models/*.php", "app/Enums/MemoryType.php", "app/Providers/AppServiceProvider.php",
+			"routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php", "resources/views/search/index.blade.php",
+			"resources/views/components/*.blade.php", "resources/views/components/layouts/*.blade.php",
+			"app/View/Components/*.php", "resources/views/vendor/pagination/tailwind.blade.php",
+			"database/migrations/*.php", "database/factories/*.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon"},
+	},
+	{
 		file:     "ascii_en.json",
 		script:   "ascii_en.php",
 		sources:  globs("go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "voku/portable-ascii"},
 		generate: "./internal/memories", // ascii_en.go
+	},
+	{
+		file:   "search_match.json",
+		script: "search_match.php",
+		// buildMatchQuery alone; PCRE, mbstring and the collection are
+		// PHP's and the framework's.
+		sources:  globs("app/Services/SearchService.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+		generate: "./internal/memories", // match_tables.go
 	},
 	{
 		file:     "slugs.json",
@@ -316,6 +357,43 @@ var generators = []generator{
 		sources: globs("app/Services/HtmlSanitizer.php", "app/Services/WebClippingContentService.php",
 			"tests/Feature/StoredContentCheckTest.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework"},
+	},
+	// The goldens of internal/netguard.
+	{
+		file:   "hostvalidator_ips.json",
+		script: "hostvalidator_ips.php",
+		// The validator and its subnet list decide; Symfony's IpUtils
+		// holds most of the list and does the matching.
+		sources:  globs("app/Services/HostValidator.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"symfony/http-foundation"},
+	},
+	{
+		file:   "url_check.json",
+		script: "url_check.php",
+		// The controller and its request decide the answer, the client and
+		// the validator what may be sent; Guzzle's redirect middleware and
+		// PSR-7 read the URLs, and Laravel's HTTP client runs the requests.
+		sources: globs("app/Http/Controllers/UrlCheckController.php", "app/Http/Requests/CheckUrlRequest.php",
+			"app/Services/PublicHttpClient.php", "app/Services/HostValidator.php",
+			"app/Services/NonPublicUrlException.php", "app/Services/ResponseTooLargeException.php",
+			"routes/web.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"guzzlehttp/guzzle", "guzzlehttp/psr7", "laravel/framework"},
+	},
+	// The goldens of internal/clippings.
+	{
+		file:   "php_url.json",
+		script: "php_url.php",
+		// The service prepares the URL; the package refuses it or keeps it.
+		sources:  globs("app/Services/ScreenshotService.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"spatie/browsershot"},
+	},
+	{
+		file:   "screenshot_overlay.json",
+		script: "screenshot_overlay.php",
+		// The service holds the CSS, the script and the settings; the
+		// package puts them into the browser's command.
+		sources:  globs("app/Services/ScreenshotService.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"spatie/browsershot"},
 	},
 }
 

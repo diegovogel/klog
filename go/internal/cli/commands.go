@@ -6,10 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/app"
@@ -22,14 +22,17 @@ import (
 	"github.com/diegovogel/klog/internal/web/templates"
 )
 
-// runServe takes the data folder's lock, opens and migrates the database,
-// then serves the web app. The lock comes first, so a second server on the
-// same folder (an overlapping restart) refuses before it migrates or sweeps
-// anything, and it is released last (app.Close). It binds first and only
-// then prints the address, so a caller that asked for port 0 learns the
-// port this process holds (the harness's readiness protocol), and it logs
-// nothing at start but the request records, since the harness fails on any
-// other output.
+// runServe takes the data folder's lock, takes its own work folder
+// tmp/<pid>/, opens and migrates the database, binds the listener, and
+// hands the web app to app.Serve, which sweeps, settles the jobs a dead
+// server left, starts the worker and then HTTP, and owns the shutdown
+// order (architecture 8.3). The lock comes first, so a second server on
+// the same folder (an overlapping restart) refuses before it migrates or
+// sweeps anything, and it is released last. The address is printed once
+// HTTP accepts, so a caller that asked for port 0 learns the port this
+// process holds (the harness's readiness protocol), and serve logs nothing
+// at start but the media conversion report (app.StartMedia) and then the
+// request records, since the harness fails on any other output.
 func runServe(ctx context.Context, env *environment, args []string) error {
 	if _, err := parseFlags(flag.NewFlagSet("serve", flag.ContinueOnError), args, 0); err != nil {
 		return err
@@ -38,14 +41,16 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{Migrate: true, Lock: true, LogOut: env.io.Err})
+	a, err := app.New(ctx, cfg, app.Options{
+		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
+	})
 	if err != nil {
 		return err
 	}
 	for _, w := range cfg.Warnings {
 		a.Logger.Warn(w)
 	}
-	srv, err := startServer(a)
+	srv, err := newWebServer(a)
 	if err != nil {
 		_ = a.Close(context.Background())
 		return err
@@ -55,43 +60,53 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 		_ = a.Close(context.Background())
 		return err
 	}
-	base, cancelBase := context.WithCancel(context.Background())
-	defer cancelBase()
-	hs := srv.HTTPServer(cfg.Listen)
-	hs.BaseContext = func(net.Listener) context.Context { return base }
-	fmt.Fprintf(env.io.Out, "listening on http://%s\n", ln.Addr())
-
-	done := make(chan error, 1)
-	go func() { done <- hs.Serve(ln) }()
-	running := false
-	select {
-	case err = <-done:
-	case <-ctx.Done():
-		running = shutdown(hs, srv, cancelBase)
-		if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
-			err = serveErr
-		}
+	// After the listener, so a taken port fails before the programs run;
+	// before Serve, whose recovery runs the job's failure hook.
+	if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
+		_ = ln.Close()
+		_ = a.Close(context.Background())
+		return err
 	}
-	var closeErr error
-	if running {
-		a.Logger.Warn("requests were still running at shutdown; the WAL is left for the next open")
-		closeErr = a.CloseRunning()
-	} else {
-		closeErr = a.Close(context.Background())
+	// Before Serve too, whose recovery settles a check left running.
+	if err := a.StartScreenshots(ctx); err != nil {
+		_ = ln.Close()
+		_ = a.Close(context.Background())
+		return err
 	}
-	if err == nil {
-		err = closeErr
+	if beforeServe != nil {
+		beforeServe(a)
 	}
-	return err
+	return a.Serve(ctx, app.ServeOptions{
+		Listener: ln,
+		Handler:  srv,
+		Ready:    func() { fmt.Fprintf(env.io.Out, "listening on http://%s\n", ln.Addr()) },
+		Grace:    shutdownGrace,
+		Cut:      shutdownCut,
+	})
 }
 
-// startServer clears the spool a previous run left and builds the web
-// server from the app. The caller holds the data folder's lock, so the
-// spool is no other server's.
-func startServer(a *app.App) (*web.Server, error) {
-	if err := a.SweepSpool(); err != nil {
-		return nil, err
+// envValue is the value of name in a process environment, "" when unset.
+func envValue(env []string, name string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], name+"="); ok {
+			return v
+		}
 	}
+	return ""
+}
+
+// beforeServe, when set, gets the app just before Serve (tests: job
+// handlers, queued jobs).
+var beforeServe func(*app.App)
+
+// Shutdown deadlines (architecture 8.3); tests shorten them.
+var (
+	shutdownGrace = app.DefaultGrace
+	shutdownCut   = app.DefaultCut
+)
+
+// newWebServer builds the web server from the app.
+func newWebServer(a *app.App) (*web.Server, error) {
 	return web.New(web.Deps{
 		Config:    a.Config,
 		DB:        a.Store,
@@ -99,6 +114,13 @@ func startServer(a *app.App) (*web.Server, error) {
 		Rand:      a.Rand,
 		Logger:    a.Logger,
 		Data:      a.Data,
+		SpoolDir:  a.SpoolDir(),
+		Media:     a.Media,
+		Removals:  a.Removals,
+		Uploads:   a.Uploads,
+		JobsWake:  a.WakeJobs,
+		Net:       a.Net,
+		Shots:     a.Screenshots(),
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,
@@ -122,29 +144,6 @@ func binaryModTime(fallback time.Time) time.Time {
 		return fallback
 	}
 	return info.ModTime().UTC()
-}
-
-// Shutdown deadlines (architecture 8.3).
-var (
-	shutdownGrace = 20 * time.Second
-	shutdownCut   = 5 * time.Second
-)
-
-// shutdown stops the HTTP server in the order of architecture 8.3 step 2:
-// no new connections, then up to shutdownGrace for running requests; past
-// that the connections are closed, the requests' context cancelled, and
-// the in-flight group waited on for shutdownCut more. It reports whether
-// requests were still running at the end.
-func shutdown(hs *http.Server, srv *web.Server, cancelBase context.CancelFunc) bool {
-	grace, cancel := context.WithTimeout(context.Background(), shutdownGrace)
-	defer cancel()
-	if hs.Shutdown(grace) != nil {
-		_ = hs.Close()
-		cancelBase()
-	}
-	cut, cancelCut := context.WithTimeout(context.Background(), shutdownCut)
-	defer cancelCut()
-	return srv.Shutdown(cut) != nil
 }
 
 // maintenanceMarker is the file web checks on every request (8.4).
@@ -244,24 +243,6 @@ func runConfig(_ context.Context, env *environment, args []string) error {
 		fmt.Fprintf(env.io.Out, "warning: %s\n", w)
 	}
 	fmt.Fprintf(env.io.Out, "nginx client_max_body_size %d;\n", cfg.NginxBodySize())
-	return nil
-}
-
-// runBackup is `klog backup DEST` (architecture 4.6). --media waits for
-// phase 6, where the file removals and their lock exist.
-func runBackup(ctx context.Context, env *environment, args []string) error {
-	rest, err := parseFlags(flag.NewFlagSet("backup", flag.ContinueOnError), args, 1)
-	if err != nil {
-		return err
-	}
-	cfg, err := env.config()
-	if err != nil {
-		return err
-	}
-	if err := store.Backup(ctx, sqlite.Default, cfg.DatabasePath(), rest[0]); err != nil {
-		return err
-	}
-	fmt.Fprintf(env.io.Out, "Backed up %s to %s\n", cfg.DatabasePath(), rest[0])
 	return nil
 }
 

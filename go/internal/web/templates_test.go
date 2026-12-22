@@ -42,6 +42,7 @@ func pageModels(s *web.Server) map[string][2]any {
 	out["auth/accept-invite"] = [2]any{web.AcceptInvitePage{}, web.AcceptInvitePage{Page: page, Token: "tok", Email: "a@example.test", Name: "Ana"}}
 	out["memory-feed"] = [2]any{web.FeedPage{}, feedModel(page, "Title", "<strong>kept</strong>", "https://example.test/a")}
 	out["memories/create"] = [2]any{web.CreatePage{}, createModel(page, "Value")}
+	out["search"] = [2]any{web.SearchPage{}, searchModel(page, "Value")}
 	for _, code := range []string{"401", "402", "403", "404", "419", "429", "500", "503", "minimal"} {
 		out["errors/"+code] = [2]any{web.ErrorPage{}, web.ErrorPage{Code: 500, Title: "Title", Message: "message"}}
 	}
@@ -100,7 +101,7 @@ func feedModel(page web.Page, text, content, url string) web.FeedPage {
 		ID: 7, Title: text, Types: text, HasContent: true, Content: stored,
 		Clippings: []web.ClippingView{{
 			Link: sanitize.Link(url, text), ScreenshotURL: "/media/" + text,
-			HasContent: true, Content: clipped, DialogTitle: text,
+			HasContent: true, Content: clipped, DialogTitle: sanitize.Escape(text),
 		}},
 		Audio: media[:1], Images: media, Videos: media,
 		DateISO: text, DateHuman: text, ShowAuthor: true, Author: text, Children: []string{text, text},
@@ -116,6 +117,18 @@ func feedModel(page web.Page, text, content, url string) web.FeedPage {
 		HasMore: true, NextURL: "/?page=3",
 	}
 	return web.FeedPage{Page: page, Cards: []web.CardView{card}, Pagination: pagination}
+}
+
+// searchModel is a search page with every filter in use and one card.
+func searchModel(page web.Page, text string) web.SearchPage {
+	feed := feedModel(page, text, text, text)
+	return web.SearchPage{
+		Page: page, Query: text, Active: true, From: text, To: text, ShowAuthors: true, Total: 1,
+		Types:    []web.SearchCheck{{Value: text, Checked: true}},
+		Children: []web.ChildOption{{ID: 1, Name: text, Checked: true}},
+		Authors:  []web.SearchAuthor{{ID: 1, Name: text, Selected: true}},
+		Cards:    feed.Cards, Pagination: feed.Pagination,
+	}
 }
 
 // createModel is a create page that sets every field to text.
@@ -167,6 +180,7 @@ func TestTemplates_EscapeEveryField(t *testing.T) {
 	renders["memory-feed"] = feed
 	renders["components/memory-card"] = feed.Cards[0]
 	renders["vendor/pagination/tailwind"] = feed.Pagination
+	renders["search"] = searchModel(page, hostile)
 	create := createModel(page, hostile)
 	for _, name := range []string{"memories/create", "components/rich-editor", "components/media-upload", "components/media-capture",
 		"components/web-clippings", "components/child-selector", "components/tag-input"} {
@@ -286,7 +300,7 @@ func TestViewModels_NoRawHTMLFields(t *testing.T) {
 		}
 	}
 	for _, v := range []any{web.Page{}, web.LoginPage{}, web.ChallengePage{}, web.AcceptInvitePage{}, web.OfflinePage{}, web.ErrorPage{}, web.HealthPage{},
-		web.FeedPage{}, web.CardView{}, web.ClippingView{}, web.MediaView{}, web.PaginationView{}, web.CreatePage{}} {
+		web.FeedPage{}, web.CardView{}, web.ClippingView{}, web.MediaView{}, web.PaginationView{}, web.CreatePage{}, web.SearchPage{}} {
 		ty := reflect.TypeOf(v)
 		walk(ty.Name(), ty)
 	}

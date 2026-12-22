@@ -318,8 +318,10 @@ func lit(v any) (string, error) {
 	case nil:
 		return "NULL", nil
 	case string:
-		if strings.ContainsRune(x, 0) {
-			return "", fmt.Errorf("a NUL byte cannot pass through the sqlite3 tool")
+		// The sqlite3 tool stops at a NUL and drops a CR before a newline, so
+		// such a string goes in as hex.
+		if strings.ContainsAny(x, "\x00\r") {
+			return fmt.Sprintf("CAST(X'%X' AS TEXT)", x), nil
 		}
 		return "'" + strings.ReplaceAll(x, "'", "''") + "'", nil
 	case int:
@@ -359,4 +361,49 @@ func bcryptHash(password string, cost int) (string, error) {
 	}
 	hashCache.Store(key, string(out))
 	return string(out), nil
+}
+
+// CreateMedia inserts a media row of a memory or a clipping, mediable_type
+// naming Laravel's model class.
+func (w *phpWriter) CreateMedia(m Media) (int64, error) {
+	return w.insertMedia(m, `App\Models\Memory`, `App\Models\WebClipping`)
+}
+
+// insertMedia inserts a media row of a memory or a clipping, with the
+// mediable_type of the one m names.
+func (w *phpWriter) insertMedia(m Media, memoryType, clippingType string) (int64, error) {
+	if (m.MemoryID == 0) == (m.ClippingID == 0) || m.Filename == "" || m.MimeType == "" || m.Type == "" || m.Path == "" {
+		return 0, fmt.Errorf("CreateMedia: MemoryID or ClippingID, Filename, MimeType, Type and Path are required")
+	}
+	if m.Status == "" {
+		m.Status = "complete"
+	}
+	if m.Size == 0 {
+		m.Size = int64(len(m.File))
+	}
+	mediableType, mediableID := memoryType, m.MemoryID
+	if m.ClippingID != 0 {
+		mediableType, mediableID = clippingType, m.ClippingID
+	}
+	now := time.Now()
+	row := map[string]any{
+		"mediable_type": mediableType, "mediable_id": mediableID, "filename": m.Filename,
+		"original_filename": m.OriginalFilename, "mime_type": m.MimeType, "size": m.Size, "path": m.Path, "type": m.Type,
+		"order": m.Order, "processing_status": m.Status, "created_at": now, "updated_at": now,
+	}
+	if m.Metadata != "" {
+		row["metadata"] = m.Metadata
+	}
+	if m.Trashed {
+		row["deleted_at"] = now
+	}
+	stmt, err := insertSQL("media", row)
+	if err != nil {
+		return 0, err
+	}
+	out, err := w.run(stmt + " SELECT last_insert_rowid();")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(out, 10, 64)
 }

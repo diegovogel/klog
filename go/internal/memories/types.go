@@ -6,6 +6,10 @@ import (
 	"github.com/diegovogel/klog/internal/store"
 )
 
+// TypeValues are MemoryType::values(), in the enum's order, which is also
+// the order of the search page's type checkboxes.
+var TypeValues = []string{"photo", "video", "audio", "webclip", "text"}
+
 // Types is Memory::types: "text" when the content is PHP-truthy (not NULL,
 // "" or "0"), then "webclip" when the memory has a live clipping, then
 // "photo", "video" and "audio" for each media type in the order the media

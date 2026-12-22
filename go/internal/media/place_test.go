@@ -23,7 +23,7 @@ func dataRoot(t *testing.T) (*os.Root, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	if err := root.MkdirAll("tmp/http/req", 0o700); err != nil {
+	if err := root.MkdirAll("tmp/1/http/req", 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return root, dir
@@ -34,12 +34,12 @@ func dataRoot(t *testing.T) (*os.Root, string) {
 // and the spooled name gone.
 func TestPlace_MovesIntoUploads(t *testing.T) {
 	root, dir := dataRoot(t)
-	if err := root.WriteFile("tmp/http/req/0.part", []byte("photo bytes"), 0o644); err != nil {
+	if err := root.WriteFile("tmp/1/http/req/0.part", []byte("photo bytes"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// 22:00 on 31 January in New York is 1 February in UTC.
 	ny := time.FixedZone("EST", -5*3600)
-	path, err := Place(root, "tmp/http/req/0.part", time.Date(2026, 1, 31, 22, 0, 0, 0, ny), testUUID, "jpg")
+	path, err := Place(root, "tmp/1/http/req/0.part", time.Date(2026, 1, 31, 22, 0, 0, 0, ny), testUUID, "jpg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestPlace_MovesIntoUploads(t *testing.T) {
 	if err != nil || string(got) != "photo bytes" {
 		t.Fatalf("placed file: %q, %v", got, err)
 	}
-	if _, err := root.Lstat("tmp/http/req/0.part"); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := root.Lstat("tmp/1/http/req/0.part"); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the spooled file is still there: %v", err)
 	}
 	for _, d := range []string{"media", "media/uploads", "media/uploads/2026", "media/uploads/2026/02"} {
@@ -64,16 +64,16 @@ func TestPlace_MovesIntoUploads(t *testing.T) {
 
 	// A second file the same month goes beside it; the same name is refused,
 	// never overwritten.
-	if err := root.WriteFile("tmp/http/req/1.part", []byte("other"), 0o600); err != nil {
+	if err := root.WriteFile("tmp/1/http/req/1.part", []byte("other"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Place(root, "tmp/http/req/1.part", time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC), testUUID, "jpg"); err == nil {
+	if _, err := Place(root, "tmp/1/http/req/1.part", time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC), testUUID, "jpg"); err == nil {
 		t.Fatal("placing over an existing file: want an error")
 	}
 	if got, _ := root.ReadFile("media/" + path); string(got) != "photo bytes" {
 		t.Fatalf("the existing file changed: %q", got)
 	}
-	if _, err := root.Lstat("tmp/http/req/1.part"); err != nil {
+	if _, err := root.Lstat("tmp/1/http/req/1.part"); err != nil {
 		t.Fatalf("a refused spool must stay where it is: %v", err)
 	}
 }
@@ -87,16 +87,16 @@ func TestPlace_RefusesEscapes(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("outside"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := root.WriteFile("tmp/http/req/real.part", []byte("x"), 0o600); err != nil {
+	if err := root.WriteFile("tmp/1/http/req/real.part", []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := root.WriteFile("klog.sqlite", []byte("db"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("real.part", filepath.Join(dir, "tmp/http/req/link.part")); err != nil {
+	if err := os.Symlink("real.part", filepath.Join(dir, "tmp/1/http/req/link.part")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, filepath.Join(dir, "tmp/http/req/out.part")); err != nil {
+	if err := os.Symlink(outside, filepath.Join(dir, "tmp/1/http/req/out.part")); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(filepath.Dir(outside), filepath.Join(dir, "tmp/escape")); err != nil {
@@ -109,19 +109,19 @@ func TestPlace_RefusesEscapes(t *testing.T) {
 		{"absolute", outside, testUUID, "jpg"},
 		{"backslash", `tmp\http\req\real.part`, testUUID, "jpg"},
 		{"empty", "", testUUID, "jpg"},
-		{"symlink inside", "tmp/http/req/link.part", testUUID, "jpg"},
-		{"symlink outside", "tmp/http/req/out.part", testUUID, "jpg"},
+		{"symlink inside", "tmp/1/http/req/link.part", testUUID, "jpg"},
+		{"symlink outside", "tmp/1/http/req/out.part", testUUID, "jpg"},
 		{"through a symlinked folder", "tmp/escape/secret", testUUID, "jpg"},
-		{"a folder", "tmp/http/req", testUUID, "jpg"},
+		{"a folder", "tmp/1/http/req", testUUID, "jpg"},
 		{"outside tmp", "klog.sqlite", testUUID, "jpg"},
-		{"missing", "tmp/http/req/none.part", testUUID, "jpg"},
-		{"uppercase uuid", "tmp/http/req/real.part", strings.ToUpper(testUUID), "jpg"},
-		{"uuid with a slash", "tmp/http/req/real.part", "../../../../../../../../../../tmp/x", "jpg"},
-		{"short uuid", "tmp/http/req/real.part", testUUID[:35], "jpg"},
-		{"empty extension", "tmp/http/req/real.part", testUUID, ""},
-		{"extension with a slash", "tmp/http/req/real.part", testUUID, "x/../../y"},
-		{"extension with a dot", "tmp/http/req/real.part", testUUID, "php.jpg"},
-		{"extension with a nul", "tmp/http/req/real.part", testUUID, "jpg\x00"},
+		{"missing", "tmp/1/http/req/none.part", testUUID, "jpg"},
+		{"uppercase uuid", "tmp/1/http/req/real.part", strings.ToUpper(testUUID), "jpg"},
+		{"uuid with a slash", "tmp/1/http/req/real.part", "../../../../../../../../../../tmp/x", "jpg"},
+		{"short uuid", "tmp/1/http/req/real.part", testUUID[:35], "jpg"},
+		{"empty extension", "tmp/1/http/req/real.part", testUUID, ""},
+		{"extension with a slash", "tmp/1/http/req/real.part", testUUID, "x/../../y"},
+		{"extension with a dot", "tmp/1/http/req/real.part", testUUID, "php.jpg"},
+		{"extension with a nul", "tmp/1/http/req/real.part", testUUID, "jpg\x00"},
 	} {
 		if path, err := Place(root, c.spooled, now, c.id, c.ext); err == nil {
 			t.Errorf("%s: Place gave %q, want an error", c.name, path)
@@ -130,7 +130,7 @@ func TestPlace_RefusesEscapes(t *testing.T) {
 	if b, err := os.ReadFile(outside); err != nil || string(b) != "outside" {
 		t.Fatalf("the file outside the data folder: %q, %v", b, err)
 	}
-	if b, err := root.ReadFile("tmp/http/req/real.part"); err != nil || string(b) != "x" {
+	if b, err := root.ReadFile("tmp/1/http/req/real.part"); err != nil || string(b) != "x" {
 		t.Fatalf("the real spool: %q, %v", b, err)
 	}
 	if b, err := root.ReadFile("klog.sqlite"); err != nil || string(b) != "db" {
@@ -152,10 +152,10 @@ func TestSyncFolders_OncePerFolder(t *testing.T) {
 		synced = append(synced, dir)
 		return nil
 	}
-	t.Cleanup(func() { syncFolder = syncDir })
+	t.Cleanup(func() { syncFolder = syncPath })
 	var paths []string
 	for i, id := range []string{testUUID, "11111111-2222-4333-8444-555555555555", "66666666-7777-4888-9999-aaaaaaaaaaaa"} {
-		name := fmt.Sprintf("tmp/http/req/%d.part", i)
+		name := fmt.Sprintf("tmp/1/http/req/%d.part", i)
 		if err := root.WriteFile(name, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -174,38 +174,5 @@ func TestSyncFolders_OncePerFolder(t *testing.T) {
 	syncFolder = func(*os.Root, string) error { return errors.New("sync failed") }
 	if err := SyncFolders(root, paths); err == nil {
 		t.Error("a failed sync was not returned")
-	}
-}
-
-// TestRemove: the file goes, a missing one is not an error, and a path out
-// of the media folder is refused.
-func TestRemove(t *testing.T) {
-	root, dir := dataRoot(t)
-	if err := root.WriteFile("tmp/http/req/0.part", []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	path, err := Place(root, "tmp/http/req/0.part", time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC), testUUID, "png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := Remove(root, path); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := root.Lstat("media/" + path); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("still there: %v", err)
-	}
-	if err := Remove(root, path); err != nil {
-		t.Fatalf("removing a missing file: %v", err)
-	}
-	if err := root.WriteFile("tmp/keep", []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range []string{"../tmp/keep", filepath.Join(dir, "tmp", "keep"), "", `..\tmp\keep`} {
-		if err := Remove(root, p); err == nil {
-			t.Errorf("Remove(%q): want an error", p)
-		}
-	}
-	if _, err := root.Lstat("tmp/keep"); err != nil {
-		t.Fatalf("a refused Remove deleted a file: %v", err)
 	}
 }

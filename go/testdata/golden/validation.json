@@ -2,7 +2,7 @@
   "meta": {
     "generator": "go run ./tools/golden",
     "script": "go/tools/golden/php/validation.php",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {
@@ -70,7 +70,7 @@
       "database/migrations/2026_12_16_110115_add_session_epoch_to_users_table.php": "c7a9c8c17a0ac8de9e5fd2963373ffa75b58566cda29082bbcf7c8773cb9ea64",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "go/tools/golden/php/validation.php": "7be1526570b1f27cb8e18bc4135bce17ff3f7b97d0ee22ac64bd7c7ca76c2882"
+      "go/tools/golden/php/validation.php": "d6a131135d9a367277de46c08a84b8b58e615fc50ccee33b7ebc5c7506eb78de"
     }
   },
   "data": {
@@ -1082,7 +1082,29 @@
           {"name":"bad user","raw":[["user_id","abc"]],"json":false,"method":"GET","input":[["user_id","abc"]],"errors":[["user_id",["The user id field must be an integer."]]]},
           {"name":"missing user","raw":[["user_id","99"]],"json":false,"method":"GET","input":[["user_id","99"]],"errors":[["user_id",["The selected user id is invalid."]]]},
           {"name":"negative user","raw":[["user_id","-1"]],"json":false,"method":"GET","input":[["user_id","-1"]],"errors":[["user_id",["The selected user id is invalid."]]]},
-          {"name":"all types","raw":[["types",[["0","photo"],["1","video"],["2","audio"],["3","webclip"],["4","text"]]]],"json":false,"method":"GET","input":[["types",[["0","photo"],["1","video"],["2","audio"],["3","webclip"],["4","text"]]]],"errors":[]}
+          {"name":"all types","raw":[["types",[["0","photo"],["1","video"],["2","audio"],["3","webclip"],["4","text"]]]],"json":false,"method":"GET","input":[["types",[["0","photo"],["1","video"],["2","audio"],["3","webclip"],["4","text"]]]],"errors":[]},
+          {"name":"types empty string","raw":[["types",""]],"json":false,"method":"GET","input":[["types",null]],"errors":[]},
+          {"name":"children empty string","raw":[["children",""]],"json":false,"method":"GET","input":[["children",null]],"errors":[]},
+          {"name":"compact date","raw":[["from","20260105"],["to","1/5/2026"]],"json":false,"method":"GET","input":[["from","20260105"],["to","1/5/2026"]],"errors":[]},
+          {"name":"offset date","raw":[["from","2026-01-05T23:00:00+05:00"],["to","2026-01-05 24:00"]],"json":false,"method":"GET","input":[["from","2026-01-05T23:00:00+05:00"],["to","2026-01-05 24:00"]],"errors":[]},
+          {"name":"word from","raw":[["from","tomorrow"],["to","2026-01-01"]],"json":false,"method":"GET","input":[["from","tomorrow"],["to","2026-01-01"]],"errors":[["from",["The from field must be a valid date."]],["to",["The to field must be a date after or equal to from."]]]},
+          {"name":"impossible from","raw":[["from","2026-02-30"],["to","2026-01-01"]],"json":false,"method":"GET","input":[["from","2026-02-30"],["to","2026-01-01"]],"errors":[["from",["The from field must be a valid date."]],["to",["The to field must be a date after or equal to from."]]]},
+          {"name":"signed dates","raw":[["from","+2026-01-05"],["to","+2026/01/05"]],"json":false,"method":"GET","input":[["from","+2026-01-05"],["to","+2026/01/05"]],"errors":[["to",["The to field must be a valid date.","The to field must be a date after or equal to from."]]]},
+          {"name":"fraction","raw":[["from","2026-01-05T12:00:00.5"],["to","20260105t12:00:00.5"]],"json":false,"method":"GET","input":[["from","2026-01-05T12:00:00.5"],["to","20260105t12:00:00.5"]],"errors":[]},
+          {"name":"fraction, short date","raw":[["from","2026-1-05T12:00:00.5"],["to","2026-01-5T12:00:00.5"]],"json":false,"method":"GET","input":[["from","2026-1-05T12:00:00.5"],["to","2026-01-5T12:00:00.5"]],"errors":[["from",["The from field must be a valid date."]],["to",["The to field must be a valid date."]]]},
+          {"name":"fraction, compact date","raw":[["from","20260105T12:00:00.5"],["to","20260105T12:0:00.5"]],"json":false,"method":"GET","input":[["from","20260105T12:00:00.5"],["to","20260105T12:0:00.5"]],"errors":[["from",["The from field must be a valid date."]]]},
+          {"name":"fraction, short time","raw":[["from","2026-01-05T12:0:00.5"],["to","2026-01-05T12:00:0.5"]],"json":false,"method":"GET","input":[["from","2026-01-05T12:0:00.5"],["to","2026-01-05T12:00:0.5"]],"errors":[["from",["The from field must be a valid date."]],["to",["The to field must be a valid date."]]]},
+          {"name":"fraction, slashed date","raw":[["from","2026/1/5T12:0:0.5"],["to","2026-1-5t12:0:0.5"]],"json":false,"method":"GET","input":[["from","2026/1/5T12:0:0.5"],["to","2026-1-5t12:0:0.5"]],"errors":[]}
+        ]
+      },
+      "search json": {
+        "source": "App\\Http\\Requests\\SearchRequest",
+        "bag": "default",
+        "cases": [
+          {"name":"number to before from","raw":[["from","2026-01-01"],["to",{"number":"20260105"}]],"json":true,"method":"GET","input":[["from","2026-01-01"],["to",{"number":"20260105"}]],"errors":[["to",["The to field must be a date after or equal to from."]]]},
+          {"name":"number from","raw":[["from",{"number":"20260105"}],["to","2026-01-01"]],"json":true,"method":"GET","input":[["from",{"number":"20260105"}],["to","2026-01-01"]],"errors":[]},
+          {"name":"both numbers","raw":[["from",{"number":"20260105"}],["to",{"number":"20260104"}]],"json":true,"method":"GET","input":[["from",{"number":"20260105"}],["to",{"number":"20260104"}]],"errors":[["to",["The to field must be a date after or equal to from."]]]},
+          {"name":"nulls","raw":[["types",null],["children",null],["from",null],["to",null],["user_id",null]],"json":true,"method":"GET","input":[["types",null],["children",null],["from",null],["to",null],["user_id",null]],"errors":[]}
         ]
       },
       "memories.store": {

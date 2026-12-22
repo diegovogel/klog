@@ -25,6 +25,9 @@ import (
 type consoleFormatter struct {
 	env   []string
 	stack []consoleStyle
+	// warned is set by the first $this->warn, which registers a "warning"
+	// style for the rest of the command.
+	warned bool
 }
 
 // consoleStyle is one style. Its key is what Symfony compares when a close
@@ -128,6 +131,29 @@ func (f *consoleFormatter) pop(style consoleStyle) error {
 	return printed("Incorrectly nested style tag found.")
 }
 
+// consoleLiteral makes text that may quote a remote server print as it is:
+// no style tag in it can end the command, and no control character reaches
+// the terminal.
+func consoleLiteral(s string) string {
+	var b strings.Builder
+	var last rune
+	for _, r := range s {
+		switch {
+		case r < 0x20 || (r >= 0x7F && r < 0xA0):
+			r = ' '
+		case (r == '<' || r == '>') && last != '\\':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+		last = r
+	}
+	// A trailing backslash would escape the tag that follows; format turns
+	// a NUL back into one.
+	out := b.String()
+	kept := strings.TrimRight(out, `\`)
+	return kept + strings.Repeat("\x00", len(out)-len(kept))
+}
+
 // consoleUnescape is applyCurrentStyle's str_replace(['\<', '\>'], ['<', '>']).
 func consoleUnescape(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, `\<`, "<"), `\>`, ">")
@@ -195,7 +221,11 @@ func consoleTags(s string) []consoleTag {
 // "key=value" pairs separated by ";" where every key is fg, bg, href or
 // options; anything else is no style (ok false), so the tag prints as text.
 func (f *consoleFormatter) styleFromString(s string) (consoleStyle, bool, error) {
-	if st, ok := consoleNamedStyles[sanitize.LowerASCII(s)]; ok {
+	name := sanitize.LowerASCII(s)
+	if name == "warning" && f.warned {
+		name = "comment" // the same yellow
+	}
+	if st, ok := consoleNamedStyles[name]; ok {
 		return st, true, nil
 	}
 	pairs := consolePairs(s)

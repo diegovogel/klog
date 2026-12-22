@@ -56,16 +56,16 @@ func currentPage(in validate.Input) int {
 	return int(n)
 }
 
-// pageURL is the paginator's url($page) as a path: PHP writes
+// feedURL is the feed paginator's url($page) as a path: PHP writes
 // http://host?page=N, which the parity client reads as the same path and
 // query.
-func pageURL(page int) string {
+func feedURL(page int) string {
 	return "/?page=" + strconv.Itoa(page)
 }
 
 // paginationView is LengthAwarePaginator over a page of count items, with
-// perPage items a page and total in all.
-func paginationView(page, perPage, total, count int) PaginationView {
+// perPage items a page and total in all, linking with url.
+func paginationView(page, perPage, total, count int, url func(int) string) PaginationView {
 	last := max((total+perPage-1)/perPage, 1)
 	v := PaginationView{Total: total, OnFirst: page <= 1, HasMore: page < last}
 	v.Show = page != 1 || v.HasMore
@@ -75,12 +75,12 @@ func paginationView(page, perPage, total, count int) PaginationView {
 		v.Last = v.First + count - 1
 	}
 	if !v.OnFirst {
-		v.PrevURL = pageURL(page - 1)
+		v.PrevURL = url(page - 1)
 	}
 	if v.HasMore {
-		v.NextURL = pageURL(page + 1)
+		v.NextURL = url(page + 1)
 	}
-	v.Elements = urlWindow(page, last)
+	v.Elements = urlWindow(page, last, url)
 	return v
 }
 
@@ -88,11 +88,11 @@ func paginationView(page, perPage, total, count int) PaginationView {
 // onEachSide 3: every page when there are fewer than 14, else the first
 // pages, a slider around the current page and the last pages, with "..."
 // between runs.
-func urlWindow(current, last int) []PageElement {
+func urlWindow(current, last int, url func(int) string) []PageElement {
 	links := func(from, to int) PageElement {
 		var e PageElement
 		for n := from; n <= to; n++ {
-			e.Pages = append(e.Pages, PageLink{N: n, URL: pageURL(n), Current: n == current})
+			e.Pages = append(e.Pages, PageLink{N: n, URL: url(n), Current: n == current})
 		}
 		return e
 	}

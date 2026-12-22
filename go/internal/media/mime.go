@@ -1,6 +1,7 @@
 package media
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -153,15 +154,66 @@ func Resolve(detected, claimed string) (MimeType, bool) {
 	return Lookup(detected)
 }
 
+// FromExtension is MimeType::fromExtension: the first case whose
+// extensions() list the extension, after leading dots are trimmed and ASCII
+// letters lowercased (PHP 8.2's strtolower). WebM audio lists none, so
+// "webm" is WebM video.
+func FromExtension(ext string) (MimeType, bool) {
+	ext = sanitize.LowerASCII(strings.TrimLeft(ext, "."))
+	for _, m := range types {
+		if slices.Contains(m.Extensions, ext) {
+			m.Extensions = slices.Clone(m.Extensions)
+			return m, true
+		}
+	}
+	return MimeType{}, false
+}
+
+// MediaTypeFromMime is MimeType::mediaTypeFromMime: the media type of the
+// case whose value is exactly mime (no normalizing), else the exception's
+// message as the error.
+func MediaTypeFromMime(mime string) (store.MediaType, error) {
+	m, ok := Lookup(mime)
+	if !ok {
+		return "", fmt.Errorf("Unexpected mime type: %s", mime)
+	}
+	return m.MediaType, nil
+}
+
 // NeedsOptimization is MediaOptimizationService::needsOptimization of a
-// media row with this mime_type: the Imagick and FFmpeg format lists, by
-// exact value.
+// media row with this mime_type: an image to convert or a video to
+// re-encode.
 func NeedsOptimization(mime string) bool {
+	return NeedsImageConversion(mime) || NeedsVideoOptimization(mime)
+}
+
+// NeedsImageConversion is needsImageConversion: the IMAGICK_FORMATS keys,
+// by exact value.
+func NeedsImageConversion(mime string) bool {
 	switch mime {
-	case "image/heic", "image/heif", "image/avif", "video/quicktime", "video/webm":
+	case "image/heic", "image/heif", "image/avif":
 		return true
 	}
 	return false
+}
+
+// NeedsVideoOptimization is needsVideoOptimization: the FFMPEG_FORMATS keys,
+// by exact value.
+func NeedsVideoOptimization(mime string) bool {
+	return VideoDemuxer(mime) != ""
+}
+
+// VideoDemuxer is FFMPEG_FORMATS: the FFmpeg demuxer a video of this type
+// is read with (pinned, so the file cannot choose one), "" for a type that
+// is not re-encoded.
+func VideoDemuxer(mime string) string {
+	switch mime {
+	case "video/quicktime":
+		return "mov"
+	case "video/webm":
+		return "matroska"
+	}
+	return ""
 }
 
 // extensions is the part of Symfony's MimeTypes map (symfony/mime) Klog can

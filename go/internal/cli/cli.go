@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/config"
 )
 
@@ -39,13 +40,17 @@ commands:
   serve                                  run the server
   version                                print versions
   config check                           print the effective configuration, secrets redacted
-  backup DEST                            write a consistent copy of the database to DEST
+  backup [--media] DEST                  write a consistent copy of the database (--media: and its files) to DEST
   maintenance on|off                     turn maintenance mode on or off
   import-laravel --from=DIR --to=DIR     import a stopped Laravel Klog into a new data folder
   user create                            create a user (asks for name, email, password and role)
   user reset-password                    set a user's password and sign out every device
   user change-role EMAIL admin|member    change a user's role
-  memories delete [--before=DATE] [--force] [-n]  delete memories (and their media and clippings)`
+  memories delete [--before=DATE] [--force] [-n]  delete memories (and their media and clippings)
+  search reindex                         rebuild the search index
+  clippings fetch-content [--limit=10]   fetch text for web clippings (0: no limit)
+  clippings screenshot [--limit=10] [--force]  screenshot web clippings (--force: replace screenshots)
+  screenshots check                      check that Chromium can take screenshots`
 
 // errUsage is a usage error: exit 2 with the usage text.
 var errUsage = errors.New("usage")
@@ -64,6 +69,9 @@ var commands = []command{
 	{"import-laravel", runImport},
 	{"user", runUser},
 	{"memories", runMemories},
+	{"search", runSearch},
+	{"clippings", runClippings},
+	{"screenshots", runScreenshots},
 }
 
 // environment is what every command gets: the streams, and the
@@ -79,6 +87,25 @@ func (e *environment) config() (*config.Config, error) {
 		return nil, fmt.Errorf("configuration:\n  %s", strings.ReplaceAll(err.Error(), "\n", "\n  "))
 	}
 	return cfg, nil
+}
+
+// withApp runs fn on an app opened as artisan opens it: without the data
+// folder's lock and without migrating, so a command runs beside a live
+// server. It closes without the checkpoint (app.CloseRunning).
+func (e *environment) withApp(ctx context.Context, fn func(a *app.App) error) error {
+	cfg, err := e.config()
+	if err != nil {
+		return err
+	}
+	a, err := app.New(ctx, cfg, app.Options{LogOut: e.io.Err})
+	if err != nil {
+		return err
+	}
+	err = fn(a)
+	if closeErr := a.CloseRunning(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 // Main runs one command and returns its exit code.

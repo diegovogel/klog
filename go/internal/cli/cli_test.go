@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,14 +16,20 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/app"
+	"github.com/diegovogel/klog/internal/jobs"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/testkit"
 )
 
 var listeningRE = regexp.MustCompile(`^listening on (http://127\.0\.0\.1:[1-9][0-9]*)$`)
@@ -178,6 +185,15 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "tmp", "http", "left-by-a-crash"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A work folder a killed process left: its owner.lock is not held.
+	orphan := filepath.Join(dir, "tmp", "999999")
+	if err := os.MkdirAll(filepath.Join(orphan, "convert"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(orphan, "owner.lock"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(dir, "tmp", strconv.Itoa(os.Getpid()))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	pr, pw := io.Pipe()
@@ -198,6 +214,12 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "tmp", "http")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the spool a previous run left is still there: %v", err)
+	}
+	if _, err := os.Stat(orphan); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the work folder a killed process left is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(own, "owner.lock")); err != nil {
+		t.Errorf("the server's own work folder: %v", err)
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for path, want := range map[string]int{"/": http.StatusFound, "/login": http.StatusOK, "/robots.txt": http.StatusOK, "/nope": http.StatusNotFound} {
@@ -221,10 +243,16 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("serve did not stop after its context was cancelled")
 	}
+	if _, err := os.Stat(own); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("serve left its work folder: %v", err)
+	}
 	for _, rec := range strings.Split(strings.TrimSpace(errOut.String()), "\n") {
-		if !strings.Contains(rec, `"msg":"request"`) {
-			t.Errorf("serve logged something other than a request record: %q", rec)
+		if !strings.Contains(rec, `"msg":"request"`) && !strings.Contains(rec, `"msg":"`+app.MediaReportMsg+`"`) {
+			t.Errorf("serve logged something other than a request record or the media report: %q", rec)
 		}
+	}
+	if !strings.Contains(errOut.String(), `"msg":"`+app.MediaReportMsg+`"`) {
+		t.Error("serve did not log the media conversion report")
 	}
 	if v, err := store.SchemaVersion(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default); err != nil || v != 1 {
 		t.Errorf("serve did not migrate: %d, %v", v, err)
@@ -236,14 +264,42 @@ func TestServe_ReportsBoundPortAndServesTheApp(t *testing.T) {
 	}
 }
 
-// TestServe_ShutdownWithLongRequest is the phase-3 part of 8.3's shutdown
-// test: a request whose body stalls keeps the server up for the grace
-// period, is then cut, and the app still closes cleanly. The media stream
-// and the job requeue join it in phases 5 and 8.
+// TestServe_ShutdownWithLongRequest is 8.3's shutdown test: a request
+// whose body stalls keeps the server up for the grace period, is then cut,
+// and the app still closes cleanly. A job blocked in a program run keeps
+// running through the grace period (the worker stops after HTTP, step 3),
+// is then killed and goes back to the queue with its attempt refunded.
+// The media stream joins it with media serving.
 func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	grace, cut := shutdownGrace, shutdownCut
 	shutdownGrace, shutdownCut = 500*time.Millisecond, 500*time.Millisecond
 	defer func() { shutdownGrace, shutdownCut = grace, cut }()
+
+	started := make(chan struct{})
+	runner := testkit.NewRunner(t, testkit.Step{Path: "/usr/bin/ffmpeg", Block: true, Started: started})
+	var stoppedAt atomic.Pointer[time.Time]
+	var jobID int64
+	beforeServe = func(a *app.App) {
+		a.JobHandlers["probe"] = jobs.Handler{
+			Run: func(ctx context.Context, _ jobs.Job) error {
+				_, err := runner.Run(ctx, proc.Cmd{Path: "/usr/bin/ffmpeg", Args: []string{"-i", "in.mov"}})
+				now := time.Now()
+				stoppedAt.Store(&now)
+				return err
+			},
+			Timeout: time.Hour,
+		}
+		err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+			if err := store.EnqueueJob(context.Background(), tx, "probe", "{}", 2, a.Clock.Now()); err != nil {
+				return err
+			}
+			return tx.QueryRowContext(context.Background(), `SELECT max(id) FROM jobs`).Scan(&jobID)
+		})
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	defer func() { beforeServe = nil }()
 
 	env, dir := testEnv(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -262,6 +318,11 @@ func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	m := listeningRE.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
 	if m == nil {
 		t.Fatalf("first line %q is not the readiness line", line)
+	}
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the job did not start")
 	}
 
 	conn, err := net.Dial("tcp", strings.TrimPrefix(m[1], "http://"))
@@ -289,6 +350,9 @@ func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	if took := time.Since(start); took < shutdownGrace {
 		t.Errorf("serve stopped after %v, before the %v grace", took, shutdownGrace)
 	}
+	if at := stoppedAt.Load(); at == nil || at.Sub(start) < shutdownGrace {
+		t.Errorf("the job was stopped at %v, before HTTP's %v grace ended", at, shutdownGrace)
+	}
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := io.ReadAll(conn); err != nil && !errors.Is(err, syscall.ECONNRESET) {
 		t.Errorf("the stalled request was not cut: %v", err)
@@ -298,6 +362,18 @@ func TestServe_ShutdownWithLongRequest(t *testing.T) {
 	}
 	if v, err := store.SchemaVersion(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default); err != nil || v != 1 {
 		t.Errorf("the database did not close cleanly: %d, %v", v, err)
+	}
+	db, err := store.Open(context.Background(), filepath.Join(dir, "klog.sqlite"), sqlite.Default, store.Options{Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	j, ok, err := store.JobByID(context.Background(), db.Read(), jobID)
+	if err != nil || !ok || j.State != store.JobQueued || j.Attempts != 0 || j.LastError.Valid {
+		t.Errorf("the stopped job: %+v, %v, %v", j, ok, err)
+	}
+	if calls := runner.Calls(); len(calls) != 1 {
+		t.Errorf("program runs %v", calls)
 	}
 }
 
@@ -428,11 +504,12 @@ func fileSum(t *testing.T, path string) string {
 // TestServe_SecondServeOnTheSameDataFolderIsRefused is an overlapping
 // restart: a second serve on the running server's data folder and address
 // must refuse on data/klog.lock before it sweeps the running server's
-// request spool or touches the database (architecture 8.1).
+// request spool (in its own tmp/<pid>/; the test runs both in one process)
+// or touches the database (architecture 8.1).
 func TestServe_SecondServeOnTheSameDataFolderIsRefused(t *testing.T) {
 	env, dir := testEnv(t)
 	addr, stop := startServe(t, env)
-	part := filepath.Join(dir, "tmp", "http", "in-flight", "part-1")
+	part := filepath.Join(dir, "tmp", strconv.Itoa(os.Getpid()), "http", "in-flight", "part-1")
 	if err := os.MkdirAll(filepath.Dir(part), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -489,5 +566,35 @@ func TestServe_ReleasesTheLockAtShutdown(t *testing.T) {
 	_, stop = startServe(t, env)
 	if code, stderr := stop(); code != 0 {
 		t.Errorf("second serve exited %d: %s", code, stderr)
+	}
+}
+
+// TestServe_FindsTheProgramsOnItsPATH: serve looks the conversion programs
+// up on the process's PATH (the last PATH entry wins, as the environment
+// does), so the report does not call ffmpeg missing when it is there.
+func TestServe_FindsTheProgramsOnItsPATH(t *testing.T) {
+	bin := t.TempDir()
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env, _ := testEnv(t, "PATH="+bin)
+	_, stop := startServe(t, env)
+	code, stderr := stop()
+	if code != 0 {
+		t.Fatalf("serve exited %d: %s", code, stderr)
+	}
+	var report string
+	for _, rec := range strings.Split(strings.TrimSpace(stderr), "\n") {
+		var r map[string]any
+		if json.Unmarshal([]byte(rec), &r) == nil && r["msg"] == app.MediaReportMsg {
+			report, _ = r["report"].(string)
+		}
+	}
+	_, missing, _ := strings.Cut(report, "missing: ")
+	missing, _, _ = strings.Cut(missing, ";")
+	if report == "" || !strings.Contains(missing, "heif-dec") || strings.Contains(missing, "ffmpeg") || strings.Contains(missing, "ffprobe") {
+		t.Errorf("report %q", report)
 	}
 }

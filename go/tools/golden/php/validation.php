@@ -337,7 +337,30 @@ return golden_script(function (): array {
         'missing user' => [['user_id' => '99']],
         'negative user' => [['user_id' => '-1']],
         'all types' => [['types' => $types]],
+        // An empty types or children passes here; filters() then fails (D80).
+        'types empty string' => [['types' => '']],
+        'children empty string' => [['children' => '']],
+        'compact date' => [['from' => '20260105', 'to' => '1/5/2026']],
+        'offset date' => [['from' => '2026-01-05T23:00:00+05:00', 'to' => '2026-01-05 24:00']],
+        'word from' => [['from' => 'tomorrow', 'to' => '2026-01-01']],
+        'impossible from' => [['from' => '2026-02-30', 'to' => '2026-01-01']],
+        // timelib's signed date has dashes only.
+        'signed dates' => [['from' => '+2026-01-05', 'to' => '+2026/01/05']],
+        // After an upper case T a fraction is read only in some forms.
+        'fraction' => [['from' => '2026-01-05T12:00:00.5', 'to' => '20260105t12:00:00.5']],
+        'fraction, short date' => [['from' => '2026-1-05T12:00:00.5', 'to' => '2026-01-5T12:00:00.5']],
+        'fraction, compact date' => [['from' => '20260105T12:00:00.5', 'to' => '20260105T12:0:00.5']],
+        'fraction, short time' => [['from' => '2026-01-05T12:0:00.5', 'to' => '2026-01-05T12:00:0.5']],
+        'fraction, slashed date' => [['from' => '2026/1/5T12:0:0.5', 'to' => '2026-1-5t12:0:0.5']],
     ], false, 'GET');
+
+    // A GET with a JSON body: a number is a Unix timestamp to after_or_equal.
+    $form('search json', SearchRequest::class, $formRequest(SearchRequest::class), [
+        'number to before from' => [['from' => '2026-01-01', 'to' => 20260105]],
+        'number from' => [['from' => 20260105, 'to' => '2026-01-01']],
+        'both numbers' => [['from' => 20260105, 'to' => 20260104]],
+        'nulls' => [['types' => null, 'children' => null, 'from' => null, 'to' => null, 'user_id' => null]],
+    ], true, 'GET');
 
     $uuid = '0d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f';
     $twentyOne = array_fill(0, 21, $uuid);

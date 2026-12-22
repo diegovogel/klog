@@ -17,9 +17,9 @@ Reading order for an agent starting a phase: section 18 (conventions), then the 
 Ground rule: PHP is the reference, and Go matches its observable behavior. A Go-only difference is allowed only
 when it is one of the plan's planned differences, when a PHP fix lands first (a row whose Decision is "Fix in PHP",
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
-requests (D18 to D20, D35, D37, D56 to D58), where parity asserts the invariant only. Every other defect is either copied, or
+requests (D18 to D20, D35, D56 to D58), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
-no to a PHP fix, and it is always "Copy", except D41, which RE2 makes impossible to copy (D36 and D67, the other such rows, are settled). D68 to D73 and D75 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. Rows marked "plan"
+no to a PHP fix, and it is always "Copy" (D36, D41 and D67, whose PHP behavior Go could not copy, are settled). D68 to D73, D77 to D79, D81, D83, D88, D92 to D96 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. D75 is one the owner accepted (2026-12-17). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
 
 This document cannot list every framework detail. The parity suite is the final judge: a difference it finds that
@@ -31,12 +31,12 @@ added then.
 | D1 | Clipping extractor kept attributes on entity-encoded tags (stored XSS) | `WebClippingContentService.php`, PR 49 | Fixed in PHP (PR 49). Goldens come from the fixed PHP | done | n/a |
 | D2 | Media served with `Cache-Control: public` (`response()->file()` builds a public `BinaryFileResponse`) | `MediaController.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Was: send `private`. Built: `MediaController::show` calls `setPrivate()` on the `BinaryFileResponse` (a `Cache-Control` entry in the headers array does not work: the constructor calls `setPublic()` after the headers). With `Last-Modified` present Symfony prints exactly `private`, on the 200 and the 206 alike, which `MediaControllerTest` pins. Go sends the same (9.4) | done | n/a |
 | D3 | Security proposal F3 ("log out other devices keeps remember-me alive") | `vendor/.../SessionGuard.php` `userFromRecaller`, `logoutOtherDevices` | **Not a defect.** Laravel's recaller cookie carries a hash of the password hash, and `logoutOtherDevices` rehashes the password, so every other device's remember cookie stops matching. Go reproduces this (section 5) | n/a | n/a |
-| D4 | Content fetch reached private, loopback and link-local hosts, and reads unbounded bodies | `WebClippingContentService.php` | Host check: fixed in PHP (PR 53, `PublicHttpClient`). Body cap: fix in PHP, 5 MiB. Go uses `netguard` and ports the cap | 8 | Copy (no body cap) |
+| D4 | Content fetch reached private, loopback and link-local hosts, and read unbounded bodies | `WebClippingContentService.php` | Fixed in PHP. Host check: PR 53 (`PublicHttpClient`). Body cap (branch `fix/clipping-limits`): 5 MiB of decoded bytes per hop, redirect bodies included; a longer page is refused, not cut (title and content null, the attempt counted, no error log). Go uses `netguard` and ports the cap | done | n/a |
 | D5 | Authenticator setup and confirm do not require the password step | `TwoFactorSettingsController.php` (`showAuthenticatorSetup`, `confirmAuthenticator`) | Fix in PHP: `enable` stores a setup-authorized time in the session; setup and confirm require it within 10 minutes | 9 | Copy |
 | D6 | Chunk bytes are not bounded by `total_size` | `StoreChunkRequest.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Was: in `UploadController::chunk`, under a per-session lock, reject a chunk when the other stored parts plus this chunk exceed `total_size` (422 on `chunk`). Built: after the unchanged 409 check, the request takes the `upload:<id>` lock of the file cache store (`Cache::store('file')`, shared by every FPM worker; 60 s lifetime, so a killed request cannot wedge a session) and waits for it at most 10 s, then fails with `LockTimeoutException`, a 500 the upload script retries. Under the lock it reads the row again: a set another request completed meanwhile is the 409 `{"error":"Upload already complete."}`, and a row a cancel deleted meanwhile is the 404 whose message names no id (`No query results for model [App\Models\UploadSession].`, with `APP_DEBUG=false`; the binding's miss names the id). The size check sums the `*.part` files in the chunk folder, recorded or not (another request may have stored one without recording its index yet), except the part this chunk replaces, plus this chunk; above `total_size` it is a 422 `{"message":"The uploaded chunks exceed the file's size.","errors":{"chunk":["The uploaded chunks exceed the file's size."]}}`. Storing the part and recording its index stay under the lock; only the request whose index completed the set assembles, after the lock is released. PHP tests: a chunk past the declared size, a retried first chunk, a part stored but not recorded, the 409 and the keyless 404 met under the lock, and a chunk that waits out a held lock (a 500, nothing stored or recorded). Pest cannot run two requests at once; phase 6's Go tests `TestUploads_OverlappingChunks` and `TestUploads_ParallelChunksBoundedByTotal` will cover it. Go matches the re-check, both answers and the message (9.3) | done | n/a |
 | D7 | `user:reset-password` changes the password without bumping the session epoch or cycling `remember_token` | `ResetPasswordCommand.php` | Fixed in PHP (phase 4a). Was: same revocation as the web password change | done | n/a |
 | D8 | Unnamed `throttle:N,1` routes share one counter per user (`sha1(user id)`) | Laravel `ThrottleRequests::resolveRequestSignature` | Copy (never weaker than separate buckets) | n/a | n/a |
-| D9 | One completed upload can be attached to many memories; a `DELETE /uploads/{id}` after attach deletes the attached media file; the 03:00 cleanup deletes old completed sessions' rows but never their files | `MediaStorageService::attachUploadSessions`, `UploadController::cancel`, `routes/console.php` lines 53 to 56 before the fix | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Was: attaching deletes the `upload_sessions` row in the same transaction, so a second attach or a cancel is 404; the 03:00 cleanup also deletes the assembled file unless a `media` row (soft-deleted ones included) has that path. Built: `attachUploadSessions` deletes each session's row once its media row exists, inside the `memories.store` transaction (a failed store keeps the row), so the same id attached again, in the same request or a later one, is a 404 for the whole request. `UploadController::cancel` takes the same `upload:<id>` lock as a chunk (10 s wait, then a 500, which the script ignores), deletes the row first and touches files only when it deleted exactly one row; otherwise an attach won the race and the answer is the 404 naming no id. It keeps the assembled file while a media row, soft-deleted included, uses its path, since sessions attached before the fix kept their rows for up to 7 days and for types that are not converted the session path is the live media file. The 03:00 cleanup moved to `UploadCleanupService` (rows walked with `eachById`: `each` pages with OFFSET and skipped rows past 1,000 while deleting), which deletes a completed session's file under the same path guard. PHP keeps two races. The cleanup's path check, then an attach of a session older than 7 days commits, then the file is deleted; the upload script never attaches a session that old, and Go closes it in one `Write` (9.3). And assembly runs after the completing chunk releases the lock, so a cancel can land while it runs: assembly then fails on a removed part (a 500 that leaves `uploads/Y/m/<uuid>.part`) or finishes and updates a row that is gone (0 rows, no error), and either file stays with no row naming it, which the cleanup never finds. The upload script only cancels after the completing chunk answered, so only a hand-made client gets there, and it costs that member's own disk; Go's assembly removes such a file and answers the keyless 404 (phase 6). PHP tests: the claim, a second attach, a cancel after attach, a cancel of a session attached before the fix, a cancel that loses to an attach, a cancel while a chunk holds the lock, and the cleanup of used, trashed-used, unused and recent completed sessions. One `UploadCleanupService::deleteFiles` removes a session's files for both the cancel and the cleanup | done | n/a |
+| D9 | One completed upload can be attached to many memories; a `DELETE /uploads/{id}` after attach deletes the attached media file; the 03:00 cleanup deletes old completed sessions' rows but never their files | `MediaStorageService::attachUploadSessions`, `UploadController::cancel`, `routes/console.php` lines 53 to 56 before the fix | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Was: attaching deletes the `upload_sessions` row in the same transaction, so a second attach or a cancel is 404; the 03:00 cleanup also deletes the assembled file unless a `media` row (soft-deleted ones included) has that path. Built: `attachUploadSessions` deletes each session's row once its media row exists, inside the `memories.store` transaction (a failed store keeps the row), so the same id attached again, in the same request or a later one, is a 404 for the whole request. `UploadController::cancel` takes the same `upload:<id>` lock as a chunk (10 s wait, then a 500, which the script ignores), deletes the row first and touches files only when it deleted exactly one row; otherwise an attach won the race and the answer is the 404 naming no id. It keeps the assembled file while a media row, soft-deleted included, uses its path, since sessions attached before the fix kept their rows for up to 7 days and for types that are not converted the session path is the live media file. The 03:00 cleanup moved to `UploadCleanupService` (rows walked with `eachById`: `each` pages with OFFSET and skipped rows past 1,000 while deleting), which deletes a completed session's file under the same path guard. PHP keeps two races. The cleanup's path check, then an attach of a session older than 7 days commits, then the file is deleted; the upload script never attaches a session that old, and Go closes it in one `Write` (9.3). And assembly runs after the completing chunk releases the lock, so a cancel can land while it runs: assembly then fails on a removed part (a 500 that leaves `uploads/Y/m/<uuid>.part`) or finishes and updates a row that is gone (0 rows, no error), and either file stays with no row naming it, which the cleanup never finds. The upload script only cancels after the completing chunk answered, so only a hand-made client gets there, and it costs that member's own disk; Go's assembly removes such a file and answers the keyless 404 (phase 6). PHP tests: the claim, a second attach, a cancel after attach, a cancel of a session attached before the fix, a cancel that loses to an attach, a cancel while a chunk holds the lock, and the cleanup of used, trashed-used, unused and recent completed sessions. One `UploadCleanupService::deleteFiles` removes a session's files for both the cancel and the cleanup. Go-only: the cleanup skips, for the next run, a session whose mutex stays held for the whole wait or whose completing chunk is still assembling it (races whose outcome PHP leaves undefined), and a row whose id is not a UUID (only an import can hold one) loses only its row (9.3) | done | n/a |
 | D10 | `POST /memories` is not a transaction: a bad upload id gives 404 after the memory row exists, and that memory is never indexed | `routes/web.php` lines 121 to 164 | Fixed in PHP (PR 61). Was: wrap in `DB::transaction`, with a test that counts memories after the 404. Go creates the memory in one write transaction. Built: `OptimizeMedia` is dispatched `afterCommit` (the sync queue in tests would otherwise run it inside the transaction), so PHP writes the job row just after the commit, where Go writes it in the same `Write`; a direct `media[]` file written before a rollback is deleted (`DB::afterRollBack`), and Go likewise leaves no stored file behind when its `Write` fails | done | n/a |
 | D11 | "Memory saved." and "Memory deleted." are flashed but never shown | `routes/web.php`, `memory-feed.blade.php` | Copy (plan). Test that the flash is consumed by the next request without appearing | n/a | n/a |
 | D12 | Sanitizer double-encodes `&` in `href`; text after a bare `<` is lost without JS; an unclosed link runs on | HTML spike | Copy (plan) | n/a | n/a |
@@ -52,11 +52,11 @@ added then.
 | D22 | `back()` trusts any `Referer` host; Symfony also accepts `X-HTTP-Method-Override`, `_method` in the query string, and any `_method` value: `_method=GET` routes a POST as a GET, which skips CSRF, and a value that is not all letters throws `SuspiciousOperationException` (a 400) | `UrlGenerator::previous`, Symfony `Request::getMethod` | Fix in PHP: `back()` uses the `Referer` only when it is same origin (else the session's previous URL, else `/`); `X-HTTP-Method-Override` is ignored; `_method` overrides only a POST, is read only from a urlencoded or JSON body (never the query string or a multipart part: no app form sends one there), and applies only when, trimmed as `TrimStrings` trims input, it is `PATCH`, `PUT` or `DELETE` (Symfony's `setAllowedHttpMethodOverride`; the PHP test pins `_method=%20DELETE%20`), any other value being ignored, so `_method=GET` can no longer skip CSRF and no `_method` gives a 400; a POST with `_method=DELETE` to a route without DELETE answers 405 as now. Each with a PHP test. Go ports the fixed rule on every POST row (2.4) | 3 | Copy |
 | D23 | Laravel's `Hash::check` throws on `$2a$` hashes (500) | parity spike F2 | Go writes `$2y$` only | n/a | n/a |
 | D24 | Demo reset failure leaves the site in maintenance mode | `DemoReset.php` | Copy (the next successful reset clears it) | n/a | n/a |
-| D25 | `HostValidator` accepted CGNAT (`100.64.0.0/10`, also Tailscale's range), multicast (`224.0.0.0/4`, `ff00::/8`), benchmarking (`198.18.0.0/15`), the documentation ranges and NAT64 (`64:ff9b::/96`, which can embed `127.0.0.1`) as public | `HostValidator.php` before PR 53 | Fixed in PHP (PR 53): one list, `HostValidator::NON_PUBLIC_SUBNETS`. `netguard` uses the same list; `hostvalidator_ips.json` is generated from PHP and checked in both directions | done | n/a |
+| D25 | `HostValidator` accepted CGNAT (`100.64.0.0/10`, also Tailscale's range), multicast (`224.0.0.0/4`, `ff00::/8`), benchmarking (`198.18.0.0/15`), the documentation ranges and NAT64 (`64:ff9b::/96`, which can embed `127.0.0.1`) as public | `HostValidator.php` before PR 53 | Fixed in PHP (PR 53): one list, `HostValidator::NON_PUBLIC_SUBNETS` (branch `fix/clipping-limits` added `192.0.0.0/24`, `3fff::/20` and `5f00::/16`). `netguard` uses the same list; `hostvalidator_ips.json` is generated from PHP and checked in both directions | done | n/a |
 | D26 | Stored memory and clipping content is printed raw (`{!! !!}`) whatever it contains | `memory-card.blade.php` lines 11 and 40 | Fixed in PHP (PR 61). Was: the memory card gets the stored-content check of 3.3: content that passes is printed raw, the rest is escaped and its row logged at warning, with a PHP test. Go ports it. Everything the app writes passes (fuzz property), so only hand-edited or legacy rows change; the importer report lists them before cutover. Built: an end tag's token ends where a browser's tokenizer ends it (a quote after `=` in its junk carries it past any `>`), so junk whose quote is still open at the end of the content fails; to keep the fuzz property, the sanitizer and the extractor now keep only an end tag's name (Go ports both) | done | n/a |
 | D27 | Tag names that transliterate to nothing (`日本` and `東京` both give `""`) all get the slug `""`, so every such name after the first resolves to the first tag | `Tag.php` lines 30 and 38, `Str::slug` | Copy (the `slugs.json` golden pins it); candidate after cutover | n/a | n/a |
 | D28 | Chunked uploads stored the client's MIME type; FFmpeg and Imagick chose a decoder from the contents | `UploadController.php`, `MediaOptimizationService.php` before PR 52 | Fixed in PHP (PR 52): `MimeType::resolve` sniffs the assembled file, decoders are pinned. Go sniffs and pins the same way (9.3, 9.5) | done | n/a |
-| D29 | Video conversion keeps location metadata, ignores rotation when applying the 1080 px limit, outputs 10-bit H.264 for HDR, fails on odd sizes and on an `apac` first audio track; multi-image HEIC converts a non-primary image | ffmpeg-media spike, `MediaOptimizationService.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Was: fix in PHP, one row each in the PHP tests. Built (video): `MediaOptimizationService::optimizeVideo` runs the argument list Go's converter runs (the owner's choice), so both apps write the same bytes on one FFmpeg build: `-nostdin -hide_banner -nostats -loglevel error -timelimit 3600 -threads 2 -codec_whitelist <decoders> -max_pixels 35389440 -protocol_whitelist file -f <demuxer> -i file:<in> -map 0:v:<n> [-map 0:a:<n>] -sn -dn -map_metadata -1 -map_chapters -1 -vf scale=W:H:out_range=tv[,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius,zscale=t=bt709:m=bt709:r=tv],setsar=1,format=yuv420p -c:v libx264 -crf <crf> -preset <preset> -threads 2 [-color_primaries bt709 -color_trc bt709 -colorspace bt709] [-c:a aac -b:a 128k [-ac 2]] -t 10801 -movflags +faststart -f mp4 -y file:<out>` (`VIDEO_DECODERS` in the PHP file is the decoder list). The probe reads every stream (`-v error -protocol_whitelist file -f <demuxer> -show_streams -show_format -of json file:<in>`, 60 s timeout). It has no `-max_pixels`: with it, ffprobe 6.1.1, 8.0.1 and 9.1 exit 1 on an H.264 MOV whose header says 8194x4320, and report 0x0 for such an MJPEG stream in Matroska, so the pixel refusal below would never fire (owner question from the 6a review). `out_range=tv` pins limited range: without it FFmpeg 8.0.1 keeps a full-range source (MJPEG, some Android phones) full range, written as `yuvj420p` with `color_range=pc`, where 6.1.1 converts it; a limited-range or untagged source converts to the same bytes with or without it. The video stream is the first that is not cover art, or a later one marked default when the first is not; the audio stream is the first in a codec on that list by the same rule (an iPhone `apac` track is skipped), and when the file has audio but none decodable it converts without sound and logs the warning `Video for Media #<id> has no decodable audio track; converted without sound` with the codecs. The size is the displayed size (sides swapped for a quarter-turn display matrix, and an anamorphic width squared first: 720x480 at 32:27 gives 852x480) fitted to `video_max_dimension` on the long side, both sides even; a portrait phone video (1920x1080 rotated) becomes 608x1080, accepted by the owner. HDR (PQ or HLG) is tone-mapped to BT.709 when the FFmpeg lists `zscale`, else converted to 8-bit without tone mapping, keeping the source tags; `zscale` is asked once per FFmpeg path per process, so an FFmpeg upgrade needs a queue restart (the deploy's `queue:restart`). The scale comes before the tone mapping, so the float work runs at the output size on the 1 vCPU server; the spike measured the other order, and real HDR phone samples converted on the server are the owner's check before phase 6 closes. Refused before the encode: `No video stream`, `Video is <w>x<h>, more than 8192x4320 pixels`, `Video is <n> s long, more than 10800 s`; after it, `The video file ended prematurely: <stderr>` (a truncated WebM exits 0 with a shorter video; the output is deleted) and `Video is longer than 10800 s` (the length checked before the encode is the larger of the format's and the picked stream's, and a file that states neither, such as a browser recording, is encoded up to `-t 10801` and refused when the output runs past 10800 s, so a longer video is never saved cut short; the output is deleted). `-max_pixels` drops a frame over 8192x4320 that the stream header did not declare, while FFmpeg still exits 0. Built (image): `convertImage` reads `FORMAT:<path>[0]`, the primary image; ImageMagick 6 and 7 both converted the last image of a multi-image HEIC before (an animated AVIF made by FFmpeg read as one image with or without `[0]`, so no AVIF difference). The PHP test builds its fixture with `heif-enc`, finds the second item id from the `iinf`, `iref` and `pitm` boxes and patches `pitm` in place, so it runs only where `heif-enc` and `heif-info` work (CI). Phase 6's Go `Converter.Video` will run the same arguments (its `TestCommand` pinning the same `-vf` string as the PHP test) and `Converter.Image` will convert the primary image | done | n/a |
+| D29 | Video conversion keeps location metadata, ignores rotation when applying the 1080 px limit, outputs 10-bit H.264 for HDR, fails on odd sizes and on an `apac` first audio track; multi-image HEIC converts a non-primary image | ffmpeg-media spike, `MediaOptimizationService.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Was: fix in PHP, one row each in the PHP tests. Built (video): `MediaOptimizationService::optimizeVideo` runs the argument list Go's converter runs (the owner's choice), so both apps write the same bytes on one FFmpeg build: `-nostdin -hide_banner -nostats -loglevel error -timelimit 3600 -threads 2 -codec_whitelist <decoders> -max_pixels 35389440 -protocol_whitelist file -f <demuxer> -i file:<in> -map 0:v:<n> [-map 0:a:<n>] -sn -dn -map_metadata -1 -map_chapters -1 -vf scale=W:H:out_range=tv[,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius,zscale=t=bt709:m=bt709:r=tv],setsar=1,format=yuv420p -c:v libx264 -crf <crf> -preset <preset> -threads 2 [-color_primaries bt709 -color_trc bt709 -colorspace bt709] [-c:a aac -b:a 128k [-ac 2]] -t 10801 -movflags +faststart -f mp4 -y file:<out>` (`VIDEO_DECODERS` in the PHP file is the decoder list). The probe reads every stream (`-v error -protocol_whitelist file -f <demuxer> -show_streams -show_format -of json file:<in>`, 60 s timeout). It has no `-max_pixels`: with it, ffprobe 6.1.1, 8.0.1 and 9.1 exit 1 on an H.264 MOV whose header says 8194x4320, and report 0x0 for such an MJPEG stream in Matroska, so the pixel refusal below would never fire (owner question from the 6a review). `out_range=tv` pins limited range: without it FFmpeg 8.0.1 keeps a full-range source (MJPEG, some Android phones) full range, written as `yuvj420p` with `color_range=pc`, where 6.1.1 converts it; a limited-range or untagged source converts to the same bytes with or without it. The video stream is the first that is not cover art, or a later one marked default when the first is not; the audio stream is the first in a codec on that list by the same rule (an iPhone `apac` track is skipped), and when the file has audio but none decodable it converts without sound and logs the warning `Video for Media #<id> has no decodable audio track; converted without sound` with the codecs. The size is the displayed size (sides swapped for a quarter-turn display matrix, and an anamorphic width squared first: 720x480 at 32:27 gives 852x480) fitted to `video_max_dimension` on the long side, both sides even; a portrait phone video (1920x1080 rotated) becomes 608x1080, accepted by the owner. HDR (PQ or HLG) is tone-mapped to BT.709 when the FFmpeg lists `zscale`, else converted to 8-bit without tone mapping, keeping the source tags; `zscale` is asked once per FFmpeg path per process, so an FFmpeg upgrade needs a queue restart (the deploy's `queue:restart`). The scale comes before the tone mapping, so the float work runs at the output size on the 1 vCPU server; the spike measured the other order, and real HDR phone samples converted on the server are the owner's check before phase 6 closes. Refused before the encode: `No video stream`, `Video is <w>x<h>, more than 8192x4320 pixels`, `Video is <n> s long, more than 10800 s`; after it, `The video file ended prematurely: <stderr>` (a truncated WebM exits 0 with a shorter video; the output is deleted) and `Video is longer than 10800 s` (the length checked before the encode is the larger of the format's and the picked stream's, and a file that states neither, such as a browser recording, is encoded up to `-t 10801` and refused when the output runs past 10800 s, so a longer video is never saved cut short; the output is deleted). `-max_pixels` drops a frame over 8192x4320 that the stream header did not declare, while FFmpeg still exits 0. Built (image): `convertImage` reads `FORMAT:<path>[0]`, the primary image; ImageMagick 6 and 7 both converted the last image of a multi-image HEIC before (an animated AVIF made by FFmpeg read as one image with or without `[0]`, so no AVIF difference). The PHP test builds its fixture with `heif-enc`, finds the second item id from the `iinf`, `iref` and `pitm` boxes and patches `pitm` in place, so it runs only where `heif-enc` and `heif-info` work (CI). Phase 6's Go `Converter.Video` runs the same arguments (`TestVideoArgs_MatchPHP` pins the same `-vf` strings as the PHP test) and `Converter.Image` converts the primary image | done | n/a |
 | D30 | The authenticator setup page may print text or fail instead of showing a QR code; no test covers it | `AuthenticatorService::generateQrCodeSvg`, laravel-compat spike (source reading only) | Check on a PHP install with the add-on. If broken, fix in PHP with a test | 9 | Copy |
 | D31 | A deactivated user's login is answered at once, with no bcrypt and no timebox; a missing user gets the 200 ms timebox but no bcrypt. Response time tells which emails have an account | `LoginRequest::authenticate` (deactivated check before `Auth::attempt`), `SessionGuard::attempt`, `EloquentUserProvider::validateCredentials` | Fixed in PHP (phase 4a). Was: every failure (missing user, deactivated user, wrong password) runs one bcrypt comparison inside the 200 ms timebox of `SessionGuard::attempt`, with a PHP test. Go ports it | done | n/a |
 | D32 | PHP's runtime limit `max_file_uploads=20` (the default under FPM and `php -S`) silently drops file parts after the 20th, so the app's own "You may upload a maximum of 20 files." rule never fires in production and the extra photos are lost without a message | `StoreMemoryRequest.php` (`media` max 20), PHP's `max_file_uploads` | Fixed in PHP: `max_file_uploads = 100` in the Forge PHP-FPM pool and the CLI on both servers (2026-12-16) and in the parity target's `php -S`, so Laravel's rule answers. PHP then still drops file parts past the 100th silently and answers the 20-file message. Go does the same, with no ceiling of its own and no 413: it spools the first 100 file parts whatever their field, ignores any file part past the 100th, and stops parsing after PHP's `max_multipart_body_parts` (default `max_input_vars` + `max_file_uploads`, so 1,100 parts); validation then sees the files, so 21 to 100 `media[]` files get the 20-file message. The bytes are bounded by `KLOG_MAX_REQUEST_SIZE` anyway (2.5). | done | n/a |
@@ -64,11 +64,11 @@ added then.
 | D34 | Resending an invite shows a mail failure's own message (Symfony Mailer's text) under `invite` and logs nothing; a first invite shows a fixed text and logs the failure | `UserManagementController::resendInvite` (catches `RuntimeException`, which Symfony's `TransportException` extends) | Fixed in PHP (phase 4a). Was: `resendInvite` reports a mail failure and shows the invite failure text ("Could not send the invitation. Check the mail configuration and try again."), keeping the three refusal messages, with a PHP test. Go ports it (5.5) | done | n/a |
 | D35 | The invite mail is sent inside the transaction that writes the stub user and the invite, so no other request sees the stub user while it sends, and a failed send rolls the `users` and `user_invites` id sequences back | `UserInviteService.php` lines 27 to 38 and 132 | Go writes first and undoes on a failed send (5.5), keeping SMTP out of the single writer. Under parallel requests two outcomes differ: while the mail sends, other requests can see the stub user, and when another row took a higher id meanwhile the `sqlite_sequence` values are not put back. A race between parallel requests (ground rule above): parity asserts the invariants only, one user per email and the loser's invite never usable | n/a | n/a |
 | D36 | A path with a malformed percent escape (`/%zz`) reaches Laravel, decodes to itself (valid UTF-8, so `ValidatePathEncoding` lets it pass) and gets the 404 page; Go's `net/http` answers a plain-text 400 while reading the request, before any handler | Laravel `ValidatePathEncoding`; `net/http` `conn.serve` (`url.ParseRequestURI` fails) | Decided in phase 3 (2026-12-15): Cloudflare, in front of both sites, answers `/%zz` with its own 400 page before the request reaches nginx (checked with a public request to production and the demo; a normal missing page still reaches the app's 404). nginx answers it too, with its own 400, before any `location` (checked with `go/deploy/nginx-klog.conf` on nginx 1.30; it rejects the escape while parsing the URI, whatever the upstream, so PHP-FPM behind nginx never sees it either). Production is the same under either app, so the parity suite skips the case as transport-level (an allowlist row of the normalization kind, citing D36). No PHP change. Only if neither Cloudflare nor nginx sits in front of the app does this row reopen: then fix in PHP to answer `net/http`'s plain-text 400 | done | n/a |
-| D37 | Overlapping chunk requests for one upload session (a retry overlapping a slow request) can lose an index or assemble twice: the controller reads `received_chunk_indices`, appends and writes it back without a lock, then assembles whenever the refreshed row looks complete | `UploadController.php` lines 49 to 63 before the fix | Go records the index atomically and marks the assembly in `kv` (9.3, 4.4), so no index is lost and one request assembles. A race between parallel requests (ground rule above): parity asserts the invariants only, one assembled file and every index recorded. D6's PHP fix (before phase 6) closes this race in PHP too with its per-session lock, so phase 6's parity cases can assert exact outcomes, and D37 then leaves the race lists (the ground rule, section 13 and `go/parity/allowlist.tsv`) | n/a | n/a |
+| D37 | Overlapping chunk requests for one upload session (a retry overlapping a slow request) can lose an index or assemble twice: the controller reads `received_chunk_indices`, appends and writes it back without a lock, then assembles whenever the refreshed row looks complete | `UploadController.php` lines 49 to 63 before the fix | Go records the index atomically and marks the assembly in `kv` (9.3, 4.4), so no index is lost and one request assembles. D6's PHP fix (before phase 6) closes this race in PHP too with its per-session lock, so D37 is no longer a race row: the parity case `TestUploads_SequentialRetries` asserts exact outcomes (a retried chunk, chunks out of order, a retry after completion; each answer, the indices and one assembled file) on both targets, and the parallel cases stay native (`TestUploads_OverlappingChunks`, `TestUploads_ParallelChunksBoundedByTotal`), since `php -S` serves one request at a time. Done in phase 6 | done | n/a |
 | D38 | Laravel's global `HandleCors` answers CORS preflights and adds CORS headers on the paths of the framework's default `config/cors.php` (`api/*`, `sanctum/csrf-cookie`), though the app has no API and no such routes: `OPTIONS /api/x` with `Access-Control-Request-Method` gets a 204 with CORS headers, even during maintenance (it runs before that check), where any other unknown path gets the 404 page | `Foundation/Configuration/Middleware.php` `getGlobalMiddleware`, `Http/Middleware/HandleCors.php` | Fix in PHP: remove `HandleCors` from the global middleware in `bootstrap/app.php`, with a PHP test that `OPTIONS /api/x` with `Access-Control-Request-Method` gets what any unknown path gets. Go has no CORS step | 3 | Copy (a CORS step on those paths, as `HandleCors`) |
-| D39 | A captured screenshot has no size limit: a full-page PNG of any size is stored as media | `ScreenshotService.php`, `MediaStorageService::storeScreenshotForClipping` | Fix in PHP: delete a captured PNG over 50 MiB and count the attempt as failed, with a PHP test. Go ports it (9.7) | 8 | Copy (no cap) |
+| D39 | A captured screenshot had no size limit: a full-page PNG of any size was stored as media | `ScreenshotService.php`, `MediaStorageService::storeScreenshotForClipping` | Fixed in PHP (branch `fix/clipping-limits`). Was: fix in PHP. Built: `ScreenshotService::capture` deletes a PNG over 50 MiB and fails, so the attempt counts, the error is logged and no media row is made; it also removes what a failed capture left behind. Go ports it (9.7) | done | n/a |
 | D40 | A device that signs in during the second of a revocation by another session survives it: `StampAuthCreatedAt` stamps `auth.created_at` = now + 1, `EnsureUserActive` treats a session as stale when `auth.created_at <= session_invalidated_at`, and a revocation (password change, log out other devices, deactivate) during second S stores S, so S + 1 <= S is false. The + 1 is there to keep the acting session, but it keeps every session created in that second | `StampAuthCreatedAt.php`, `EnsureUserActive::sessionPredatesInvalidation`, `AccountSettingsController.php` (`addSecond()`), `User::deactivate`; `LoginController`, `DemoLoginController` and `InviteController` re-stamp `now + 1` after `regenerate()` | Fixed in PHP (phase 4a). Was: an integer epoch. A migration adds `users.session_epoch` (unsigned integer, not null, default 0). The `Login` listener (every path, the recaller included) stores as `auth.epoch` the `session_epoch` of `$event->user`, the row whose password hash or remember token was just checked (loaded by `retrieveByCredentials` or `retrieveByToken`), never a later read: a revocation that commits between the check and a later read would hand a session authenticated by the old password or remember cookie the new epoch; with the checked row's value that session dies at its next request. Each revocation (and `user:reset-password`, D7) increments `session_epoch` in the same update that writes `session_invalidated_at` (still written, now informational), in a transaction, and stores the new value, read back in that transaction, as the acting session's `auth.epoch`. `EnsureUserActive` treats a session as stale when its `auth.epoch` is below `session_epoch`; a session without `auth.epoch` (created before the deploy) is judged by the old timestamp rule, so the deploy revives no revoked session. PHP tests: a session created in the same second as another session's revocation dies, the acting session survives, a login racing a revocation keeps the checked row's epoch and dies at its next request, a pre-fix session is judged by the old rule. The fallback is removed in a later PHP release once `SESSION_LIFETIME` has passed since the deploy. Go ports it (5.3) with no fallback, since Laravel's sessions are not imported (section 14). A stale session is ended with `logoutCurrentDevice()`, never `logout()`, so the remember token the acting device keeps is not cycled by the next request of a device it logged out; Go ends it the same way | done | n/a |
-| D41 | Under production's default `pcre.backtrack_limit` (1,000,000), the clipping extractor's regular expressions give up on some pathological pages: `preg_replace` returns null, PHP raises a deprecation, and the clipping keeps no text, where Go's RE2 port extracts it. The goldens are written with the limit raised, so they show the intended output | `WebClippingContentService.php` (`extractContent`), phase 3 sanitizer check (three corpus pages, 12 cases) | Fix in PHP: `extractContent` runs its expressions with `pcre.backtrack_limit` raised to 1,000,000,000 (set and restored around the call), with a PHP test on one of the pathological pages. Go ports the extractor as it is (no limit to copy) | 8 | Cannot be copied (RE2 has no backtracking): a no reopens this row |
+| D41 | Under production's default `pcre.backtrack_limit` (1,000,000), the clipping extractor's regular expressions (title and content) gave up on some pathological pages: `preg_match` failed or `preg_replace` returned null, and the clipping lost its title or text, or kept the whole page as text, where Go's RE2 port extracts it. The goldens are written with the limit raised, so they show the intended output | `WebClippingContentService.php` (`extractTitle`, `extractContent`), phase 3 sanitizer check (three corpus pages, 12 cases) | Fixed in PHP (branch `fix/clipping-limits`). Was: fix in PHP. Built: `extractText` runs both extractors with `pcre.backtrack_limit` raised to 1,000,000,000 (set and restored around them), and the patterns stop at the first tag that never ends, or has no end tag after it (`(*COMMIT)`), so a hostile page takes linear time with or without PCRE's JIT. PHP tests cover both. Go ports the extractor as it is (no limit to copy) | done | n/a |
 | D42 | Laravel 12's default `local` disk has `'serve' => true`, so the framework registers `storage.local` (`GET /storage/{path}`) and `storage.local.upload` (`PUT /storage/{path}`) for signed temporary URLs the app never makes: `GET /storage/x` answers a JSON 404 with an empty message, `POST` a 405 (`Allow: GET, HEAD, PUT`), `OPTIONS` a 200, where any other unknown path gets the 404 page | `config/filesystems.php` (`disks.local.serve`), `FilesystemServiceProvider::serveFiles`, `php artisan route:list` | Fixed in PHP (phase 4a). Was: `'serve' => false` on the `local` disk, with a PHP test that `/storage/x` gets what any unknown path gets. Go has no such routes (`TestRoutes_Golden` skips the two rows until then) | done | n/a |
 | D43 | A `Range` request that cannot be satisfied (an asset or, later, a media file) answers 416 with an empty body but `Content-Length` equal to the whole file's size, as Symfony's `BinaryFileResponse::prepare` leaves it | `BinaryFileResponse.php` (`prepare`, `setStatusCode(416)` without resetting the length) | Copy: `web/static` sends the same headers. Clients end the response at the 416 status, so nothing hangs. Candidate after cutover | n/a | n/a |
 | D44 | Fields that a rule assumes are strings reach PHP code typed `string` when sent as arrays: `current_password[]=x` on the account, password, log-out-other-devices and two-factor forms ends in a `TypeError` (500 and an error mail) instead of a 422. On `POST /memories` the 500s come from list fields sent as a scalar or empty (null after `ConvertEmptyStringsToNull`), not from array-shaped entries (`clippings[0][]=x` and `uploads[0][]=x` already get the url and uuid messages): `clippings=x` and `clippings=` fail in `prepareForValidation` (`array_filter`), `uploads=x` and `uploads=` in the after hook (`count`), and `new_children=` and `new_tags=` pass `nullable`, `array` and then fail in the route (`foreach` over null, an `ErrorException`). `children=` and `tags=` already worked (`collect(null)` is empty) | `UpdateAccountRequest.php`, `UpdatePasswordRequest.php`, `LogOutOtherDevicesRequest.php`, the two-factor requests (`current_password` rule, `Hash::check`), `StoreMemoryRequest.php` (`prepareForValidation`, the after hook), `routes/web.php` (`memories.store`) | Fix in PHP: add `string` (or `array` with element rules) ahead of each rule, so the request gets the validation message, each with a PHP test. Go ports the fixed forms. Fixed in PHP for the memory form (PR 61): `prepareForValidation` filters `clippings` only when it is an array, the after hook counts `media` and `uploads` only when each is an array, and the route reads `clippings`, `new_children` and `new_tags` with `?? []` and attaches uploads only when `uploads` is an array. A scalar answers "The clippings field must be an array." (and the same for `uploads`, `new_children`, `new_tags`), and null in any list field means none, so the memory is stored (`StoreMemoryRequestTest`, "rejects scalar clippings and uploads with a validation message" and "stores the memory when list fields are sent empty"; `validation.json` cases `clippings scalar` to `new_tags scalar`) | 9 (the settings forms; the memory form is done) | Copy (500 and the error mail) |
@@ -93,21 +93,41 @@ added then.
 | D63 | A memory whose `memory_date` is NULL (only a hand edit or an old row) makes the feed a 500 (`toDateString()` on null in the card) and `memory:delete` crash on its output line | `memory-card.blade.php`, `DeleteMemoriesCommand.php` | Copy (plan): Go answers 500 on the feed (the card's date is required) and the CLI exits 1 with the same exception text. The CLI deletes that memory before it fails (PHP deletes, then formats the line), so earlier memories and that one are gone and later ones stay; only the "all" scope reaches it, since `NULL < x` matches nothing under `--before`. The importer report (phase 11) lists such rows | n/a | n/a |
 | D64 | The card prints a clipping's URL into `href` through Blade's `e()` only: `<a href="{{$webClipping->url}}">`. `(`, `)`, `'`, spaces and non-ASCII stay as they are (`Foo_(bar)?a=1&amp;b=&#039;x&#039;`), and a URL with another scheme stays clickable, `javascript:` included. Only a hand-edited or imported row can hold one (`url:http,https` guards the form). `html/template` would print `Foo_%28bar%29`, `caf%c3%a9`, and `#ZgotmplZ` for `javascript:`, `ftp:` and the like: a Go-only difference, which the ground rule above does not allow | `components/memory-card.blade.php` line 17 | Copy (plan): Go builds the whole anchor with `sanitize.Link(href, text string) sanitize.HTML`, so the bytes equal Blade's. Candidate after cutover: link only `http`/`https` URLs, in PHP first | n/a | n/a |
 | D65 | `memory:delete --before=X` binds X against `memory_date`, which Laravel declared `date`, so SQLite gives the column NUMERIC affinity and converts a bound text that reads as a number before comparing. `--before=2024`, `--before=20240601`, `" 3"`, `3.5`, `3e0` therefore match nothing ("No memories found matching the criteria.") while `2024-06-01` compares as text. Go's `0001_init.sql` declares the column `TEXT` (plan, "Schema decisions"), where `'2023-05-01' < '2024'` is true: the same command would delete every memory dated before 2024 | `DeleteMemoriesCommand.php` line 21, `2026_02_13_023826_add_memory_date_to_memories.php` | Copy (plan): `store.MemoriesForDelete` returns no rows when `before` is a numeric literal by SQLite's affinity rule (optional surrounding whitespace, optional sign, digits with an optional fraction or a fraction alone, optional exponent; hex is not numeric), pinned by `memory_dates.json`. Copied too: a `--before` that is neither a date nor a number (`--before=garbage`, `--before=yesterday`) compares as text in both, and every `Y-m-d` text sorts below a letter, so it selects every memory. Candidate fix in PHP: validate `--before` as `Y-m-d` | n/a | n/a |
-| D66 | `GET /?page=N` with N from 922337203685477582 to `PHP_INT_MAX` (it passes `FILTER_VALIDATE_INT`) is a 500 when at least one memory exists: `forPage` computes `($page - 1) * 10` as a float and `offset()`'s `(int)` cast warns ("The float 9.223372036854776E+18 is not representable as an int, cast occurred"), which Laravel turns into an `ErrorException`. With no memories, `paginate` never calls `forPage` and the page is the empty state. N = 922337203685477581 is the empty state either way | Laravel `Builder::paginate`, `forPage`, `offset` | Copy (plan): `store.FeedPage` returns an error (500) when `total > 0` and `(page-1)*perPage` overflows int64, before any query with that offset; it never wraps | n/a | n/a |
+| D66 | `GET /?page=N` with N from 922337203685477582 to `PHP_INT_MAX` (it passes `FILTER_VALIDATE_INT`) is a 500 when at least one memory exists: `forPage` computes `($page - 1) * 10` as a float and `offset()`'s `(int)` cast warns ("The float 9.223372036854776E+18 is not representable as an int, cast occurred"), which Laravel turns into an `ErrorException`. With no memories, `paginate` never calls `forPage` and the page is the empty state. N = 922337203685477581 is the empty state either way. `GET /search?page=N` is the same, the count being of the matches | Laravel `Builder::paginate`, `forPage`, `offset` | Copy (plan): `store.FeedPage` returns an error (500) when `total > 0` and `(page-1)*perPage` overflows int64, before any query with that offset; it never wraps | n/a | n/a |
 | D67 | The `date` rule read whatever timelib reads, so a hand-made `memory_date` such as `10 January 2026`, `2026-01-10 +1 hour`, `2026-01-10 first day of next month` or `@1700000000` was stored (as `2026-01-10 00:00:00`, `2026-01-10 01:00:00`, `2026-02-01 00:00:00`, `2023-11-14 22:13:20`). Go's `validate/date.go` reads only numeric forms and refused these with "The memory date field must be a valid date." The gap is from phase 3; phase 5 is the first place where it decides whether a row is written | `StoreMemoryRequest.php` `memory_date` rule | Fixed in PHP (PR 61; the owner's call, 2026-12-16). Was: `memory_date` is `bail`, `required`, `date_format:Y-m-d`, `before_or_equal:today` (the form's date input always sends `Y-m-d`). `date` is dropped rather than kept beside `date_format`, and `bail` stops at the first failure: with `date` kept, `10 January 2026` passes it in PHP and fails it in Go, and without `bail`, `before_or_equal` parses a value that fails the format with `Carbon::parse`, so whether it adds a second message depends on what timelib reads. Every form outside `Y-m-d` now answers "The memory date field must match the format Y-m-d." alone, in both, which retires D60 (`CreateMemoryTest`, "accepts only a Y-m-d memory_date"; the `memory_date` cases of `validation.json`, `dates 31` to `dates 34` among them). Go ports the rule as it is | done | n/a |
 | D68 | finfo (libmagic 5.46) refuses some genuine media because a stronger rule of another format matches the same bytes first: about 1 MP3 in 1,000 (a FAT or MBR boot sector), and about 1 file in 65,536 of other formats (box sizes read as other headers, two-byte tests that win a strength tie), each refused with the type message | `MimeType::resolve` over `finfo` (`MediaStorageService.php`, `UploadController.php`), libmagic's rule strengths | Owner to decide (section 19). Recommended: copy, except the rarest. As built, `media.Sniff` ports the refusals (`internal/media/refusals.go`: tar's checksum, the strong FAT, TIFF and MBR rules, the offset-0 rules that outrank a box type, the two-byte tests at MPEG frame strength), checked against finfo on 2,000 realistic files per format (golden `mimetypes.json`) and about 2.5M generated files with 0 mismatches. Left unported, each matching about 1 file in 16M or less: tests of 3 or more free bytes, rules needing 24 more bits from continuations, box sizes equal to one exact 32-bit value, and Maple's `Maple` search over 52 KB; Go accepts such a file where PHP refuses it. Why: the rest is a large part of libmagic's 3,000 rules for collisions rarer than 1 in 16M, and the file is a genuine photo, video or audio file. | n/a | n/a |
 | D69 | A stored `memory_date` outside the app's own `Y-m-d H:i:s` (only a hand edit or an imported row) is read by `asDateTime` through timelib, which reads forms Go's `validate.ParseStoredDateTime` does not: month names and other textual forms, signed years, zone names and abbreviations, an `INF` or out-of-range timestamp, and an offset with one minute digit (`+05:6`, which PHP reads as +05:06). PHP prints a date on the card and on `memory:delete`'s line where Go answers 500 (the card) or exits 1 (the command); `LatestMemoryDate` (the create form's `data-latest-memory-date`) likewise | `Model::asDateTime`, `Carbon::parse`, `go/internal/validate/stored_date.go`, `date.go` | Owner to decide (section 19). Recommended: accept the gap (Go cannot read every form timelib reads). The phase 11 importer lists every `memory_date` that `ParseStoredDateTime` refuses, by memory id (section 14, step 7), so such a row is fixed before cutover. | 11 | n/a |
-| D70 | Laravel declared `memory_date` as `date`, so PHP's column has NUMERIC affinity: a hand-edited or imported value that reads as a number (`20260114`, `1.7e9`) is stored as an INTEGER or REAL, which SQLite sorts below every text. The feed (`ORDER BY memory_date DESC`) puts such a memory last (before NULLs), `Memory::max('memory_date')` (the create form's `data-latest-memory-date`) ignores it unless every value is a number, and `--before` compares it as a number. Go's column is `TEXT` (plan, "Schema decisions"), so the same value is text: `'20260114'` sorts above `'2026-01-14 00:00:00'`, first under DESC, wins `MAX()`, and compares as text | `2026_02_13_023826_add_memory_date_to_memories.php`, `routes/web.php` (feed, create form), `DeleteMemoriesCommand.php` | Owner to decide (section 19). Recommended: accept the gap; Go's queries stay text. The phase 11 importer lists every `memory_date` whose `typeof` in the Laravel database is not `text` (and every NULL one, D63), by memory id (section 14, step 7), so such a row is fixed before cutover. The card reads such a value as a Unix timestamp in both (`ParseStoredDateTime`), so only the order, the max and `--before` differ. | 11 | n/a |
+| D70 | Laravel declared `memory_date` as `date`, so PHP's column has NUMERIC affinity: a hand-edited or imported value that reads as a number (`20260114`, `1.7e9`) is stored as an INTEGER or REAL, which SQLite sorts below every text. The feed (`ORDER BY memory_date DESC`) puts such a memory last (before NULLs), `Memory::max('memory_date')` (the create form's `data-latest-memory-date`) ignores it unless every value is a number, and `--before` compares it as a number. Go's column is `TEXT` (plan, "Schema decisions"), so the same value is text: `'20260114'` sorts above `'2026-01-14 00:00:00'`, first under DESC, wins `MAX()`, and compares as text. The search date filters differ the same way: PHP's number is below any `from` and any `to`, Go's text compares by its characters | `2026_02_13_023826_add_memory_date_to_memories.php`, `routes/web.php` (feed, create form), `DeleteMemoriesCommand.php` | Owner to decide (section 19). Recommended: accept the gap; Go's queries stay text. The phase 11 importer lists every `memory_date` whose `typeof` in the Laravel database is not `text` (and every NULL one, D63), by memory id (section 14, step 7), so such a row is fixed before cutover. The card reads such a value as a Unix timestamp in both (`ParseStoredDateTime`), so only the order, the max and `--before` differ. | 11 | n/a |
 | D71 | A JSON body's parsed values cost memory beyond its bytes, and PHP's `memory_limit` bounds them per worker, where Go has one process. Go charges each JSON value (object, array, string, number, literal) 1 KiB of `KLOG_BODY_MEMORY_BUDGET` on top of the body's bytes, about what validating it costs. The charge is reserved before the parse at its bound, 1 KiB for each place a value can start (the top level and each `[`, `,` or `:` byte), at most the whole budget, and the part above the real count is given back once parsed, so a request waiting for budget holds no parsed tree. A JSON body with more values than the budget divided by 1 KiB (262,144 at the default) is a 500 before the session (logged, no cookie, no security headers), whether or not it would decode. PHP decodes it (a 100,000-value `new_tags` body took 1.5 s and about 100 MB on the parity target) | `json_decode` in `Request::json()`, PHP's `memory_limit` | Owner to decide (section 19). Recommended: accept; no form or script sends a JSON body that large, and without the bound one request could hold gigabytes. `errJSONTooLarge` in `web/body.go`, `TestBodyBudget_JSONValuesCharged`, `TestBodyBudget_JSONReservedBeforeParse`, `TestBodyBudget_ParseReservation` | n/a | n/a |
-| D72 | A NUL byte in a memory title, a tag name or a child name is printed raw by Blade's `e()` (`htmlspecialchars` leaves it); Go's `html/template` escaper replaces it with U+FFFD, so the bytes differ everywhere. Browsers drop a NUL from element text but show U+FFFD for it in attribute values and in `<title>`, so the only visible difference is in text content, where Go shows a replacement character and PHP shows nothing. Only a hand-crafted request sends one: no form or browser input types a NUL | `htmlspecialchars` in Blade's `e()`, `html/template`'s escaper (`htmlReplacementTable`) | Owner to decide (section 19). Recommended: accept as a Go-only planned difference; the escaper cannot be told to keep a NUL, and a page that prints U+FFFD for a forged byte shows nothing wrong. The alternative is to strip NUL on input in PHP first and port that | n/a | n/a |
+| D72 | A NUL byte in a memory title, a tag name or a child name is printed raw by Blade's `e()` (`htmlspecialchars` leaves it); Go's `html/template` escaper replaces it with U+FFFD, so the bytes differ everywhere. Browsers drop a NUL from element text but show U+FFFD for it in attribute values and in `<title>`, so the only visible difference is in text content, where Go shows a replacement character and PHP shows nothing. Only a hand-crafted request sends one: no form or browser input types a NUL. The search page echoes `q` the same way (`search_page.json`, `q=a%00b`) | `htmlspecialchars` in Blade's `e()`, `html/template`'s escaper (`htmlReplacementTable`) | Owner to decide (section 19). Recommended: accept as a Go-only planned difference; the escaper cannot be told to keep a NUL, and a page that prints U+FFFD for a forged byte shows nothing wrong. The alternative is to strip NUL on input in PHP first and port that | n/a | n/a |
 | D73 | `memory:delete`'s `{--before=}` takes an optional value (`VALUE_OPTIONAL`), so a bare `--before` reads as no filter: with `-n` it deletes every memory (`--before -n` and `-n --before` alike: Symfony does not take a next token that starts with `-` as the value), and without `-n` it asks about every memory, scope "all". Verified 2026-12-16 with `php artisan memory:delete` on a scratch database through the parity harness. Go's `flag` package needs a value: a bare `--before` at the end is a usage error (exit 2, usage on stderr), and a separate value is taken whatever it is, so `--before -n` filters on the text `-n`, which matches nothing ("No memories found matching the criteria.", nothing deleted) | `DeleteMemoriesCommand.php` signature, Symfony `ArgvInput::addLongOption`, `go/internal/cli/memories.go` | Owner to decide (section 19). Recommended: keep Go's refusal as a planned difference (it never deletes where artisan deletes everything), or fix PHP to validate `--before` as `Y-m-d`, which would also settle D65's text case (`--before=garbage`) | n/a | n/a |
 | D74 | `chunk_index` passes the `integer` rule with a sign (`+1`, `-0`: `filter_var` accepts one), so each named a second part for the same index (`+1.part`), counted as a new index, and assembly then missed `1.part`: a 500, a stray part in `uploads/Y/m`, the session stuck at 409. `filter_var` also accepts ` 1`, `1 ` and `\n1`, but `TrimStrings` trims them before validation, so in the HTTP stack only the signed forms reached the controller | `UploadController::chunk`, `StoreChunkRequest.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Built: the validated index is cast to an integer, and stored indices are read with `intval` (production rows hold strings, `["0","1"]`, because the script posts multipart; new rows store JSON integers). PHP tests: a signed index is the same index (dataset `+1`, ` 1`, `1 `, `\n1`, `-0`), and string indices read as the same integers. Go parses the index to an integer after trimming as `TrimStrings` does, so all five forms store one `<n>.part` and count once. A legacy row holding both `"1"` and `"+1"` reads as `[1, 1]` and counts 2 in both apps: such a session was already broken, the script never sends a sign, and neither app deduplicates | done | n/a |
-| D75 | Go's converter refuses or fails inputs PHP converts or retries: a box that runs past the file's end (vendor trailers such as Samsung's `SEFH...SEFT` tolerated), an image over 100 MP, a `Warning:` line from `heif-dec`, the output checks (H.264, `yuv420p`, index first) and the `prlimit` output size bounds (9.5), and a missing ffmpeg, which fails the job at once with no second attempt | ffmpeg-media spike, 9.5 | Owner to decide (section 19). Recommended: accept as Go-only hardening; none of them changes the output of a file both apps convert. The video refusals PHP adopted with D29 (pixels, duration, a WebM that ends early) are not in this row | n/a | n/a |
+| D75 | Go's converter refuses or fails inputs PHP converts or retries: a box that runs past the file's end (vendor trailers such as Samsung's `SEFH...SEFT` tolerated) and a file of more than 65536 top-level boxes, an image over 100 MP (any `ispe`, and the output size in a grid's or overlay's item data, which libheif decodes at whatever its `ispe` says; a grid or overlay whose size cannot be read is refused too), a HEIF file whose structure this code and libheif would read differently (a second top-level `meta` box, an item listed or located twice, an item location field that is not 0, 4 or 8 bytes wide, a zero-length extent among several) or whose grids and overlays have more than 1024 extents between them, a `Warning:` line from `heif-dec`, the output checks (H.264, `yuv420p`, index first) and the `prlimit` output size bounds (9.5), and a missing tool, which fails the job at once with no second attempt: ffmpeg, ffprobe, `prlimit` on Linux, no working image engine (HEIC, HEIF and AVIF jobs), no AVIF decoder (AVIF jobs), and a `filename` that is not a plain name (9.5; PHP converts `naïve`), which also fails the job at once | ffmpeg-media spike, 9.5; the grid case found by the phase 6 verifier (libheif 1.17 decodes a 151 MP grid whose `ispe` says 1024x512) | Accepted by the owner as Go-only hardening (phase 6 design question Q6, 2026-12-17; the HEIF structure and extent refusals were added by the phase 6 pre-PR review, for the owner to confirm); none of them changes the output of a file both apps convert. The video refusals PHP adopted with D29 (pixels, duration, a WebM that ends early) are not in this row | n/a | n/a |
 | D76 | A CR, LF or NUL in `original_filename` (init accepts any string up to 255 characters) made `GET /media/{filename}` a 500: PHP's `header()` refuses a header holding a newline or a NUL (seen under `php -S`, logged at ERROR; no header was injected) | `MediaController.php` | Fixed in PHP before phase 6 (branch `fix/media-before-go-port`). Built: each CR, LF and NUL in the `Content-Disposition` filename becomes a space (the owner chose to map NUL in both apps); `MediaControllerTest` pins the exact header. Go must map all three itself: `net/http` turns only CR and LF into spaces (`headerNewlineToSpace`) and would send a NUL raw. Other control characters (tab, `\x01`) are sent as they are by both | done | n/a |
+| D77 | `GET /media/{filename}` reads the row's stored `path` through Laravel's local disk, which follows any path: a `path` naming a folder or holding `..` is a 500 (`exists()` is true, then `BinaryFileResponse` or the disk throws), and a symlink in the media folder that points outside it is served (a 200 with the outside file). A FIFO, or a file behind a folder the server may not search, is a 404 (`exists()` is false); a file it may not read is a 500. Only a hand-made row or file reaches any of these | `MediaController.php`, Flysystem `LocalFilesystemAdapter`, Symfony `BinaryFileResponse`; probed against PHP in phase 6 (G5) | Go opens the path through the media folder's `os.Root`, which refuses `..` and a symlink that leaves it: those, and a folder, are Go's 404 (accepted in the phase 6 design, 3.2: no code writes such a row, and the symlink case is hardening). The rest is copied: the file is opened `O_NONBLOCK`, so a FIFO is a 404 at once instead of an open that waits for a writer, and a permission error is a 404 when the path cannot be stat'ed, a 500 when it can. `TestMediaShow_PathsThatNameNoFile`, `TestMediaShow_SymlinkOutsideRootIs404`, `TestMediaShow_FIFOIs404`, `TestMediaShow_UnsearchableFolderIs404`, `TestMediaShow_UnreadableFileIs500` | n/a | n/a |
+| D78 | Laravel matches routes against the decoded path (`rawurldecode`); Go's `ServeMux` matches the escaped path and decodes only the wildcard's value. So an escaped slash or dot segment routes differently: `/memories%2Fcreate` is the create page in PHP and Go's route 404; `/media/a%2Fb` is PHP's route 404 ("The route media/a%2Fb could not be found.") and Go's model 404; `/media/.` is PHP's model 404 and Go's route 404. Every route with a parameter is affected alike. The status is 404 in both but for `/memories%2Fcreate`; no link either app prints holds an escaped slash, and each handler uses the value only as a database key | Laravel `Request::decodedPath`, Go `net/http.ServeMux`; found and checked against PHP in phase 6 (G5) | Owner to decide (section 19). Recommended: match routes against the decoded path in the pipeline's dispatch, as Laravel does. Until then the `media_headers.json` case for `/media/a%2Fb` is skipped on Go (`mediaGoldenDifferences`) | n/a | n/a |
+| D79 | At `KLOG_IMAGE_QUALITY` 90 or more, ImageMagick's JPEG writer turns chroma subsampling off (4:4:4); Go's `image/jpeg` always writes 4:2:0. The quantization tables match at every quality, so at the default 85 both write 4:2:0 with the same tables; at 90 or more Go's JPEG has half the colour resolution | ImageMagick `coders/jpeg.c` (`sampling_factor` by quality), Go `image/jpeg` writer; `TestConvert_JPEGMatchesImagickQuantTables`; found in phase 6 (G8) | Owner to decide (section 19). Recommended: accept as a Go-only difference (production runs the default 85, and `image/jpeg` cannot write 4:4:4); the alternative is to resize to a JPEG with FFmpeg's `mjpeg` encoder, whose tables differ | n/a | n/a |
+| D80 | `GET /search` with `types=` or `children=` (empty, so null after `ConvertEmptyStringsToNull`, or a JSON `null`) is a 500: the rules pass (`nullable`), then `SearchRequest::filters()` hands the null to `array_values` or `array_map`. The form never sends an empty one; a hand-typed or truncated URL does | `SearchRequest.php` `filters()`; parity `TestSearch_Errors` | Owner to decide (section 19). Copied meanwhile: Go's `parseSearch` returns an error (500). Recommended: fix in PHP (`$this->validated('types') ?? []`, and the same for `children`), then port it | n/a | Copy |
+| D81 | The search `from` and `to` use the `date` rule, so PHP reads any string timelib dates fully and filters by it. Go's `validate/date.go` reads only numeric forms (`Y-m-d`, `Y/m/d`, `YYYYMMDD`, `d-m-Y`, `d.m.Y` and `m/d/Y`, each with an optional time after `T` or a space, and after a time `Z`, `UTC` or a numeric offset) and answers "The from field must be a valid date." for the rest: textual dates (`10 January 2026`, `January 2026`, `@1700000000`), other numeric forms (`26-01-05`, `2026-01`, `2026-W02`, the year and day `2026001`), anything added to a date (`2026-01-02 +1 day`, `noon` or `tomorrow`, `12:00 AM`, a zone name, `T1000`), a zone or offset on a date with no time (`2026-01-02Z`), and odd spellings of the numeric forms (`2026-01-05t9:00:00.5`). The messages of a request both apps refuse can differ either way: PHP's `after_or_equal` also reads strings the `date` rule refuses, and not the same ones as Go (`q`, `2026` or `next monday` as `from`, `0/15/2026` as `to`), so one app may add a second message on `to` that the other does not. Go accepts no date PHP refuses, and a date both accept names the same moment (differential run over generated strings in phase 7). The page's date inputs send `Y-m-d`, so only a hand-typed URL differs | `SearchRequest.php`, Laravel `validateDate`, `go/internal/validate/date.go` | Owner to decide (section 19). Recommended: fix in PHP, a separate PR: `date_format:Y-m-d` for both (as D67), then Go uses `DateFormat`. Until then Go keeps the numeric forms: copying PHP would mean porting timelib's textual date parser | n/a | n/a |
+| D82 | `GET /search` puts no bound on the cost of a request. Each `types[]` entry, repeats included, is a condition of its own, and at about 995 of them SQLite refuses the statement ("Expression tree is too large"), a 500. Long before that the cost grows faster than the number of repeats: on 20,000 memories with no media, `types[]=photo` 200 times takes about 10 s and 400 times about 37 s (PHP's SQLite 3.45.2 on the same file: 8 s and 72 s). In Go each such request holds one of the read pool's 4 connections, so four at once stall the other signed-in requests until the clients give up (a closed connection interrupts the query). A 200-character `q` of 100 one-letter terms takes seconds on a large archive (3 to 11 s at 20,000 memories), and the route is not throttled. Only a signed-in user's hand-typed URL does either | `SearchRequest.php`, `SearchService.php`, `Memory::scopeFilterByTypes`; parity `TestSearch_Errors` (the 500) | Owner to decide (section 19). Copied meanwhile, with the same conditions. Only the webclip one is written differently (`memories.id IN (SELECT ...)`, the same rows), because PHP's correlated `EXISTS` scans `web_clippings`, which has no `memory_id` index, once per memory tested: about 0.8 s for a text search with Webclip ticked at 3,000 memories and 600 clippings. Recommended: in PHP first, `distinct` on `types.*`, each search term used once and an index on `web_clippings.memory_id` (a migration), then port it | n/a | Copy |
+| D83 | `klog search reindex` rebuilds and checks the index in one transaction, so it holds the write lock for the whole run. Every page request ends by writing its session, so a page load during the run waits, and answers 500 once the wait passes the 5 s busy timeout. `search:reindex` deletes every row and then commits one memory at a time, so PHP keeps serving, with search partly empty until it ends. On an M-series Mac a rebuild takes under 0.3 s for 10,000 short memories, about 3 s for 40,000 of 150 words and 8 s for 120,000 | `ReindexSearch.php`; `internal/cli/search.go` | Owner to decide (section 19). Recommended: accept. A failure keeps the old index, a family archive rebuilds in well under a second, and `klog maintenance on` covers a very large one. The alternative is committing in batches, which leaves search partly empty meanwhile, as PHP does | n/a | n/a |
+| D84 | The URL check's GET after a HEAD 405 or 501 set `stream`, so Guzzle used PHP's stream handler, which drops the pinned address: a host name whose DNS answer changed between the check and the connection could reach an internal host | `UrlCheckController::probe` | Fixed in PHP (branch `fix/clipping-limits`). The GET stays on cURL and takes the status from the response headers, so the final body is never read. cURL does read a redirect's body, so the check passes D4's 5 MiB cap (a longer one is `unreachable`). Go's `netguard` always pins; its probe closes the body unread and passes the same cap | done | n/a |
+| D85 | A URL with non-ASCII characters passes the memory form but Browsershot refused it: an error on each of 14 nights and never a screenshot | `ScreenshotService::browsershot` | Fixed in PHP (branch `fix/clipping-limits`): the non-ASCII bytes are percent-encoded before Browsershot sees the URL, and every ASCII byte goes as stored. Browsershot still applies `filter_var`, so a non-ASCII or underscore host stays refused. Go does the same: encode the non-ASCII bytes, apply `filter_var`'s rule to the result, and give Chromium that string | done | n/a |
+| D86 | A failed screenshot write (the local disk does not throw) still created the media row | `MediaStorageService::storeScreenshotForClipping` | Fixed in PHP (branch `fix/clipping-limits`): check `put`, delete what was written, throw. Go returns the write error | done | n/a |
+| D87 | `clippings:screenshot --force` deleted the old screenshot before the capture, so a page that is gone lost its only copy | `ScreenshotClippings.php` | Fixed in PHP (branch `fix/clipping-limits`): capture first, then store the new row and soft-delete the old one in one transaction, then delete the old file, so a failure at any step leaves the clipping with its old screenshot only. Such a capture also fails when the page answers 400 to 599 (the proxy's 502 for a plain-http site that is down included), so an error page the site answers with never replaces a screenshot. A page that answers 200 with a "not found" or a parked domain still does, as does one that answers 200 and sends itself to an error page only after it has loaded. A first capture keeps an error page, as before. Go does the same (9.7) | done | n/a |
+| D88 | Go only: where Go's standard library reads a response differently from libcurl. libcurl reads and Go fails: a `br` or `zstd` body sent unasked (cURL has the decoders); a bare LF in chunk framing, or a chunk-size line over 4 KiB; a `Trailer` header naming a framing field; `Transfer-Encoding: identity`, an empty `Transfer-Encoding`, `chunked` twice, or `gzip` on a HEAD; `Content-Length` written `2, 2`, with space before its colon, or past 64 bits; `http/1.1` in lower case; a 101 to a GET (PHP reports status 101); two different `Location` values, which libcurl 8.14 joins with `, ` and follows (production's 8.5 is assumed to) and newer ones refuse; a TLS server that offers only finite-field Diffie-Hellman suites. Each of these fails closed. Go reads and libcurl does not: two spaces after `HTTP/1.1`. Read differently: an HTTP/1.0 response that says `chunked` keeps its framing in Go's body | `netguard` | `br` and `zstd`: accepted for phase 8. The rest: owner to decide (section 19), recommended: accept. As built, a fetch that fails counts as failed (`Failed:` and an error log) and the URL check says `unreachable` | 8 | n/a |
+| D89 | A host name beginning with `-` was never pinned: cURL reads such a `CURLOPT_RESOLVE` entry as an instruction, not a name, and looked the name up again after the check | `PublicHttpClient` | Fixed in PHP (branch `fix/clipping-limits`): `assertPublic` refuses a host that starts with `-` or `+`. Go's `netguard` refuses the same hosts, so the answers match | done | n/a |
+| D90 | After any validation error on the create form, the web clipping addresses typed into it are gone: the form is filled from `old()` except for them. Saving again stores the memory without its clippings, and nothing says so | `components/web-clippings.blade.php`, `resources/js/components/web-clippings.js`; `components/web-clippings.tmpl` | Owner to decide (section 19). Recommended: fix in PHP, with the shared script reading the old values, then port the template | 11 | Copy |
+| D91 | A clipping on a non-ASCII host name can be saved but never fetched, 14 times over, and the URL check says `unreachable`. Where the system resolver does not know the raw name, PHP's fetch prints `No content:` with no log, and Go's matches. Where it does, Guzzle refuses the host and PHP logs an error; Go never looks such a name up and logs nothing. A screenshot is refused too (D85) | `PublicHttpClient` | Owner to decide (section 19). Recommended: copy, and convert such names to punycode after cutover | 8 | Copy |
+| D92 | A file sent with the form itself (no JavaScript) whose write fails, on a full disk, still gets its media row, because `putFileAs` answers false and nothing checks it: the memory is saved and the file is lost. A chunk's failed write is not checked either, but the assembled file's size is | `MediaStorageService::storeFile`, `UploadController::chunk` | Owner to decide (section 19). Recommended: fix in PHP as D86 was. Go returns the write error and saves nothing | 11 | Go differs: it fails the request |
+| D93 | Go only: the text after `Failed:` and in the logged `error` of the content fetch and the screenshot run (and so in the error mail) is Go's, where PHP prints libcurl's, Guzzle's or Puppeteer's message. The log messages `Content fetch failed for WebClipping #ID` and `Screenshot failed for WebClipping #ID` are the same, so mail is still limited per clipping | `FetchClippingContent.php`, `ScreenshotClippings.php`; `go/internal/clippings/{fetch,screenshot}.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8 | 8 | n/a |
+| D94 | Go only: the capture proxy reads a server's response with Go's reader, PHP's Node proxy with its own. Go passes a page on where Node answers 502: two equal `Content-Length` lines, `Content-Length` with chunked, a space in a header name, a folded header, bare LF line ends, a head over 16 KiB. So such a page is pictured by Go, and by PHP as its error text (a `--force` run fails instead). A 101 is a 502 in Go and no answer in PHP, and Go drops a 304's `Content-Length`. A status below 100 ends PHP's proxy process (a PHP defect, not fixed here), where Go answers 502. None of this changes which address is reached | `resources/node/screenshot-proxy.cjs`; `go/internal/clippings/proxy.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8. Copying PHP needs a response head parser of our own | 8 | n/a |
+| D95 | Go only: two cases where PHP's client and `netguard` part. PHP fails a GET whose URL has more than 1000 query parameters before anything is sent (Laravel runs `parse_str` on the query, and its warning is thrown): the fetch says `Failed:` and logs, and the URL check's GET after a 405 says `unreachable`. Go sends it. And a cookie whose `Expires` only PHP's `strtotime` reads (a relative word, a date in digits such as `01-01-2015`) is dropped by PHP when that date is past, and kept by Go for the rest of the redirect chain. The other way round, Go reads a past date from a few malformed ones `strtotime` cannot (a made-up weekday name or zone), and drops that cookie | `netguard` (`client.go`, `cookies.go`) | Owner to decide (section 19). Recommended: accept, as built in phase 8. Each takes a deliberate or a broken site | 8 | n/a |
+| D96 | Two screenshot runs at once (the daily one and one by hand) choose the same clippings, and each leaves the clipping a live screenshot: a later `--force` replaces only one of them | `ScreenshotClippings.php` (selects, then captures, with no lock) | Go runs take turns under a `flock` on `data/locks/screenshots`, held from choosing the clippings to the last picture. A run that has to wait prints `Waiting for another screenshot run to finish.` first, which PHP never prints. Owner to decide (section 19). Recommended: accept | 8 | Go differs: it waits |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
-to D20, D35, D37, D56 to D58), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
+to D20, D35, D56 to D58), each citing its reason or D-number. A behavior difference never gets an allowlist row: it is a
 planned difference, or it waits for its PHP fix.
 
 ---
@@ -276,8 +296,8 @@ route, that is a urlencoded form body, a JSON body and, on POST only, a multipar
 Handler files: `web/pwa.go` (1, 2), `web/auth_login.go` (3, 4, 5, 8), `web/auth_invite.go` (6, 7),
 `web/auth_challenge.go` (9 to 11), `web/media.go` (12), `web/urlcheck.go` (13), `web/uploads.go` (14 to 16),
 `web/memories.go` (17, 19 to 21), `web/search.go` (18), `web/settings.go` (22), `web/settings_account.go` (24 to
-26), `web/settings_twofactor.go` (23, 27 to 30), `web/settings_app.go` (31 to 35), `web/settings_users.go` (37 to
-41).
+26), `web/settings_twofactor.go` (23, 27 to 30), `web/screenshots.go` (31), `web/settings_app.go` (32 to 35),
+`web/settings_users.go` (37 to 41).
 
 Row 34 keeps both branches of `ScreenshotSettingsController::updateFlag` (lines 16 to 40), with the install
 replaced by the Chromium check (planned difference 2): save the flag; if it was turned on, the last Chromium check
@@ -815,14 +835,17 @@ func (h HTML) String() string                   // what the store writes
 - `web.Paginator` reproduces `LengthAwarePaginator` with its `UrlWindow` (three pages on each side, `...`
   elements), `firstItem`, `lastItem`, `total`, and Laravel's current-page resolution (`?page=abc`, `0` and negatives
   mean page 1; a page past the end renders the empty state, as PHP).
-- Links are path plus query. The feed links carry only `page`. Search links keep the query string the way
+- Links are path plus query. The feed links carry only `page`. Search links are on the path as it was requested
+  (`/%73earch` stays so, as `url()` keeps it) and keep the query string the way
   `withQueryString()` does, arrays in indexed form (`types%5B0%5D=photo`), encoded as `Arr::query`, that is
-  `http_build_query(..., PHP_QUERY_RFC3986)` (a space is `%20`, not `+`; Go's `url.Values.Encode` is not used).
+  `http_build_query(..., PHP_QUERY_RFC3986)` (a space is `%20`, not `+`; Go's `url.Values.Encode` is not used). Only
+  the query string's values are carried (never a JSON body's), top-level integer keys are numbered again from 0
+  (`array_merge`), and `page` comes last.
 - Dates are UTC (`config/app.php`). `memory_date` shows as `M j, Y` with `datetime="Y-m-d"`. The invite mail's
   `diffForHumans` and `toDayDateTimeString`, and the error mail's time format, are small ports in `mail` with PHP
   goldens.
-- Golden: `pagination.json` (a grid of totals, per-page and current pages, both link shapes, and a search query
-  holding a space and a non-ASCII character).
+- Golden: `pagination.json` (a grid of totals, per-page and current pages of the feed's links); the search links
+  are in `search_page.json`.
 
 ### 3.5 Assets and public files
 
@@ -895,7 +918,7 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
   callback and puts a marker in the context; a nested call (from that goroutine whatever context it gets, or from
   any goroutine given the callback's context) panics under `go test` and returns an error otherwise, since a nested `BeginTx` on the one-connection
   pool would wait for its own caller. Functions that write as part of a larger rule take the caller's `*Tx`
-  (`store.Attempt`, `store.Hit`, `store.ClearAttempts`, `jobs.Enqueue`) and never open their own.
+  (`store.Attempt`, `store.Hit`, `store.ClearAttempts`, `store.EnqueueJob`) and never open their own.
 - Ordering with the bcrypt semaphore (5.6): never acquire it inside a `Write`, never call `Write` while holding it.
   Hash or verify first, then write.
 - `BeginTx` gets the caller's context plus a 15 s deadline, so a stuck writer fails requests instead of hanging
@@ -940,7 +963,8 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
   `latest('memory_date')` has no tie-break, so the feed's ties come in the order PHP's query returns them; that order
   is pinned, expected to be `id DESC`, and confirmed against PHP in phase 5 by golden `feed_order.json` (PHP's feed
   pages for memories sharing a `memory_date`, inserted out of date order). If PHP's order differs, Go's `ORDER BY`
-  copies it. Parity compares the feed order exactly on both targets. Search: `ORDER BY rank, memories.id`; parity
+  copies it. Parity compares the feed order exactly on both targets. Search: `ORDER BY rank, memories.id`, or the
+  feed's order when there is no text; parity
   compares sets within near-equal score groups, since PHP itself orders them differently across platforms (SQLite
   spike). Clipping batches: `ORDER BY id` (PHP's `limit(10)` in `FetchClippingContent.php` and
   `ScreenshotClippings.php` has no order).
@@ -978,7 +1002,7 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
 | Last active admin cannot be demoted or deactivated; no self-demotion or self-deactivation | `auth.ChangeRole`, `auth.Deactivate`, shared by settings and `klog user change-role` | One `Write`: load target, count active admins, refuse with the PHP messages (`UserManagementController.php`, `ChangeUserRoleCommand.php`), update. The single writer serializes; PHP's `lockForUpdate` is a no-op on SQLite (D20) |
 | Invite accepted once, never after expiry | `auth.AcceptInvite` | `UPDATE user_invites SET accepted_at = ?1, updated_at = ?1 WHERE id = ?2 AND accepted_at IS NULL` (expiry is checked before, in the lookup, as PHP's `findUsable`); 0 rows is 404 |
 | Recovery code spent once | `auth.SpendRecoveryCode` | Find the matching hash outside any `Write` (up to 8 bcrypt compares, `TwoFactorService.php` lines 89 to 105), then in one `Write` re-read the column and remove that exact hash string; if it is already gone, the attempt fails as an invalid code (D19) |
-| Upload attached once | `memories.Create` | Phase 6 (D9, fixed in PHP before phase 6): claim deletes the `upload_sessions` row in the memory transaction. Phase 5 copied PHP as it was then: the attach leaves the row, so until phase 6 a second attach of the same upload makes a second media row in Go where the fixed PHP answers 404 |
+| Upload attached once | `memories.Create` | D9: once an upload's media row exists, the claim deletes its `upload_sessions` row in the memory `Write`, so the same id again, in the same request or a later one, is a 404 for the whole request (a failed store keeps the row) |
 | Chunk index recorded once, assembly started once | `media.StoreChunk` | One short `Write` adds the index to `received_chunk_indices` when absent and, when that completes the set, inserts the assembly marker in `kv` (keyed by the session id, 10 minutes) unless one is there; only the request that inserted it assembles. Overlapping requests for one session lose no index and assemble once (D37) |
 | Memory with all its parts | `memories.Create` | Memory, media rows, jobs, clippings, children, tags (found, restored or created as `Child::findOrCreateByName` and `Tag::findOrCreateByName` do) and the FTS rows in one `Write` (D10, D21) |
 | Throttle counts | `store.Attempt(ctx, tx, ...)` | Increment-and-read inside the caller's short `Write`, before the guarded work (section 11) |
@@ -1027,7 +1051,10 @@ PHP's database uses the rollback journal, so the file alone was always complete.
   running server. `storetest` runs a backup beside concurrent writes, opens the result and compares row counts,
   against both drivers, which also confirms the behavior on the SQLite version the driver embeds.
 - A clean shutdown that drained every request checkpoints with `TRUNCATE` (8.3), so a stopped data folder is one
-  database file; after a forced stop the `-wal` file remains and SQLite recovers it at the next open.
+  database file; after a forced stop the `-wal` file remains and SQLite recovers it at the next open. The commands
+  that run beside a server (`user`, `memories delete`, `search reindex`) close without that checkpoint: beside a
+  reader it waits out the busy timeout, holds up writes, and would fail a command whose work is committed. SQLite
+  still checkpoints when the last connection closes.
 - Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
   the older schema unchanged (4.3). The deploy notes say so.
 - A complete backup is: the database snapshot, copies of `data/media/` and `data/chunks/` consistent with it,
@@ -1042,11 +1069,31 @@ PHP's database uses the rollback journal, so the file alone was always complete.
   `VACUUM INTO`, copies `data/media/` and `data/chunks/` (hard links when `DEST` is on the same file system,
   otherwise copies created 0600 in folders created 0700), and releases the lock. A chunk file is in place before the
   `Write` that records its index (9.3), so every index in the snapshot has its file; files added meanwhile are
-  extras no row names, and no file a snapshot row names can be removed before it is copied. A removal waiting on the
-  lock is deferred, never dropped. Every copied file is fsynced, then every directory written once its entries are
-  final, `DEST`'s own directory last, before success is reported. Tests: `TestBackup_MediaConsistentWithSnapshot` (a
-  conversion commits and removes its original during the backup), `TestBackup_ChunksConsistentWithSnapshot` (a chunk
-  arrives and an assembly deletes its folder during the backup), `TestBackup_RemovalWaitsForLock`.
+  extras no row names, and no file a snapshot row names can be removed before it is copied. A removal never waits
+  for the lock, since a backup can hold it for minutes, longer than nginx waits for an upload's answer:
+  `media.Removals.Remove` tries the shared lock without waiting and, while a backup holds it, queues the name and
+  returns. The job worker removes the same way, so no job waits for a backup. A conversion writes the same name on
+  every attempt, so before it puts its file there it drops any removal still queued for that name
+  (`Removals.Forget`), or an attempt whose recording failed during a backup would later take the retry's file.
+  `serve` runs `Removals.Run`, which
+  removes queued names once the lock is free, and drains the queue at stop (5 s, 8.3); a CLI command drains it
+  before it exits. A queued removal is lost when the process ends first (a crash, or a stop while a backup still
+  holds the lock, which logs the names): that only leaves files no row names.
+  `DEST` is a new folder laid out like a data folder: `klog.sqlite`, `media/` and `chunks/` (each present, empty
+  when the source folder is missing), folders 0700. It is built in a temporary sibling (`.klog-backup-*`) and
+  renamed to `DEST` only when complete, so an existing `DEST` is refused (as for the file backup) and a failed run
+  leaves nothing. A `DEST` inside `data/media/` or `data/chunks/` is refused too, since the backup would copy
+  itself. Anything under `media/` or `chunks/` that is not a regular file or a folder (a symlink) fails the
+  backup. After the lock is released, every copied file is fsynced, then every folder deepest first, then the
+  temporary folder; after the rename, `DEST`'s parent; only then is success reported. Tests:
+  `TestBackup_MediaConsistentWithSnapshot` (a conversion commits and removes its original during the backup),
+  `TestBackup_ChunksConsistentWithSnapshot` (a chunk arrives and an assembly deletes its folder during the
+  backup), `TestBackup_RemovalDeferredUntilLockReleased` (an upload cancel during the backup answers at once, its
+  removal queued and done once the backup ends), `TestBackup_MediaLayoutAndModes`,
+  `TestBackup_MediaCopiesWhenItCannotLink`, `TestBackup_MediaRefusals`, `TestBackup_DestSpellings` (a trailing
+  slash, and a `DEST` seen from a working folder reached through a symlink, are read as the kernel reads them),
+  `TestBackup_WaitsForARemovalBeforeTheSnapshot`, `TestBackup_HoldsTheLockWhileItCopies`,
+  `TestBackup_UploadDuringBackup`, `TestBackup_SkipsAFileThatVanished`, `TestBackup_CancelledCopyLeavesNothing`.
 
 ---
 
@@ -1463,10 +1510,12 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
 | Kind | Replaces | Attempts, timeout | On final failure |
 |---|---|---|---|
 | `optimize_media {media_id}` | `Jobs/OptimizeMedia.php` (tries 2, timeout 1200 s) | 2, 1200 s; each ffmpeg run 600 s | `processing_status = failed`, as `OptimizeMedia::failed` |
-| `chromium_check` | `InstallScreenshotsJob`, `UninstallScreenshotsJob` (planned difference 2) | 1, 120 s | Status `failed` with the message |
+| `chromium_check` | `InstallScreenshotsJob`, `UninstallScreenshotsJob` (planned difference 2) | 2, 120 s (the second only after a kill) | Status cleared |
 
-- `jobs.Enqueue(ctx, tx, kind, payload)` takes the caller's transaction, so a media row and its job commit
-  together.
+- `store.EnqueueJob(ctx, tx, kind, payload, maxAttempts, now)` takes the caller's transaction, so a media row and
+  its job commit together. It lives in `store` (not `jobs`) because `memories` enqueues inside its own `Write` and
+  `jobs` imports `store`; after the commit the caller wakes the worker (`web.Deps.JobsWake`, `App.WakeJobs`), which
+  otherwise polls every second.
 - One worker goroutine. Claim in a `Write`: oldest `queued` row with `run_after <= now` becomes `running`,
   `attempts + 1`. Run with the kind's deadline. Then `done`, or `queued` again immediately (Laravel's database queue
   retries without backoff), or `failed` plus the kind's failure hook. A panic is recovered and counts as a failure.
@@ -1482,7 +1531,17 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
   checked_at, path, version, message}`, no expiry. When `serve` starts with no such record, screenshots enabled and
   not in demo mode (a fresh import, where Laravel's cached status is not copied), it enqueues a `chromium_check`
   itself, so the 02:00 task runs on an imported install without a manual step
-  (`TestServe_FirstStartChecksChromium`). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
+  (`TestServe_FirstStartChecksChromium`). It does so only when a live web clipping exists: a fresh install has
+  nothing to screenshot, and PHP checks nothing there either.
+- The check job's payload is `{"auto_enable":bool}`. With `auto_enable` and screenshots switched off again it
+  clears the status and does nothing (`InstallScreenshotsJob`). A browser that is missing or broken is the job's
+  answer, not its failure: status `failed` with the reason, a warning (no error mail), and the job done. A check
+  cut off by a shutdown records nothing and the job is queued again. One that never got the heavy-program gate
+  records nothing either: the status is `failed` with the reason, and the next `serve` start checks again. A server
+  killed during the check runs it once more, and clears the status after a second kill, so the settings page is
+  never left saying it runs. Success reads "Chromium works.", and a job
+  not picked up in 300 s reads as stuck: "The check hasn't been picked up. Make sure klog serve is running and try
+  again." (PHP's text names its queue worker). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
   bool, "enabled": bool}` as PHP, where `installed` now means "that record says ok" (planned difference 2) and
   `enabled` follows `ScreenshotFeatureService::isEnabled`: a missing `screenshots_enabled` row means enabled.
 - Crash: `serve` first takes an exclusive `flock` on `data/klog.lock` (refusing while a server or an import holds
@@ -1500,7 +1559,7 @@ scheduler never runs two tasks at once and never overlaps itself; a missed minut
 |---|---|---|---|
 | 01:00 | Fetch clipping content, limit 10 | not demo | `routes/console.php`, `FetchClippingContent.php` |
 | 02:00 | Capture screenshots, limit 10 | not demo, enabled (a missing `screenshots_enabled` row means enabled), last Chromium check ok | `routes/console.php`, `ScreenshotClippings.php` |
-| 03:00 | Upload cleanup: incomplete sessions created more than the TTL ago lose chunks and row; completed sessions older than 7 days lose their row and their assembled file unless a `media` row (soft-deleted ones included) has that path, as the fixed PHP (D9; sessions attached before D9 deployed keep their files) | always | `UploadCleanupService.php` |
+| 03:00 | Upload cleanup: incomplete sessions created more than the TTL ago lose chunks and row; completed sessions older than 7 days lose their row and their assembled file unless a `media` row (soft-deleted ones included) has that path, as the fixed PHP (D9; sessions attached before D9 deployed keep their files); every expired session also loses its chunk folder. Go skips, for the next run, a session whose mutex stays held or that is being assembled (9.3) | always | `UploadCleanupService.php` |
 | 03:30 | Prune expired remembered devices | always | `TwoFactorService::pruneExpiredRememberedDevices` |
 | 04:00 | Purge expired invites | always | `UserInviteService::purgeExpired` |
 | 04:30 | Housekeeping: expired sessions, expired `kv` rows, `done`/`failed` jobs older than 7 days, and the orphan sweep of `data/tmp` (9.2: only folders whose owner is gone, such as Chromium profiles left by a crash) | always | Laravel's session lottery and cache expiry |
@@ -1516,7 +1575,8 @@ an in-process semaphore, so those CLI runs share it. Database writes are seriali
 `http.Server.Shutdown` returns when its context expires even though handlers are still running, and it cancels no
 request context; `Server.Close` does not wait for handlers either. Long handlers are normal here (media streams,
 64 MiB uploads, no write timeout). So `serve` builds the server with a `BaseContext` derived from a cancellable
-root context, and `web.Server` counts in-flight requests in a `sync.WaitGroup` (2.2). On SIGTERM or SIGINT
+root context, and `web.Server` counts in-flight requests in a `sync.WaitGroup` (2.2). On SIGTERM, SIGINT or
+SIGHUP (unless it is ignored, as under `nohup`)
 (`signal.NotifyContext`), in this order:
 
 1. Call the `stop` function `NotifyContext` returned, so a second signal kills the process at once.
@@ -1572,13 +1632,29 @@ type Deps struct {
 
 func ProductionDeps(cfg *config.Config, log *slog.Logger) Deps
 func New(ctx context.Context, cfg *config.Config, d Deps) (*App, error) // opens roots, store, services; starts nothing
-func (a *App) Serve(ctx context.Context, h http.Handler) error          // lock, sweep, requeue, worker, scheduler, then HTTP with h
+func (a *App) Serve(ctx context.Context, o ServeOptions) error          // sweep, requeue, worker and removals, then HTTP
+
+type ServeOptions struct {
+    Listener                  net.Listener // bound by the caller, so a taken port fails before the data folder changes
+    Handler                   Handler
+    Ready                     func()       // called once the start steps are done, before HTTP accepts
+    Grace, Cut                time.Duration // 20 s, 5 s (8.3 step 2)
+    WorkerStop, RemovalsDrain time.Duration // 5 s, 5 s (8.3 step 3)
+}
+type Handler interface { // *web.Server
+    http.Handler
+    HTTPServer(addr string) *http.Server // the net/http server with the web layer's limits (2.5)
+    Shutdown(ctx context.Context) error  // waits for the requests ServeHTTP started
+}
 ```
 
-`app` never imports `web` (the package table): `cli serve` builds the app, then `web.New(web.Deps{...})` from the
-app's fields, and passes that handler to `Serve`, which owns the listener, the timeouts and the shutdown order.
-`web.New` takes a `Deps` struct rather than `*app.App` so `web` imports no `app` and `testkit` can build a server
-from parts. Until the worker exists (phase 6), `cli serve` runs the listener and the shutdown order of 8.3 itself.
+`app` never imports `web` (the package table): `cli serve` builds the app (with `Options.Lock` and `Options.Tmp`),
+binds the listener, starts the converter (`App.StartMedia`, which logs the engine report and registers the
+`optimize_media` handler), then builds `web.New(web.Deps{...})` from the app's fields (`Media`, `Removals`,
+`Uploads`, `SpoolDir()`, `JobsWake: a.WakeJobs`) and passes that handler to `Serve`, which owns the timeouts and
+the shutdown order and closes the app on every return. `Handler` is declared in `app` because `Serve` needs
+`web.Server.Shutdown` (the in-flight wait of 8.3 step 2). `web.New` takes a `Deps` struct rather than `*app.App`
+so `web` imports no `app` and `testkit` can build a server from parts.
 
 The four interfaces (the only ones in the code base):
 
@@ -1596,12 +1672,12 @@ package proc
 type Cmd struct {
     Path      string        // absolute, resolved at startup
     Args      []string
-    Dir       string        // inside the owner's data/tmp/<pid>/ (9.2)
-    Env       []string      // built from scratch: PATH, HOME=Dir, LANG=C.UTF-8, TMPDIR=Dir
+    Dir       string        // absolute, inside the owner's data/tmp/<pid>/ (9.2)
     Timeout   time.Duration
-    MaxStdout int64         // bytes kept; the rest is discarded and reported
-    MaxStderr int64
-    Heavy     bool          // takes the heavy-program gate, flock on data/heavy.lock (ffmpeg, Chromium)
+    MaxStdout int64         // bytes kept from the start; the rest is discarded and reported
+    MaxStderr int64         // bytes kept from the end (the tail holds the error)
+    Heavy     bool          // takes the heavy-program gate, flock on data/heavy.lock (ffmpeg, libheif, Chromium)
+    FSize     int64         // > 0: run as `prlimit --fsize=FSize -- Path Args...` (Linux; the output size cap, 9.5)
 }
 type Result struct {
     ExitCode       int
@@ -1610,7 +1686,8 @@ type Result struct {
     Truncated      bool
 }
 type Runner interface{ Run(ctx context.Context, c Cmd) (Result, error) }
-func StartPiped(ctx context.Context, c Cmd) (*Piped, error) // Chromium only: fd 3 and 4 pipes, process group, Kill
+func (e *Exec) StartPiped(ctx context.Context, c Cmd) (*Piped, error) // Chromium only: fd 3 and 4 pipes, Kill, Wait
+func KillUsing(dir string, programs ...string) (int, error)            // Linux: klog's leftover programs (9.7)
 
 package netguard
 type Resolver interface {
@@ -1619,10 +1696,18 @@ type Resolver interface {
 
 package clippings
 type Browser interface {
-    Capture(ctx context.Context, url string, o CaptureOptions) (png []byte, err error)
-    Check(ctx context.Context) (CheckReport, error) // the pipeline test behind "Check Chromium"
+    Path() (string, error)                                   // the program that would run
+    Version(ctx context.Context, dir string) (string, error) // what it calls itself
+    Screenshot(ctx context.Context, s Shot) error            // one PNG, written to s.Out
 }
 ```
+
+A command has no environment field: the caller never chooses it. `proc.Exec{Prlimit, Heavy, Path}` builds it
+from scratch, exactly `PATH=<Exec.Path>` (default `/usr/local/bin:/usr/bin:/bin`), `HOME=Dir`, `LANG=C.UTF-8` and
+`TMPDIR=Dir` (with `Cmd.ShortTemp`, a folder of its own directly under `/tmp`, removed with the program: Chromium
+makes a Unix socket in `TMPDIR`, whose path the system limits to about 100 bytes), and refuses before starting anything a relative `Path` or `Dir`, a `Timeout` of 0, a relative
+`Prlimit`, and a `Heavy` command without a gate. On Linux it also sets `Pdeathsig: SIGKILL` (with the OS thread
+locked from start to wait), so a server killed with SIGKILL takes its converter with it.
 
 How `proc.Exec` runs a child (`os/exec` facts that matter here): stdin is the null device; `SysProcAttr.Setpgid`
 puts the child in its own process group; `Cmd.Cancel` kills the whole group (`syscall.Kill(-pid, SIGKILL)`), since
@@ -1636,10 +1721,12 @@ as one `*os.Root`, 9.2). `archtest` forbids `time.Now`, `crypto/rand` and `math/
 `os/exec` outside `proc`, and path-based `os` file functions (`Open`, `Create`, `OpenFile`, `Remove`,
 `RemoveAll`, `Rename`, `WriteFile`, `MkdirAll`) in `web`, `memories`, `media`, `clippings`, `jobs`, `auth`,
 `session` and `mail`. `http.DefaultClient`, `http.Get` and `net.Dial` are forbidden everywhere except `netguard`
-(which takes `Deps.Dial`) and `mail`.
+and `mail`. `app.New` builds the one `netguard.Client` (`App.Net`) from `app.Options.Resolver` and `Options.Dial`,
+both nil in production.
 
 `testkit` supplies: a settable clock (`Set`, `Advance`), a seeded deterministic reader, a recording mail sender (and
-one that fails on demand), a scripted runner (expected command, canned result, recorded calls), a map resolver, and
+one that fails on demand), a scripted runner (expected command, canned result, recorded calls), a fake internet
+(a resolver and dialer in front of an in-process server), and
 a browser fake returning fixed PNG bytes. The parity suite uses the real implementations with the PHP target's
 SMTP sink.
 
@@ -1649,29 +1736,32 @@ SMTP sink.
 data/
   klog.sqlite (+ -wal, -shm while running)
   klog.lock               flock held by `serve` for its lifetime and by `import-laravel` for the whole import
-  heavy.lock              flock taken around each ffmpeg or Chromium run, by the server and by CLI commands
+  heavy.lock              flock taken around each ffmpeg, libheif or Chromium run, by the server and by CLI commands
+  locks/file-removals     flock held shared by every removal under media/ and chunks/, exclusively by backup --media (4.6)
+  locks/screenshots       flock held by a screenshot run, so that two never work on the same clipping (9.7)
   maintenance             present = maintenance mode
   media/                  mirrors Laravel's storage/app/private/: media.path values are unchanged
     uploads/YYYY/MM/<uuid>.<ext>
     ...                   (screenshot paths as PHP writes them)
   chunks/<upload id>/<index>.part
   tmp/<pid>/              one folder per process (server or CLI run), holding owner.lock and its work:
-                          http/<request id>/, convert/<job id>/, chromium/<capture id>/, import/
+                          http/<request id>/, convert/<job id>/, chromium/<capture id>/{browser/, screenshot.png}, import/
 ```
 
-Phase 3 departs from this for request spools only: they live in `data/tmp/http/<request id>/`, and `serve`
-removes `data/tmp/http/` at start, after taking `klog.lock` (8.1), since only the server writes there, nothing else
-ran in phase 3, and the lock means no other server is running. The per-pid
-folders and `owner.lock` arrive with the first other writer (conversion, phase 6), which moves the spool under
-`tmp/<pid>/` as below.
-
-Each process works only in its own `tmp/<pid>/` and holds an exclusive `flock` on its `owner.lock` for its
-lifetime; a path written `data/tmp/http/...` elsewhere in this document means that process's
-`data/tmp/<pid>/http/...`. A process that finds a folder left under its own pid (pid reuse) takes its lock and
-empties it first. The orphan sweep (at `serve` start and in the 04:30 housekeeping) handles only folders whose
-`owner.lock` it can take without waiting (or that have none), so their owner is gone: while holding that lock it
-runs the leftover-process scan of 9.7 on that folder, then removes it. A CLI run beside a live server (8.2) is
-never touched, since its own lock is held.
+Each process that works under `tmp/` (the server: request spools and conversions; a CLI command once it spawns a
+program) builds its app with `app.Options.Tmp`, works only in its own `tmp/<pid>/` and holds an exclusive `flock`
+on its `owner.lock` for its lifetime; a path written `data/tmp/http/...` elsewhere in this document means that
+process's `data/tmp/<pid>/http/...`. Other CLI commands take no folder: a flock belongs to the open file, so a
+second app on the same data folder in one process would find the folder locked. The lock file is created under a
+temporary name with `O_EXCL`, locked, then renamed to `owner.lock`, so no sweep finds one that exists but is not
+yet locked. A process that finds a folder left under its own pid (pid reuse) takes its lock and empties it first.
+The orphan sweep (at `serve` start, `App.SweepTmp`, and in the 04:30 housekeeping) handles only folders whose
+`owner.lock` it can take without waiting, or that have none and were last modified over a minute ago (a starting
+process makes its folder and lock within milliseconds), so their owner is gone: while holding that lock it runs the
+leftover-process scan of 9.7 on that folder (phase 8), then removes it. Phase 3's `tmp/http/` (not a pid) goes
+too. A CLI run beside a live server (8.2) is never touched, since its own lock is held. `App.Close` removes the
+app's own folder; `App.CloseRunning` (a stop with a request or the worker still running) leaves it, lock released,
+for the next start's sweep, since a request may still be spooling into it.
 
 `media.path` keeps PHP's values (`uploads/2026/12/<uuid>.jpg`), relative to `data/media/`, so the importer copies
 files without rewriting a column (the plan's `data/media/YYYY/MM/` was an example; ground rule 6 keeps columns as
@@ -1689,12 +1779,32 @@ Contract with `resources/js/lib/chunked-upload.js` and `media-upload.js` (unchan
 | Step | Request | Go behavior |
 |---|---|---|
 | Init | `POST /uploads/init` JSON `{original_filename, mime_type, total_size, total_chunks}` | Rules of `InitUploadRequest.php` in order, with hand type checks. Row in `upload_sessions` (UUID id, owner, fields, `received_chunk_indices` `[]`), `data/chunks/<id>/` created. 201 `{"upload_id": "<uuid>"}` |
-| Chunk | `POST /uploads/{id}/chunk` multipart `chunk` (file `chunk.bin`) + `chunk_index`, header `X-CSRF-TOKEN` | In PHP's order (the FormRequest runs before the controller body, `UploadController::chunk`): owner check (403 with the FormRequest message); rules of `StoreChunkRequest.php` (`chunk` max = chunk size in KiB, `chunk_index` 0 to total-1; 422); then 409 `{"error":"Upload already complete."}` when `received_chunks` equals `total_chunks` (`UploadSession::isComplete`, not `completed_at`); then, under a per-session mutex (an in-process map keyed by session id; only the server writes chunks) held through storing the part and recording its index, the row read again as the fixed PHP does (complete: the 409 above; gone: the 404 naming no id), and D6: the bytes of the other stored parts (every index but this one) plus this chunk above `total_size` is 422 on `chunk`, so a retry is idempotent and parallel chunks are checked one after another (`TestUploads_RetriedChunkNotDoubleCounted`, `TestUploads_ParallelChunksBoundedByTotal`). Store `<index>.part` under `chunks/` (replacing a retried index). One short `Write` records the index once and, when that completes the set, marks the session as being assembled (a `kv` row keyed by its id, 10 minutes) so only that request assembles; overlapping requests for one session lose no index (D37, 4.4). Assembly runs outside any `Write` (4.1), as `UploadController::assembleFile`: concatenate in index order into the temporary `media/uploads/YYYY/MM/<uuid>.part`, compare the size with `total_size`, delete the chunk folder, sniff the file and resolve its type (below), rename it to `<uuid>.<extension of the resolved type>`; a second `Write` sets `mime_type` (the resolved type), `path` and `completed_at`. Answer as `UploadController::chunk`: `{received, total, complete, upload_id}`, `complete` being `isComplete` |
+| Chunk | `POST /uploads/{id}/chunk` multipart `chunk` (file `chunk.bin`) + `chunk_index`, header `X-CSRF-TOKEN` | In PHP's order (the FormRequest runs before the controller body, `UploadController::chunk`): owner check (403 with the FormRequest message); rules of `StoreChunkRequest.php` (`chunk` max = chunk size in KiB, `chunk_index` 0 to total-1; 422); then 409 `{"error":"Upload already complete."}` when `received_chunks` equals `total_chunks` (`UploadSession::isComplete`, not `completed_at`); then, under a per-session mutex (an in-process map keyed by session id; only the server writes chunks) held through storing the part and recording its index, the row read again as the fixed PHP does (complete: the 409 above; gone: the 404 naming no id), and D6: the bytes of the other stored parts (every index but this one) plus this chunk above `total_size` is 422 on `chunk`, so a retry is idempotent and parallel chunks are checked one after another (`TestUploads_RetriedChunkNotDoubleCounted`, `TestUploads_ParallelChunksBoundedByTotal`). Store `<index>.part` under `chunks/` (replacing a retried index). One short `Write` records the index once and, when that completes the set, marks the session as being assembled (a `kv` row keyed by its id, 10 minutes) so only that request assembles; overlapping requests for one session lose no index (D37, 4.4). Assembly runs outside any `Write` (4.1), as `UploadController::assembleFile`: concatenate in index order into the temporary `media/uploads/YYYY/MM/<uuid>.part`, compare the size with `total_size`, sniff the file and resolve its type (below), rename it to `<uuid>.<extension of the resolved type>`; a second `Write` sets `mime_type` (the resolved type), `path` and `completed_at`, and only then is the chunk folder deleted (PHP deletes it before the sniff): while the row records the indices their parts stay, for a backup's snapshot (4.6). Answer as `UploadController::chunk`: `{received, total, complete, upload_id}`, `complete` being `isComplete` |
 | Assembly size mismatch | | As PHP: remove the partial file, keep the chunks, 500 (logged at error). `received_chunks` already equals `total_chunks` while `completed_at` stays null, so every retry of a chunk gets 409 and nothing is reassembled, and the session can never be attached; the JS retries a failed chunk three times, then shows "Upload failed". Test: after a mismatch, a retry of the last chunk answers 409 |
-| Assembly with unsupported contents | | As PHP (`UploadController.php` lines 244 to 253): the chunk folder is already gone; delete the assembled file and the `upload_sessions` row, answer 422 on `chunk` with "The file must be a supported image, video, or audio format.". A later chunk for that id is 404 (no row). Test: both answers, and no file left |
+| Assembly with unsupported contents | | As PHP (`UploadController.php` lines 244 to 253): delete the assembled file and the `upload_sessions` row, then the chunk folder, answer 422 on `chunk` with "The file must be a supported image, video, or audio format.". A later chunk for that id is 404 (no row). Test: both answers, and no file left |
 | Cancel | `DELETE /uploads/{id}` | Owner check. Under the session's mutex, as the fixed PHP (D9): delete the row first, and when no row was deleted (an attach claimed it) answer the 404 naming no id; otherwise delete the chunk folder and the assembled file if any, unless a `media` row (soft-deleted ones included) has that path. 204 |
-| Attach | `uploads[]` hidden inputs on `POST /memories` | Per id, inside the memory transaction: row with that id, owner and `completed_at` not null, else 404 for the whole request (nothing written). Create the `media` row (filename = basename without extension, path, type from the MIME table, order), enqueue `optimize_media` when the MIME type needs conversion, and from phase 6 delete the `upload_sessions` row (D9; phase 5 leaves it, as PHP did before its fix) |
+| Attach | `uploads[]` hidden inputs on `POST /memories` | Per id, inside the memory transaction: row with that id, owner and `completed_at` not null, else 404 for the whole request (nothing written). Create the `media` row (filename = basename without extension, path, type from the MIME table, order), enqueue `optimize_media` when the MIME type needs conversion, then delete the `upload_sessions` row in the same `Write` (D9), so the same id again, in this request or a later one, is a 404 for the whole request, and a cancel or the cleanup finds no row |
 | Cleanup 03:00 | | Section 8.2 |
+
+The per-session mutex is the keyed mutex of `media.Uploads`, one value per process (`App.Uploads`, which the cleanup
+shares). A chunk or a cancel waits for it at most 10 s (`LockWait`, PHP's `LOCK_WAIT_SECONDS`), then fails with a
+500. Both ignore the request's end, as PHP-FPM finishes a request whose client left: the upload script aborts a chunk
+when a file is removed mid-upload, and that must neither log an error nor leave a part stored but not recorded. The
+script sends the cancel only for a finished upload, so an aborted one's session and chunks wait for the cleanup (as
+with PHP). As in PHP, a chunk folder init cannot make, or a file a cancel cannot remove, is logged at warning
+and the answer is still 201 or 204 (the chunk route makes the folder again). One difference: a row deleted while
+its assembly ran outside the mutex makes Go remove the assembled file and answer the 404 naming no id, where PHP
+leaves the file in `uploads/Y/m` with no row naming it (no HTTP answer shows it).
+
+The cleanup is `Uploads.Cleanup(ctx, ttl)`, walking both expired kinds in id order as `eachById` does. Each session
+is handled under its mutex: one `Write` deletes the row only while it is still expired (`DELETE ... RETURNING path`)
+and checks the `media` rows (soft-deleted ones included) in the same transaction, and the chunk folder and the
+unused assembled file go after the commit, through `Removals`. The single writer orders that `Write` with an
+attach's, so the cleanup never removes a file an attach just claimed (`TestCleanup_RacingAttachNeverRemovesALiveFile`),
+where PHP checks and deletes in separate steps. Go-only, so an upload in flight is never cut: a session whose mutex
+stays held for the whole 10 s wait, or whose completing chunk still holds the assembling marker (assembly runs after
+the mutex), is left for the next run with a warning. A row whose id is not a UUID (only an import could hold one)
+loses its row and no folder, and a path that leaves `media/` is refused by `Removals` and logged.
 
 The no-JS path (`media[]` files in the memory form) streams to `data/tmp/<pid>/http/`, then moves each file into
 `uploads/YYYY/MM/` inside the same request (a `Rename` on the data root, before the memory `Write`; a failed
@@ -1737,8 +1847,8 @@ not `http.ServeContent`, which answers 304, multipart ranges and ranges on HEAD 
   `Content-Range: bytes */<size>`, else 206 with `Content-Range: bytes <start>-<end>/<size>`. So 416 only comes
   when the start is at or beyond the file size, and `bytes=<past the end>-` is the full 200.
 - Lists, other units and anything malformed are the full 200. HEAD sends the GET headers, no body, never a 206.
-- The body goes out with `io.Copy` from an `io.SectionReader`, so the writer wrappers' `ReadFrom` (5.2) reaches
-  sendfile.
+- The body goes out with `io.Copy` from an `io.LimitReader` over the `*os.File`, so the writer wrappers' `ReadFrom`
+  (5.2) reaches sendfile (`TestMediaShow_SendfileReached`).
 
 The assets route uses the same handler (3.5). Golden `media_headers.json` pins every header and status for ASCII,
 quotes, backslashes and non-ASCII names, each range case above, HEAD with `Range`, `If-Range`, and
@@ -1750,16 +1860,27 @@ quotes, backslashes and non-ASCII names, each range case above, HEAD with `Range
 
 ```go
 type Converter struct {
-    FFmpeg, FFprobe string // absolute paths; empty = unavailable
-    HeifDec, HeifInfo string // libheif's tools; empty when the FFmpeg engine is used
-    Prlimit string         // absolute path on Linux; empty on macOS (output size checked after the run)
-    Run    proc.Runner
-    Limits ConvertLimits   // from KLOG_IMAGE_*, KLOG_VIDEO_*
+    Tools                // ffmpeg, ffprobe, heif-dec (or heif-convert), heif-info, prlimit: absolute, "" = missing
+    Run     proc.Runner
+    Limits  ConvertLimits // from KLOG_IMAGE_*, KLOG_VIDEO_*
+    Root    *os.Root      // the data folder; DataDir is its absolute path
+    DataDir string
+    Engine  Engine        // libheif, ffmpeg or none, picked by NewConverter
+    AVIF, Zscale, HeifDecLegacy bool
 }
-func (c *Converter) Probe(ctx context.Context, in string) (Probe, error)
-func (c *Converter) Image(ctx context.Context, in, out string) error // HEIC, HEIF, AVIF to JPEG
-func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, WebM to H.264 MP4
+func NewConverter(ctx context.Context, cfg ConverterConfig) (*Converter, EngineReport, error)
+// in is data-root-relative under media/, out under tmp/; out is written 0600.
+func (c *Converter) Image(ctx context.Context, in, out string) (ImageResult, error)            // HEIC, HEIF, AVIF to JPEG
+func (c *Converter) Video(ctx context.Context, in, out, mime string) (VideoResult, error)      // MOV, WebM to H.264 MP4
 ```
+
+The results carry what the job writes to the row (JPEG size and dimensions; video width, height and duration)
+and, for a video, the codecs of audio tracks FFmpeg cannot decode, which PHP logs as a warning before encoding
+(set even when the encode then fails). A missing program, no working engine and no AVIF decoder are errors
+wrapping `media.ErrToolMissing`, with the `last_error` text as their message. Images: libheif (or FFmpeg 8.1+)
+decodes the primary picture to PNG, FFmpeg resizes it, and Go writes the JPEG with `image/jpeg` at
+`KLOG_IMAGE_QUALITY` (libjpeg's quantization tables at the same quality, so ImageMagick's), dropping alpha
+without blending as ImageMagick does.
 
 - Arguments, the forced demuxer, the protocol whitelist, size and dimension checks and the decision rules belong to
   the ffmpeg-media spike and start from its `media/` package, with its defaults changed to PHP's output (plan,
@@ -1773,12 +1894,31 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
   width, height and duration; `filename` never changes); the original is removed after commit when its path
   differs. A test asserts that `filename` is unchanged and that an
   image conversion leaves `metadata` as it was.
+- The job (`media.Optimizer`, registered by `app.StartMedia` before `serve` recovers jobs) is `OptimizeMedia`:
+  a missing or complete row ends it (a `failed` one is tried again), else the row goes to `processing` in its own
+  `Write` before the conversion, and a failure logs PHP's `Media optimization failed for Media #N` (error, path,
+  mime_type) and is retried while attempts remain; an attempt the shutdown stopped logs nothing and is queued again.
+  The failure hook sets `failed` on the live row only, as `Media::find` does. The conversion never runs inside a
+  `Write`. The converted file is fsynced, renamed into place and its folder synced before the `Write` that records
+  it, which ignores the job's cancellation (30 s bound, though `serve` waits only `WorkerStop`, 5 s, before it
+  closes the database), so a stop at the end of a long conversion keeps the result. It updates by id, trashed rows
+  included, as PHP's `save()` does; when the row was deleted for good meanwhile, the converted file is removed and
+  the job ends done. No file another row names (trashed included, D9) is removed: not the original after the
+  commit, not a converted file that is not kept. The original and any discarded output go through
+  `Removals.Remove`, which queues behind a running backup rather than waiting for it, so a backup never holds a
+  job. A `filename` that is not a plain name (ASCII letters, digits, `-`, `_`, `.`, not leading `.`, at most 200
+  bytes) fails the job at once before any program runs (D75), as do a payload that names no row and a missing
+  tool. At start `serve` logs one
+  `Media conversion` record with the engine report, at warning level when a program is missing or no image engine
+  works; it is the only record besides the request records that the parity harness allows.
 - Ceilings: 600 s per ffmpeg run, 1200 s per job, stderr kept to 64 KiB. Each program's output file size is bounded
   by what its input can legitimately produce, never by the upload cap, since a well-compressed upload expands: a
   program writing an image (the `heif-dec` PNG, the resized JPEG) gets width x height x 8 bytes + 1 MiB from the
   dimensions checked before it runs (16-bit RGBA; at most about 800 MB under the 100 MP check, and 385 MB for a
-  48 MP photo whose PNG is about 146 MB); an ffmpeg video run gets the probed duration x 100 Mbit/s + 16 MiB, far
-  above any 1080p H.264 at the encode settings. The phase 6 corpus checks that no real input comes near either
+  48 MP photo whose PNG is about 146 MB); an ffmpeg video run gets the probed duration (the longer of the container's and the
+  video stream's, as the duration refusal reads it) x 100 Mbit/s + 16 MiB, far above any 1080p H.264 at the
+  encode settings, or, for a file that states no length (a MediaRecorder WebM), 32 times its size and at least
+  1 GiB. The phase 6 corpus checks that no real input comes near either
   bound. PHP has no such limit, so the bound only stops a runaway program from filling the disk. ffmpeg's own `-fs`
   is ignored with `-movflags +faststart`, which every video conversion uses, so on Linux every converter program
   runs as `prlimit --fsize=<bound> -- <program> <args>` (the spike's exact commands; `prlimit` is util-linux's,
@@ -1788,10 +1928,16 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
   the conversion above the same bound. No `RLIMIT_AS` (it breaks ffmpeg's threads). The heavy-program gate means
   ffmpeg never runs beside Chromium. Go sets no process priority or OOM score: the standard library has no
   way to set them before `exec`, and setting them after start is racy (Linux applies nice per thread).
-- ffmpeg missing: the job fails at once with a clear `last_error`; the card shows the PHP failure text.
+- ffmpeg missing: the job fails at once with a clear `last_error`; the card shows the PHP failure text. So do the
+  other missing tools of D75.
+- Memory: Go decodes the resized PNG and writes the JPEG in the server process, about 32 MB at the default
+  `KLOG_IMAGE_MAX_DIMENSION` of 2048 and about 540 MB at the allowed 8192. The 100 MP check counts declared sizes
+  only: a HEVC stream coded larger than its `ispe` is not caught by it (PHP's Imagick has the same
+  exposure); the output size bound and the heavy-program gate are what limit it.
 - The video arguments are the fixed PHP's (D29, `MediaOptimizationService::videoCommand`), argument for argument:
   the stream picks, the size rule, the HDR chain after the scale and the refusals, so both apps write the same bytes
-  on one FFmpeg build. Change both together; `TestCommand` pins the same `-vf` string as the PHP test. The refusals
+  on one FFmpeg build. Change both together; `TestVideoArgs_MatchPHP` pins the whole argument list, with the same `-vf` string as the
+  PHP test. The refusals
   only Go makes are D75.
 
 ### 9.6 Outbound HTTP (`netguard`)
@@ -1800,75 +1946,112 @@ func (c *Converter) Video(ctx context.Context, in, out string) error // MOV, Web
   `HostValidator::resolvePublic`. An IP literal (brackets trimmed) is checked as written; a name is looked up with
   network `ip`, and the answer is every address in the resolver's order, or an error when there is none or any
   one is non-public. Non-public means inside `HostValidator::NON_PUBLIC_SUBNETS` (Symfony's
-  `IpUtils::PRIVATE_SUBNETS` plus `224.0.0.0/4`, `ff00::/8`, `100::/64` and `::ffff:0:0:0/96`), copied as one CIDR
-  list. Each `netip.Addr` is checked as given, never unmapped: both of Go's resolvers keep an A answer as 4 bytes
-  and an AAAA answer as 16 under network `ip`, so an IPv4-mapped AAAA answer (`::ffff:93.184.215.14`) arrives as
-  `Is4In6`, falls in `::ffff:0:0/96` and is refused, as in PHP. `hostvalidator_ips.json` holds the list
+  `IpUtils::PRIVATE_SUBNETS` plus `224.0.0.0/4`, `ff00::/8`, `100::/64`, `::ffff:0:0:0/96`, `192.0.0.0/24`,
+  `3fff::/20` and `5f00::/16`), copied as one CIDR list. Each `netip.Addr` is checked as given: both of Go's
+  resolvers keep a DNS A answer as 4 bytes and an AAAA answer as 16 under network `ip`, so an IPv4-mapped AAAA
+  answer (`::ffff:93.184.215.14`) arrives as `Is4In6`, falls in `::ffff:0:0/96` and is refused, as in PHP. A hosts
+  file on Linux is the exception: its IPv4 address arrives mapped too, so a mapped address is unmapped when a
+  lookup of `ip4` returns it as well. `hostvalidator_ips.json` holds the list
   (generated from PHP) and a corpus of addresses with PHP's verdicts, mapped forms included; `FuzzResolvePublic`
   and the unit tests check both directions against it.
 - `netguard.Client`: checks every hop, redirects included, as PHP's `PublicHttpClient` middleware does; dials only
-  the addresses `ResolvePublic` returned, in order, trying each in turn (the equivalent of PHP's `CURLOPT_RESOLVE`
-  entry listing them all); the dialer's `Control` hook checks the address it actually dials against the same list
-  as a second check (Go presents a mapped address as IPv4 there) and fails closed; ignores any proxy setting in
-  the environment; follows at most 5 redirects; sends PHP's headers; caps the body (D4).
+  the addresses `ResolvePublic` returned (PHP's `CURLOPT_RESOLVE` entry lists them all), trying IPv4 and IPv6 in
+  turn so that one unreachable family does not use up the connect time, and refuses the list whole when one is not
+  public. The default dialer's `Control` hook checks the address it really dials against the same list (Go presents
+  a mapped address as IPv4 there) and fails closed. It ignores proxy settings, speaks HTTP/1 on a new connection
+  per hop, and follows at most 5 redirects. It reads URLs as PHP does (`parse_url`, then Guzzle's `Uri` and
+  `UriResolver`, golden `url_check.json`), and drops leading slashes and `{...}` expressions as Laravel does and
+  dot segments as libcurl does. A response head libcurl would refuse, or two different `Location` values, is an
+  error; where the two readers still differ is D88. It sends PHP's headers, no `Accept-Encoding` and no `Referer`,
+  keeps cookies for one request's redirect chain by Guzzle's rules (`cookies.go`, not `net/http/cookiejar`: a
+  cookie without a path is for the whole site; an `Expires` is read as `strtotime` reads the dates servers send,
+  and D95 is the rest), follows a 300 with a `Location`, and decodes `gzip` and `deflate`
+  itself (`DisableCompression`), zlib called gzip included. A compressed stream cut short inside a whole body is
+  kept as far as it goes, as libcurl 8.14 and 8.22 do and 8.24 does not (production has 8.5). Every body, redirect
+  bodies included, is capped at 5 MiB of decoded bytes (D4), a longer body being a distinct error. Timeouts are
+  per hop, and bound the decoding too. A hop's DNS lookup comes before that clock starts, as in PHP, with the same
+  limit of its own.
+- `Client.Resolve`, `Client.CheckURL` and `Client.DialAddrs` are exported for the capture proxy and the screenshot
+  URL check (9.7).
 - URL probe (`GET /url-check`): port of `UrlCheckController.php`. The response is exactly `{"ok": bool, "status":
   int, "reason": "auth"|"unreachable"|null}` (lines 41 to 48): 2xx is ok, 401, 403 and 407 are `auth`, any other
   status or any error is `unreachable` (status 0 on error). HEAD first, GET with `Range: bytes=0-0` on 405 or 501,
   at most 5 redirects, 5 s timeout, 3 s connect, user agent `Klog/1.0 (URL check)`. The partial-URL suggestion
   (`google.com`) is computed in the browser by `resources/js/components/web-clippings.js` and stays there
-  unchanged. Golden `url_check.json` has that shape.
-- Content fetch (01:00 and `klog clippings fetch-content`): clippings with null content and `fetch_attempts < 14`,
-  `ORDER BY id`, limit 10 (0 = all); 15 s total, 10 s connect, 5 MiB body (D4), `sanitize.Extract`, store title and
-  content. As `FetchClippingContent.php` line 43, `fetch_attempts` is incremented in its own short `Write` before
-  each try, whether the try then succeeds, finds no content or fails. A test asserts `fetch_attempts` is 1 after a
-  successful first fetch.
-- Parity: loopback targets are refused by design, so success paths are tested natively with a fake resolver and an
-  in-process server reached through `Deps.Dial` (parity spike).
+  unchanged. Golden `url_check.json` has that shape. The status is read from the response headers and the body is
+  closed unread (D84); the probe passes the content fetch's body cap, so a redirect body over it is `unreachable`,
+  as in PHP.
+- Content fetch (`klog clippings fetch-content`; the 01:00 task comes with the scheduler): clippings with null
+  content and `fetch_attempts < 14`, `ORDER BY id`, limit 10 (`--limit` is PHP's `(int)` cast; 0 or below = all); 15 s and 10 s connect per hop, 5 MiB body (D4; a longer page is `No content:`, not an
+  error), `sanitize.Extract`, store title and content. As `FetchClippingContent.php` line 43, `fetch_attempts` is
+  incremented in its own short `Write` before each try, whether the try then succeeds, finds no content or fails. A
+  test asserts `fetch_attempts` is 1 after a successful first fetch. A refused host is `No content:` with no error
+  log; any other failure is `Failed:` and an error log, and the run goes on. The bytes are not converted from their
+  charset, as PHP. A canceled run stops without counting a failure.
+- Parity: loopback targets are refused by design, so success paths are tested natively with
+  `testkit.NewInternet` (a fake resolver and dialer in front of an in-process server, over plain http). A test app
+  without it has no network: it knows no host name and connects nowhere.
 
 ### 9.7 Screenshots (Chromium)
 
-- Start from the Chromium spike's standard-library client. `clippings.Chrome` launches through `proc.StartPiped`
-  with `--remote-debugging-pipe`, `--headless`, `--disable-gpu` (plan),
-  `--user-data-dir=data/tmp/<pid>/chromium/<id>` (fresh per capture, removed after), `--no-first-run`,
-  `--no-default-browser-check`, downloads denied through CDP, and `--no-sandbox` only when
-  `KLOG_CHROMIUM_NO_SANDBOX=true`.
-- Capture: viewport 1280 x 960, PHP's user agent string, wait for network almost idle, 1000 ms delay, overlay CSS
-  and the three-phase dismissal script copied verbatim from `ScreenshotService.php`, full-page PNG. Both are added
-  the way Puppeteer's `addStyleTag` and `addScriptTag` add them for Browsershot (`ScreenshotService.php` lines 83
-  and 84): a `<style>` and a `<script>` element with the content inline, put into the page, so a strict page CSP
-  blocks them as it does in PHP. Limits: navigation 30 s, whole capture 60 s. A PNG over 50 MiB is deleted and the
-  attempt counts as failed, as the fixed PHP does (D39; if D39 is declined, no cap). Tests check pixels at the
-  bottom of a tall page (plan: above about 85,000 px the bottom is blank in PHP too), and that a page with a strict
-  CSP keeps its banner, as in PHP.
+- `clippings.Chrome` is a DevTools Protocol client of its own over a pipe, launched through `proc.StartPiped` with
+  `--remote-debugging-pipe`, `--headless`, `--disable-gpu` (plan), a fresh
+  `--user-data-dir=data/tmp/<pid>/chromium/<id>/browser/profile` per capture, removed after, the switches that keep
+  it from calling out (`--disable-background-networking` and the rest, `chrome.go`) and `--no-sandbox` only when
+  `KLOG_CHROMIUM_NO_SANDBOX=true`. Google Chrome asks Google about accounts whatever is disabled, so `--gaia-url`
+  points it at `klog.invalid`, which the capture proxy refuses. Only a `CONNECT` to `klog.invalid:443` goes
+  unrecorded: any other request for that name is a page's. Downloads are denied through CDP.
+- Full Chrome is made to do what PHP's headless shell does: two profile preferences written before the start (a PDF
+  is a download, so the capture fails; no captive-portal lookup after a certificate error), and a password
+  question is turned down through CDP, so the server's 401 page is pictured.
+- Capture, as Browsershot's `browser.cjs` with `ScreenshotService`'s options: viewport 1280 x 960, PHP's user agent
+  string, then network almost idle in the page and in every frame that started loading (`networkidle2`, frames of
+  other sites included, which run in processes of their own), the overlay CSS and the three-phase dismissal script
+  copied verbatim from `ScreenshotService.php` (golden `screenshot_overlay.json`), 1000 ms, full-page PNG. Both are
+  added the way Puppeteer's `addStyleTag` and `addScriptTag` add them: a `<style>` and a `<script>` element with the
+  content inline. So a page whose CSP blocks inline styles **fails the capture** ("Could not load style"), as in
+  PHP, and one that blocks only inline scripts is captured with the banner CSS applied. A dialog or a crash of the
+  page fails the capture at once, where PHP times out. Each element is then handed to the page's own world, as
+  Puppeteer hands it to its caller. Chrome refuses that while the page is loading another, so an overlay button
+  that leaves the page fails the capture, as in PHP, and the next page is never stored as the clipping's.
+- Limits: navigation 30 s, capture 60 s, process 75 s. A PNG over 50 MiB is not kept and the attempt counts as
+  failed, as in PHP (D39). The DevTools reader also refuses a message that could only hold a longer one, so memory
+  is bounded before the file is written. A failed media write is an error that removes what was written and makes
+  no row (D86). Chromium gets the URL with its non-ASCII bytes percent-encoded, after `filter_var`'s rule (D85;
+  `netguard.ValidURL`, golden `php_url.json`).
 - Selection and attempts as `ScreenshotClippings.php`. Without `--force`: live clippings with no live screenshot
   and `screenshot_attempts < 14`. With `--force`: every live clipping, ignoring attempts and existing screenshots.
   Both `ORDER BY id`, limit 10 (0 = all). For each: increment `screenshot_attempts` in its own short `Write`
-  before the try (success or failure, line 59); with `--force`, first delete the old screenshot file and
-  soft-delete its `media` row (lines 63 to 66), so a failed forced capture leaves the clipping without a
-  screenshot, as PHP; then capture and store the PNG at `uploads/YYYY/MM/<uuid>.png` as a new `media` row on the
-  clipping (`mediable_type = web_clipping`, `filename` the UUID, `original_filename` `screenshot.png`, `order` 0,
-  as `MediaStorageService::storeScreenshotForClipping`). Test: a failed forced capture leaves no live screenshot.
-- Browser discovery: `KLOG_CHROMIUM_PATH`, else the spike's `FindChromium` order with Google Chrome from apt first
-  on Linux (plan). The choice, the sandbox and the process cleanup are confirmed on the server in phase 8.
-- Kill: the process group on timeout or shutdown (`Cmd.Cancel`, 9.1). Leftovers after a SIGKILL of `klog` (their
-  groups are not klog's, so supervisor does not reach them): the leftover-process scan, on Linux, kills every
-  process of the same user whose `/proc/<pid>/cmdline` names one given folder (Chromium's `--user-data-dir`,
-  ffmpeg's output). The orphan sweep of 9.2 runs it on each owner folder whose owner is gone, before removing the
-  folder, so a CLI capture beside a live server (8.2) is never killed by a server start. After a capture that
-  timed out, it runs only on that capture's own `chromium/<id>/` folder, while still holding the heavy-program
-  gate. On macOS (development) there is no scan. The scan is tested on the Linux CI runner in phase 8: a test
-  server killed with SIGKILL mid-capture and started again removes the leftovers, and a server started beside a
-  running `klog clippings screenshot` leaves that capture alone.
+  before the try (success or failure); capture and store the PNG at `uploads/YYYY/MM/<uuid>.png` as a new `media`
+  row on the clipping (`mediable_type = web_clipping`, `filename` the UUID, `original_filename` `screenshot.png`,
+  `order` 0, as `MediaStorageService::storeScreenshotForClipping`); with `--force`, the same `Write` soft-deletes
+  the old screenshot's `media` row, and after that commit its file is removed (`media.Removals.Remove`), so a
+  failed forced capture keeps the old screenshot, as PHP (D87). A forced capture of a clipping that has a screenshot
+  also fails when the page's own response is 400 to 599 (`preventUnsuccessfulResponse` in PHP).
+- Browser discovery: `KLOG_CHROMIUM_PATH` (no fallback), else on Linux Google Chrome's package first
+  (`/opt/google/chrome/chrome`), then `chrome-headless-shell`, `chromium` and `google-chrome` names on `PATH`, then
+  the snap. Puppeteer's and Playwright's caches are not searched: on the server that could pick the PHP add-on's
+  old, never-updated browser to open untrusted pages. On macOS the user's own Google Chrome is never picked up.
+- Kill: the browser's process group when the capture ends, however it ends (`Piped.Kill`), then the leftover scan
+  on its folder while the heavy-program gate is still held, for a helper that left the group. Closing the pipes
+  frees a write that such a helper would block. A picture is kept if only this scan fails. No `Browser.close`.
+  What the browser is given under `/tmp` is named for `klog`'s pid (`/tmp/klog-<pid>-*`), and the sweep removes it
+  once that process is gone.
+  Leftovers after a SIGKILL of `klog` (their groups are not klog's, so supervisor does not reach them): the same
+  scan, on Linux, kills the same user's processes that run one of the programs klog starts and name a path inside
+  the folder. The orphan sweep of 9.2 runs it on each owner folder whose owner is gone, before removing the folder,
+  so a CLI capture beside a live server (8.2) is never killed by a server start. On macOS there is no scan. The
+  scan is tested on the Linux CI runner.
 - Capture proxy, as PHP's `ScreenshotProxy` (D14): an HTTP forward proxy in the binary, on `127.0.0.1:0`, one per
-  capture. It handles plain requests and `CONNECT` tunnels. Each host goes through the same resolve step,
-  `netguard.ResolvePublic` (so an IPv4-mapped answer is refused, as in PHP), and is dialed through `netguard`'s
-  dialer, whose `Control` hook checks the dialed address again; any failed lookup or check fails closed. It tries
-  every checked address of a host and records each refusal, and for plain http whether it was a page
-  (`Accept` starting with `text/html`). Chromium gets `--proxy-server=http://127.0.0.1:<port>`,
-  `--proxy-bypass-list=<-loopback>` and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`. The URL is
-  checked before launch. A capture that failed after any refusal, or with a refused page or frame, is skipped as
-  "not a public address" (not an error, no mail); other refusals leave that piece blank. Tested with the PHP proxy
-  test's host list, which becomes a golden.
+  capture. It handles plain requests and `CONNECT` tunnels. Each host goes through `netguard`'s resolve step (so an
+  IPv4-mapped answer is refused, as in PHP) and is dialed through `netguard`'s dialer, whose `Control` hook checks
+  the dialed address again; any failed lookup or check fails closed. It tries every checked address of a host and
+  records each refusal, and for plain http whether it was a page (`Accept` starting with `text/html`). Chromium gets
+  `--proxy-server=127.0.0.1:<port>`, `--proxy-bypass-list=<-loopback>` and both spellings of the WebRTC
+  switch that stops UDP going around the proxy (`disable_non_proxied_udp`). The URL is checked before launch. A
+  capture that failed after any refusal, or with a refused page or frame, is skipped as "not a public address" (not
+  an error, no mail); other refusals leave that piece blank. A picture over the size limit is not a failed browser:
+  as in PHP, where the browser saves it, only a refused page or frame makes it a skip.
 
 ### 9.8 Mail
 
@@ -2057,12 +2240,12 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 | `klog memories delete [--before=DATE] [--force] [-n]` | `memory:delete` (`DeleteMemoriesCommand.php`) | Three options: PHP's `--before` and `--force`, and artisan's global `--no-interaction` (alias `-n`), which 4 of the 6 PHP tests pass. PHP's confirmation text and output. `--before` filters only when PHP-truthy (absent, `--before=` and `--before=0` mean every memory, scope "all"); a value SQLite reads as a number matches nothing (D65). Unless `-n`, the question is printed and a line read whether or not stdin is a terminal, as Symfony does (`Application::configureIO` turns interaction off only for `-n` or `SHELL_VERBOSITY < 0`, which Go does not read): end of input (`/dev/null`, cron) prints "Cancelled." right after the question's `" > "`, a `^y` answer in any case deletes (`echo yes \| klog memories delete`), any other prints "Cancelled.". Memories go in id order (D61), each soft or force deleted in its own `Write`, `--force` removing its files after that `Write`. A NULL `memory_date` follows D63. Every line goes to stdout, uncoloured. `IsTerminal` is for password prompts only |
 | `klog clippings fetch-content [--limit=10]` | `clippings:fetch-content` | 0 = no limit |
 | `klog clippings screenshot [--limit=10] [--force]` | `clippings:screenshot` | |
-| `klog screenshots check` | `clippings:install-screenshots`, `VerifyScreenshotPipeline.php` | Runs the Chromium check, prints the report (planned difference 2) |
-| `klog search reindex` | `search:reindex` | Recompute plus `CheckSearchIndex` |
+| `klog screenshots check` | `clippings:install-screenshots`, `VerifyScreenshotPipeline.php` | Runs the Chromium check, stores it (8.1) and prints `Chromium:`, `Version:`, `Sandbox: on\|off` and `Pipeline OK.`, or the reason and the end of the browser's stderr, exit 1 (planned difference 2) |
+| `klog search reindex` | `search:reindex` | Recompute plus `CheckSearchIndex`, in one transaction, which holds the write lock (D83) |
 | `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names). While a server holds `data/klog.lock` it prints PHP's skip warning ("Another demo:reset is already running; skipping.") and exits 0, as `DemoReset.php` lines 36 to 42 do on a held lock, so a deploy script that still calls it does not fail; the running server resets the demo itself (at start and on its schedule) |
 | `klog seed` | `db:seed` | Dev seeders (plan), behaving as `db:seed` does: it runs on any database, with no refusal when it has users |
 | `klog import-laravel --from=DIR --to=DIR` | none | Section 14 |
-| `klog backup DEST` | none | 4.6. Reads an older schema unchanged (4.3); `--media` adds consistent copies of `data/media/` and `data/chunks/` |
+| `klog backup [--media] DEST` | none | 4.6. Reads an older schema unchanged (4.3). Without `--media`, `DEST` is the database file; with it, a new folder holding `klog.sqlite`, `media/` and `chunks/`, consistent with each other. Never replaces an existing `DEST` |
 | `klog secrets status` | none | 4.6. Counts sealed values by the secret that opens them (current first, then each previous one), never prints a secret or a value |
 | `klog maintenance on\|off` | `down`, `up` | 8.4 |
 | `klog config check` | none | Effective config, redacted; nginx size |
@@ -2091,6 +2274,12 @@ each Eloquent insert commits on its own), and the clipping commands take the hea
 | Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
 | Browser | Playwright script (plan) | both targets | JS flows |
 
+Screenshot tests use `testkit`'s browser, which fetches the page through the real capture proxy. The Chrome
+client is also tested against a fake browser speaking DevTools on fd 3 and 4, and against a real one
+(`chrome_real_test.go`, `browser_linux_test.go`), which skips locally when none is installed and fails in CI. A
+test that runs the real `serve` or a command must not find the machine's browser: the parity harness pins
+`KLOG_CHROMIUM_PATH=/usr/bin/false`.
+
 Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` over every Go file
 outside `vendor/` (empty; `find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +`, since the vendored
 upstream code is not ours to format), CI with
@@ -2111,6 +2300,8 @@ enters the app's `go.mod` (section 16).
 func New(t *testing.T, opts ...Option) *App // temp data folder, migrated DB, clock at 2026-01-15 12:00:00 UTC, seeded rand, bcrypt cost 4
 func WithDemo() Option
 func WithConfig(fn func(*config.Config)) Option
+func NewInternet(t testing.TB, h http.Handler) *Internet // Set(host, addrs...), Down(addr), Requests(), Dialed()
+func WithInternet(i *Internet) Option                    // without it an app has no network
 
 func (a *App) Client() *Client                            // cookie jar, does not follow redirects
 // Session row at u's session_epoch unless AuthEpoch(n); 2FA passed unless PendingTwoFactor().
@@ -2131,7 +2322,9 @@ func (r *Response) Contains(t *testing.T, text string) // Blade assertSee: HTML-
 func (a *App) Mail() *MailRecorder
 func (a *App) Clock() *Clock
 func (a *App) Seed() *seed.Builder
-func (a *App) DrainJobs(t *testing.T) // runs queued jobs to completion, like the sync queue
+func (c *Client) PostChunk(path, index string, chunk []byte, header ...string) *Response // as chunked-upload.js
+func (c *Client) DeleteJSON(path string, header ...string) *Response // DELETE with http.js's headers
+func (a *App) DrainJobs(t testing.TB) int // runs queued jobs to completion, like the sync queue; returns the attempts run
 func (a *App) Tick(t *testing.T, at time.Time) // runs the scheduler's tasks due at that minute
 func AllowStaleIndex(t *testing.T)
 ```
@@ -2205,18 +2398,20 @@ regenerating (skipped when the PHP tree is gone after cutover; the goldens stay 
 | `validation.json` | Every form, including the inline rules of `TwoFactorSettingsController.php`: inputs, error keys in order, messages, bag |
 | `trim.json`, `expects_json.json` | `TrimStrings` and `ConvertEmptyStringsToNull`; `expectsJson` per header set |
 | `sanitizer.json`, `extractor.json`, `entities.json`, `strip_tags.json`, `index_text.json` | From the HTML spike's corpus and generator, after PR 49 |
-| `search_match.json` | `buildMatchQuery` over the SQLite spike's `queries.json`, including NBSP, final sigma and dotted capital I |
+| `search_match.json` | PCRE's `[\p{L}\p{N}]` and `\s` over every code point (`tools/matchtable` writes `memories/match_tables.go` from it), and `buildMatchQuery` over hand-picked edges (NBSP, final sigma, dotted capital I) and seeded random strings. PCRE's Unicode version decides it, so check the server's `PCRE_VERSION` against the golden's before cutover |
+| `search_page.json` | `GET /search` through the HTTP kernel over a fixed fixture: status, result ids and the page without its cards |
 | `bcrypt.json`, `laravel_crypt.json` | From the Laravel-compat spike |
 | `totp.json` | google2fa's codes for fixed secrets and times; written in phase 9, when the authenticator add-on is installed on the PHP side (phase 4 checks TOTP against RFC 6238's vectors) |
 | `pagination.json`, `dates.json`, `mail.json` | Paginator grid; `diffForHumans`, `toDayDateTimeString`, formats; rendered mails |
 | `slugs.json`, `ascii_en.json` | `Str::slug` over every tag name in the PHP tests plus a Unicode corpus (CJK, Greek, Cyrillic, German, Nordic, Turkish, symbols, `@`, `_`, emoji, empty and whitespace-only); the `en` transliteration map (4.5) |
 | `strwidth.json`, `str_limit.json` | `mb_strwidth` per code point (as width ranges); `Str::limit(s, 80)` examples |
 | `hostvalidator_ips.json` | The address deny list and a corpus of addresses with PHP's verdict (9.6, D25) |
+| `url_check.json` | How PHP's client reads URLs and resolves redirects, and `GET /url-check`'s body and requests for sequences of answers |
 | `qr.json` | otpauth URIs as google2fa's `getQRCodeUrl` writes them, from short ones up to the longest case (a 255-character email and a 60-character `KLOG_APP_NAME`), each with the version and module matrix PHP's QR library picks at level L; Go's `QRMatrix` must give the same (3.3) |
 | `input_shape.json` | PHP's parsed array (`parse_str` and `$_POST`) for a corpus of urlencoded bodies, multipart text parts and query strings: nested, string-keyed, appended and out-of-order indices, a scalar replaced by an array and back, mangled names, nesting past 64 (2.4) |
 | `feed_order.json` | PHP's feed pages over memories that share a `memory_date`, mixed with other dates and inserted out of date order; pins the tie order (4.2) |
 | `filter_bool.json` | `filter_var(..., FILTER_VALIDATE_BOOLEAN)`, which is `$request->boolean()` (login's `remember`), for form values, JSON literals and requests through the two input middleware |
-| `assets.json`, `schema.json`, `media_headers.json`, `mimetypes.json`, `url_check.json`, `throttle_keys.json`, `php_tests.json` | As named |
+| `assets.json`, `schema.json`, `media_headers.json`, `mimetypes.json`, `throttle_keys.json`, `php_tests.json` | As named |
 
 ### 13.6 Required named tests
 
@@ -2239,7 +2434,7 @@ PATCH without `Content-Type` read as empty input, a urlencoded and a multipart P
 still needs the token, `_method=DELETE` on `POST /memories` is 405 with no session cookie, a value that is not all
 letters is ignored, the query string and a multipart part never override), `TestMultipart_FilePartsPastTheLimit`
 (21 and 150 file parts both give the 20-file message and no 413; parsing stops after 1,100 parts),
-`TestUploads_OverlappingChunks` (D37: one assembled file, every index recorded), `TestFeed_TieOrderMatchesPHP`
+`TestUploads_OverlappingChunks` (D37, native: one assembled file, every index recorded), `TestFeed_TieOrderMatchesPHP`
 (`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (true, false, and unset on an HTTPS and a plain
 request, for all three cookies), `TestErrorMail_FullQueueWaits` (a full queue blocks the logger and drops nothing),
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
@@ -2260,11 +2455,11 @@ database, `requireQuiet` (no errors in the server log), `WaitFor` on the mail si
 `-d max_file_uploads=100` (D32), so neither side's PHP CLI defaults (20M here) decide a case.
 Normalizers: `Location` and in-page URLs to paths, CSRF tokens, cookie names, timestamps. `parity/allowlist.tsv`
 holds only these normalizations (with the transport-level cases nginx answers in front of both apps, such as `/%zz`,
-which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D37, D56 to D58;
+which Cloudflare answers, D36) and the rows of races between parallel requests (D18 to D20, D35, D56 to D58;
 section 0), each with its reason or D-number; any other difference fails. A behavior difference never gets a row: a
 planned difference is covered by cases that name its number and state each target's own expected result, and a "Fix
 in PHP" row's cases compare equal once the PHP fix has landed. Concurrency tests stay native (plan: `php -S` answers
-"database is locked" under parallel requests); a parity case that touches D18 to D20, D35, D37 or D56 to D58 asserts the
+"database is locked" under parallel requests); a parity case that touches D18 to D20, D35 or D56 to D58 asserts the
 invariant only. Specific cases required by this document: the users-row effects table (5.3), flash consumed but not
 shown (D11), remember-cookie-only requests, including one on `offline` (5.3), the generated matrix, mail subjects
 and bodies, and the request limits of 2.5: an oversized chunk (422 `max`), a form and a query string with more than
@@ -2274,6 +2469,25 @@ and bodies, and the request limits of 2.5: an oversized chunk (422 `max`), a for
 `_method=DELETE` on `POST /memories`, and `.method=DELETE` (PHP's name mangling turns `.` into `_`) (D22), `OPTIONS
 /api/x` with `Access-Control-Request-Method` (D38), and the feed over memories that share a `memory_date`, compared
 in exact order (4.2).
+
+Phase 6's cases (`parity/media_test.go`, `parity/uploads_test.go`), exact on both targets but where named:
+`TestMedia_ServeHeaders` (the `media_headers.json` cases through a raw TCP reader, since a 416 declares a length it
+does not send (D43) and a stored filename can put a tab or `\x01` in `Content-Disposition`, both of which Go's
+client refuses; the escaped-slash case skipped on Go, D78), `TestMedia_ProcessingStates` (the card's placeholders
+and failure texts for each status), `TestMedia_ConvertedMedia` (HEIC grid, AVIF, MOV, rotated MOV, HLG HDR MOV,
+VP9 WebM and a WebM without a duration through the no-JS form: row type, path and status, the original removed,
+JPEG size, video size and duration from ffprobe. On the Go target each upload also goes to a PHP app started beside
+it (`harness.Options.Target`) on the same FFmpeg: videos must have PHP's bytes, `size` and `metadata`; a JPEG, from
+another encoder (planned difference 4), PHP's dimensions and quantization tables, with no channel of any pixel
+more than 3 levels away. The HEIC grid also runs under `IMAGE_MAX_DIMENSION=512`, where one channel value in a
+hundred may differ by more, along hard colour edges),
+`TestMedia_FailedConversion` (a cut WebM: PHP answers 500 from its sync queue, Go 302, planned difference 3; both
+end `failed` with the original kept), `TestUploads_Contract`, `TestUploads_Answers` (every refusal and its JSON,
+D6, D74), `TestUploads_SizeMismatch` and `TestUploads_SequentialRetries` (D37). Fixtures: `Instance.CreateMedia`
+writes a row and its file; `WaitForMedia` waits until no row is pending or processing. Conversion cases need
+`ffmpeg` and `ffprobe`, and picture cases an image engine in Go's start report and a PHP Imagick that decodes
+the picture (a 500 counts as that only when the row is `failed` and the log names the conversion): they skip
+locally without them and fail when `CI` is set.
 
 ---
 
@@ -2461,11 +2675,11 @@ file copies it into `go/` and gives it tests there:
 | 3 Foundation | `config`, `secret`, `sqlite`, `store` schema and migrations, `sanitize` ports, `validate`, `session`, `web` router, pipeline, CSRF, errors, layouts, assets, public files, security headers, `/up`, PWA routes, maintenance, client IP; `app`; `cli serve, version, config check, maintenance, backup`; importer skeleton; `testkit`, `archtest`, `storetest`; goldens for routes, errors, validation of every form, trim, assets, schema; `deploy/` files | Validation goldens for all forms now, so phases 5 and 9 start from data (risk 3). Request limits copy PHP's (2.5): the one body limit, 1,000 fields per source, 1,100 multipart parts, query merged under the body, JSON that is not an object as empty input. Body kinds and PHP's bracket parsing (2.4, `input_shape.json`, `FuzzInputShape`); the fixed `_method` rule on every POST, before routing (2.2 step 8). No CORS step (D38). `last_seen_at` on every request and cookie `Secure` from `KLOG_SESSION_SECURE_COOKIE` (5.1). Check what `deploy/nginx-klog.conf` does with `/%zz` in front of both apps (D36). D22, D33, D36, D38 decided before |
 | 4 Auth | Login, logout, remember cookie, throttles, epoch and `Revoke`, `user-active`, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invite accept, invite and resend services, user subcommands | First: the users-row effects parity cases and the matrix (risk 1). List the `Public` rows whose PHP template calls `auth()` and give them the remember-cookie check (5.3). `TestInvite_ParallelSameEmail` (D35). The session epoch as D40 (5.3), with `TestRevoke_SameSecondLoginDies`, `TestRevoke_ActingSessionKept` and `TestLogin_RacingRevokeDiesNextRequest`. D7, D31, D34, D40 decided before. Handlers in `web/login.go`, `auth_challenge.go`, `auth_invite.go`, `user_active.go`, `two_factor_step.go` and `remember.go`. The settings routes' rows move to phase 9 and `GET /probe` stands in for `GET /` until phase 5 (13.4) |
 | 5 Memories | Feed, create form (no-JS path included), store in one transaction, delete, tags, children, cards, paginator, `memories delete` | Feed tie order confirmed against PHP with `feed_order.json` and compared exactly (4.2). File parts as D32 (no 413). D10, D21, D26, D32 decided before. Three PHP tests move on: "runs the optimization job only after the memory transaction commits" to phase 6 (its Go form needs the worker), "does not N 1 the author relation on search results" and "applies the check to the cards on the search page too" to phase 7 (both reuse the card view unchanged) |
-| 6 Media | Media roots, serving, uploads, chunk assembly, cleanup, job worker, converter, processing states | `TestUploads_OverlappingChunks` (D37). D2, D6, D9, D29, D74 and D76 fixed in PHP before; the server's OS and media packages checked. Converter runs on the Linux server in CI before the phase closes (risk 2) |
+| 6 Media | Media roots, serving, uploads, chunk assembly, cleanup, job worker, converter, processing states, `backup --media` | Done (`GO_PHASE` 6): the media and upload parity cases pass on both targets (13.7), the converter's real-tool tests and the parity conversion cases run on ubuntu-24.04 (production's packages) in CI, every phase 6 `testmap.tsv` row is resolved. `TestUploads_OverlappingChunks` (D37). D2, D6, D9, D29, D74 and D76 fixed in PHP before. Still open: the converter suite on the server itself, under the daemon user, with real originals (risk 2; owner action O1 of the phase 6 design), and the server's AVIF plugin and `zscale` check (O2) |
 | 7 Search | MATCH builder, filters, search page, reindex | Set comparison within near-equal score groups |
-| 8 Clippings | `netguard`, URL check, content fetch, Chromium client, the capture proxy, captures, Chromium check, settings screenshot status, the leftover-process scan | Overlay CSS and script injected as Puppeteer's `addStyleTag` and `addScriptTag` (9.7). D4's body cap and D39 decided before. Chromium confirmed on the server under the daemon user (risk 2); the scan tested on the Linux CI runner (9.7) |
+| 8 Clippings | `netguard`, URL check, content fetch, Chromium client, the capture proxy, captures, Chromium check, settings screenshot status, the leftover-process scan | Overlay CSS and script injected as Puppeteer's `addStyleTag` and `addScriptTag` (9.7). D4's body cap, D39, D41 and D84 to D87 fixed in PHP before. Built (`GO_PHASE` 8): the clipping parity cases pass on both targets and every phase 8 `testmap.tsv` row is resolved, the settings page's HTTP tests moved to phase 9. The scan is tested on the Linux CI runner (9.7). Still open: Chromium on the server under the daemon user, with real pages (risk 2), and the choice of browser (section 19) |
 | 9 Settings and admin | Account, password, other devices, 2FA settings and authenticator setup, app settings, screenshots section, user management | D5, D30 decided before. The QR encoder extended to version 40, held to `qr.json` up to the longest case (3.3). Diego reviews the screenshots section |
-| 10 Operations | Error mail (a full queue waits, never drops; the drain in `cli.Main` empties it) and maintainer resolution, scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | |
+| 10 Operations | Error mail (a full queue waits, never drops; the drain in `cli.Main` empties it) and maintainer resolution, scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | From phase 8: the 02:00 screenshot task asks `App.ScreenshotsDue`, with a test that the scheduler runs or skips on it (the `ScreenshotScheduleGuard` rows of `testmap.tsv` test only that predicate until then). |
 
 Phase 11 (hardening) also adds `tools/moderncdb`, the nested module that runs `storetest` against
 `modernc.org/sqlite` v1.64.0 (4.1), with its CI job.
@@ -2539,9 +2753,21 @@ Riskiest three, in order:
 | D68 to D70: accept Go's gaps (finfo collisions rarer than 1 in 16M; stored `memory_date` forms only timelib reads; numeric `memory_date` values, which sort and compare as text in Go), or port more. Each needs a hand-edited or imported row, or a file that collides with another format. Two other ways out, raised in the phase 5 review: fix D68 in PHP first (resolve a type from the extension's expected signature before finfo), and settle D65 and D70 together by giving Go's `memory_date` NUMERIC affinity as Laravel's has (a schema change) | Accept, as built in phase 5; the importer lists the D69 and D70 rows | Cutover |
 | D71: accept the 500 for a JSON body with more values than `KLOG_BODY_MEMORY_BUDGET` / 1 KiB (PHP decodes it), or raise the cost model. Process-level limits (`GOMEMLIMIT`, systemd `MemoryMax`) are defense in depth either way and go in the unit's environment, since the binary reads only `KLOG_*` names | Accept, as built in phase 5 | Cutover |
 | D72 and D73: accept as Go-only planned differences (a NUL byte in a title, tag or child name shows as U+FFFD in Go and nothing in PHP; a bare `--before` is a usage error in Go and no filter in artisan, which with `-n` deletes every memory, while Go's `--before -n` deletes nothing), or remove them in PHP first (strip NUL on input; validate `--before` as `Y-m-d`, which also settles D65's text case) | Accept, as built in phase 5 | Cutover |
-| D75: accept Go's converter refusals PHP lacks (a box past the file's end with vendor trailers tolerated, images over 100 MP, a `heif-dec` `Warning:` line, output checks and `prlimit` size bounds, a missing ffmpeg failing at once with no second attempt), or port them to PHP | Accept as Go-only hardening | Phase 6 |
+| D75: accept Go's converter refusals PHP lacks (a box past the file's end with vendor trailers tolerated, images over 100 MP, a `heif-dec` `Warning:` line, output checks and `prlimit` size bounds, a missing ffmpeg failing at once with no second attempt, a `filename` that is not a plain name), or port them to PHP | Decided 2026-12-17: accept as Go-only hardening, as built in phase 6 | Done |
 | D76's NUL case: a NUL byte in `original_filename` was a 500 in PHP (logged at ERROR) and would be a 200 with the raw NUL in Go. Accept as a Go-only difference, map NUL to a space in both apps (as CR and LF now are), or refuse control characters at init | Decided 2026-12-16: map NUL to a space in both apps, fixed in PHP before phase 6 (D76) | Done |
-| Fix-first answers for D4 (body cap), D5, D22, D30, D33, D38, D39, D41, D48 (D7, D31, D34, D40 and D42: fixed in phase 4a; D10, D21, D26, D32 and the phase 5 rows: fixed in PR 61; D2, D6, D9, D29, D74 and D76: fixed before phase 6) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
+| D77 and D78: accept Go's 404 for a stored media `path` naming a folder, holding `..` or a symlink out of the media folder (PHP: 500, 500, the outside file); and decide the escaped-slash routing difference (Laravel routes the decoded path, Go the escaped one) | D77: accept, as built. D78: open; recommended fix is decoded-path dispatch in the pipeline | Cutover |
+| D79: accept that Go's converted JPEG is 4:2:0 at `KLOG_IMAGE_QUALITY` 90 or more, where ImageMagick writes 4:4:4, or change how Go writes the JPEG | Accept, as built in phase 6 | Cutover |
+| D80: copy PHP's 500 for an empty `types=` or `children=` on the search page, or fix it in PHP first | Copy, as built in phase 7 | Cutover |
+| D81: fix the search `from` and `to` in PHP (`date_format:Y-m-d`), or accept that Go refuses date forms beyond the numeric ones that PHP reads | Numeric forms only, as built in phase 7 | Cutover |
+| D82: copy PHP's unbounded search (a 500 past about 995 repeated types, tens of seconds from a few hundred, seconds for 100 short terms; in Go four slow ones stall the signed-in pages), or bound it in PHP first | Copy, as built in phase 7 | Cutover |
+| D83: accept that pages wait, and past 5 s answer 500, while `klog search reindex` runs, or rebuild in batches | Accept, as built in phase 7 | Cutover |
+| D88 and D93: accept that Go and libcurl read some responses differently (Go fails a `br` or `zstd` body sent unasked, a few odd response heads and framings and a DHE-only server), or add what it lacks; and that the `Failed:` and log error texts of the fetch and the screenshot run are Go's | Accept, as built in phase 8 | Cutover |
+| D94: accept that the screenshot proxy passes on some malformed responses that PHP's answers with 502, or make Go as strict | Accept, as built in phase 8 | Cutover |
+| D95: accept that Go sends a GET PHP refuses for its more than 1000 query parameters, and keeps a cookie whose odd `Expires` only PHP reads | Accept, as built in phase 8 | Cutover |
+| D96: accept that a Go screenshot run waits for another one to finish, where PHP's two runs each store a screenshot | Accept, as built in phase 8 | Cutover |
+| The server's browser: Google Chrome from Google's apt repository (its sandbox works with Ubuntu's AppArmor profile, apt updates it, about twice the memory), or `chrome-headless-shell` as PHP's Puppeteer uses (quiet and light, but updated by hand and with no profile) | Recommended, not decided: Google Chrome from apt, plus `fonts-noto-color-emoji` (`go/deploy/README.md`). klog finds either | Cutover |
+| D90 to D92: clipping addresses lost after a validation error, clippings on non-ASCII hosts never fetched, and a form upload whose write failed still saved as if it had worked | D90 and D92: fix in PHP first. D91: copy | Phase 11 (D91: phase 8) |
+| Fix-first answers for D5, D22, D30, D33, D38, D48 (D4, D39, D41 and D84 to D87: fixed on `fix/clipping-limits`; D7, D31, D34, D40 and D42: fixed in phase 4a; D10, D21, D26, D32 and the phase 5 rows: fixed in PR 61; D2, D6, D9, D29, D74 and D76: fixed before phase 6) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |
 | PHP's `post_max_size`, `upload_max_filesize` and `max_input_vars` on the server and in the parity target | Read 2026-12-15 (PHP 8.5 FPM): `post_max_size` 64M and `upload_max_filesize` 64M, now the defaults of `KLOG_MAX_REQUEST_SIZE` and `KLOG_UPLOAD_PART_MAX_SIZE`; `max_input_vars` unset, so 1,000 (2.5 unchanged); `max_file_uploads` 20, raised to 100 on both servers (D32, 2026-12-16); nginx `client_max_body_size` 64M. The parity target's `php -S` gets the same values with `-d`, and already runs with `max_file_uploads=100` (D32, `TestUploadLimits_MemoryFileCount`) | Done |
 | Fix the empty-slug tag collapse (D27) in PHP before the port, or after cutover | Copy now, candidate after cutover | Phase 5 |

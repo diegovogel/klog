@@ -18,7 +18,7 @@ import (
 
 // deps is the app's memories.Deps, with the test clock and random source.
 func deps(a *testkit.App) memories.Deps {
-	return memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock().Now, Rand: a.Rand, Logger: a.Logger}
+	return memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock().Now, Rand: a.Rand, Logger: a.Logger, Removals: a.Removals}
 }
 
 // write runs fn in one Write and fails the test on an error.
@@ -118,10 +118,11 @@ func mediaFiles(t *testing.T, a *testkit.App) []string {
 // and returns its path under the data root.
 func spool(t *testing.T, a *testkit.App, name string, data []byte) string {
 	t.Helper()
-	if err := a.Data.MkdirAll("tmp/http/test", 0o700); err != nil {
+	dir := a.SpoolDir() + "/test"
+	if err := a.Data.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	p := "tmp/http/test/" + name
+	p := dir + "/" + name
 	if err := a.Data.WriteFile(p, data, 0o600); err != nil {
 		t.Fatal(err)
 	}

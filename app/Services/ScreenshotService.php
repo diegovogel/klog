@@ -2,10 +2,14 @@
 
 namespace App\Services;
 
+use RuntimeException;
 use Spatie\Browsershot\Browsershot;
 
 class ScreenshotService
 {
+    /** The largest screenshot kept */
+    public const MAX_BYTES = 50 * 1024 * 1024;
+
     public function __construct(
         private PublicHttpClient $publicHttp,
         private ScreenshotProxy $proxy,
@@ -22,21 +26,31 @@ class ScreenshotService
     /**
      * Capture a screenshot of a URL and save it to a temporary file.
      *
+     * With $refuseErrorPage, a page that answers 400 to 599 fails instead of
+     * being captured. The proxy answers 502 for a plain-http site that is down.
+     *
      * @return string Path to the temporary PNG file.
      *
      * @throws NonPublicUrlException If the URL is not http(s) on a public host, or the page reached one that isn't.
-     * @throws \Throwable If screenshot capture fails.
+     * @throws \Throwable If screenshot capture fails, or the screenshot is over MAX_BYTES.
      */
-    public function capture(string $url): string
+    public function capture(string $url, bool $refuseErrorPage = false): string
     {
         $this->publicHttp->assertPublic($url);
 
         $tempPath = sys_get_temp_dir().'/'.uniqid('klog_screenshot_').'.png';
 
         try {
-            $this->browsershot($url, $this->proxy->start())->save($tempPath);
+            $browser = $this->browsershot($url, $this->proxy->start());
+            if ($refuseErrorPage) {
+                $browser->preventUnsuccessfulResponse();
+            }
+            $browser->save($tempPath);
             $refusedDocuments = $this->proxy->refusedDocuments();
         } catch (\Throwable $e) {
+            // A browser stopped part way (a timeout) can leave a partial file.
+            @unlink($tempPath);
+
             // A navigation the proxy refused can fail the capture outright.
             $refusals = $this->proxy->refusals();
             throw $refusals === [] ? $e : new NonPublicUrlException(self::refusedMessage($refusals), previous: $e);
@@ -53,6 +67,13 @@ class ScreenshotService
             throw new NonPublicUrlException(self::refusedMessage($refusedDocuments));
         }
 
+        $size = filesize($tempPath);
+        if ($size > self::MAX_BYTES) {
+            @unlink($tempPath);
+
+            throw new RuntimeException("The screenshot is {$size} bytes, more than the ".self::MAX_BYTES.' byte limit');
+        }
+
         return $tempPath;
     }
 
@@ -64,7 +85,11 @@ class ScreenshotService
      */
     public function browsershot(string $url, string $proxyAddress): Browsershot
     {
-        $browsershot = Browsershot::url($url)
+        // Browsershot refuses a URL with non-ASCII characters, which the memory
+        // form accepts. Only those are encoded: the rest goes as stored.
+        $ascii = preg_replace_callback('/[^\x00-\x7F]+/', fn (array $match): string => rawurlencode($match[0]), $url);
+
+        $browsershot = Browsershot::url($ascii)
             ->windowSize(1280, 960)
             ->fullPage()
             ->waitUntilNetworkIdle(false)

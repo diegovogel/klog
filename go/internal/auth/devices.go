@@ -4,9 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"math"
-	"strconv"
 
+	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -41,7 +40,7 @@ func (s *Service) RememberDays(ctx context.Context) int {
 	if err != nil || !ok || v == "" {
 		return s.o.DefaultRememberDays
 	}
-	return int(phpIntCast(v))
+	return int(sanitize.PHPInt(v))
 }
 
 // RememberDevice is TwoFactorService::generateRememberToken: a new device
@@ -96,70 +95,3 @@ func (s *Service) PruneExpiredDevices(ctx context.Context) (int64, error) {
 	})
 	return n, err
 }
-
-// phpIntCast is PHP 8's (int) of a string: is_numeric_string with errors
-// allowed reads the leading number, after leading whitespace (" \t\n\r\v\f"),
-// with an optional sign, a fraction and an exponent; a string with no
-// leading number is 0. An integer too long for int64, or any number with a
-// fraction or an exponent, is a float, truncated and saturated at the
-// int64 range (zend_dval_to_lval_cap); an infinite one is 0.
-func phpIntCast(s string) int64 {
-	i := 0
-	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r' || s[i] == '\v' || s[i] == '\f') {
-		i++
-	}
-	start := i
-	if i < len(s) && (s[i] == '+' || s[i] == '-') {
-		i++
-	}
-	intStart := i
-	for i < len(s) && isASCIIDigit(s[i]) {
-		i++
-	}
-	intDigits := i - intStart
-	isFloat := false
-	if i < len(s) && s[i] == '.' {
-		j := i + 1
-		for j < len(s) && isASCIIDigit(s[j]) {
-			j++
-		}
-		if intDigits > 0 || j > i+1 {
-			isFloat, i = true, j
-		}
-	}
-	if intDigits == 0 && !isFloat {
-		return 0
-	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		j := i + 1
-		if j < len(s) && (s[j] == '+' || s[j] == '-') {
-			j++
-		}
-		if j < len(s) && isASCIIDigit(s[j]) {
-			for j < len(s) && isASCIIDigit(s[j]) {
-				j++
-			}
-			isFloat, i = true, j
-		}
-	}
-	num := s[start:i]
-	if !isFloat {
-		if n, err := strconv.ParseInt(num, 10, 64); err == nil {
-			return n
-		}
-	}
-	// Past the float range ParseFloat gives an infinity (and an error),
-	// which PHP reads as 0, even for a plain digit string.
-	f, _ := strconv.ParseFloat(num, 64)
-	switch {
-	case math.IsInf(f, 0) || math.IsNaN(f):
-		return 0
-	case f >= math.MaxInt64:
-		return math.MaxInt64
-	case f <= math.MinInt64:
-		return math.MinInt64
-	}
-	return int64(f)
-}
-
-func isASCIIDigit(c byte) bool { return c >= '0' && c <= '9' }

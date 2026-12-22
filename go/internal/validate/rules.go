@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"math"
 	"math/big"
 	"regexp"
 	"slices"
@@ -164,18 +165,32 @@ func dateRule(name, ref, op string) Rule {
 }
 
 // timestamp is getDateTimestamp: the Unix time Carbon::parse gives, or none.
+// Carbon takes a number that is not a string (a JSON number) as that Unix
+// time, so 20260105 is in 1970.
 func (v *Validator) timestamp(val Value) (int64, bool) {
 	if val.Kind != KindString && !isNumeric(val) {
 		return 0, false
 	}
-	s := phpString(val)
-	if t, ok := relativeDate(s, v.clock()); ok {
-		return t.Unix(), true
+	if val.Kind != KindNumber {
+		if t, ok := relativeDate(phpString(val), v.clock()); ok {
+			return t.Unix(), true
+		}
 	}
-	if d, ok := parseDate(s); ok {
-		return d.at.Unix(), true
+	t, ok := CarbonDate(val)
+	if !ok {
+		return 0, false
 	}
-	return 0, false
+	return t.Unix(), true
+}
+
+// numberTimestamp is the second a JSON number names; no date can be read
+// from one too large for an int64.
+func numberTimestamp(val Value) (int64, bool) {
+	f, err := strconv.ParseFloat(val.Str, 64)
+	if err != nil || math.Abs(f) >= 1<<62 {
+		return 0, false
+	}
+	return int64(math.Floor(f)), true
 }
 
 func (v *Validator) clock() time.Time {
@@ -269,7 +284,7 @@ func MimeTypes(types ...string) Rule {
 			return false
 		}
 		if !slices.Contains(p, "php") {
-			switch strings.ToLower(phpTrim(clientExtension(val.File.ClientName))) {
+			switch strings.ToLower(phpTrim(ClientExtension(val.File.ClientName))) {
 			case "php", "php3", "php4", "php5", "php7", "php8", "phtml", "phar":
 				return false
 			}
@@ -280,13 +295,20 @@ func MimeTypes(types ...string) Rule {
 	}, types...)
 }
 
-// clientExtension is pathinfo($name, PATHINFO_EXTENSION).
-func clientExtension(name string) string {
-	if i := strings.LastIndexByte(name, '/'); i >= 0 {
-		name = name[i+1:]
-	}
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		return name[i+1:]
+// ClientExtension is UploadedFile::getClientOriginalExtension: the
+// extension of what follows the last "/" or "\" of the client's name.
+func ClientExtension(name string) string {
+	return PathExtension(name[strings.LastIndexAny(name, `/\`)+1:])
+}
+
+// PathExtension is pathinfo($path, PATHINFO_EXTENSION): what follows the
+// last "." of the base name (php_basename: after the last "/", trailing
+// slashes ignored); "" without one.
+func PathExtension(path string) string {
+	path = strings.TrimRight(path, "/")
+	base := path[strings.LastIndexByte(path, '/')+1:]
+	if i := strings.LastIndexByte(base, '.'); i >= 0 {
+		return base[i+1:]
 	}
 	return ""
 }

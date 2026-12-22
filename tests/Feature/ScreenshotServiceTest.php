@@ -19,6 +19,14 @@ it('sends every browser request through the proxy, loopback included', function 
     );
 });
 
+it('percent-encodes what the browser library would refuse', function () {
+    $command = app(ScreenshotService::class)
+        ->browsershot('https://example.com/wiki/Zürich?q=ü&a[]=%C3%BC', '127.0.0.1:4321')
+        ->createScreenshotCommand();
+
+    expect($command['url'])->toBe('https://example.com/wiki/Z%C3%BCrich?q=%C3%BC&a[]=%C3%BC');
+});
+
 describe('capture', function () {
     beforeEach(function () {
         $this->mock(HostValidator::class)->shouldReceive('resolvePublic')->andReturn(['93.184.215.14']);
@@ -55,6 +63,57 @@ describe('capture', function () {
                 ->toThrow(NonPublicUrlException::class, '169.254.169.254:80')
                 ->and($this->savedPath)->not->toBeFile();
         });
+    });
+
+    it('refuses an error page when asked to', function () {
+        $this->browser->shouldReceive('preventUnsuccessfulResponse')->once()->andReturnSelf();
+        $this->browser->shouldReceive('save')->once()->andThrow(new RuntimeException('The given url responds with code 404'));
+        $this->proxy->shouldReceive('refusals')->andReturn([]);
+
+        expect(fn () => $this->service->capture('https://example.com/', refuseErrorPage: true))
+            ->toThrow(RuntimeException::class, 'code 404');
+    });
+
+    describe('the size limit', function () {
+        beforeEach(function () {
+            $this->proxy->shouldReceive('refusedDocuments')->andReturn([]);
+            $this->saveBytes = fn (int $bytes) => $this->browser->shouldReceive('save')->andReturnUsing(function (string $path) use ($bytes) {
+                $this->savedPath = $path;
+                $file = fopen($path, 'w');
+                ftruncate($file, $bytes);
+                fclose($file);
+            });
+        });
+
+        it('keeps a screenshot of exactly 50 MiB', function () {
+            ($this->saveBytes)(ScreenshotService::MAX_BYTES);
+
+            $path = $this->service->capture('https://example.com/');
+
+            expect($path)->toBeFile();
+            unlink($path);
+        });
+
+        it('deletes a longer one and fails', function () {
+            ($this->saveBytes)(ScreenshotService::MAX_BYTES + 1);
+
+            expect(fn () => $this->service->capture('https://example.com/'))
+                ->toThrow(RuntimeException::class, 'byte limit')
+                ->and($this->savedPath)->not->toBeFile();
+        });
+    });
+
+    it('deletes what a failed capture left behind', function () {
+        $this->browser->shouldReceive('save')->andReturnUsing(function (string $path) {
+            $this->savedPath = $path;
+            file_put_contents($path, 'half');
+            throw new RuntimeException('timed out');
+        });
+        $this->proxy->shouldReceive('refusals')->andReturn([]);
+
+        expect(fn () => $this->service->capture('https://example.com/'))
+            ->toThrow(RuntimeException::class, 'timed out')
+            ->and($this->savedPath)->not->toBeFile();
     });
 
     it('counts a capture that failed after a refusal as non-public, not as an error', function () {

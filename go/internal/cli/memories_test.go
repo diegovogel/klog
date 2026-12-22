@@ -12,7 +12,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 )
@@ -474,5 +476,55 @@ func TestMemoriesDelete_ReadsTheMemoriesAgainAfterTheAnswer(t *testing.T) {
 		"  Deleted: Before (2026-01-14)\n  Deleted: Meanwhile (2026-01-14)\nDone. 2 memories deleted.\n"
 	if err != nil || o.String() != want || e.String() != "" {
 		t.Errorf("err %v, stderr %q, out %q\nwant %q", err, e.String(), o.String(), want)
+	}
+}
+
+// TestMemoriesDelete_ForceWaitsForAMediaBackup: a file removal that a
+// media backup defers (it holds the removal lock exclusively) is done
+// before the command ends, once the backup lets go (architecture 4.6).
+func TestMemoriesDelete_ForceWaitsForAMediaBackup(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	md := withMediaFile(t, a, a.CreateMedia(t, store.MediableMemory, m.ID, testkit.MediaImage()))
+	release, ok, err := config.TryFlock(a.Data, config.FileRemovalsLock, false)
+	if err != nil || !ok {
+		t.Fatalf("ok %v, %v", ok, err)
+	}
+	env := []string{
+		"KLOG_URL=http://localhost",
+		"KLOG_DATA_DIR=" + a.Config.DataDir,
+		"KLOG_SECRET=" + testkit.Secret,
+		"KLOG_MAIL_TRANSPORT=log",
+	}
+	type result struct {
+		code     int
+		out, err string
+	}
+	done := make(chan result, 1)
+	go func() {
+		code, out, errOut := run(t, env, "memories", "delete", "--force", "-n")
+		done <- result{code, out, errOut}
+	}()
+	select {
+	case r := <-done:
+		release()
+		t.Fatalf("the command ended while the backup held the lock: %+v", r)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := a.Data.Stat("media/" + md.Path); err != nil {
+		t.Fatalf("the file went while the backup held the lock: %v", err)
+	}
+	release()
+	var r result
+	select {
+	case r = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the command did not end after the backup let go")
+	}
+	if r.code != 0 || !strings.Contains(r.out, "Done. 1 memories deleted.") {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := a.Data.Stat("media/" + md.Path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("media/%s still there: %v", md.Path, err)
 	}
 }

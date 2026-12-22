@@ -108,3 +108,168 @@ func TestRebuildSearchIndex_MatchesCheck(t *testing.T) {
 		t.Errorf("%d rows after the rebuild", c)
 	}
 }
+
+// ftsRows counts memories_fts rows.
+func ftsRows(t *testing.T, a *testkit.App) int {
+	t.Helper()
+	var n int
+	if err := a.Store.Read().QueryRowContext(context.Background(), `SELECT count(*) FROM memories_fts`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// wantRow checks the memory's search row, column by column.
+func wantRow(t *testing.T, a *testkit.App, id int64, title, content, tags, urls string) {
+	t.Helper()
+	r, ok := searchRowOf(t, a.Store.Read(), id)
+	if got := [4]string{r.Title.V, r.Content.V, r.TagNames.V, r.ClippingURLs.V}; !ok || got != [4]string{title, content, tags, urls} {
+		t.Errorf("row %d (found %v): %q, want %q", id, ok, got, [4]string{title, content, tags, urls})
+	}
+}
+
+// rename changes a title behind the index's back, then runs a writer that
+// reindexes: Go has no memory edit yet.
+func rename(t *testing.T, a *testkit.App, id int64, title string) {
+	t.Helper()
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE memories SET title = ? WHERE id = ?`, title, id); err != nil {
+			return err
+		}
+		return store.AttachTags(ctx, tx, id, nil, a.Clock().Now())
+	})
+}
+
+func TestSearchIndexer_Index_InsertsAnFtsRowMirroringTheMemory(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Dinner at the diner"), testkit.Content("<p>We had <strong>pancakes</strong>.</p>"))
+	// Indexing again changes nothing.
+	rename(t, a, m.ID, "Dinner at the diner")
+	wantRow(t, a, m.ID, "Dinner at the diner", "We had pancakes .", "", "")
+	if n := ftsRows(t, a); n != 1 {
+		t.Errorf("%d rows", n)
+	}
+}
+
+func TestSearchIndexer_Index_StoresTagNamesAndClippingUrlsInTheFtsRow(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Trip"), testkit.Tags("vacation", "beach"))
+	a.CreateClipping(t, m.ID, "https://example.com/article")
+	wantRow(t, a, m.ID, "Trip", "", "vacation beach", "https://example.com/article")
+}
+
+func TestSearchIndexer_Index_OverwritesAnExistingRowRatherThanDuplicatingIt(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Original"))
+	rename(t, a, m.ID, "Updated")
+	wantRow(t, a, m.ID, "Updated", "", "", "")
+	if n := ftsRows(t, a); n != 1 {
+		t.Errorf("%d rows", n)
+	}
+}
+
+func TestSearchIndexer_Index_PreservesWordBoundariesWhenStrippingHtmlFromContent(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Boundary test"),
+		testkit.Content("<p>Hello<br>world</p><p>paragraph</p><p>one</p><div>foo</div>"))
+	wantRow(t, a, m.ID, "Boundary test", "Hello world paragraph one foo", "", "")
+}
+
+func TestSearchIndexer_Remove_DeletesTheRowForAMemory(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	if _, ok := searchRowOf(t, a.Store.Read(), m.ID); !ok {
+		t.Fatal("the new memory has no row")
+	}
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) error {
+		return store.SoftDeleteMemory(ctx, tx, m.ID, a.Clock().Now())
+	})
+	if _, ok := searchRowOf(t, a.Store.Read(), m.ID); ok {
+		t.Error("the row is still there")
+	}
+}
+
+func TestSearchIndexer_Remove_IsANoOpWhenTheMemoryHasNoRow(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM memories_fts WHERE rowid = ?`, m.ID); err != nil {
+			return err
+		}
+		return store.SoftDeleteMemory(ctx, tx, m.ID, a.Clock().Now())
+	})
+	if _, ok := searchRowOf(t, a.Store.Read(), m.ID); ok {
+		t.Error("a row appeared")
+	}
+}
+
+func TestSearchIndexer_Rebuild_ReindexesEveryMemoryFromScratch(t *testing.T) {
+	a := testkit.New(t)
+	for range 3 {
+		a.CreateMemory(t)
+	}
+	var n int
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) (err error) {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM memories_fts`); err != nil {
+			return err
+		}
+		n, err = store.RebuildSearchIndex(ctx, tx)
+		return err
+	})
+	if rows := ftsRows(t, a); n != 3 || rows != 3 {
+		t.Errorf("indexed %d, %d rows", n, rows)
+	}
+}
+
+func TestSearchIndexer_Rebuild_DropsStaleRowsWhenMemoriesHaveBeenDeleted(t *testing.T) {
+	a := testkit.New(t)
+	a.CreateMemory(t)
+	a.CreateMemory(t)
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO memories_fts (rowid, title, content, tag_names, clipping_urls)
+VALUES (9999, 'Orphan', '', '', '')`); err != nil {
+			return err
+		}
+		_, err := store.RebuildSearchIndex(ctx, tx)
+		return err
+	})
+	if _, ok := searchRowOf(t, a.Store.Read(), 9999); ok || ftsRows(t, a) != 2 {
+		t.Errorf("orphan still there: %v, %d rows", ok, ftsRows(t, a))
+	}
+}
+
+func TestSearchIndexer_ObserverIntegration_AutoIndexesOnMemoryCreate(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Auto-indexed"))
+	wantRow(t, a, m.ID, "Auto-indexed", "", "", "")
+}
+
+func TestSearchIndexer_ObserverIntegration_AutoUpdatesOnMemoryUpdate(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Before"))
+	rename(t, a, m.ID, "After")
+	wantRow(t, a, m.ID, "After", "", "", "")
+}
+
+func TestSearchIndexer_ObserverIntegration_RemovesTheFtsRowOnSoftDelete(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) error {
+		return store.SoftDeleteMemory(ctx, tx, m.ID, a.Clock().Now())
+	})
+	if _, ok := searchRowOf(t, a.Store.Read(), m.ID); ok {
+		t.Error("the row is still there")
+	}
+}
+
+func TestSearchIndexer_ObserverIntegration_RestoresTheFtsRowWhenASoftDeletedMemoryIsRestored(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t, testkit.Title("Restored"))
+	appWrite(t, a, func(ctx context.Context, tx *store.Tx) error {
+		if err := store.SoftDeleteMemory(ctx, tx, m.ID, a.Clock().Now()); err != nil {
+			return err
+		}
+		return store.RestoreMemory(ctx, tx, m.ID, a.Clock().Now())
+	})
+	wantRow(t, a, m.ID, "Restored", "", "", "")
+}

@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\Media;
 use App\Models\Memory;
 use App\Models\WebClipping;
 use App\Services\MediaStorageService;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -127,6 +129,21 @@ describe('MediaStorageService', function () {
 });
 
 describe('storeScreenshotForClipping', function () {
+    it('creates no media row when the file cannot be written', function () {
+        $clipping = WebClipping::factory()->create();
+        $tempPath = tempnam(sys_get_temp_dir(), 'klog_test_');
+        $disk = Mockery::mock(Filesystem::class);
+        $disk->shouldReceive('put')->once()->andReturn(false);
+        $disk->shouldReceive('delete')->once();
+        Storage::set('local', $disk);
+
+        expect(fn () => $this->service->storeScreenshotForClipping($clipping, $tempPath))
+            ->toThrow(RuntimeException::class, 'Could not write the screenshot')
+            ->and(Media::count())->toBe(0);
+
+        @unlink($tempPath);
+    });
+
     it('stores a screenshot file and creates a Media record', function () {
         $clipping = WebClipping::factory()->create();
         $tempPath = tempnam(sys_get_temp_dir(), 'klog_test_');

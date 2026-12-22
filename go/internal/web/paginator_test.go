@@ -106,7 +106,7 @@ func TestPagination_Golden(t *testing.T) {
 			t.Errorf("total %d page %s: current page %d, PHP %d", c.Total, c.Page, page, c.CurrentPage)
 			continue
 		}
-		v := paginationView(page, g.PerPage, c.Total, len(c.IDs))
+		v := paginationView(page, g.PerPage, c.Total, len(c.IDs), feedURL)
 		if v.Show != c.HasPages {
 			t.Errorf("total %d page %s: hasPages %v, PHP %v", c.Total, c.Page, v.Show, c.HasPages)
 		}
@@ -156,7 +156,7 @@ func TestPagination_URLWindow(t *testing.T) {
 		{94, 100, "1,2 ... 91,92,93,[94],95,96,97,98,99,100"},
 		{math.MaxInt64, 100, "1,2 ... 91,92,93,94,95,96,97,98,99,100"},
 	} {
-		if got := render(urlWindow(c.current, c.last)); got != c.want {
+		if got := render(urlWindow(c.current, c.last, feedURL)); got != c.want {
 			t.Errorf("current %d of %d: %s, want %s", c.current, c.last, got, c.want)
 		}
 	}

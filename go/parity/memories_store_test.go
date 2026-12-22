@@ -197,19 +197,10 @@ func mapsEqual(a, b map[string]string) bool {
 	return true
 }
 
-// mediaRoot is where the app keeps media files: the local disk on PHP
-// (storage/app/private), data/media on Go.
-func mediaRoot(app *harness.Instance) string {
-	if app.Target == harness.TargetPHP {
-		return filepath.Join(app.Root, "storage", "app", "private")
-	}
-	return filepath.Join(app.Root, "data", "media")
-}
-
 // mediaFiles lists the files under the media folder, relative to it.
 func mediaFiles(t *testing.T, app *harness.Instance) []string {
 	t.Helper()
-	root := mediaRoot(app)
+	root := app.MediaDir()
 	var out []string
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -288,7 +279,7 @@ func TestMemories_StoreDirectFiles(t *testing.T) {
 			t.Errorf("media %d: path %q, filename %v, want uploads/%s/<filename>.%s", i, path, r["filename"], month, w.ext)
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(mediaRoot(app), filepath.FromSlash(path)))
+		b, err := os.ReadFile(filepath.Join(app.MediaDir(), filepath.FromSlash(path)))
 		if err != nil || !bytes.Equal(b, w.data) {
 			t.Errorf("media %d: the file at %s: %v (%d bytes)", i, path, err, len(b))
 		}

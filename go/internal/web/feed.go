@@ -38,19 +38,14 @@ func (s *Server) feed(w http.ResponseWriter, rq *Request) error {
 		page.Empty = true
 		return s.render(w, rq, http.StatusOK, "memory-feed", page)
 	}
-	page.Cards = make([]CardView, 0, len(fp.Cards))
-	for _, c := range fp.Cards {
-		v, err := s.cardView(rq, c, page.CSRF)
-		if err != nil {
-			return err
-		}
-		page.Cards = append(page.Cards, v)
+	if page.Cards, err = s.cardViews(rq, fp.Cards, page.CSRF); err != nil {
+		return err
 	}
-	page.Pagination = paginationView(fp.Page, fp.PerPage, fp.Total, len(fp.Cards))
+	page.Pagination = paginationView(fp.Page, fp.PerPage, fp.Total, len(fp.Cards), feedURL)
 	return s.render(w, rq, http.StatusOK, "memory-feed", page)
 }
 
 // memoriesDeps is the memories package's view of the server's Deps.
 func (s *Server) memoriesDeps() memories.Deps {
-	return memories.Deps{DB: s.d.DB, Data: s.d.Data, Now: s.d.Now, Rand: s.d.Rand, Logger: s.d.Logger}
+	return memories.Deps{DB: s.d.DB, Data: s.d.Data, Now: s.d.Now, Rand: s.d.Rand, Logger: s.d.Logger, Removals: s.d.Removals}
 }

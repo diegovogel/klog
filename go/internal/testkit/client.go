@@ -36,6 +36,13 @@ func (a *App) Deps(t testing.TB) web.Deps {
 		Rand:      a.Rand,
 		Logger:    a.Logger,
 		Data:      a.Data,
+		SpoolDir:  a.SpoolDir(),
+		Media:     a.Media,
+		Removals:  a.Removals,
+		Uploads:   a.App.Uploads,
+		JobsWake:  a.WakeJobs,
+		Net:       a.App.Net,
+		Shots:     a.Screenshots(),
 		Sessions:  a.App.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,
@@ -198,8 +205,7 @@ func (c *Client) send(method, path string, form url.Values, header []string) *Re
 	return c.Do(r)
 }
 
-// PostJSON sends a JSON POST as the app's fetch helper does: the token in
-// X-CSRF-TOKEN, Accept application/json and X-Requested-With.
+// PostJSON sends a JSON POST as the app's fetch helper does.
 func (c *Client) PostJSON(path string, body any, header ...string) *Response {
 	c.t.Helper()
 	b, err := json.Marshal(body)
@@ -209,9 +215,7 @@ func (c *Client) PostJSON(path string, body any, header ...string) *Response {
 	token := c.Token()
 	r := c.Request(http.MethodPost, path, bytes.NewReader(b))
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Accept", "application/json")
-	r.Header.Set("X-Requested-With", "XMLHttpRequest")
-	r.Header.Set("X-CSRF-TOKEN", token)
+	fetchHeaders(r, token)
 	setPairs(r, header)
 	return c.Do(r)
 }
@@ -227,6 +231,42 @@ func (c *Client) PostMultipart(path string, parts ...Part) *Response {
 	r := c.Request(http.MethodPost, path, bytes.NewReader(body))
 	r.Header.Set("Content-Type", ct)
 	return c.Do(r)
+}
+
+// PostChunk sends one chunk of a chunked upload as the upload script does:
+// a multipart body with the chunk file (chunk.bin) and chunk_index, under
+// the fetch helper's headers.
+func (c *Client) PostChunk(path, index string, chunk []byte, header ...string) *Response {
+	c.t.Helper()
+	body, ct := Multipart(
+		Part{Name: "chunk", Filename: "chunk.bin", ContentType: "application/octet-stream", Body: chunk},
+		Part{Name: "chunk_index", Body: []byte(index)},
+	)
+	token := c.Token()
+	r := c.Request(http.MethodPost, path, bytes.NewReader(body))
+	r.Header.Set("Content-Type", ct)
+	fetchHeaders(r, token)
+	setPairs(r, header)
+	return c.Do(r)
+}
+
+// DeleteJSON sends a DELETE with no body as the app's fetch helper does.
+func (c *Client) DeleteJSON(path string, header ...string) *Response {
+	c.t.Helper()
+	token := c.Token()
+	r := c.Request(http.MethodDelete, path, nil)
+	fetchHeaders(r, token)
+	setPairs(r, header)
+	return c.Do(r)
+}
+
+// fetchHeaders sets the headers resources/js/lib/http.js sends. The
+// token is read before the request is built, since reading it may start
+// the client's session.
+func fetchHeaders(r *http.Request, token string) {
+	r.Header.Set("Accept", "application/json, text/plain, */*")
+	r.Header.Set("X-Requested-With", "XMLHttpRequest")
+	r.Header.Set("X-CSRF-TOKEN", token)
 }
 
 // Multipart encodes parts as a multipart/form-data body and its

@@ -4,6 +4,7 @@ use App\Services\HostValidator;
 use App\Services\WebClippingContentService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
     $this->mock(HostValidator::class)
@@ -230,6 +231,59 @@ describe('WebClippingContentService', function () {
             $result = $this->service->extractText('https://example.com');
 
             expect($result['content'])->toBe('<p>Real content</p>');
+        });
+
+        it('extracts a page past PCRE\'s default backtrack limit, and puts the limit back', function (string $html) {
+            ini_set('pcre.backtrack_limit', '1000000');
+            Http::fake(['*' => Http::response($html)]);
+
+            $result = $this->service->extractText('https://example.com');
+
+            expect($result['content'])->toBe('<p>before</p><p>after</p>')
+                ->and($result['title'])->not->toBeNull()
+                ->and(ini_get('pcre.backtrack_limit'))->toBe('1000000');
+
+            ini_restore('pcre.backtrack_limit');
+        })->with([
+            'a long script' => fn () => '<title>t</title><body><p>before</p><script>'.str_repeat('a', 1_100_000).'</script><p>after</p></body>',
+            'a long title' => fn () => '<title>'.str_repeat('a', 1_100_000).'</title><body><p>before</p><p>after</p></body>',
+        ]);
+
+        it('reads a hostile page in linear time', function (string $jit) {
+            // A pattern compiled with or without PCRE's JIT stays so for the
+            // whole process, so each case needs a process of its own.
+            $script = <<<'PHP'
+                require 'vendor/autoload.php';
+                $class = new ReflectionClass(App\Services\WebClippingContentService::class);
+                $service = $class->newInstanceWithoutConstructor();
+                $limit = App\Services\PublicHttpClient::MAX_BODY_BYTES;
+                foreach (['<script>a', '<nav>a', '<title>a', '<body>a', '<body ', '<script ', '<nav '] as $open) {
+                    $html = str_pad('<p>before</p>', $limit, $open);
+                    $class->getMethod('extractTitle')->invoke($service, $html);
+                    $class->getMethod('extractContent')->invoke($service, $html);
+                }
+                echo $class->getMethod('extractContent')->invoke(
+                    $service,
+                    str_pad('<body><p>before</p><script', $limit),
+                );
+                PHP;
+
+            // Quadratic time is 40 seconds or more for any one of these.
+            $result = Process::path(base_path())->timeout(30)
+                ->run([PHP_BINARY, '-d', 'pcre.jit='.$jit, '-d', 'pcre.backtrack_limit=1000000000', '-r', $script]);
+
+            expect($result->output())->toBe('<p>before</p>');
+        })->with(['with JIT' => '1', 'without JIT' => '0']);
+
+        it('puts the backtrack limit back when extraction throws', function () {
+            ini_set('pcre.backtrack_limit', '1000000');
+            $run = new ReflectionMethod($this->service, 'withRaisedBacktrackLimit');
+
+            expect(fn () => $run->invoke($this->service, fn () => throw new RuntimeException('boom')))
+                ->toThrow(RuntimeException::class, 'boom')
+                ->and(ini_get('pcre.backtrack_limit'))->toBe('1000000');
+
+            ini_restore('pcre.backtrack_limit');
         });
 
         it('processes documents without a body tag', function () {

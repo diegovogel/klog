@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "generator": "go run ./tools/golden",
+    "script": "go/tools/golden/php/screenshot_overlay.php",
+    "php_version": "8.5.14",
+    "pcre_version": "10.44 2024-06-07",
+    "lc_ctype": "C",
+    "packages": {
+      "spatie/browsershot": "5.2.2"
+    },
+    "sources": {
+      "app/Services/ScreenshotService.php": "792bb82bae43600eb1f1ba095bc89f236f15d98916cc7fe3ff1427609a49651c",
+      "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
+      "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
+      "go/tools/golden/php/screenshot_overlay.php": "ea0f24016126206364ab0c1fc27b9236394ea8c8c8808421b95482230d34ebc4"
+    }
+  },
+  "data": {
+    "css": "[class*=\"cookie\" i],\n[id*=\"cookie\" i],\n[class*=\"consent\" i],\n[id*=\"consent\" i],\n[class*=\"gdpr\" i],\n[id*=\"gdpr\" i],\n[class*=\"notice-bar\" i],\n[class*=\"privacy-banner\" i],\n[id*=\"privacy-banner\" i],\n[class*=\"privacy-modal\" i],\n[id*=\"privacy-modal\" i],\n[class*=\"onetrust\" i],\n[id*=\"onetrust\" i],\n[id*=\"CybotCookiebot\" i],\n[class*=\"CybotCookiebot\" i],\n[id*=\"sp_message_container\" i],\n[class*=\"evidon\" i],\n[id*=\"evidon\" i],\n[class*=\"truste\" i],\n[id*=\"truste\" i],\n[aria-label*=\"cookie\" i],\n[aria-label*=\"consent\" i],\n[aria-label*=\"privacy\" i],\n[class*=\"cc-banner\" i],\n[id*=\"cc-banner\" i] {\n    display: none !important;\n    visibility: hidden !important;\n}",
+    "script": "(function() {\n    try {\n        // Phase 1: Try clicking common dismiss buttons by selector.\n        const selectors = [\n            '[class*=\"cookie\" i] button',\n            '[id*=\"cookie\" i] button',\n            '[class*=\"consent\" i] button',\n            '[id*=\"consent\" i] button',\n            'button[class*=\"accept\" i]',\n            'button[id*=\"accept\" i]',\n            'a[class*=\"accept\" i]',\n            '[class*=\"cookie\" i] a',\n            'button[class*=\"agree\" i]',\n            'button[class*=\"dismiss\" i]',\n            'button[class*=\"close-banner\" i]',\n            'button[aria-label*=\"accept\" i]',\n            'button[aria-label*=\"dismiss\" i]',\n            'button[aria-label*=\"close\" i][aria-label*=\"cookie\" i]',\n            '.onetrust-accept-btn-handler',\n            '#onetrust-accept-btn-handler',\n            '#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll',\n            '[data-testid=\"cookie-policy-manage-dialog-btn-accept-all\"]',\n        ];\n\n        let clicked = false;\n        for (const selector of selectors) {\n            const el = document.querySelector(selector);\n            if (el && el.offsetParent !== null) {\n                el.click();\n                clicked = true;\n                break;\n            }\n        }\n\n        // Phase 2: If no selector matched, search by button text content.\n        if (!clicked) {\n            const dismissTexts = [\n                'accept all', 'accept cookies', 'allow all', 'allow cookies',\n                'i agree', 'agree', 'got it', 'ok', 'okay',\n                'continue shopping', 'continue browsing', 'dismiss',\n                'deny non-essential', 'reject all', 'deny all',\n                'close', 'no thanks',\n            ];\n            const buttons = document.querySelectorAll('button, a[role=\"button\"], [role=\"button\"]');\n            for (const btn of buttons) {\n                const text = (btn.textContent || '').trim().toLowerCase();\n                if (text && dismissTexts.some(d => text === d || text.startsWith(d))) {\n                    if (btn.offsetParent !== null) {\n                        btn.click();\n                        break;\n                    }\n                }\n            }\n        }\n\n        // Phase 3: Remove any remaining fixed/sticky overlays that cover the viewport.\n        document.querySelectorAll('div, section, aside').forEach(el => {\n            const style = window.getComputedStyle(el);\n            if ((style.position === 'fixed' || style.position === 'sticky') && parseFloat(style.zIndex) > 999) {\n                const rect = el.getBoundingClientRect();\n                if (rect.width > window.innerWidth * 0.5 || rect.height > window.innerHeight * 0.3) {\n                    el.remove();\n                }\n            }\n        });\n    } catch (e) {\n        // Silent — overlay dismissal is best-effort.\n    }\n})();",
+    "width": 1280,
+    "height": 960,
+    "full_page": true,
+    "wait_until": "networkidle2",
+    "delay_ms": 1000,
+    "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "args": [
+      "--proxy-bypass-list=<-loopback>",
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+      "--proxy-server=127.0.0.1:1"
+    ]
+  }
+}

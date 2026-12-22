@@ -88,16 +88,8 @@ var forms = map[string]form{
 		v.Field("chunk", Required, File, Max(2048))
 		v.Field("chunk_index", Required, Integer, Min(0), Max(2))
 	}},
-	"search": {build: func(v *Validator, _ Input) {
-		v.Field("q", Nullable, String, Max(200))
-		v.Field("types", Nullable, Array)
-		v.Field("types.*", String, In("photo", "video", "audio", "webclip", "text"))
-		v.Field("from", Nullable, Date)
-		v.Field("to", Nullable, Date, AfterOrEqual("from"))
-		v.Field("children", Nullable, Array)
-		v.Field("children.*", Integer, Exists(idIn(1, 2, 3)))
-		v.Field("user_id", Nullable, Integer, Exists(idIn(1, 2)))
-	}},
+	"search":      {build: searchForm},
+	"search json": {build: searchForm},
 	"memories.store": {
 		build: func(v *Validator, _ Input) {
 			v.Field("title", Nullable, String, Max(255))
@@ -193,6 +185,17 @@ var forms = map[string]form{
 	"settings.users.role.update": {build: func(v *Validator, _ Input) {
 		v.Field("role", Required, In("admin", "member"))
 	}},
+}
+
+func searchForm(v *Validator, _ Input) {
+	v.Field("q", Nullable, String, Max(200))
+	v.Field("types", Nullable, Array)
+	v.Field("types.*", String, In("photo", "video", "audio", "webclip", "text"))
+	v.Field("from", Nullable, Date)
+	v.Field("to", Nullable, Date, AfterOrEqual("from"))
+	v.Field("children", Nullable, Array)
+	v.Field("children.*", Integer, Exists(idIn(1, 2, 3)))
+	v.Field("user_id", Nullable, Integer, Exists(idIn(1, 2)))
 }
 
 // holdsFile reports whether v is a file or an array with a file in it.

@@ -3,7 +3,6 @@ package memories
 import (
 	"context"
 
-	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/store"
 )
 
@@ -27,7 +26,9 @@ func Delete(ctx context.Context, d Deps, memoryID int64) error {
 // A file that cannot be removed is logged and skipped, as Laravel's
 // Storage::delete returns false without throwing; removed lists the paths
 // (relative to media/) that are gone now, a file already missing
-// included. A missing memory is store.ErrNoMemory, with nothing removed.
+// included, or queued by d.Removals while a media backup holds the
+// removal lock (they go when it ends). A missing memory is
+// store.ErrNoMemory, with nothing removed.
 func ForceDelete(ctx context.Context, d Deps, memoryID int64) (removed []string, err error) {
 	var paths []string
 	err = d.DB.Write(ctx, func(tx *store.Tx) error {
@@ -39,7 +40,7 @@ func ForceDelete(ctx context.Context, d Deps, memoryID int64) (removed []string,
 		return nil, err
 	}
 	for _, p := range paths {
-		if err := media.Remove(d.Data, p); err != nil {
+		if err := d.Removals.Remove(d.Data, "media/"+p); err != nil {
 			d.logger().Warn("A deleted media row's file could not be removed", "memory_id", memoryID, "path", p, "error", err)
 			continue
 		}

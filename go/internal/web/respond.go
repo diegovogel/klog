@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"fmt"
 	"html"
 	"io"
@@ -327,7 +328,9 @@ func (c *commitWriter) beforeHeaders() bool {
 	if storesCurrentURL(rq.R) {
 		rq.Session.SetPreviousURL(currentURL(rq))
 	}
-	if err := s.d.Sessions.Commit(rq.R.Context(), c.inner, rq.Session, rq.HTTPS); err != nil {
+	// The session is saved whether or not the client is still there, as PHP
+	// saves it: the form drops a URL check that is still running.
+	if err := s.d.Sessions.Commit(context.WithoutCancel(rq.R.Context()), c.inner, rq.Session, rq.HTTPS); err != nil {
 		s.logError(rq, err)
 		h := c.inner.Header()
 		clear(h)
@@ -352,14 +355,20 @@ func storesCurrentURL(r *http.Request) bool {
 	return true
 }
 
+// urlPath is Request::url()'s path: the raw path without trailing slashes,
+// "/" for the root.
+func urlPath(rq *Request) string {
+	if p := strings.TrimRight(rq.st.rawPath, "/"); p != "" {
+		return p
+	}
+	return "/"
+}
+
 // currentURL is Request::fullUrl as a path: the raw path without trailing
 // slashes, and the query string normalized as Symfony's
 // normalizeQueryString does (parsed, keys sorted, rebuilt RFC 3986).
 func currentURL(rq *Request) string {
-	p := strings.TrimRight(rq.st.rawPath, "/")
-	if p == "" {
-		p = "/"
-	}
+	p := urlPath(rq)
 	if q := normalizeQuery(rq.R.URL.RawQuery); q != "" {
 		return p + "?" + q
 	}

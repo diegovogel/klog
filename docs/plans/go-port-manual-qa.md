@@ -18,7 +18,7 @@ changed by then. Part of the [port plan](go-port.md).
 1. Copy the production database and `storage/app/private` to a scratch folder. This copy is the source.
 2. Start the PHP app on the source. The Go app gets its data in section A, by importing the source.
 3. Point both at a local mail catcher so mail is captured, not sent.
-4. Have FFmpeg and a Chromium on the machine.
+4. Have FFmpeg and a Chromium or Google Chrome on the machine.
 5. Prepare three accounts: an admin, a member and a deactivated user.
 6. Browsers: desktop Chrome, Safari and Firefox, plus Safari on a real iPhone. An Android phone if one is at hand.
 7. Test files:
@@ -139,7 +139,8 @@ Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and
 
 1. Add the large JPEG. It uploads right away, before the form is submitted, and the stored file is at most 2048 px.
 2. Add several files at once. They upload in parallel with progress shown. Remove one mid-upload: it disappears and
-   its server-side chunks are gone.
+   the others carry on. Its server-side chunks stay until the upload cleanup (the script sends no cancel for an
+   unfinished upload, as with PHP).
 3. Upload the MP4 over 150 MB. It completes, plays and seeks.
 4. Start the large upload, then restart the Go binary mid-way. Note what the UI does and compare with PHP after a
    PHP restart. The app must not end with a corrupt file attached to a memory.
@@ -173,11 +174,18 @@ Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and
 4. A URL that redirects to a private address is rejected.
 5. Run the content fetch subcommand. A clipping gains its title and archived text. Stored HTML matches PHP for the
    same page. **(both)**
+   Automated tests reach only an in-process server over plain HTTP, so do this on the server against public HTTPS
+   pages, among them one behind a large CDN and one that redirects to another host. Check the same addresses in the
+   clipping field. A page PHP stores and Go reports as `Failed:` is D88 or a new difference.
 6. A dead URL increases its attempt count and is skipped after 14.
-7. Screenshots: with Chromium present, run the pipeline check, enable the feature, run the screenshot subcommand.
-   The screenshot appears on the card, is full-page and has no cookie banner on three well-known sites with
-   banners.
-8. Disable the feature. The scheduled run does nothing. With Chromium absent, settings say so plainly.
+7. Screenshots: with a browser present, run `klog screenshots check`, enable the feature, run
+   `klog clippings screenshot`. The screenshot appears on the card, is full-page and has no cookie banner on three
+   well-known sites with banners. Do this on the server too, as the daemon user, with the sandbox on: no browser
+   process and no `/tmp/klog-*` folder stays behind, and pages with emoji and Japanese text show their characters,
+   not boxes.
+8. Run `klog clippings screenshot --force` with one clipping whose page is gone: it keeps its old screenshot.
+9. Disable the feature. The scheduled run does nothing. With no browser, `klog screenshots check` and settings say
+   so plainly.
 
 ## K. Search
 
