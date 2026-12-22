@@ -23,14 +23,6 @@ class EmailLogHandler extends AbstractProcessingHandler
 
     private const THROTTLE_SECONDS = 900; // 15 minutes
 
-    /**
-     * An address in a mail server's reply, also one with a quoted name or an
-     * IP domain. The words around it can hold quotes too, so a match can end
-     * inside a quoted name; the last part then goes on to that name's end.
-     */
-    private const ADDRESS = '/(?:[^\s<>"(),:;@]*+"(?:[^"\\\\]++|\\\\.)*+"|[^\s<>"(),:;@]++)'
-        .'@(?<domain>\[[^\]]*+\]|[^\s<>"(),:;]++)(?:.{0,2000}"@(?&domain))?/s';
-
     public function __construct(
         Level $level = Level::Error,
         bool $bubble = true,
@@ -146,10 +138,26 @@ class EmailLogHandler extends AbstractProcessingHandler
             $e instanceof QueryException => $e->getPrevious()->getMessage(),
             // The mailer quotes an address it cannot use.
             $e instanceof RfcComplianceException => preg_replace('/".*"/s', '"[address]"', $e->getMessage()) ?? $e::class,
-            // A mail server's reply names the address it refused.
-            $e instanceof TransportExceptionInterface => preg_replace(self::ADDRESS, '[address]', $e->getMessage()) ?? $e::class,
+            $e instanceof TransportExceptionInterface => $this->withoutServerReply($e),
             default => null,
         };
+    }
+
+    /**
+     * A mail server's reply names the address it refused, and an address can
+     * hold spaces, quotes and comments, so the reply is cut, not searched.
+     */
+    private function withoutServerReply(TransportExceptionInterface $e): string
+    {
+        $message = $e->getMessage();
+        $ownText = strstr($message, ', with message "', before_needle: true);
+        $text = $ownText === false ? $message : $ownText.'.';
+
+        if (str_contains($text, '@')) {
+            $text = $e::class.'.';
+        }
+
+        return $text === $message ? $message : $text.' The full error is in the server log.';
     }
 
     /**

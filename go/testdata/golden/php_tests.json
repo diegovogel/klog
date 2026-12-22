@@ -33,7 +33,7 @@
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
-      "tests/Feature/EmailLogHandlerTest.php": "7939a5995f08297960dc61fd39807014f3d990cbdb86b8a788122b363e7d5858",
+      "tests/Feature/EmailLogHandlerTest.php": "8ac0dfb36799d88d51142c6d0524669d3194dcc52e707bafff05b512f866c261",
       "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
@@ -1589,11 +1589,10 @@
       "it": "it mails a mail error without the address it names",
       "datasets": [
         "a refused recipient",
-        "a quoted name, inside a wrapper",
-        "a quoted name that holds a quote",
-        "an IPv6 domain",
-        "a quoted name that starts like a domain",
-        "two addresses",
+        "a refused recipient, inside a wrapper",
+        "a mail service that names the address itself",
+        "a sign-in name that is an address",
+        "no address",
         "an address the mailer cannot use"
       ]
     },

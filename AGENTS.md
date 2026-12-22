@@ -183,7 +183,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   fallback. Includes rate limiting (1 email per unique error per 15 min), infinite-loop prevention, and
   resilience to pre-migration state. Configured in `config/logging.php` and `config/klog.php`.
   A mail carries no bound value and no argument: a `QueryException`'s message gives way to the driver's text, the
-  trace is built without arguments, and addresses in a mail error are left out. So no log channel may fill in
+  trace is built without arguments, and a mail server's reply is left out (it names addresses, which no pattern
+  finds reliably). So no log channel may fill in
   `{placeholders}` (`replace_placeholders`, `PsrLogMessageProcessor`): in a stack it rewrites the message for every
   channel. Each recipient gets a new `Mailable` (`Mail::to()` appends to one).
 - **Full-text search via SQLite FTS5** — search is powered by a `memories_fts` virtual table (FTS5, porter

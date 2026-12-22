@@ -14,6 +14,7 @@ use Monolog\Level;
 use Monolog\LogRecord;
 use Monolog\Processor\PsrLogMessageProcessor;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
@@ -289,31 +290,29 @@ describe('EmailLogHandler', function () {
             });
         })->with([
             'a refused recipient' => [
-                fn () => new TransportException('Got "550", with message "550 <o\'neil+x@example.test>: refused"'),
-                'Got "550", with message "550 <[address]>: refused"',
-            ],
-            'a quoted name, inside a wrapper' => [
-                fn () => new RuntimeException(
-                    'Invite failed: 550 "first last"@example.test refused',
-                    previous: new TransportException('550 "first last"@example.test refused'),
+                fn () => new UnexpectedResponseException(
+                    'Expected response code "250/251/252" but got code "550", with message "550 5.1.1 <private@(note)example.test>: refused".', 550
                 ),
-                'Invite failed: 550 [address] refused',
+                'Expected response code "250/251/252" but got code "550". The full error is in the server log.',
             ],
-            'a quoted name that holds a quote' => [
-                fn () => new TransportException('Got "550", with message "550 <"private\"x"@example.test>: refused"'),
-                'Got "550", with message "550 <[address]>: refused"',
+            'a refused recipient, inside a wrapper' => [
+                fn () => new RuntimeException(
+                    'Invite failed: got code "550", with message "550 no user "private one"". Try again.',
+                    previous: new TransportException('got code "550", with message "550 no user "private one"".'),
+                ),
+                'Invite failed: got code "550". The full error is in the server log. Try again.',
             ],
-            'an IPv6 domain' => [
-                fn () => new TransportException('550 <private@[IPv6:2001:db8::7]>: refused'),
-                '550 <[address]>: refused',
+            'a mail service that names the address itself' => [
+                fn () => new TransportException('Request failed. Reason: private@example.test is not verified.'),
+                TransportException::class.'. The full error is in the server log.',
             ],
-            'a quoted name that starts like a domain' => [
-                fn () => new TransportException('Got "550", with message "550 <"@private one"@example.test>: refused"'),
-                'Got "550", with message [address]>: refused"',
+            'a sign-in name that is an address' => [
+                fn () => new TransportException('Sign-in failed for "private@example.test": got code "535", with message "535 no".'),
+                TransportException::class.'. The full error is in the server log.',
             ],
-            'two addresses' => [
-                fn () => new TransportException('550 <one@example.test>, then <two@example.test>: refused'),
-                '550 <[address]>, then <[address]>: refused',
+            'no address' => [
+                fn () => new TransportException('Connection to "mail.example.test:587" timed out.'),
+                'Connection to "mail.example.test:587" timed out.',
             ],
             'an address the mailer cannot use' => [
                 function () {
