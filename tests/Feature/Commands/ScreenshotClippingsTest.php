@@ -2,12 +2,47 @@
 
 use App\Models\Media;
 use App\Models\WebClipping;
+use App\Services\HostValidator;
+use App\Services\PublicHttpClient;
 use App\Services\ScreenshotProxy;
 use App\Services\ScreenshotService;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Browsershot\Browsershot;
 
 describe('clippings:screenshot', function () {
+    it('counts an oversized screenshot as a failed attempt and stores nothing', function () {
+        Storage::fake('local');
+        Log::spy();
+        $this->mock(HostValidator::class)->shouldReceive('resolvePublic')->andReturn(['93.184.215.14']);
+        $proxy = $this->mock(ScreenshotProxy::class);
+        $proxy->shouldReceive('start')->andReturn('127.0.0.1:4321');
+        $proxy->shouldReceive('refusedDocuments')->andReturn([]);
+        $proxy->shouldReceive('stop');
+        $saved = null;
+        $browser = Mockery::mock(Browsershot::class);
+        $browser->shouldReceive('save')->andReturnUsing(function (string $path) use (&$saved) {
+            $saved = $path;
+            $file = fopen($path, 'w');
+            ftruncate($file, ScreenshotService::MAX_BYTES + 1);
+            fclose($file);
+        });
+        $service = Mockery::mock(ScreenshotService::class, [app(PublicHttpClient::class), $proxy])->makePartial();
+        $service->shouldReceive('browsershot')->andReturn($browser);
+        $this->app->instance(ScreenshotService::class, $service);
+        $clipping = WebClipping::factory()->create();
+
+        $this->artisan('clippings:screenshot')
+            ->expectsOutputToContain('Captured 0/1 screenshots. 1 failed.')
+            ->assertSuccessful();
+
+        Log::shouldHaveReceived('error')->once();
+        expect($saved)->not->toBeFile()
+            ->and(Media::count())->toBe(0)
+            ->and(Storage::disk('local')->allFiles())->toBe([])
+            ->and($clipping->fresh()->screenshot_attempts)->toBe(1);
+    });
+
     it('fails when Browsershot is not installed', function () {
         $mock = Mockery::mock(ScreenshotService::class);
         $mock->shouldReceive('isAvailable')->once()->andReturn(false);
@@ -220,6 +255,27 @@ describe('clippings:screenshot', function () {
         expect(Media::find($oldMedia->id))->toBeNull();
         expect(Media::where('mediable_type', WebClipping::class)->count())->toBe(2);
         expect(Storage::disk('local')->exists($oldMedia->path))->toBeFalse();
+    });
+
+    it('keeps the old screenshot when a forced capture fails', function () {
+        Storage::fake('local');
+
+        $mock = Mockery::mock(ScreenshotService::class);
+        $mock->shouldReceive('isAvailable')->once()->andReturn(true);
+        $mock->shouldReceive('capture')->once()->andThrow(new RuntimeException('Chrome crashed'));
+        $this->app->instance(ScreenshotService::class, $mock);
+
+        $clipping = WebClipping::factory()->create();
+        $old = Media::factory()->image()->create([
+            'mediable_type' => WebClipping::class,
+            'mediable_id' => $clipping->id,
+        ]);
+        Storage::disk('local')->put($old->path, 'old-screenshot');
+
+        $this->artisan('clippings:screenshot --force')->assertSuccessful();
+
+        expect(Media::find($old->id))->not->toBeNull()
+            ->and(Storage::disk('local')->exists($old->path))->toBeTrue();
     });
 
     it('includes clippings at max attempts when --force is used', function () {

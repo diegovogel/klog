@@ -4,7 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CheckUrlRequest;
 use App\Services\PublicHttpClient;
+use App\Services\WebClippingContentService;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
+use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
 
 class UrlCheckController extends Controller
 {
@@ -49,20 +53,47 @@ class UrlCheckController extends Controller
 
     private function probe(string $url): int
     {
-        $client = $this->client->request()
+        // The GET below reads a redirect's body: cap it, as the content fetch does.
+        $client = $this->client->request(WebClippingContentService::MAX_BODY_BYTES)
             ->timeout(self::TIMEOUT)
             ->connectTimeout(self::CONNECT_TIMEOUT)
             ->withUserAgent('Klog/1.0 (URL check)');
         $status = $client->head($url)->status();
 
         if (in_array($status, self::RETRY_WITH_GET, true)) {
-            return $client
-                ->withHeaders(['Range' => 'bytes=0-0'])
-                ->withOptions(['stream' => true])
-                ->get($url)
-                ->status();
+            return $this->getStatus($client->withHeaders(['Range' => 'bytes=0-0']), $url);
         }
 
         return $status;
+    }
+
+    /**
+     * The status of a GET, taken from the response headers, so the final body
+     * is never downloaded. Not 'stream' => true: that sends the request through
+     * PHP's stream handler, which ignores the address PublicHttpClient pins.
+     */
+    private function getStatus(PendingRequest $client, string $url): int
+    {
+        $status = null;
+
+        try {
+            return $client
+                ->withOptions(['on_headers' => function (ResponseInterface $response) use (&$status): void {
+                    $code = $response->getStatusCode();
+
+                    // An interim response, or a redirect still to be followed.
+                    if ($code < 200 || ($code >= 300 && $code < 400 && $response->hasHeader('Location'))) {
+                        return;
+                    }
+
+                    $status = $code;
+
+                    throw new RuntimeException('The status is all the check needs');
+                }])
+                ->get($url)
+                ->status();
+        } catch (\Throwable $e) {
+            return $status ?? throw $e;
+        }
     }
 }

@@ -1,7 +1,7 @@
 {
   "meta": {
     "generator": "go run ./tools/golden",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "pest_version": "v3.8.5",
@@ -19,11 +19,11 @@
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "49a729f5cbda176f107f7bf2fe323b4ff3ad00cc32a8c678e567702b9d463f42",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
-      "tests/Feature/Commands/FetchClippingContentTest.php": "dfa184266ca2a63aed305b10b67d79d31f9ecb646c75a2aec6719a743d2cbc7a",
+      "tests/Feature/Commands/FetchClippingContentTest.php": "761b14cfe436129e0336b4363113b64caff0e2453e775627ae999e611107c364",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
       "tests/Feature/Commands/ReindexSearchCommandTest.php": "a9a859550a0788169e7d64569df8bc1d5da8e4f85e2983e3dc307351e05c8e2e",
-      "tests/Feature/Commands/ScreenshotClippingsTest.php": "afdac2a063aecb51bdc61ae5b1eb0ff5e0efef5dd2f02fcf58b78b0ec7c4dff8",
+      "tests/Feature/Commands/ScreenshotClippingsTest.php": "b1f87ab44842d00f0541294d59a877e4fb4c04e76da32f037dbaad1b4d74016f",
       "tests/Feature/Commands/UninstallAuthenticatorTest.php": "ad15d53317effddbfa1f5fac99e229f3a7619cad6420ddab7018d26e47de717e",
       "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
@@ -46,7 +46,7 @@
       "tests/Feature/MaintainerResolverServiceTest.php": "4da39966fd41fc538c54960a0c4a67ae3b592640116283f054a35e75cd6594f0",
       "tests/Feature/MediaControllerTest.php": "f02c1a5c6fe5c18781507ab580fc942977b70b588965b9170e3ef673dd4c7e67",
       "tests/Feature/MediaOptimizationServiceTest.php": "dd4fb2c5ca841ebfc9b05e0ffa112fefecc3ccab5963d724b41dfe3a3d91f078",
-      "tests/Feature/MediaStorageServiceTest.php": "cae411139becd8aa3d1dee9edee4cbe0d1b368c30c5b52e67256ce212c8c84d5",
+      "tests/Feature/MediaStorageServiceTest.php": "c9798798caa409420973dafbe9958a8c5d4b39a4d4f92f87c6dd79862e52233c",
       "tests/Feature/MemoryCardAuthorEagerLoadingTest.php": "20481bb2894f0f852356db25f7ae28d99c00875071569e5509bb67e54a3da59b",
       "tests/Feature/MemoryCardProcessingTest.php": "94f2282e0d577989205cabbd341b36405767c2735956986d9a5756daf802d095",
       "tests/Feature/MemoryCardScreenshotTest.php": "bd4d5e60a0c33611608485e80c92063caff558fe530001a5e215bda6145b6235",
@@ -57,12 +57,12 @@
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
       "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
       "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
-      "tests/Feature/PublicHttpClientTest.php": "9f4b8a0de2e0c629f7b08afa6bbd48d3fa4d05dbd694de84136ea9088e3786de",
+      "tests/Feature/PublicHttpClientTest.php": "c7fd8a40d80c6188defd7dd45f493de5bf5124bf6b6bca88d04337cf3979c517",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
       "tests/Feature/RedirectBackTest.php": "5a05875f55626f9d66e6aa76c4a212b49867845c2a20e69b933b9e4bc209e03f",
       "tests/Feature/ResendInviteFailureTest.php": "8aeac7ef8e9b468a329029ea27239f67d878149bea9cfcb3c6b350d9cf33ff66",
       "tests/Feature/ScreenshotProxyTest.php": "6a5cd8c596aaf7fbdb1753f8ff656cbdd697bedc562181a127ac6112ef82d704",
-      "tests/Feature/ScreenshotServiceTest.php": "250096937409efb00554b34d1c6ecbb6c1d5abaa95812ae1780b74bbffebb083",
+      "tests/Feature/ScreenshotServiceTest.php": "c6047a8030e47c2881f7cd9e1516689fc0072d16555251eaac378bdb08faf5f9",
       "tests/Feature/SearchControllerTest.php": "b1251d75ce6e1a05f9633e3974d7aae3af45b1afadd8f5e09459b33e96d4fd0b",
       "tests/Feature/SearchIndexerTest.php": "9d9a6a0842d103ec096174a38d6ce44869a6450b78584ec282d1926ec927e48a",
       "tests/Feature/SearchServiceTest.php": "1331eef7d6c7b937023b99a90aa26e7227b2ebd3183c330ff2e6a14f1d922eda",
@@ -115,9 +115,9 @@
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
       "tests/Feature/TwoFactorSettingsTest.php": "cf9bedb4206c12bab074ecef5e29a9a80d1986ef739f25805bffd10b89bb53d9",
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
-      "tests/Feature/UrlCheckControllerTest.php": "48f79090ee9c1efd93bf4def8b8310cf6a6025fa9211f2520ccf67c1d6aeb10b",
+      "tests/Feature/UrlCheckControllerTest.php": "48df33bf9aa6145152cca452b9071d2a2bb4c4e40dd8ba0a3aae6427102f2f10",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
-      "tests/Feature/WebClippingContentServiceTest.php": "f3b386da9831ebea91d3675b233377812da3afda7f1bd00a86c43e04b2db34a2",
+      "tests/Feature/WebClippingContentServiceTest.php": "486bbcccaf633cf6f00a1d8057a1892d7862935f747259536bc4db69390421c8",
       "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
       "tests/Pest.php": "3bb2320d37e4e46d872c12fee57270ee79e19e6f6bcb22023d1af386056a26ec",
       "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
@@ -762,6 +762,16 @@
       "it": "it warns when content extraction returns empty"
     },
     {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content size limit",
+      "it": "it archives a page of exactly 5 MiB"
+    },
+    {
+      "file": "tests/Feature/Commands/FetchClippingContentTest.php",
+      "describe": "clippings fetch content size limit",
+      "it": "it refuses a longer page_counting the attempt without logging an error"
+    },
+    {
       "file": "tests/Feature/Commands/InstallAuthenticatorTest.php",
       "describe": "2fa install authenticator",
       "it": "it reports failure when composer require fails"
@@ -819,6 +829,11 @@
     {
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
       "describe": "clippings screenshot",
+      "it": "it counts an oversized screenshot as a failed attempt and stores nothing"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
       "it": "it fails when Browsershot is not installed"
     },
     {
@@ -870,6 +885,11 @@
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
       "describe": "clippings screenshot",
       "it": "it recaptures all clippings when_ force is used"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it keeps the old screenshot when a forced capture fails"
     },
     {
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
@@ -2082,6 +2102,11 @@
     {
       "file": "tests/Feature/MediaStorageServiceTest.php",
       "describe": "storeScreenshotForClipping",
+      "it": "it creates no media row when the file cannot be written"
+    },
+    {
+      "file": "tests/Feature/MediaStorageServiceTest.php",
+      "describe": "storeScreenshotForClipping",
       "it": "it stores a screenshot file and creates a Media record"
     },
     {
@@ -2586,6 +2611,26 @@
       "it": "it ignores a proxy set by the caller"
     },
     {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "a body size limit",
+      "it": "it reads a body of exactly the limit"
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "a body size limit",
+      "it": "it refuses a longer body_counted after decompression",
+      "datasets": [
+        "one byte over",
+        "small on the wire",
+        "the body of a redirect"
+      ]
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "a body size limit",
+      "it": "it counts each request on its own"
+    },
+    {
       "file": "tests/Feature/PwaTest.php",
       "describe": "PWA manifest",
       "it": "it returns valid JSON with correct content type"
@@ -2758,6 +2803,11 @@
     },
     {
       "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "",
+      "it": "it percent encodes what the browser library would refuse"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
       "describe": "capture → when the browser saves a screenshot",
       "it": "it returns it when the proxy refused no page"
     },
@@ -2765,6 +2815,21 @@
       "file": "tests/Feature/ScreenshotServiceTest.php",
       "describe": "capture → when the browser saves a screenshot",
       "it": "it discards it when the page navigated to a non public address"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture → the size limit",
+      "it": "it keeps a screenshot of exactly 50 MiB"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture → the size limit",
+      "it": "it deletes a longer one and fails"
+    },
+    {
+      "file": "tests/Feature/ScreenshotServiceTest.php",
+      "describe": "capture",
+      "it": "it deletes what a failed capture left behind"
     },
     {
       "file": "tests/Feature/ScreenshotServiceTest.php",
@@ -4375,7 +4440,7 @@
     {
       "file": "tests/Feature/UrlCheckControllerTest.php",
       "describe": "url check_authenticated ",
-      "it": "it falls back to a streamed GET with a tiny Range when HEAD returns 405"
+      "it": "it falls back to a GET with a tiny Range when HEAD returns 405"
     },
     {
       "file": "tests/Feature/UrlCheckControllerTest.php",
@@ -4476,6 +4541,16 @@
       "file": "tests/Feature/UrlCheckControllerTest.php",
       "describe": "HostValidator_curlResolveEntry",
       "it": "it brackets IPv6 addresses"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_GET after a refused HEAD ",
+      "it": "it connects to the checked address and reads only the status"
+    },
+    {
+      "file": "tests/Feature/UrlCheckControllerTest.php",
+      "describe": "url check_GET after a refused HEAD ",
+      "it": "it gives up on a redirect body past the size limit"
     },
     {
       "file": "tests/Feature/UserRoleTest.php",
@@ -4596,6 +4671,20 @@
       "file": "tests/Feature/WebClippingContentServiceTest.php",
       "describe": "WebClippingContentService → content extraction",
       "it": "it removes empty tags"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it extracts a page past PCRE s default backtrack limit_and puts the limit back",
+      "datasets": [
+        "a long script",
+        "a long title"
+      ]
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
+      "it": "it puts the backtrack limit back when extraction throws"
     },
     {
       "file": "tests/Feature/WebClippingContentServiceTest.php",

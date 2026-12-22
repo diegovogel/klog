@@ -2,7 +2,7 @@
   "meta": {
     "generator": "go run ./tools/golden",
     "script": "go/tools/golden/php/stored_check.php",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {
@@ -10,7 +10,7 @@
     },
     "sources": {
       "app/Services/HtmlSanitizer.php": "1d0404818f28b18ebf867149cb1c8c60b70a31247bd3c9d99f7cd09788d6d495",
-      "app/Services/WebClippingContentService.php": "7165fb3f165219f499eed88569e82da1c2ba96bf1cb9469c48cb85db691e9527",
+      "app/Services/WebClippingContentService.php": "4496e6fb124485c15905dbd08778b406a057d70ee7432fdcce6e2c5190a604ca",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/stored_check.php": "d0d230434c34011b09b47c8128a0cb550e04320810045f09b42242194c72b1b0",

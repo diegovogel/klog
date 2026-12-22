@@ -533,4 +533,8 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - The media bugs found by the spike, plus media served as `public`, unbounded chunk bytes, an upload attachable to
   several memories, a signed chunk index, and a newline in an original filename: fixed before phase 6 on the
   branch `fix/media-before-go-port` (register D2, D6, D9, D29, D74 and D76).
+- The clipping bugs: no size limit on a fetched page or a screenshot, an extractor that gave up on very large
+  pages, a URL check that could be led to an internal address, URLs with non-ASCII characters never captured, a
+  failed screenshot write that still made its row, and `--force` deleting a screenshot before its replacement
+  existed: fixed before phase 8 on the branch `fix/clipping-limits` (register D4, D39, D41 and D84 to D87).
 - Still to fix before their phase: the rows of the architecture's defects register marked "Fix in PHP".

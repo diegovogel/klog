@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\WebClipping;
+use App\Services\HostValidator;
 use App\Services\WebClippingContentService;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -69,7 +71,7 @@ describe('clippings:fetch-content', function () {
         $mock->shouldReceive('extractText')->twice()->andReturnUsing(function () use (&$callCount) {
             $callCount++;
             if ($callCount === 1) {
-                throw new \RuntimeException('Connection timed out');
+                throw new RuntimeException('Connection timed out');
             }
 
             return ['title' => 'Page', 'content' => '<p>Text</p>'];
@@ -141,5 +143,46 @@ describe('clippings:fetch-content', function () {
             ->expectsOutputToContain('No content:')
             ->expectsOutputToContain('Fetched 0/1 clippings. 1 failed.')
             ->assertSuccessful();
+    });
+});
+
+describe('clippings:fetch-content size limit', function () {
+    beforeEach(function () {
+        [$this->server, $port, $this->folder] = serveTestScript(<<<'PHP'
+            <?php
+            $page = '<title>Long</title><body><p>start</p></body><!--';
+            echo $page, str_repeat('x', (int) basename($_SERVER['REQUEST_URI']) - strlen($page) - 3), '-->';
+            PHP);
+        $this->base = "http://public.invalid:{$port}";
+
+        $this->mock(HostValidator::class)->shouldReceive('resolvePublic')->andReturn(['127.0.0.1']);
+    });
+
+    afterEach(function () {
+        $this->server->stop(1);
+        File::deleteDirectory($this->folder);
+    });
+
+    it('archives a page of exactly 5 MiB', function () {
+        $clipping = WebClipping::factory()->create(['url' => $this->base.'/'.WebClippingContentService::MAX_BODY_BYTES, 'content' => null]);
+
+        $this->artisan('clippings:fetch-content')->assertSuccessful();
+
+        expect($clipping->fresh()->content)->toBe('<p>start</p>')
+            ->and($clipping->fresh()->title)->toBe('Long');
+    });
+
+    it('refuses a longer page, counting the attempt without logging an error', function () {
+        Log::spy();
+        $clipping = WebClipping::factory()->create(['url' => $this->base.'/'.(WebClippingContentService::MAX_BODY_BYTES + 1), 'content' => null, 'title' => null]);
+
+        $this->artisan('clippings:fetch-content')
+            ->expectsOutputToContain('No content: '.$clipping->url)
+            ->assertSuccessful();
+
+        Log::shouldNotHaveReceived('error');
+        expect($clipping->fresh()->content)->toBeNull()
+            ->and($clipping->fresh()->title)->toBeNull()
+            ->and($clipping->fresh()->fetch_attempts)->toBe(1);
     });
 });

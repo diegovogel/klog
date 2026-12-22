@@ -61,14 +61,19 @@ class ScreenshotClippings extends Command
             $tempPath = null;
 
             try {
-                if ($force && $clipping->screenshot) {
-                    Storage::disk('local')->delete($clipping->screenshot->path);
-                    $clipping->screenshot->delete();
-                }
+                $old = $force ? $clipping->screenshot : null;
 
                 $tempPath = $screenshotService->capture($clipping->url);
                 $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
                 @unlink($tempPath);
+
+                // Only once the new one is stored: a page that is gone, or a
+                // refused capture, keeps the screenshot the clipping had.
+                // The row first: a file is removed only once no row names it.
+                if ($old) {
+                    $old->delete();
+                    Storage::disk('local')->delete($old->path);
+                }
 
                 $captured++;
                 $this->line("  Captured: {$clipping->url}");

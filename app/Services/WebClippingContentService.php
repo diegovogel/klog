@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Closure;
+
 class WebClippingContentService
 {
     /** @var array<int, string> Elements to strip along with their contents */
@@ -14,6 +16,19 @@ class WebClippingContentService
     /** @var array<int, string> Allowed structural tags for strip_tags(), and for HtmlSanitizer's stored-content check */
     public const ALLOWED_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'br', 'blockquote'];
 
+    /**
+     * The longest page read. A longer one is refused, not cut: a cut page
+     * loses its closing tags, and the text of a script or of the head would
+     * be kept as content.
+     */
+    public const MAX_BODY_BYTES = 5 * 1024 * 1024;
+
+    /**
+     * PCRE's default of 1,000,000 is too low for a large page: preg_replace()
+     * then returns null and the clipping keeps no text.
+     */
+    private const BACKTRACK_LIMIT = '1000000000';
+
     public function __construct(private PublicHttpClient $client) {}
 
     /**
@@ -24,12 +39,12 @@ class WebClippingContentService
     public function extractText(string $url): array
     {
         try {
-            $response = $this->client->request()
+            $response = $this->client->request(self::MAX_BODY_BYTES)
                 ->timeout(15)
                 ->connectTimeout(10)
                 ->withUserAgent('Klog/1.0 (personal archiver)')
                 ->get($url);
-        } catch (NonPublicUrlException) {
+        } catch (NonPublicUrlException|ResponseTooLargeException) {
             return ['title' => null, 'content' => null];
         }
 
@@ -39,10 +54,26 @@ class WebClippingContentService
 
         $html = $response->body();
 
-        return [
+        return $this->withRaisedBacktrackLimit(fn (): array => [
             'title' => $this->extractTitle($html),
             'content' => $this->extractContent($html),
-        ];
+        ]);
+    }
+
+    /**
+     * Run $extract with PCRE's backtrack limit raised, and put it back.
+     */
+    private function withRaisedBacktrackLimit(Closure $extract): mixed
+    {
+        $previous = ini_set('pcre.backtrack_limit', self::BACKTRACK_LIMIT);
+
+        try {
+            return $extract();
+        } finally {
+            if ($previous !== false) {
+                ini_set('pcre.backtrack_limit', $previous);
+            }
+        }
     }
 
     /**

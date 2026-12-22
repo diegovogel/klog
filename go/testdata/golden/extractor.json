@@ -2,12 +2,12 @@
   "meta": {
     "generator": "go run ./tools/golden",
     "script": "go/tools/golden/php/extractor.php",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {},
     "sources": {
-      "app/Services/WebClippingContentService.php": "7165fb3f165219f499eed88569e82da1c2ba96bf1cb9469c48cb85db691e9527",
+      "app/Services/WebClippingContentService.php": "4496e6fb124485c15905dbd08778b406a057d70ee7432fdcce6e2c5190a604ca",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/extractor.php": "4218bdba40367b433534c29528fc5671d0b403a5210e69dff1cf08be6f619ee4",
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",

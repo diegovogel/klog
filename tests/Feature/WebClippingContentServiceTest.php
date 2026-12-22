@@ -232,6 +232,33 @@ describe('WebClippingContentService', function () {
             expect($result['content'])->toBe('<p>Real content</p>');
         });
 
+        it('extracts a page past PCRE\'s default backtrack limit, and puts the limit back', function (string $html) {
+            ini_set('pcre.backtrack_limit', '1000000');
+            Http::fake(['*' => Http::response($html)]);
+
+            $result = $this->service->extractText('https://example.com');
+
+            expect($result['content'])->toBe('<p>before</p><p>after</p>')
+                ->and($result['title'])->not->toBeNull()
+                ->and(ini_get('pcre.backtrack_limit'))->toBe('1000000');
+
+            ini_restore('pcre.backtrack_limit');
+        })->with([
+            'a long script' => fn () => '<title>t</title><body><p>before</p><script>'.str_repeat('a', 1_100_000).'</script><p>after</p></body>',
+            'a long title' => fn () => '<title>'.str_repeat('a', 1_100_000).'</title><body><p>before</p><p>after</p></body>',
+        ]);
+
+        it('puts the backtrack limit back when extraction throws', function () {
+            ini_set('pcre.backtrack_limit', '1000000');
+            $run = new ReflectionMethod($this->service, 'withRaisedBacktrackLimit');
+
+            expect(fn () => $run->invoke($this->service, fn () => throw new RuntimeException('boom')))
+                ->toThrow(RuntimeException::class, 'boom')
+                ->and(ini_get('pcre.backtrack_limit'))->toBe('1000000');
+
+            ini_restore('pcre.backtrack_limit');
+        });
+
         it('processes documents without a body tag', function () {
             Http::fake([
                 '*' => Http::response('<p>Loose content</p>'),

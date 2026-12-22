@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use GuzzleHttp\Psr7\FnStream;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\StreamInterface;
 
 /**
  * Outbound HTTP to a URL a user supplied. Only public hosts are reached.
@@ -22,10 +25,14 @@ class PublicHttpClient
      * after the caller's options, so a caller can't switch it off. Any proxy,
      * including one from the environment, is turned off: a proxy would
      * resolve the host itself.
+     *
+     * With $maxBodyBytes, a response body longer than that, counted as it is
+     * read (after decompression, whatever Content-Length says), throws
+     * ResponseTooLargeException. Every hop is counted on its own.
      */
-    public function request(): PendingRequest
+    public function request(?int $maxBodyBytes = null): PendingRequest
     {
-        return Http::withMiddleware(fn (callable $handler): callable => function (RequestInterface $request, array $options) use ($handler) {
+        return Http::withMiddleware(fn (callable $handler): callable => function (RequestInterface $request, array $options) use ($handler, $maxBodyBytes) {
             [$host, $port, $ips] = $this->assertPublic((string) $request->getUri());
 
             $options['proxy'] = '';
@@ -34,8 +41,34 @@ class PublicHttpClient
                 $options['curl'][CURLOPT_RESOLVE] = [HostValidator::curlResolveEntry($host, $port, $ips)];
             }
 
+            if ($maxBodyBytes !== null) {
+                $options['sink'] = $this->cappedBody($maxBodyBytes);
+            }
+
             return $handler($request, $options);
         });
+    }
+
+    /**
+     * A temporary stream that refuses the write that would take it past $limit
+     * bytes. Guzzle's cURL handler passes that exception through unwrapped.
+     */
+    private function cappedBody(int $limit): StreamInterface
+    {
+        $body = Utils::streamFor(Utils::tryFopen('php://temp', 'w+'));
+        $length = 0;
+
+        return FnStream::decorate($body, [
+            'write' => function (string $chunk) use ($body, $limit, &$length): int {
+                $length += strlen($chunk);
+
+                if ($length > $limit) {
+                    throw new ResponseTooLargeException("The response body is larger than {$limit} bytes");
+                }
+
+                return $body->write($chunk);
+            },
+        ]);
     }
 
     /**
