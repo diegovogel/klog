@@ -7,6 +7,7 @@ use App\Services\MediaStorageService;
 use App\Services\NonPublicUrlException;
 use App\Services\ScreenshotService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
@@ -65,14 +66,14 @@ class ScreenshotClippings extends Command
 
                 // An error page must not replace a screenshot of the real one.
                 $tempPath = $screenshotService->capture($clipping->url, refuseErrorPage: $old !== null);
-                $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
+                // Together, so a failure leaves the clipping the one it had.
+                DB::transaction(function () use ($mediaStorageService, $clipping, $tempPath, $old): void {
+                    $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
+                    $old?->delete();
+                });
                 @unlink($tempPath);
 
-                // Only once the new one is stored: a failed or refused capture
-                // keeps the screenshot the clipping had.
-                // The row first: if that delete fails, the live row keeps its file.
                 if ($old) {
-                    $old->delete();
                     Storage::disk('local')->delete($old->path);
                 }
 

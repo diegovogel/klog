@@ -23,7 +23,7 @@
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
       "tests/Feature/Commands/ReindexSearchCommandTest.php": "a9a859550a0788169e7d64569df8bc1d5da8e4f85e2983e3dc307351e05c8e2e",
-      "tests/Feature/Commands/ScreenshotClippingsTest.php": "1dcb718cc512c5eb7b3c4f0eae0d7ae71683bfe3e8f41cb9793eb6d1d2618011",
+      "tests/Feature/Commands/ScreenshotClippingsTest.php": "0aa85c08a8d117e030c3a53e39cb2cc1f2ef779b6b8f519704ef7fb57f042fe2",
       "tests/Feature/Commands/UninstallAuthenticatorTest.php": "ad15d53317effddbfa1f5fac99e229f3a7619cad6420ddab7018d26e47de717e",
       "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
@@ -117,7 +117,7 @@
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "6d0798112cb2ccc7888284294eb74a04c4c16c8122ff3f93e6f49156e3e0058f",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
-      "tests/Feature/WebClippingContentServiceTest.php": "ff1436bf381e20bf70f88cca669bdfb91c3ea5f5af1931aa7ebd56838e10726b",
+      "tests/Feature/WebClippingContentServiceTest.php": "3bc484ebd951efa83d2a27739417ce84fa718a28c5d813596bad4160ce87a5fc",
       "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
       "tests/Pest.php": "3bb2320d37e4e46d872c12fee57270ee79e19e6f6bcb22023d1af386056a26ec",
       "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
@@ -899,7 +899,7 @@
     {
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
       "describe": "clippings screenshot",
-      "it": "it keeps the old file when the old row cannot be deleted"
+      "it": "it keeps only the old screenshot when its row cannot be deleted"
     },
     {
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
@@ -4716,7 +4716,11 @@
     {
       "file": "tests/Feature/WebClippingContentServiceTest.php",
       "describe": "WebClippingContentService → content extraction",
-      "it": "it strips a tag followed by a long whitespace run without backtracking over it"
+      "it": "it reads a hostile page in linear time",
+      "datasets": [
+        "with JIT",
+        "without JIT"
+      ]
     },
     {
       "file": "tests/Feature/WebClippingContentServiceTest.php",

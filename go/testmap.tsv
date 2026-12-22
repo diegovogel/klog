@@ -146,7 +146,7 @@ tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it recaptures all clippings when_ force is used	pending		8
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when a forced capture fails	pending		8
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when storing a forced capture fails	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old file when the old row cannot be deleted	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps only the old screenshot when its row cannot be deleted	pending		8
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	pending		8
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it migrates confirmed authenticator users to email method	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it clears unconfirmed authenticator setups	dropped		planned difference 1
@@ -855,7 +855,7 @@ tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → co
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it collapses excessive whitespace	pending		8
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it removes empty tags	pending		8
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it extracts a page past PCRE s default backtrack limit_and puts the limit back	golden	extractor.json#pcre-limit-001	D41, the pcre-limit cases
-tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips a tag followed by a long whitespace run without backtracking over it	dropped		D41: RE2 does not backtrack
+tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it reads a hostile page in linear time	dropped		D41: RE2 does not backtrack
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it puts the backtrack limit back when extraction throws	dropped		D41: RE2 has no backtrack limit
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it processes documents without a body tag	pending		8
 tests/Feature/WebClippingContentServiceTest.php	WebClippingContentService → content extraction	it strips iframe and svg elements	pending		8

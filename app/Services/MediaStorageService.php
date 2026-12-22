@@ -56,6 +56,8 @@ class MediaStorageService
 
             throw new RuntimeException("Could not write the screenshot to {$path}");
         }
+        // As in storeFile(): a caller's rollback leaves no file without a row.
+        DB::afterRollBack(fn () => Storage::disk(self::DISK)->delete($path));
 
         return $clipping->screenshot()->create([
             'filename' => $uuid,

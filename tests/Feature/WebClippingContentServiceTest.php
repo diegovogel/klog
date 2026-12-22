@@ -249,25 +249,30 @@ describe('WebClippingContentService', function () {
             'a long title' => fn () => '<title>'.str_repeat('a', 1_100_000).'</title><body><p>before</p><p>after</p></body>',
         ]);
 
-        it('strips a tag followed by a long whitespace run without backtracking over it', function () {
-            // The backtracking shows only with PCRE's JIT, PHP's default. A
-            // pattern compiled without it stays so for the whole process, so
-            // this needs a process of its own.
+        it('reads a hostile page in linear time', function (string $jit) {
+            // A pattern compiled with or without PCRE's JIT stays so for the
+            // whole process, so each case needs a process of its own.
             $script = <<<'PHP'
                 require 'vendor/autoload.php';
                 $class = new ReflectionClass(App\Services\WebClippingContentService::class);
+                $service = $class->newInstanceWithoutConstructor();
+                foreach (['<script>a', '<nav>a', '<title>a', '<body>a', '<body ', '<script '] as $open) {
+                    $html = '<p>before</p>'.str_repeat($open, intdiv(300_000, strlen($open)));
+                    $class->getMethod('extractTitle')->invoke($service, $html);
+                    $class->getMethod('extractContent')->invoke($service, $html);
+                }
                 echo $class->getMethod('extractContent')->invoke(
-                    $class->newInstanceWithoutConstructor(),
+                    $service,
                     '<body><p>before</p><script'.str_repeat(' ', 600_000),
                 );
                 PHP;
 
-            // Quadratic backtracking takes tens of seconds here.
+            // Quadratic backtracking takes half a minute for one of these.
             $result = Process::path(base_path())->timeout(10)
-                ->run([PHP_BINARY, '-d', 'pcre.jit=1', '-d', 'pcre.backtrack_limit=1000000000', '-r', $script]);
+                ->run([PHP_BINARY, '-d', 'pcre.jit='.$jit, '-d', 'pcre.backtrack_limit=1000000000', '-r', $script]);
 
             expect($result->output())->toBe('<p>before</p>');
-        });
+        })->with(['with JIT' => '1', 'without JIT' => '0']);
 
         it('puts the backtrack limit back when extraction throws', function () {
             ini_set('pcre.backtrack_limit', '1000000');

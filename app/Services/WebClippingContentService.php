@@ -73,11 +73,21 @@ class WebClippingContentService
     }
 
     /**
+     * A pattern for an element with its contents. An opening tag with no end
+     * tag after it means no later one has an end tag either, so (*COMMIT)
+     * stops there: trying each in turn takes quadratic time.
+     */
+    private static function elementPattern(string $open, string $contents, ?string $close = null): string
+    {
+        return '/<'.$open.'(?:[^>]*+>'.$contents.'<\/'.($close ?? $open).'>|(*COMMIT)(*FAIL))/si';
+    }
+
+    /**
      * Extract the <title> tag content.
      */
     private function extractTitle(string $html): ?string
     {
-        if (preg_match('/<title[^>]*>(.*?)<\/title>/si', $html, $matches)) {
+        if (preg_match(self::elementPattern('title', '(.*?)'), $html, $matches)) {
             $title = trim(html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
             return $title !== '' ? $title : null;
@@ -92,17 +102,13 @@ class WebClippingContentService
     private function extractContent(string $html): ?string
     {
         // Isolate <body> content if present
-        if (preg_match('/<body[^>]*>(.*)<\/body>/si', $html, $matches)) {
+        if (preg_match(self::elementPattern('body', '(.*)'), $html, $matches)) {
             $html = $matches[1];
         }
 
         // Remove elements that should be stripped entirely (tag + contents)
         foreach (self::STRIP_ELEMENTS as $tag) {
-            $html = preg_replace(
-                '/<'.$tag.'\b[^>]*>.*?<\/'.$tag.'>/si',
-                '',
-                $html
-            );
+            $html = preg_replace(self::elementPattern($tag.'\b', '.*?', $tag), '', $html);
             // Handle self-closing variants. Nothing may follow [^>]* but ">":
             // a second pattern over the same characters backtracks
             // quadratically on a long run of whitespace.

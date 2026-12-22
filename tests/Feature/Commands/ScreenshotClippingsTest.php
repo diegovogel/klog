@@ -308,7 +308,7 @@ describe('clippings:screenshot', function () {
             ->and(Storage::disk('local')->exists($old->path))->toBeTrue();
     });
 
-    it('keeps the old file when the old row cannot be deleted', function () {
+    it('keeps only the old screenshot when its row cannot be deleted', function () {
         Storage::fake('local');
 
         $mock = Mockery::mock(ScreenshotService::class);
@@ -327,12 +327,12 @@ describe('clippings:screenshot', function () {
             'mediable_id' => $clipping->id,
         ]);
         Storage::disk('local')->put($old->path, 'old-screenshot');
-        Media::deleting(fn () => throw new RuntimeException('database is locked'));
+        Media::deleting(fn () => throw new RuntimeException('disk I/O error'));
 
         $this->artisan('clippings:screenshot --force')->assertSuccessful();
 
-        expect(Media::find($old->id))->not->toBeNull()
-            ->and(Storage::disk('local')->exists($old->path))->toBeTrue();
+        expect(Media::pluck('id')->all())->toBe([$old->id])
+            ->and(Storage::disk('local')->allFiles())->toBe([$old->path]);
     });
 
     it('includes clippings at max attempts when --force is used', function () {
