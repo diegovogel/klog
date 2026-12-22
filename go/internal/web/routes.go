@@ -37,7 +37,7 @@ func (s *Server) table() []Route {
 		{Name: "two-factor.disable", Method: "POST", Pattern: "/settings/two-factor/disable", Access: Member, Demo: true, Body: AnyBody, Handle: np, PHP: "TwoFactorSettingsController@disable"},
 		{Name: "two-factor.recovery-codes", Method: "POST", Pattern: "/settings/two-factor/recovery-codes", Access: Member, Demo: true, Body: AnyBody, Handle: np, PHP: "TwoFactorSettingsController@regenerateRecoveryCodes"},
 		{Name: "two-factor.authenticator.confirm", Method: "POST", Pattern: "/settings/two-factor/authenticator/confirm", Access: Member, Demo: true, Body: AnyBody, Handle: np, PHP: "TwoFactorSettingsController@confirmAuthenticator"},
-		{Name: "settings.screenshots.status", Method: "GET", Pattern: "/settings/screenshots/status", Access: Admin, Handle: np, PHP: "ScreenshotSettingsController@status"},
+		{Name: "settings.screenshots.status", Method: "GET", Pattern: "/settings/screenshots/status", Access: Admin, Handle: s.screenshotStatus, PHP: "ScreenshotSettingsController@status"},
 		{Name: "settings.maintainer-email.update", Method: "PATCH", Pattern: "/settings/maintainer-email", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "AppSettingsController@updateMaintainerEmail, UpdateMaintainerEmailRequest.php"},
 		{Name: "settings.two-factor-expiration.update", Method: "PATCH", Pattern: "/settings/two-factor-expiration", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "AppSettingsController@updateTwoFactorExpiration, UpdateTwoFactorExpirationRequest.php"},
 		{Name: "settings.screenshots.update", Method: "PATCH", Pattern: "/settings/screenshots", Access: Admin, Demo: true, Body: AnyBody, Handle: np, PHP: "ScreenshotSettingsController@updateFlag"},

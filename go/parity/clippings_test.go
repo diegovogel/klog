@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -201,4 +203,132 @@ func TestClippings_FetchContent(t *testing.T) {
 	if code != 0 || out != want || errOut != "" {
 		t.Errorf("markup in a URL: exit %d\n%s\nstderr:\n%s", code, out, errOut)
 	}
+}
+
+// clippings:screenshot where no browser is needed: nothing to do, and
+// clippings on addresses it refuses. --force keeps the screenshot of one it
+// refuses now.
+func TestClippings_Screenshot(t *testing.T) {
+	harness.GoFrom(t, 8)
+	t.Parallel()
+	app := harness.New(t, harness.Options{})
+	run := func(want string, args ...string) {
+		t.Helper()
+		out, errOut, code := app.CommandInput("", append([]string{"clippings:screenshot"}, args...)...)
+		if code != 0 || out != want || errOut != "" {
+			t.Errorf("%v: exit %d\n%s\nwant\n%s\nstderr:\n%s", args, code, out, want, errOut)
+		}
+	}
+	const nothing = "All web clippings already have screenshots.\n"
+	run(nothing)
+	run(nothing, "--force")
+
+	uid := app.CreateUser(harness.User{Email: "ana@example.test"})
+	memory := app.CreateMemory(harness.Memory{UserID: uid, Title: "Links"})
+	const before = "2020-01-01 00:00:00"
+	add := func(u string, attempts int, deleted string) {
+		t.Helper()
+		app.SQL(fmt.Sprintf(`INSERT INTO web_clippings (memory_id, url, fetch_attempts, screenshot_attempts, created_at, updated_at, deleted_at)
+			VALUES (%d, '%s', 0, %d, '%s', '%s', %s)`, memory, u, attempts, before, before, deleted))
+	}
+	add("http://127.0.0.1/a", 0, "NULL")
+	add("http://localhost/trashed", 0, "'"+before+"'")
+	add("http://localhost/b", 3, "NULL")
+	add("http://localhost/tired", 14, "NULL")
+	add("not a url", 0, "NULL")
+	add("ftp://127.0.0.1/c", 0, "NULL")
+	add("http://2130706433/<warning>d<info>e", 13, "NULL")
+	add("http://localhost/pictured", 0, "NULL")
+	// pictured has a screenshot; ftp's was deleted, which counts as none.
+	media := func(u string, trashed bool) {
+		t.Helper()
+		id := app.Rows("SELECT id FROM web_clippings WHERE url = '" + u + "'")[0]["id"]
+		clipping, err := strconv.ParseInt(fmt.Sprint(id), 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app.CreateMedia(harness.Media{ClippingID: clipping, Filename: fmt.Sprintf("shot-%d", clipping),
+			OriginalFilename: "screenshot.png", MimeType: "image/png", Type: "image",
+			Path: fmt.Sprintf("uploads/2020/01/shot-%d.png", clipping), Trashed: trashed, File: []byte("x"), HasFile: true})
+	}
+	media("http://localhost/pictured", false)
+	media("ftp://127.0.0.1/c", true)
+
+	rows := func(want string) {
+		t.Helper()
+		var got []string
+		for _, r := range app.Rows("SELECT screenshot_attempts, updated_at FROM web_clippings ORDER BY id") {
+			got = append(got, fmt.Sprintf("%v %t", r["screenshot_attempts"], str(r["updated_at"]) != before))
+		}
+		if s := strings.Join(got, ","); s != want {
+			t.Errorf("rows:\n%s\nwant\n%s", s, want)
+		}
+	}
+	skipped := func(remaining int, urls ...string) string {
+		want := fmt.Sprintf("Found %d web clipping(s) to screenshot.\n", len(urls))
+		for _, u := range urls {
+			want += "  Skipped, not a public address: " + u + "\n"
+		}
+		want += fmt.Sprintf("Captured 0/%d screenshots. %d failed.\n", len(urls), len(urls))
+		if remaining > 0 {
+			want += fmt.Sprintf("%d clipping(s) still need screenshots.\n", remaining)
+		}
+		return want
+	}
+	const (
+		a, b, bad, ftp, last = "http://127.0.0.1/a", "http://localhost/b", "not a url", "ftp://127.0.0.1/c", "http://2130706433/de"
+	)
+
+	run(skipped(5, a), "--limit=1")
+	rows("1 true,0 false,3 false,14 false,0 false,0 false,13 false,0 false")
+	// The last attempt of 2130706433 is used up here.
+	run(skipped(4, a, b, bad, ftp, last), "--limit")
+	rows("2 true,0 false,4 true,14 false,1 true,1 true,14 true,0 false")
+	run(skipped(4, a, b, bad, ftp))
+	rows("3 true,0 false,5 true,14 false,2 true,2 true,14 true,0 false")
+	// --force takes every clipping but the trashed one.
+	run(skipped(4, a, b, "http://localhost/tired", bad, ftp, last, "http://localhost/pictured"), "--force", "--limit=0")
+	rows("4 true,0 false,6 true,15 true,3 true,3 true,15 true,1 true")
+	if n := len(app.Rows("SELECT id FROM media WHERE deleted_at IS NULL")); n != 1 {
+		t.Errorf("%d live media rows, want the old screenshot kept", n)
+	}
+}
+
+// GET /settings/screenshots/status, which the settings page polls.
+func TestClippings_ScreenshotStatus(t *testing.T) {
+	harness.GoFrom(t, 8)
+	t.Parallel()
+	app := harness.New(t, harness.Options{})
+	get := func(c *harness.Client) *harness.Response {
+		t.Helper()
+		return send(t, app, c, call{method: http.MethodGet, path: "/settings/screenshots/status",
+			header: map[string]string{"Accept": acceptJSON}})
+	}
+	wantStatus(t, get(app.NewClient(t)), http.StatusUnauthorized)
+
+	member, _ := signedIn(t, app)
+	wantStatus(t, get(member), http.StatusForbidden)
+
+	app.CreateUser(harness.User{Email: "admin@example.test", Password: "correct-horse", Role: "admin"})
+	admin := app.NewClient(t)
+	wantRedirect(t, admin.Login("admin@example.test", "correct-horse"), "/")
+	// PHP calls the toolchain installed when its packages are, which this
+	// checkout may have (php artisan clippings:install-screenshots).
+	repo, err := harness.RepoDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = os.Stat(filepath.Join(repo, "node_modules", "puppeteer"))
+	packages := app.Target == harness.TargetPHP && err == nil
+	check := func(enabled bool) {
+		t.Helper()
+		r := get(admin)
+		want := fmt.Sprintf(`{"status":{"state":"idle","message":null,"action":null},"installed":%t,"enabled":%t}`, packages, enabled)
+		if r.Status != http.StatusOK || r.Body != want {
+			t.Errorf("%d %.300s, want %s", r.Status, r.Body, want)
+		}
+	}
+	check(true)
+	app.SQL(`INSERT INTO app_settings (key, value, created_at, updated_at) VALUES ('screenshots_enabled', 'false', '2020-01-01 00:00:00', '2020-01-01 00:00:00')`)
+	check(false)
 }

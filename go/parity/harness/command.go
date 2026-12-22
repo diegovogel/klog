@@ -20,6 +20,10 @@ import (
 var allowedCommands = map[string][]string{
 	// Writes web_clippings rows; fetches through PublicHttpClient.
 	"clippings:fetch-content": {"clippings", "fetch-content"},
+	// Writes web_clippings and media rows, and PNG files under storage. Only
+	// for clippings it has nothing to do with or whose address is not
+	// public: it starts a browser for a public one.
+	"clippings:screenshot": {"clippings", "screenshot"},
 	// Rebuilds memories_fts in the instance database.
 	"search:reindex": {"search", "reindex"},
 	// Updates one users row.

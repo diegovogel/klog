@@ -254,6 +254,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
 - The screenshot tests against a real browser run Playwright's headless shell or a Chromium on the machine
   (`CHROMIUM_TEST_PATH` picks one), never the user's Google Chrome, and skip without one; CI fails without the
   runner's Google Chrome.
+  No other test or command may find a real browser: a testkit app has a fake one (`testkit.WithBrowser`), and the
+  parity harness pins `KLOG_CHROMIUM_PATH=/usr/bin/false`.
 - A browser Klog starts reaches the network only through the capture proxy (`internal/clippings/proxy.go`), and is
   started with `proc.StartPiped`. What a killed server leaves running is found by its work folder (`proc.KillUsing`,
   Linux only) when the folder is swept.

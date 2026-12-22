@@ -138,7 +138,9 @@ func hosts(refusals []refusal) []string {
 	return out
 }
 
-func secret(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "internal secret") }
+func internalPage(w http.ResponseWriter, _ *http.Request) {
+	_, _ = io.WriteString(w, "internal secret")
+}
 
 func TestScreenshotProxy_ScreenshotProxy_RefusesEveryNonPublicHostByTunnelOrPlainRequestAndReportsIt(t *testing.T) {
 	// tests/Datasets/NonPublicHosts.php.
@@ -165,7 +167,7 @@ func TestScreenshotProxy_ScreenshotProxy_RefusesEveryNonPublicHostByTunnelOrPlai
 		"IPv6 segment routing":                               "[5f00::1]",
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := newWire(t, secret)
+			w := newWire(t, internalPage)
 			p := newProxy(t, w)
 			authority := host + ":8099"
 			for _, request := range []string{connect(authority), get("http://" + authority + "/")} {
@@ -186,7 +188,7 @@ func TestScreenshotProxy_ScreenshotProxy_RefusesEveryNonPublicHostByTunnelOrPlai
 // TestProxy_RefusesANameWithOneAddressThatIsNotPublic, a name it cannot look
 // up, another scheme, and a tunnel with no usable port.
 func TestProxy_RefusesANameWithOneAddressThatIsNotPublic(t *testing.T) {
-	w := newWire(t, secret)
+	w := newWire(t, internalPage)
 	w.set("half.example", publicAddr4, "10.0.0.1")
 	p := newProxy(t, w)
 	for _, c := range []struct{ request, refused string }{
@@ -233,7 +235,7 @@ func TestProxy_RefusesANameWithOneAddressThatIsNotPublic(t *testing.T) {
 }
 
 func TestScreenshotProxy_ScreenshotProxy_PassesRequestsToAnAddressTheListAllowsByTunnelOrPlainRequest(t *testing.T) {
-	w := newWire(t, secret)
+	w := newWire(t, internalPage)
 	p := newProxy(t, w)
 	reply := throughProxy(t, p, get("http://example.com/"))
 	if !strings.HasPrefix(reply, "HTTP/1.1 200") || !strings.HasSuffix(reply, "internal secret") {
@@ -255,7 +257,7 @@ func TestScreenshotProxy_ScreenshotProxy_PassesRequestsToAnAddressTheListAllowsB
 }
 
 func TestScreenshotProxy_ScreenshotProxy_TriesEveryAddressAHostResolvesToNotOnlyTheFirst(t *testing.T) {
-	w := newWire(t, secret)
+	w := newWire(t, internalPage)
 	w.set("two.example", publicAddr6, publicAddr4b)
 	w.down[publicAddr6] = true
 	p := newProxy(t, w)
@@ -274,7 +276,7 @@ func TestScreenshotProxy_ScreenshotProxy_TriesEveryAddressAHostResolvesToNotOnly
 }
 
 func TestScreenshotProxy_ScreenshotProxy_ReportsARefusedPageOrFrameAsADocumentAndAnythingElseNot(t *testing.T) {
-	p := newProxy(t, newWire(t, secret))
+	p := newProxy(t, newWire(t, internalPage))
 	throughProxy(t, p, get("http://127.0.0.1:1/page", "Accept: text/html,application/xhtml+xml,*/*;q=0.8\r\n"))
 	throughProxy(t, p, get("http://127.0.0.1:2/pixel.png", "Accept: image/avif,image/webp,*/*;q=0.8\r\n"))
 	throughProxy(t, p, connect("127.0.0.1:3"))
@@ -391,7 +393,7 @@ func TestProxy_ForwardsWhatItWasGivenAndAddsNothing(t *testing.T) {
 }
 
 func TestProxy_AServerThatIsDownIsA502OrAClosedTunnel(t *testing.T) {
-	w := newWire(t, secret)
+	w := newWire(t, internalPage)
 	w.down[publicAddr4] = true
 	p := newProxy(t, w)
 	reply := throughProxy(t, p, get("http://example.com/"))

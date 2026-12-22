@@ -133,21 +133,21 @@ tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install scre
 tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it skips already installed packages	dropped		planned difference 2
 tests/Feature/Commands/ReindexSearchCommandTest.php		it rebuilds the index for every memory	go	internal/cli.TestReindexSearchCommand_RebuildsTheIndexForEveryMemory	
 tests/Feature/Commands/ReindexSearchCommandTest.php		it reports zero when there are no memories to index	go	internal/cli.TestReindexSearchCommand_ReportsZeroWhenThereAreNoMemoriesToIndex	
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it counts an oversized screenshot as a failed attempt and stores nothing	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it fails when Browsershot is not installed	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it reports when all clippings already have screenshots	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips a clipping on a private address without starting a browser or logging an error	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it captures screenshots for clippings without one	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that already have a screenshot	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it handles capture failures gracefully and continues	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it respects the_ limit option	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it increments screenshot_attempts on each try	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that have reached max screenshot attempts	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it recaptures all clippings when_ force is used	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when a forced capture fails	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when storing a forced capture fails	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps only the old screenshot when its row cannot be deleted	pending		8
-tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	pending		8
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it counts an oversized screenshot as a failed attempt and stores nothing	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_CountsAnOversizedScreenshotAsAFailedAttemptAndStoresNothing	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it fails when Browsershot is not installed	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_FailsWhenBrowsershotIsNotInstalled	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it reports when all clippings already have screenshots	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_ReportsWhenAllClippingsAlreadyHaveScreenshots	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips a clipping on a private address without starting a browser or logging an error	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_SkipsAClippingOnAPrivateAddressWithoutStartingABrowserOrLoggingAnError	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it captures screenshots for clippings without one	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_CapturesScreenshotsForClippingsWithoutOne	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that already have a screenshot	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_SkipsClippingsThatAlreadyHaveAScreenshot	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it handles capture failures gracefully and continues	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_HandlesCaptureFailuresGracefullyAndContinues	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it respects the_ limit option	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_RespectsTheLimitOption	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it increments screenshot_attempts on each try	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_IncrementsScreenshotAttemptsOnEachTry	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips clippings that have reached max screenshot attempts	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_SkipsClippingsThatHaveReachedMaxScreenshotAttempts	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it recaptures all clippings when_ force is used	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_RecapturesAllClippingsWhenForceIsUsed	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when a forced capture fails	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsTheOldScreenshotWhenAForcedCaptureFails	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when storing a forced capture fails	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsTheOldScreenshotWhenStoringAForcedCaptureFails	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps only the old screenshot when its row cannot be deleted	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsOnlyTheOldScreenshotWhenItsRowCannotBeDeleted	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_IncludesClippingsAtMaxAttemptsWhenForceIsUsed	
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it migrates confirmed authenticator users to email method	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it clears unconfirmed authenticator setups	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it reports failure when package removal fails	dropped		planned difference 1
@@ -169,10 +169,10 @@ tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when
 tests/Feature/Commands/UserCommandsTest.php	user change role	it should fail when role is invalid	go	internal/cli.TestUserCommands_UserChangeRole_ShouldFailWhenRoleIsInvalid	
 tests/Feature/Commands/UserCommandsTest.php	user change role	it should refuse to demote the last active admin	go	internal/cli.TestUserCommands_UserChangeRole_ShouldRefuseToDemoteTheLastActiveAdmin	
 tests/Feature/Commands/UserCommandsTest.php	user change role	it should be a no op when the user already has the requested role	go	internal/cli.TestUserCommands_UserChangeRole_ShouldBeANoOpWhenTheUserAlreadyHasTheRequestedRole	
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it succeeds when the pipeline returns true	pending		8
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	pending		8
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	pending		8
-tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	pending		8
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it succeeds when the pipeline returns true	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_SucceedsWhenThePipelineReturnsTrue	
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it reports a clear error when the pipeline returns false	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_ReportsAClearErrorWhenThePipelineReturnsFalse	
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it surfaces the underlying exception message when testPipeline throws	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_SurfacesTheUnderlyingExceptionMessageWhenTestPipelineThrows	
+tests/Feature/Commands/VerifyScreenshotPipelineTest.php	clippings verify pipeline	it also surfaces a previous exception message when present	go	internal/cli.TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_AlsoSurfacesAPreviousExceptionMessageWhenPresent	
 tests/Feature/CorsTest.php	CORS	it answers a preflight on api_ as any unknown path_without CORS headers	go	internal/web.TestCors_CORS_AnswersAPreflightOnApiAsAnyUnknownPathWithoutCORSHeaders	
 tests/Feature/CreateMemoryTest.php	create memory	it shows the create form to authenticated users	go	internal/web.TestCreateMemory_CreateMemory_ShowsTheCreateFormToAuthenticatedUsers	
 tests/Feature/CreateMemoryTest.php	create memory	it redirects guests to login	go	internal/web.TestCreateMemory_CreateMemory_RedirectsGuestsToLogin	
@@ -373,11 +373,11 @@ tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it derives image t
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio webm when client reports audio but finfo detects video webm	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioWebmWhenClientReportsAudioButFinfoDetectsVideoWebm	
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it resolves audio mp4 when client reports audio but finfo detects video mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_ResolvesAudioMp4WhenClientReportsAudioButFinfoDetectsVideoMp4	
 tests/Feature/MediaStorageServiceTest.php	MediaStorageService	it stores m4a files detected as audio x m4a as audio mp4	go	internal/memories.TestMediaStorageService_MediaStorageService_StoresM4aFilesDetectedAsAudioXM4aAsAudioMp4	
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it creates no media row when the file cannot be written	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		8
-tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		8
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it creates no media row when the file cannot be written	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_CreatesNoMediaRowWhenTheFileCannotBeWritten	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores a screenshot file and creates a Media record	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_StoresAScreenshotFileAndCreatesAMediaRecord	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generates a UUID based filename for screenshots	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_GeneratesAUUIDBasedFilenameForScreenshots	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_StoresScreenshotsInTheUploadsYearMonthPath	
+tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	go	internal/clippings.TestMediaStorageService_StoreScreenshotForClipping_AttachesTheScreenshotToTheCorrectClippingViaMorphRelationship	
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed	
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotN1TheAuthorRelationOnSearchResults	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsProcessingIndicatorForPendingImages	
@@ -385,8 +385,8 @@ tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it 
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedImages	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed videos	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedVideos	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it renders normal img tag for complete images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_RendersNormalImgTagForCompleteImages	
-tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	pending		8
-tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	pending		8
+tests/Feature/MemoryCardScreenshotTest.php		it renders a screenshot as a clickable thumbnail that opens a dialog	go	internal/web.TestMemoryCardScreenshot_RendersAScreenshotAsAClickableThumbnailThatOpensADialog	
+tests/Feature/MemoryCardScreenshotTest.php		it does not render screenshot markup when clipping has no screenshot	go	internal/web.TestMemoryCardScreenshot_DoesNotRenderScreenshotMarkupWhenClippingHasNoScreenshot	
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows the child selector on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsTheChildSelectorOnTheCreateForm	
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it shows existing children as options on the create form	go	internal/web.TestMemoryChildTagging_ChildTagging_ShowsExistingChildrenAsOptionsOnTheCreateForm	
 tests/Feature/MemoryChildTaggingTest.php	child tagging	it stores a memory with existing children	go	internal/web.TestMemoryChildTagging_ChildTagging_StoresAMemoryWithExistingChildren	
@@ -498,15 +498,15 @@ tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it tries every address a 
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it reports a refused page or frame as a document_and anything else not	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_ReportsARefusedPageOrFrameAsADocumentAndAnythingElseNot	
 tests/Feature/ScreenshotProxyTest.php	screenshot proxy	it stops when asked	go	internal/clippings.TestScreenshotProxy_ScreenshotProxy_StopsWhenAsked	
 tests/Feature/ScreenshotServiceTest.php		it sends every browser request through the proxy_loopback included	go	internal/clippings.TestScreenshotService_SendsEveryBrowserRequestThroughTheProxyLoopbackIncluded	
-tests/Feature/ScreenshotServiceTest.php		it percent encodes what the browser library would refuse	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it refuses an error page when asked to	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it keeps a screenshot of exactly 50 MiB	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it deletes a longer one and fails	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it deletes what a failed capture left behind	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it counts a capture that failed after a refusal as non public_not as an error	pending		8
-tests/Feature/ScreenshotServiceTest.php	capture	it passes on a failure the proxy had no part in	pending		8
+tests/Feature/ScreenshotServiceTest.php		it percent encodes what the browser library would refuse	go	internal/clippings.TestScreenshotService_PercentEncodesWhatTheBrowserLibraryWouldRefuse	
+tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	go	internal/clippings.TestScreenshotService_Capture_WhenTheBrowserSavesAScreenshot_ReturnsItWhenTheProxyRefusedNoPage	
+tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	go	internal/clippings.TestScreenshotService_Capture_WhenTheBrowserSavesAScreenshot_DiscardsItWhenThePageNavigatedToANonPublicAddress	
+tests/Feature/ScreenshotServiceTest.php	capture	it refuses an error page when asked to	go	internal/clippings.TestScreenshotService_Capture_RefusesAnErrorPageWhenAskedTo	
+tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it keeps a screenshot of exactly 50 MiB	go	internal/clippings.TestScreenshotService_Capture_TheSizeLimit_KeepsAScreenshotOfExactly50MiB	
+tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it deletes a longer one and fails	go	internal/clippings.TestScreenshotService_Capture_TheSizeLimit_DeletesALongerOneAndFails	
+tests/Feature/ScreenshotServiceTest.php	capture	it deletes what a failed capture left behind	go	internal/clippings.TestScreenshotService_Capture_DeletesWhatAFailedCaptureLeftBehind	
+tests/Feature/ScreenshotServiceTest.php	capture	it counts a capture that failed after a refusal as non public_not as an error	go	internal/clippings.TestScreenshotService_Capture_CountsACaptureThatFailedAfterARefusalAsNonPublicNotAsAnError	
+tests/Feature/ScreenshotServiceTest.php	capture	it passes on a failure the proxy had no part in	go	internal/clippings.TestScreenshotService_Capture_PassesOnAFailureTheProxyHadNoPartIn	
 tests/Feature/SearchControllerTest.php	auth	it redirects guests to login	go	internal/web.TestSearchController_Auth_RedirectsGuestsToLogin	
 tests/Feature/SearchControllerTest.php	auth	it loads the search page for authenticated users	go	internal/web.TestSearchController_Auth_LoadsTheSearchPageForAuthenticatedUsers	
 tests/Feature/SearchControllerTest.php	initial state	it shows all memories when no query or filters are present	go	internal/web.TestSearchController_InitialState_ShowsAllMemoriesWhenNoQueryOrFiltersArePresent	
@@ -617,7 +617,7 @@ tests/Feature/Settings/DeactivationEnforcementTest.php		it clears database sessi
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the invite form errors into the account form	pending		9
 tests/Feature/Settings/FormErrorIsolationTest.php		it does not leak the account form errors into the invite form	pending		9
 tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it does not overwrite a mid flight admin disable when install completes	dropped		planned difference 2
-tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it a fresh install still ends up effectively enabled via isEnabled_ default	pending		8
+tests/Feature/Settings/InstallPreservesAdminFlagTest.php		it a fresh install still ends up effectively enabled via isEnabled_ default	go	internal/clippings.TestInstallPreservesAdminFlag_AFreshInstallStillEndsUpEffectivelyEnabledViaIsEnabledDefault	
 tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when both packages were already installed before the run	dropped		planned difference 2
 tests/Feature/Settings/InstallRollbackTest.php		it does NOT remove anything when only the composer package was already installed and the install added nothing new	dropped		planned difference 2
 tests/Feature/Settings/InstallRollbackTest.php		it removes only the puppeteer package when the install added it on top of an existing composer install	dropped		planned difference 2
@@ -647,37 +647,37 @@ tests/Feature/Settings/RoleChangeOnDeactivatedAdminTest.php		it still blocks dem
 tests/Feature/Settings/SameSecondInvalidationTest.php		it treats a session created in the same second as invalidation as stale	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondInvalidationTest.php		it still allows sessions whose auth created_at is strictly newer than invalidation	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SameSecondLoginAfterInvalidationTest.php		it does not kick a fresh login that lands in the same second as a prior invalidation	go	internal/web.TestSameSecondLoginAfterInvalidation_DoesNotKickAFreshLoginThatLandsInTheSameSecondAsAPriorInvalidation	
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		8
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	pending		8
-tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		8
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue a second install while one is already in progress	pending		9
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it refuses to enqueue an uninstall while an install is already in progress	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotConcurrencyTest.php		it allows a new install once the prior operation finishes	pending		9
 tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as not installed when puppeteer node module is missing	dropped		planned difference 2
 tests/Feature/Settings/ScreenshotIsInstalledChecksPuppeteerTest.php		it reports the toolchain as installed only when both Browsershot and puppeteer are present	dropped		planned difference 2
-tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one finished successfully	pending		8
-tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one failed	pending		8
-tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it still rejects a reservation while a job is queued or running	pending		8
-tests/Feature/Settings/ScreenshotReserveAtomicityTest.php		it exclusively reserves only one of two simultaneous reservation attempts	pending		8
-tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled	pending		8
-tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it runs the daily clippings screenshot when both enabled and installed	pending		8
-tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot when disabled_regardless of install state	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install on the sync queue driver to avoid blocking the request	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	pending		8
-tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it does NOT allow re reservation while a worker is actively running within the threshold	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when running has been stuck longer than the worker timeout	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when queued past the threshold	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when running past the worker timeout	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state through the status JSON endpoint	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	pending		8
-tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		8
-tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		8
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one finished successfully	go	internal/clippings.TestScreenshotReserveAfterCompletion_LetsANewOperationStartAfterThePreviousOneFinishedSuccessfully	
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it lets a new operation start after the previous one failed	go	internal/clippings.TestScreenshotReserveAfterCompletion_LetsANewOperationStartAfterThePreviousOneFailed	
+tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php		it still rejects a reservation while a job is queued or running	go	internal/clippings.TestScreenshotReserveAfterCompletion_StillRejectsAReservationWhileAJobIsQueuedOrRunning	
+tests/Feature/Settings/ScreenshotReserveAtomicityTest.php		it exclusively reserves only one of two simultaneous reservation attempts	go	internal/clippings.TestScreenshotReserveAtomicity_ExclusivelyReservesOnlyOneOfTwoSimultaneousReservationAttempts	
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot run when the toolchain is not installed_even if enabled	go	internal/app.TestScreenshotScheduleGuard_SkipsTheDailyClippingsScreenshotRunWhenTheToolchainIsNotInstalledEvenIfEnabled	
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it runs the daily clippings screenshot when both enabled and installed	go	internal/app.TestScreenshotScheduleGuard_RunsTheDailyClippingsScreenshotWhenBothEnabledAndInstalled	
+tests/Feature/Settings/ScreenshotScheduleGuardTest.php		it skips the daily clippings screenshot when disabled_regardless of install state	go	internal/app.TestScreenshotScheduleGuard_SkipsTheDailyClippingsScreenshotWhenDisabledRegardlessOfInstallState	
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it toggles the screenshots_enabled flag	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it forbids non admins	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it auto installs the toolchain when enabling on a system without it	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when the toolchain is already installed	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it does not auto install when disabling	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install on the sync queue driver to avoid blocking the request	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto install when another operation is already in progress	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	pending		9
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	dropped		planned difference 2
+tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	go	internal/web.TestScreenshotSettings_InstallUninstallDispatch_ExposesStatusAsJSON	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenThePriorReservationIsStuckInQueuedState	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it does NOT allow re reservation while a worker is actively running within the threshold	go	internal/clippings.TestScreenshotStuckQueued_DoesNOTAllowReReservationWhileAWorkerIsActivelyRunningWithinTheThreshold	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when running has been stuck longer than the worker timeout	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenRunningHasBeenStuckLongerThanTheWorkerTimeout	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when queued past the threshold	go	internal/clippings.TestScreenshotStuckQueued_ReportsStuckViaStatusWhenQueuedPastTheThreshold	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it reports stuck via status_ when running past the worker timeout	go	internal/clippings.TestScreenshotStuckQueued_ReportsStuckViaStatusWhenRunningPastTheWorkerTimeout	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it exposes stuck state through the status JSON endpoint	go	internal/web.TestScreenshotStuckQueued_ExposesStuckStateThroughTheStatusJSONEndpoint	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it logs a warning once per stuck event_ignoring repeat status_ polls	go	internal/clippings.TestScreenshotStuckQueued_LogsAWarningOncePerStuckEventIgnoringRepeatStatusPolls	
+tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it renders the stuck alert on the settings page when an operation is stuck	pending		9
+tests/Feature/Settings/ScreenshotsErrorRenderingTest.php		it renders a screenshots error on the settings page when reservation is rejected	pending		9
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session whose timestamp predates session_invalidated_at_even after reactivation	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	pending		9

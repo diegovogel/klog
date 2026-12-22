@@ -187,6 +187,9 @@ func goEnv(s goEnvSpec) map[string]string {
 		"KLOG_MAINTAINER_EMAIL": MaintainerEmail,
 		"KLOG_DEMO":             strconv.FormatBool(s.demo),
 		"KLOG_BCRYPT_COST":      strconv.Itoa(BcryptCost),
+		// A browser that can take no screenshot, so no case can start the
+		// machine's own.
+		"KLOG_CHROMIUM_PATH": "/usr/bin/false",
 	}
 }
 

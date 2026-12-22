@@ -120,7 +120,7 @@ added then.
 | D90 | After any validation error on the create form, the web clipping addresses typed into it are gone: the form is filled from `old()` except for them. Saving again stores the memory without its clippings, and nothing says so | `components/web-clippings.blade.php`, `resources/js/components/web-clippings.js`; `components/web-clippings.tmpl` | Owner to decide (section 19). Recommended: fix in PHP, with the shared script reading the old values, then port the template | 11 | Copy |
 | D91 | A clipping on a non-ASCII host name can be saved but never fetched: Guzzle refuses the host, so each fetch fails with an error log, 14 times, and the URL check says `unreachable`. A screenshot is refused too (D85) | `PublicHttpClient` | Owner to decide (section 19). Recommended: copy, and convert such names to punycode after cutover | 8 | Copy |
 | D92 | A file sent with the form itself (no JavaScript) whose write fails, on a full disk, still gets its media row, because `putFileAs` answers false and nothing checks it: the memory is saved and the file is lost. A chunk's failed write is not checked either, but the assembled file's size is | `MediaStorageService::storeFile`, `UploadController::chunk` | Owner to decide (section 19). Recommended: fix in PHP as D86 was. Go returns the write error and saves nothing | 11 | Go differs: it fails the request |
-| D93 | Go only: the text after `Failed:` and in the fetch's logged `error` (and so in the error mail) is Go's, where PHP prints libcurl's or Guzzle's message. The log message `Content fetch failed for WebClipping #ID` is the same, so mail is still limited per clipping | `FetchClippingContent.php`; `go/internal/clippings/fetch.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8 | 8 | n/a |
+| D93 | Go only: the text after `Failed:` and in the logged `error` of the content fetch and the screenshot run (and so in the error mail) is Go's, where PHP prints libcurl's, Guzzle's or Puppeteer's message. The log messages `Content fetch failed for WebClipping #ID` and `Screenshot failed for WebClipping #ID` are the same, so mail is still limited per clipping | `FetchClippingContent.php`, `ScreenshotClippings.php`; `go/internal/clippings/{fetch,screenshot}.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8 | 8 | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -293,8 +293,8 @@ route, that is a urlencoded form body, a JSON body and, on POST only, a multipar
 Handler files: `web/pwa.go` (1, 2), `web/auth_login.go` (3, 4, 5, 8), `web/auth_invite.go` (6, 7),
 `web/auth_challenge.go` (9 to 11), `web/media.go` (12), `web/urlcheck.go` (13), `web/uploads.go` (14 to 16),
 `web/memories.go` (17, 19 to 21), `web/search.go` (18), `web/settings.go` (22), `web/settings_account.go` (24 to
-26), `web/settings_twofactor.go` (23, 27 to 30), `web/settings_app.go` (31 to 35), `web/settings_users.go` (37 to
-41).
+26), `web/settings_twofactor.go` (23, 27 to 30), `web/screenshots.go` (31), `web/settings_app.go` (32 to 35),
+`web/settings_users.go` (37 to 41).
 
 Row 34 keeps both branches of `ScreenshotSettingsController::updateFlag` (lines 16 to 40), with the install
 replaced by the Chromium check (planned difference 2): save the flag; if it was turned on, the last Chromium check
@@ -1528,7 +1528,14 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
   checked_at, path, version, message}`, no expiry. When `serve` starts with no such record, screenshots enabled and
   not in demo mode (a fresh import, where Laravel's cached status is not copied), it enqueues a `chromium_check`
   itself, so the 02:00 task runs on an imported install without a manual step
-  (`TestServe_FirstStartChecksChromium`). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
+  (`TestServe_FirstStartChecksChromium`). It does so only when a live web clipping exists: a fresh install has
+  nothing to screenshot, and PHP checks nothing there either.
+- The check job's payload is `{"auto_enable":bool}`. With `auto_enable` and screenshots switched off again it
+  clears the status and does nothing (`InstallScreenshotsJob`). A browser that is missing or broken is the job's
+  answer, not its failure: status `failed` with the reason, a warning (no error mail), and the job done. A check
+  cut off by a shutdown records nothing and the job is queued again. Success reads "Chromium works.", and a job
+  not picked up in 300 s reads as stuck: "The check hasn't been picked up. Make sure klog serve is running and try
+  again." (PHP's text names its queue worker). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
   bool, "enabled": bool}` as PHP, where `installed` now means "that record says ok" (planned difference 2) and
   `enabled` follows `ScreenshotFeatureService::isEnabled`: a missing `screenshots_enabled` row means enabled.
 - Crash: `serve` first takes an exclusive `flock` on `data/klog.lock` (refusing while a server or an import holds
@@ -1672,7 +1679,8 @@ type Result struct {
     Truncated      bool
 }
 type Runner interface{ Run(ctx context.Context, c Cmd) (Result, error) }
-func StartPiped(ctx context.Context, c Cmd) (*Piped, error) // Chromium only: fd 3 and 4 pipes, process group, Kill
+func (e *Exec) StartPiped(ctx context.Context, c Cmd) (*Piped, error) // Chromium only: fd 3 and 4 pipes, Kill, Wait
+func KillUsing(dir string, programs ...string) (int, error)            // Linux: klog's leftover programs (9.7)
 
 package netguard
 type Resolver interface {
@@ -1681,14 +1689,16 @@ type Resolver interface {
 
 package clippings
 type Browser interface {
-    Capture(ctx context.Context, url string, o CaptureOptions) (png []byte, err error)
-    Check(ctx context.Context) (CheckReport, error) // the pipeline test behind "Check Chromium"
+    Path() (string, error)                                   // the program that would run
+    Version(ctx context.Context, dir string) (string, error) // what it calls itself
+    Screenshot(ctx context.Context, s Shot) error            // one PNG, written to s.Out
 }
 ```
 
 A command has no environment field: the caller never chooses it. `proc.Exec{Prlimit, Heavy, Path}` builds it
 from scratch, exactly `PATH=<Exec.Path>` (default `/usr/local/bin:/usr/bin:/bin`), `HOME=Dir`, `LANG=C.UTF-8` and
-`TMPDIR=Dir`, and refuses before starting anything a relative `Path` or `Dir`, a `Timeout` of 0, a relative
+`TMPDIR=Dir` (with `Cmd.ShortTemp`, a folder of its own directly under `/tmp`, removed with the program: Chromium
+makes a Unix socket in `TMPDIR`, whose path the system limits to about 100 bytes), and refuses before starting anything a relative `Path` or `Dir`, a `Timeout` of 0, a relative
 `Prlimit`, and a `Heavy` command without a gate. On Linux it also sets `Pdeathsig: SIGKILL` (with the OS thread
 locked from start to wait), so a server killed with SIGKILL takes its converter with it.
 
@@ -1727,7 +1737,7 @@ data/
     ...                   (screenshot paths as PHP writes them)
   chunks/<upload id>/<index>.part
   tmp/<pid>/              one folder per process (server or CLI run), holding owner.lock and its work:
-                          http/<request id>/, convert/<job id>/, chromium/<capture id>/, import/
+                          http/<request id>/, convert/<job id>/, chromium/<capture id>/{browser/, screenshot.png}, import/
 ```
 
 Each process that works under `tmp/` (the server: request spools and conversions; a CLI command once it spawns a
@@ -1974,20 +1984,26 @@ without blending as ImageMagick does.
 
 ### 9.7 Screenshots (Chromium)
 
-- Start from the Chromium spike's standard-library client. `clippings.Chrome` launches through `proc.StartPiped`
-  with `--remote-debugging-pipe`, `--headless`, `--disable-gpu` (plan),
-  `--user-data-dir=data/tmp/<pid>/chromium/<id>` (fresh per capture, removed after), `--no-first-run`,
-  `--no-default-browser-check`, downloads denied through CDP, and `--no-sandbox` only when
-  `KLOG_CHROMIUM_NO_SANDBOX=true`.
-- Capture: viewport 1280 x 960, PHP's user agent string, wait for network almost idle, 1000 ms delay, overlay CSS
-  and the three-phase dismissal script copied verbatim from `ScreenshotService.php`, full-page PNG. Both are added
-  the way Puppeteer's `addStyleTag` and `addScriptTag` add them for Browsershot (`ScreenshotService.php` lines 83
-  and 84): a `<style>` and a `<script>` element with the content inline, put into the page, so a strict page CSP
-  blocks them as it does in PHP. Limits: navigation 30 s, whole capture 60 s. A PNG over 50 MiB is not kept and the
-  attempt counts as failed, as in PHP (D39): Go checks the decoded PNG's length before writing it. A failed media
-  write is an error that removes what was written and makes no row (D86). Chromium gets the URL with its non-ASCII
-  bytes percent-encoded, as PHP (D85). Tests check pixels at the bottom of a tall page (plan: above about 85,000 px
-  the bottom is blank in PHP too), and that a page with a strict CSP keeps its banner, as in PHP.
+- `clippings.Chrome` is a DevTools Protocol client of its own over a pipe, launched through `proc.StartPiped` with
+  `--remote-debugging-pipe`, `--headless`, `--disable-gpu` (plan), a fresh
+  `--user-data-dir=data/tmp/<pid>/chromium/<id>/browser/profile` per capture, removed after, the switches that keep
+  it from calling out (`--disable-background-networking` and the rest, `chrome.go`) and `--no-sandbox` only when
+  `KLOG_CHROMIUM_NO_SANDBOX=true`. Google Chrome asks Google about accounts whatever is disabled, so `--gaia-url`
+  points it at `klog.invalid`, which the capture proxy refuses without recording it. Downloads are denied through
+  CDP.
+- Capture, as Browsershot's `browser.cjs` with `ScreenshotService`'s options: viewport 1280 x 960, PHP's user agent
+  string, then network almost idle in the page and in every frame that started loading (`networkidle2`, frames of
+  other sites included, which run in processes of their own), the overlay CSS and the three-phase dismissal script
+  copied verbatim from `ScreenshotService.php` (golden `screenshot_overlay.json`), 1000 ms, full-page PNG. Both are
+  added the way Puppeteer's `addStyleTag` and `addScriptTag` add them: a `<style>` and a `<script>` element with the
+  content inline. So a page whose CSP blocks inline styles **fails the capture** ("Could not load style"), as in
+  PHP, and one that blocks only inline scripts is captured with the banner CSS applied. A dialog or a crash of the
+  page fails the capture at once, where PHP times out.
+- Limits: navigation 30 s, capture 60 s, process 75 s. A PNG over 50 MiB is not kept and the attempt counts as
+  failed, as in PHP (D39). The DevTools reader also refuses a message that could only hold a longer one, so memory
+  is bounded before the file is written. A failed media write is an error that removes what was written and makes
+  no row (D86). Chromium gets the URL with its non-ASCII bytes percent-encoded, after `filter_var`'s rule (D85;
+  `netguard.ValidURL`, golden `php_url.json`).
 - Selection and attempts as `ScreenshotClippings.php`. Without `--force`: live clippings with no live screenshot
   and `screenshot_attempts < 14`. With `--force`: every live clipping, ignoring attempts and existing screenshots.
   Both `ORDER BY id`, limit 10 (0 = all). For each: increment `screenshot_attempts` in its own short `Write`
@@ -1995,30 +2011,28 @@ without blending as ImageMagick does.
   row on the clipping (`mediable_type = web_clipping`, `filename` the UUID, `original_filename` `screenshot.png`,
   `order` 0, as `MediaStorageService::storeScreenshotForClipping`); with `--force`, the same `Write` soft-deletes
   the old screenshot's `media` row, and after that commit its file is removed (`media.Removals.Remove`), so a
-  failed forced capture keeps the old screenshot, as PHP (D87). A forced capture of a clipping that has a screenshot also fails when
-  the page's own response is 400 to 599 (`preventUnsuccessfulResponse` in PHP). Tests: a failed forced capture keeps
-  the old one, and so does a page that now answers 404.
-- Browser discovery: `KLOG_CHROMIUM_PATH`, else the spike's `FindChromium` order with Google Chrome from apt first
-  on Linux (plan). The choice, the sandbox and the process cleanup are confirmed on the server in phase 8.
-- Kill: the process group on timeout or shutdown (`Cmd.Cancel`, 9.1). Leftovers after a SIGKILL of `klog` (their
-  groups are not klog's, so supervisor does not reach them): the leftover-process scan, on Linux, kills every
-  process of the same user whose `/proc/<pid>/cmdline` names one given folder (Chromium's `--user-data-dir`,
-  ffmpeg's output). The orphan sweep of 9.2 runs it on each owner folder whose owner is gone, before removing the
-  folder, so a CLI capture beside a live server (8.2) is never killed by a server start. After a capture that
-  timed out, it runs only on that capture's own `chromium/<id>/` folder, while still holding the heavy-program
-  gate. On macOS (development) there is no scan. The scan is tested on the Linux CI runner in phase 8: a test
-  server killed with SIGKILL mid-capture and started again removes the leftovers, and a server started beside a
-  running `klog clippings screenshot` leaves that capture alone.
+  failed forced capture keeps the old screenshot, as PHP (D87). A forced capture of a clipping that has a screenshot
+  also fails when the page's own response is 400 to 599 (`preventUnsuccessfulResponse` in PHP).
+- Browser discovery: `KLOG_CHROMIUM_PATH` (no fallback), else on Linux Google Chrome's package first
+  (`/opt/google/chrome/chrome`), then `chrome-headless-shell`, `chromium` and `google-chrome` names on `PATH`, then
+  the snap. Puppeteer's and Playwright's caches are not searched: on the server that could pick the PHP add-on's
+  old, never-updated browser to open untrusted pages. On macOS the user's own Google Chrome is never picked up.
+- Kill: the browser's process group when the capture ends, however it ends (`Piped.Kill`), then the leftover scan
+  on its folder while the heavy-program gate is still held, for a helper that left the group. No `Browser.close`.
+  Leftovers after a SIGKILL of `klog` (their groups are not klog's, so supervisor does not reach them): the same
+  scan, on Linux, kills the same user's processes that run one of the programs klog starts and name a path inside
+  the folder. The orphan sweep of 9.2 runs it on each owner folder whose owner is gone, before removing the folder,
+  so a CLI capture beside a live server (8.2) is never killed by a server start. On macOS there is no scan. The
+  scan is tested on the Linux CI runner.
 - Capture proxy, as PHP's `ScreenshotProxy` (D14): an HTTP forward proxy in the binary, on `127.0.0.1:0`, one per
-  capture. It handles plain requests and `CONNECT` tunnels. Each host goes through the same resolve step,
-  `netguard.ResolvePublic` (so an IPv4-mapped answer is refused, as in PHP), and is dialed through `netguard`'s
-  dialer, whose `Control` hook checks the dialed address again; any failed lookup or check fails closed. It tries
-  every checked address of a host and records each refusal, and for plain http whether it was a page
-  (`Accept` starting with `text/html`). Chromium gets `--proxy-server=http://127.0.0.1:<port>`,
-  `--proxy-bypass-list=<-loopback>` and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`. The URL is
-  checked before launch. A capture that failed after any refusal, or with a refused page or frame, is skipped as
-  "not a public address" (not an error, no mail); other refusals leave that piece blank. Tested with the PHP proxy
-  test's host list, which becomes a golden.
+  capture. It handles plain requests and `CONNECT` tunnels. Each host goes through `netguard`'s resolve step (so an
+  IPv4-mapped answer is refused, as in PHP) and is dialed through `netguard`'s dialer, whose `Control` hook checks
+  the dialed address again; any failed lookup or check fails closed. It tries every checked address of a host and
+  records each refusal, and for plain http whether it was a page (`Accept` starting with `text/html`). Chromium gets
+  `--proxy-server=http://127.0.0.1:<port>`, `--proxy-bypass-list=<-loopback>` and both spellings of the WebRTC
+  switch that stops UDP going around the proxy (`disable_non_proxied_udp`). The URL is checked before launch. A
+  capture that failed after any refusal, or with a refused page or frame, is skipped as "not a public address" (not
+  an error, no mail); other refusals leave that piece blank.
 
 ### 9.8 Mail
 
@@ -2207,7 +2221,7 @@ cron and Forge) is a character device too. When stdin is not a terminal, the pas
 | `klog memories delete [--before=DATE] [--force] [-n]` | `memory:delete` (`DeleteMemoriesCommand.php`) | Three options: PHP's `--before` and `--force`, and artisan's global `--no-interaction` (alias `-n`), which 4 of the 6 PHP tests pass. PHP's confirmation text and output. `--before` filters only when PHP-truthy (absent, `--before=` and `--before=0` mean every memory, scope "all"); a value SQLite reads as a number matches nothing (D65). Unless `-n`, the question is printed and a line read whether or not stdin is a terminal, as Symfony does (`Application::configureIO` turns interaction off only for `-n` or `SHELL_VERBOSITY < 0`, which Go does not read): end of input (`/dev/null`, cron) prints "Cancelled." right after the question's `" > "`, a `^y` answer in any case deletes (`echo yes \| klog memories delete`), any other prints "Cancelled.". Memories go in id order (D61), each soft or force deleted in its own `Write`, `--force` removing its files after that `Write`. A NULL `memory_date` follows D63. Every line goes to stdout, uncoloured. `IsTerminal` is for password prompts only |
 | `klog clippings fetch-content [--limit=10]` | `clippings:fetch-content` | 0 = no limit |
 | `klog clippings screenshot [--limit=10] [--force]` | `clippings:screenshot` | |
-| `klog screenshots check` | `clippings:install-screenshots`, `VerifyScreenshotPipeline.php` | Runs the Chromium check, prints the report (planned difference 2) |
+| `klog screenshots check` | `clippings:install-screenshots`, `VerifyScreenshotPipeline.php` | Runs the Chromium check, stores it (8.1) and prints `Chromium:`, `Version:`, `Sandbox: on\|off` and `Pipeline OK.`, or the reason and the end of the browser's stderr, exit 1 (planned difference 2) |
 | `klog search reindex` | `search:reindex` | Recompute plus `CheckSearchIndex`, in one transaction, which holds the write lock (D83) |
 | `klog demo reset` | `demo:reset` | Refuses unless `KLOG_DEMO=true` (exit 1, PHP's message with `klog demo reset` and `KLOG_DEMO` in place of the Laravel names). While a server holds `data/klog.lock` it prints PHP's skip warning ("Another demo:reset is already running; skipping.") and exits 0, as `DemoReset.php` lines 36 to 42 do on a held lock, so a deploy script that still calls it does not fail; the running server resets the demo itself (at start and on its schedule) |
 | `klog seed` | `db:seed` | Dev seeders (plan), behaving as `db:seed` does: it runs on any database, with no refusal when it has users |
@@ -2240,6 +2254,12 @@ each Eloquent insert commits on its own), and the clipping commands take the hea
 | Parity | `go/parity` | both targets over HTTP | Black-box equivalence, matrix, auth row effects, mail |
 | Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
 | Browser | Playwright script (plan) | both targets | JS flows |
+
+Screenshot tests use `testkit`'s browser, which fetches the page through the real capture proxy. The Chrome
+client is also tested against a fake browser speaking DevTools on fd 3 and 4, and against a real one
+(`chrome_real_test.go`, `browser_linux_test.go`), which skips locally when none is installed and fails in CI. A
+test that runs the real `serve` or a command must not find the machine's browser: the parity harness pins
+`KLOG_CHROMIUM_PATH=/usr/bin/false`.
 
 Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` over every Go file
 outside `vendor/` (empty; `find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +`, since the vendored
@@ -2638,7 +2658,7 @@ file copies it into `go/` and gives it tests there:
 | 5 Memories | Feed, create form (no-JS path included), store in one transaction, delete, tags, children, cards, paginator, `memories delete` | Feed tie order confirmed against PHP with `feed_order.json` and compared exactly (4.2). File parts as D32 (no 413). D10, D21, D26, D32 decided before. Three PHP tests move on: "runs the optimization job only after the memory transaction commits" to phase 6 (its Go form needs the worker), "does not N 1 the author relation on search results" and "applies the check to the cards on the search page too" to phase 7 (both reuse the card view unchanged) |
 | 6 Media | Media roots, serving, uploads, chunk assembly, cleanup, job worker, converter, processing states, `backup --media` | Done (`GO_PHASE` 6): the media and upload parity cases pass on both targets (13.7), the converter's real-tool tests and the parity conversion cases run on ubuntu-24.04 (production's packages) in CI, every phase 6 `testmap.tsv` row is resolved. `TestUploads_OverlappingChunks` (D37). D2, D6, D9, D29, D74 and D76 fixed in PHP before. Still open: the converter suite on the server itself, under the daemon user, with real originals (risk 2; owner action O1 of the phase 6 design), and the server's AVIF plugin and `zscale` check (O2) |
 | 7 Search | MATCH builder, filters, search page, reindex | Set comparison within near-equal score groups |
-| 8 Clippings | `netguard`, URL check, content fetch, Chromium client, the capture proxy, captures, Chromium check, settings screenshot status, the leftover-process scan | Overlay CSS and script injected as Puppeteer's `addStyleTag` and `addScriptTag` (9.7). D4's body cap, D39, D41 and D84 to D87 fixed in PHP before. Chromium confirmed on the server under the daemon user (risk 2); the scan tested on the Linux CI runner (9.7) |
+| 8 Clippings | `netguard`, URL check, content fetch, Chromium client, the capture proxy, captures, Chromium check, settings screenshot status, the leftover-process scan | Overlay CSS and script injected as Puppeteer's `addStyleTag` and `addScriptTag` (9.7). D4's body cap, D39, D41 and D84 to D87 fixed in PHP before. Built (`GO_PHASE` 8): the clipping parity cases pass on both targets and every phase 8 `testmap.tsv` row is resolved, the settings page's HTTP tests moved to phase 9. The scan is tested on the Linux CI runner (9.7). Still open: Chromium on the server under the daemon user, with real pages (risk 2), and the choice of browser (section 19) |
 | 9 Settings and admin | Account, password, other devices, 2FA settings and authenticator setup, app settings, screenshots section, user management | D5, D30 decided before. The QR encoder extended to version 40, held to `qr.json` up to the longest case (3.3). Diego reviews the screenshots section |
 | 10 Operations | Error mail (a full queue waits, never drops; the drain in `cli.Main` empties it) and maintainer resolution, scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | |
 
@@ -2722,7 +2742,8 @@ Riskiest three, in order:
 | D81: fix the search `from` and `to` in PHP (`date_format:Y-m-d`), or accept that Go refuses date forms beyond the numeric ones that PHP reads | Numeric forms only, as built in phase 7 | Cutover |
 | D82: copy PHP's unbounded search (a 500 past about 995 repeated types, tens of seconds from a few hundred, seconds for 100 short terms; in Go four slow ones stall the signed-in pages), or bound it in PHP first | Copy, as built in phase 7 | Cutover |
 | D83: accept that pages wait, and past 5 s answer 500, while `klog search reindex` runs, or rebuild in batches | Accept, as built in phase 7 | Cutover |
-| D88 and D93: accept that Go and libcurl read some responses differently (Go fails a `br` or `zstd` body sent unasked, a few odd response heads and framings and a DHE-only server), or add what it lacks; and that the `Failed:` and log error texts are Go's | Accept, as built in phase 8 | Cutover |
+| D88 and D93: accept that Go and libcurl read some responses differently (Go fails a `br` or `zstd` body sent unasked, a few odd response heads and framings and a DHE-only server), or add what it lacks; and that the `Failed:` and log error texts of the fetch and the screenshot run are Go's | Accept, as built in phase 8 | Cutover |
+| The server's browser: Google Chrome from Google's apt repository (its sandbox works with Ubuntu's AppArmor profile, apt updates it, about twice the memory), or `chrome-headless-shell` as PHP's Puppeteer uses (quiet and light, but updated by hand and with no profile) | Recommended, not decided: Google Chrome from apt, plus `fonts-noto-color-emoji` (`go/deploy/README.md`). klog finds either | Cutover |
 | D90 to D92: clipping addresses lost after a validation error, clippings on non-ASCII hosts never fetched, and a form upload whose write failed still saved as if it had worked | D90 and D92: fix in PHP first. D91: copy | Phase 11 (D91: phase 8) |
 | Fix-first answers for D5, D22, D30, D33, D38, D48 (D4, D39, D41 and D84 to D87: fixed on `fix/clipping-limits`; D7, D31, D34, D40 and D42: fixed in phase 4a; D10, D21, D26, D32 and the phase 5 rows: fixed in PR 61; D2, D6, D9, D29, D74 and D76: fixed before phase 6) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |

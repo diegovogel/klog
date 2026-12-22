@@ -243,7 +243,7 @@ func TestCLI_FetchBareLimit(t *testing.T) {
 	}
 	wantLines(t, fetchRun(t, a, "--limit"), "Found 11 web clipping(s) to fetch.", "Fetched 11/11 clippings. 0 failed.")
 	for _, args := range [][]string{
-		{"clippings"}, {"clippings", "screenshot"}, {"clippings", "fetch-content", "now"},
+		{"clippings"}, {"clippings", "screenshots"}, {"clippings", "fetch-content", "now"},
 		{"clippings", "fetch-content", "--limit", "-1"}, {"clippings", "fetch-content", "--force"},
 	} {
 		if code, _, errOut := run(t, backupEnv(a), args...); code != 2 || !strings.Contains(errOut, "clippings fetch-content") {

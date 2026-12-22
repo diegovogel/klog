@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -162,4 +163,50 @@ func TestURL_Golden(t *testing.T) {
 			t.Errorf("%s then %q = %q, PHP goes to %q", c.Base, c.Location, to, c.URL)
 		}
 	}
+}
+
+type urlCase struct {
+	URL   gstr
+	Valid bool
+}
+
+// phpURLs are the strings of php_url.json with filter_var's answer.
+func phpURLs(t *testing.T) []urlCase {
+	t.Helper()
+	var g struct{ Cases []urlCase }
+	golden(t, "php_url.json", &g)
+	if len(g.Cases) < 1000 {
+		t.Fatalf("%d cases", len(g.Cases))
+	}
+	return g.Cases
+}
+
+func TestValidURL_AsPHP(t *testing.T) {
+	valid, failed := 0, 0
+	for _, c := range phpURLs(t) {
+		if c.Valid {
+			valid++
+		}
+		if got := ValidURL(string(c.URL)); got != c.Valid {
+			t.Errorf("ValidURL(%q) = %v, PHP says %v", c.URL, got, c.Valid)
+			if failed++; failed == 30 {
+				t.Fatal("too many differences")
+			}
+		}
+	}
+	// Both answers are well represented, so neither passes by default.
+	if valid < 200 {
+		t.Errorf("only %d valid cases", valid)
+	}
+}
+
+func FuzzValidURL(f *testing.F) {
+	for _, s := range []string{"http://a-./", "http://u@[::1]:80/x?y#z", "file:///x", "http://[", "a:1", ":1"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if ValidURL(s) && strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r >= 0x7f }) {
+			t.Errorf("ValidURL(%q): a byte PHP's filter strips", s)
+		}
+	})
 }

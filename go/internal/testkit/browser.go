@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -76,6 +77,11 @@ func (b *Browser) Screenshot(ctx context.Context, s clippings.Shot) error {
 	b.mu.Unlock()
 	if b.Capture != nil {
 		return b.Capture(ctx, s)
+	}
+	// The check's page is in its URL.
+	if strings.HasPrefix(s.URL, "data:") {
+		_, err := s.Out.Write(PNG())
+		return err
 	}
 	transport := &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: s.Proxy}), DisableKeepAlives: true}
 	client := &http.Client{Transport: transport, Timeout: 10 * time.Second}

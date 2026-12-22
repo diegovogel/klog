@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/auth"
+	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
 	"github.com/diegovogel/klog/internal/media"
@@ -63,6 +64,8 @@ type Deps struct {
 	JobsWake func()
 	// Net sends the URL check's requests.
 	Net *netguard.Client
+	// Shots is the screenshot feature, whose status the settings page polls.
+	Shots *clippings.Feature
 }
 
 // Server is the app's http.Handler.
@@ -125,7 +128,7 @@ func (d *Deps) check() error {
 		"Logger": d.Logger == nil, "Data": d.Data == nil, "Sessions": d.Sessions == nil,
 		"Templates": d.Templates == nil, "Assets": d.Assets == nil, "Public": d.Public == nil,
 		"Auth": d.Auth == nil, "Media": d.Media == nil, "Removals": d.Removals == nil,
-		"Uploads": d.Uploads == nil, "Net": d.Net == nil,
+		"Uploads": d.Uploads == nil, "Net": d.Net == nil, "Shots": d.Shots == nil,
 	} {
 		if nilValue {
 			missing = append(missing, name)

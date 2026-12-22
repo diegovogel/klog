@@ -381,6 +381,13 @@ var generators = []generator{
 	},
 	// The goldens of internal/clippings.
 	{
+		file:   "php_url.json",
+		script: "php_url.php",
+		// The service prepares the URL; the package refuses it or keeps it.
+		sources:  globs("app/Services/ScreenshotService.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"spatie/browsershot"},
+	},
+	{
 		file:   "screenshot_overlay.json",
 		script: "screenshot_overlay.php",
 		// The service holds the CSS, the script and the settings; the
