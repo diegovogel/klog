@@ -319,7 +319,7 @@ green.
 | 4 | Auth: login, logout, remember me, throttling, session epoch, deactivation, email 2FA, recovery codes, remembered devices, TOTP, invites, user subcommands | Auth parity tests pass |
 | 5 | Memories: feed, create (including the no-JS form), delete, tags, children, sanitizer, memory card | Done: memory parity tests pass on both targets (`GO_PHASE` 5) |
 | 6 | Media: storage, serving, chunked uploads, cleanup, job worker, conversion, processing states | Done: media parity tests pass on both targets (`GO_PHASE` 6) and the real-file conversion tests pass in CI. Open: the same tests on the server with real originals (owner action O1) |
-| 7 | Search: indexer, service, filters, reindex | Result lists match PHP for the fixed queries |
+| 7 | Search: indexer, service, filters, reindex | Done: search parity tests pass on both targets (`GO_PHASE` 7) |
 | 8 | Web clippings: URL check and host validation, content fetch, screenshots | |
 | 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, user management | Diego has reviewed the screenshots settings section |
 | 10 | Operations: error mail and maintainer resolution, scheduler, demo mode, demo reset, `klog seed` | |

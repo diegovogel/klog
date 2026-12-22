@@ -24,7 +24,7 @@ func (s *Server) table() []Route {
 		{Name: "uploads.chunk", Method: "POST", Pattern: "/uploads/{uploadSession}/chunk", Access: Member, Limit: LimitDemoChunks, Body: ChunkFiles, Bind: []string{"uploadSession"}, Handle: s.storeChunk, PHP: "UploadController@chunk, StoreChunkRequest.php"},
 		{Name: "uploads.cancel", Method: "DELETE", Pattern: "/uploads/{uploadSession}", Access: Member, Limit: LimitDemoWrites, Body: AnyBody, Bind: []string{"uploadSession"}, Handle: s.cancelUpload, PHP: "UploadController@cancel, CancelUploadRequest.php"},
 		{Method: "GET", Pattern: "/{$}", Access: Member, Handle: s.feed, PHP: "routes/web.php closure, memory-feed.blade.php"},
-		{Name: "search", Method: "GET", Pattern: "/search", Access: Member, Handle: np, PHP: "SearchController@index, SearchRequest.php"},
+		{Name: "search", Method: "GET", Pattern: "/search", Access: Member, Handle: s.search, PHP: "SearchController@index, SearchRequest.php"},
 		{Name: "memories.create", Method: "GET", Pattern: "/memories/create", Access: Member, Handle: s.createMemory, PHP: "routes/web.php closure"},
 		{Name: "memories.store", Method: "POST", Pattern: "/memories", Access: Member, Limit: LimitDemoWrites, Body: MemoryFiles, Handle: s.storeMemory, PHP: "routes/web.php closure, StoreMemoryRequest.php"},
 		{Name: "memories.destroy", Method: "DELETE", Pattern: "/memories/{memory}", Access: Member, Limit: LimitDemoWrites, Body: AnyBody, Bind: []string{"memory"}, Handle: s.destroyMemory, PHP: "routes/web.php closure"},

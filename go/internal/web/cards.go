@@ -56,6 +56,19 @@ type MediaView struct {
 // a row whose stored content failed the stored-content check (D26).
 const msgStoredContentEscaped = "Stored content failed the stored-content check and was printed escaped"
 
+// cardViews is cardView of each card, in order.
+func (s *Server) cardViews(rq *Request, cards []memories.Card, csrf string) ([]CardView, error) {
+	views := make([]CardView, 0, len(cards))
+	for _, c := range cards {
+		v, err := s.cardView(rq, c, csrf)
+		if err != nil {
+			return nil, err
+		}
+		views = append(views, v)
+	}
+	return views, nil
+}
+
 // cardView builds a card's view model. Stored content that fails the
 // stored-content check is printed escaped, with one warning naming the row
 // (never the content).

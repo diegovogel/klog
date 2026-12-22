@@ -323,7 +323,7 @@ func TestFeedPage_OverflowIs500WithRows(t *testing.T) {
 		statements = nil
 		rows, total, err := store.FeedPage(octx, a.Store.Read(), 10, c.page)
 		if c.err {
-			if !errors.Is(err, store.ErrFeedPageOverflow) || len(statements) != 1 || strings.Contains(statements[0], "OFFSET") {
+			if !errors.Is(err, store.ErrPageOverflow) || len(statements) != 1 || strings.Contains(statements[0], "OFFSET") {
 				t.Errorf("page %d: %v after %q", c.page, err, statements)
 			}
 			continue

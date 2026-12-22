@@ -60,6 +60,8 @@ WHERE children.deleted_at IS NULL AND child_memory.memory_id IN (?) ORDER BY chi
 	// exists:tags,id,deleted_at,NULL.
 	childExistsWithTrashedSQL = `SELECT count(*) FROM children WHERE id = ?`
 	tagExistsSQL              = `SELECT count(*) FROM tags WHERE id = ? AND deleted_at IS NULL`
+	// exists:users,id (deactivated users count).
+	userExistsSQL             = `SELECT count(*) FROM users WHERE id = ?`
 	tagBySlugWithTrashedSQL   = `SELECT id, name, slug, created_at, updated_at, deleted_at FROM tags WHERE slug = ? LIMIT 1`
 	childByNameWithTrashedSQL = `SELECT id, name, created_at, updated_at, deleted_at FROM children WHERE name = ? LIMIT 1`
 	completedUploadSQL        = `SELECT id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks,
@@ -174,15 +176,24 @@ func queryStrings(ctx context.Context, q Querier, query string, args ...any) ([]
 	}, args...)
 }
 
-// ErrFeedPageOverflow is a feed page whose offset, (page-1)*perPage, does
-// not fit in an int64 while memories exist: PHP's forPage computes it as a
-// float and offset()'s int cast fails, a 500 (D66).
-var ErrFeedPageOverflow = errors.New("store: the feed page's offset overflows")
+// ErrPageOverflow is a feed or search page whose offset,
+// (page-1)*perPage, does not fit in an int64 while there are memories to
+// page: PHP's forPage computes it as a float and offset()'s int cast fails,
+// a 500 (D66).
+var ErrPageOverflow = errors.New("store: the page's offset overflows")
+
+// pageOffset is the offset of page, both arguments at least 1.
+func pageOffset(perPage, page int) (int64, error) {
+	if int64(page-1) > math.MaxInt64/int64(perPage) {
+		return 0, fmt.Errorf("%w (page %d, %d per page)", ErrPageOverflow, page, perPage)
+	}
+	return int64(page-1) * int64(perPage), nil
+}
 
 // FeedPage is Memory::latest('memory_date')->paginate(perPage) on page:
 // the live memory count, then, only when it is above 0, the page's rows.
 // page is at least 1 and may be as large as math.MaxInt64; an offset that
-// overflows with memories present is ErrFeedPageOverflow, before the page
+// overflows with memories present is ErrPageOverflow, before the page
 // query runs (D66).
 func FeedPage(ctx context.Context, q Querier, perPage, page int) (rows []Memory, total int, err error) {
 	if perPage < 1 || page < 1 {
@@ -194,10 +205,10 @@ func FeedPage(ctx context.Context, q Querier, perPage, page int) (rows []Memory,
 	if total == 0 {
 		return nil, 0, nil
 	}
-	if int64(page-1) > math.MaxInt64/int64(perPage) {
-		return nil, total, fmt.Errorf("%w (page %d, %d per page)", ErrFeedPageOverflow, page, perPage)
+	offset, err := pageOffset(perPage, page)
+	if err != nil {
+		return nil, total, err
 	}
-	offset := int64(page-1) * int64(perPage)
 	rows, err = queryRows(ctx, q, "feed page", feedPageSQL, scanMemory,
 		perPage, offset)
 	return rows, total, err
@@ -372,6 +383,11 @@ func countExists(ctx context.Context, q Querier, what, query string, raw any) (b
 // count.
 func ChildExistsWithTrashed(ctx context.Context, q Querier, raw any) (bool, error) {
 	return countExists(ctx, q, "child", childExistsWithTrashedSQL, raw)
+}
+
+// UserExists is the rule exists:users,id.
+func UserExists(ctx context.Context, q Querier, raw any) (bool, error) {
+	return countExists(ctx, q, "user", userExistsSQL, raw)
 }
 
 // TagExists is the rule exists:tags,id,deleted_at,NULL.

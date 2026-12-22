@@ -112,20 +112,6 @@ func spoolPath(f *validate.UploadedFile) string { return "tmp/" + f.SpoolName }
 // lookup error is returned as it is, never as a validation message.
 func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now time.Time) (memories.CreateInput, error) {
 	var lookupErr error
-	exists := func(check func(any) (bool, error)) func(validate.Value) bool {
-		return func(v validate.Value) bool {
-			raw, ok := boundValue(v)
-			if !ok {
-				return false
-			}
-			found, err := check(raw)
-			if err != nil {
-				lookupErr = errors.Join(lookupErr, err)
-				return false
-			}
-			return found
-		}
-	}
 	// The max of each media[] file in KiB: the upload size cap, at most the
 	// 100 MB a single request can practically carry (StoreMemoryRequest's
 	// min(max_file_size / 1024, 102400)).
@@ -142,11 +128,11 @@ func parseStoreMemory(in validate.Input, l storeLookups, maxFileSize int64, now 
 	v.Field("uploads", validate.Nullable, validate.Array, validate.Max(maxMediaFiles))
 	v.Field("uploads.*", validate.Required, validate.UUID)
 	v.Field("children", validate.Nullable, validate.Array)
-	v.Field("children.*", validate.Required, validate.Integer, validate.Exists(exists(l.child)))
+	v.Field("children.*", validate.Required, validate.Integer, validate.Exists(existsRule(&lookupErr, l.child)))
 	v.Field("new_children", validate.Nullable, validate.Array)
 	v.Field("new_children.*", validate.Required, validate.String, validate.Max(100))
 	v.Field("tags", validate.Nullable, validate.Array)
-	v.Field("tags.*", validate.Required, validate.Integer, validate.Exists(exists(l.tag)))
+	v.Field("tags.*", validate.Required, validate.Integer, validate.Exists(existsRule(&lookupErr, l.tag)))
 	v.Field("new_tags", validate.Nullable, validate.Array)
 	v.Field("new_tags.*", validate.Required, validate.String, validate.Max(100))
 	v.Messages(map[string]string{
@@ -265,6 +251,24 @@ func onlyFiles(v validate.Value) bool {
 		return true
 	}
 	return false
+}
+
+// existsRule is the query of an exists rule: check gets the value as Laravel
+// binds it. A lookup error is kept in *lookupErr, for the caller to return
+// instead of the validation messages.
+func existsRule(lookupErr *error, check func(raw any) (bool, error)) func(validate.Value) bool {
+	return func(v validate.Value) bool {
+		raw, ok := boundValue(v)
+		if !ok {
+			return false
+		}
+		found, err := check(raw)
+		if err != nil {
+			*lookupErr = errors.Join(*lookupErr, err)
+			return false
+		}
+		return found
+	}
 }
 
 // boundValue is a validated value as Laravel binds it to the exists

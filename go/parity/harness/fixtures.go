@@ -50,12 +50,14 @@ type Tag struct {
 	Slug string
 }
 
-// Media is a media row on a memory, and its file. The writer stores the
-// row as each app stores it (mediable_type "App\Models\Memory" on PHP,
-// "memory" on Go; the other columns are the same), and Instance.CreateMedia
-// writes the file where the target keeps media.
+// Media is a media row on a memory, or on a web clipping as its screenshot,
+// and its file. The writer stores the row as each app stores it
+// (mediable_type "App\Models\Memory" or "App\Models\WebClipping" on PHP,
+// "memory" or "web_clipping" on Go; the other columns are the same), and
+// Instance.CreateMedia writes the file where the target keeps media.
 type Media struct {
-	MemoryID         int64  // required
+	MemoryID         int64  // required, unless ClippingID is set
+	ClippingID       int64  // set instead of MemoryID for a clipping's screenshot
 	Filename         string // required
 	OriginalFilename string // may hold any byte, NUL included
 	MimeType         string // required

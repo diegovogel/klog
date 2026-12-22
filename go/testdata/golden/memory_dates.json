@@ -2,7 +2,7 @@
   "meta": {
     "generator": "go run ./tools/golden",
     "script": "go/tools/golden/php/memory_dates.php",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {
@@ -50,7 +50,7 @@
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/memory_dates.php": "15aa61515b9c463df69458b7b23f1df4b8da5b26068fab293daaa69f56194ec2",
-      "go/tools/golden/php/validation.php": "7be1526570b1f27cb8e18bc4135bce17ff3f7b97d0ee22ac64bd7c7ca76c2882"
+      "go/tools/golden/php/validation.php": "d6a131135d9a367277de46c08a84b8b58e615fc50ccee33b7ebc5c7506eb78de"
     }
   },
   "data": {

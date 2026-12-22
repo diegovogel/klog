@@ -365,8 +365,8 @@ func TestFeed_HugePage(t *testing.T) {
 	a.CreateMemory(t)
 	for _, page := range []int{922337203685477582, math.MaxInt64} {
 		_, statements, err := feedStatements(t, a, page)
-		if !errors.Is(err, store.ErrFeedPageOverflow) || len(statements) != 1 {
-			t.Errorf("one memory, page %d: %v after %d statements, want ErrFeedPageOverflow after the count", page, err, len(statements))
+		if !errors.Is(err, store.ErrPageOverflow) || len(statements) != 1 {
+			t.Errorf("one memory, page %d: %v after %d statements, want ErrPageOverflow after the count", page, err, len(statements))
 		}
 	}
 	p, _, err := feedStatements(t, a, 922337203685477581)
