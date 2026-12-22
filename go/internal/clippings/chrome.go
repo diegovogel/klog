@@ -128,8 +128,9 @@ func (c *Chrome) Version(ctx context.Context, dir string) (string, error) {
 // off private addresses: <-loopback> stops Chromium from sending loopback and
 // link-local requests around the proxy, and WebRTC may not send UDP outside
 // it. Full Chrome reads another switch for that than the headless shell does,
-// so both are given. The last disabled features stop Google Chrome from
-// calling google.com on its own, as PHP's headless shell never does.
+// so both are given. Refusing browser sign-in and the last disabled features
+// stop Google Chrome from calling Google on its own (account list, Safe
+// Browsing keys, search preconnect), as PHP's headless shell never does.
 func (c *Chrome) args(s Shot) []string {
 	args := []string{
 		"--remote-debugging-pipe",
@@ -161,7 +162,8 @@ func (c *Chrome) args(s Shot) []string {
 		"--no-pings",
 		"--metrics-recording-only",
 		"--disable-search-engine-choice-screen",
-		"--disable-features=Translate,MediaRouter,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,SearchEnginePreconnector",
+		"--allow-browser-signin=false",
+		"--disable-features=Translate,MediaRouter,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,SearchEnginePreconnector,SafeBrowsingHashPrefixRealTimeLookups,SafeBrowsingOhttpKeyService",
 		"--disable-popup-blocking",
 		"--enable-automation",
 		"--hide-scrollbars",
