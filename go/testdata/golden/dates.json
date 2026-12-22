@@ -2,7 +2,7 @@
   "meta": {
     "generator": "go run ./tools/golden",
     "script": "go/tools/golden/php/dates.php",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {

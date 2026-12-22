@@ -6,7 +6,7 @@
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {
-      "symfony/http-foundation": "v7.4.25"
+      "symfony/http-foundation": "v7.4.27"
     },
     "sources": {
       "app/Services/HostValidator.php": "a171d95fbb1e03c81656a71d664d433dc5ff0fc5eb3f175e4d36f572a00e6e16",

@@ -510,8 +510,6 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - An authenticator code can be used twice within its 90 seconds.
 - There is no Content-Security-Policy header. The inline `onclick` handlers have to move first.
 - Transparent areas of HEIC and AVIF photos turn black.
-- A `Range` request past the end of a file answers 416 with an empty body but a `Content-Length` of the whole
-  file (Symfony's `BinaryFileResponse`).
 - A memory with no date (only a hand edit or an old row can have one) makes the feed a 500, and `memory:delete`
   deletes it and then fails on its output line (register D63).
 - A web clipping's address goes into its link as it is stored, so a hand-edited or imported `javascript:` address

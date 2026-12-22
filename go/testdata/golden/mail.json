@@ -2,14 +2,14 @@
   "meta": {
     "generator": "go run ./tools/golden",
     "script": "go/tools/golden/php/mail.php",
-    "php_version": "8.5.13",
+    "php_version": "8.5.14",
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {
       "laravel/framework": "v12.77.0",
       "nesbot/carbon": "3.15.2",
-      "symfony/mailer": "v7.4.24",
-      "symfony/mime": "v7.4.24"
+      "symfony/mailer": "v7.4.27",
+      "symfony/mime": "v7.4.27"
     },
     "sources": {
       "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
