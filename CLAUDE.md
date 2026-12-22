@@ -245,6 +245,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   after the commit that stops a row naming them: it takes the `data/locks/file-removals` lock that
   `klog backup --media` holds, so a backup's files match its database snapshot. Server notes (supervisor entry, apt
   packages, backups) are in `go/deploy/README.md`.
+- Send every request to a user-supplied address through `internal/netguard` (`app.App.Net`). A testkit app has no
+  network unless given one (`testkit.NewInternet`, `WithInternet`).
 - Go converts media in its job worker, after the response (PHP's sync queue converts during the request). Unit
   tests run jobs with testkit's `DrainJobs`; parity cases wait with `WaitForMedia`. Real-tool tests need `ffmpeg`,
   `ffprobe` and, for HEIC, libheif's tools (the parity picture cases also a PHP Imagick that decodes HEIC): they skip

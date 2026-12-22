@@ -111,6 +111,7 @@ func newWebServer(a *app.App) (*web.Server, error) {
 		Removals:  a.Removals,
 		Uploads:   a.Uploads,
 		JobsWake:  a.WakeJobs,
+		Net:       a.Net,
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
 		Templates: templates.FS,

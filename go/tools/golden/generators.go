@@ -358,6 +358,27 @@ var generators = []generator{
 			"tests/Feature/StoredContentCheckTest.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework"},
 	},
+	// The goldens of internal/netguard.
+	{
+		file:   "hostvalidator_ips.json",
+		script: "hostvalidator_ips.php",
+		// The validator and its subnet list decide; Symfony's IpUtils
+		// holds most of the list and does the matching.
+		sources:  globs("app/Services/HostValidator.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"symfony/http-foundation"},
+	},
+	{
+		file:   "url_check.json",
+		script: "url_check.php",
+		// The controller and its request decide the answer, the client and
+		// the validator what may be sent; Guzzle's redirect middleware and
+		// PSR-7 read the URLs, and Laravel's HTTP client runs the requests.
+		sources: globs("app/Http/Controllers/UrlCheckController.php", "app/Http/Requests/CheckUrlRequest.php",
+			"app/Services/PublicHttpClient.php", "app/Services/HostValidator.php",
+			"app/Services/NonPublicUrlException.php", "app/Services/ResponseTooLargeException.php",
+			"routes/web.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"guzzlehttp/guzzle", "guzzlehttp/psr7", "laravel/framework"},
+	},
 }
 
 // The helpers the sanitize scripts require.

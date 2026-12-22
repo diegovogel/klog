@@ -21,6 +21,7 @@ import (
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
 	"github.com/diegovogel/klog/internal/media"
+	"github.com/diegovogel/klog/internal/netguard"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/web/static"
@@ -60,6 +61,8 @@ type Deps struct {
 	// media, which may have queued jobs, so the worker starts them without
 	// waiting for its next poll.
 	JobsWake func()
+	// Net sends the URL check's requests.
+	Net *netguard.Client
 }
 
 // Server is the app's http.Handler.
@@ -122,7 +125,7 @@ func (d *Deps) check() error {
 		"Logger": d.Logger == nil, "Data": d.Data == nil, "Sessions": d.Sessions == nil,
 		"Templates": d.Templates == nil, "Assets": d.Assets == nil, "Public": d.Public == nil,
 		"Auth": d.Auth == nil, "Media": d.Media == nil, "Removals": d.Removals == nil,
-		"Uploads": d.Uploads == nil,
+		"Uploads": d.Uploads == nil, "Net": d.Net == nil,
 	} {
 		if nilValue {
 			missing = append(missing, name)

@@ -19,7 +19,7 @@ func (s *Server) table() []Route {
 		{Name: "two-factor.verify", Method: "POST", Pattern: "/two-factor/challenge", Access: Auth, Body: AnyBody, Handle: s.verifyChallenge, PHP: "TwoFactorChallengeController@verify, TwoFactorChallengeRequest.php"},
 		{Name: "two-factor.resend", Method: "POST", Pattern: "/two-factor/resend", Access: Auth, Limit: "5", Body: AnyBody, Handle: s.resendCode, PHP: "TwoFactorChallengeController@resend"},
 		{Name: "media.show", Method: "GET", Pattern: "/media/{filename}", Access: Member, Handle: s.showMedia, PHP: "MediaController@show"},
-		{Name: "url-check", Method: "GET", Pattern: "/url-check", Access: Member, Limit: "30", Handle: np, PHP: "UrlCheckController@check, CheckUrlRequest.php"},
+		{Name: "url-check", Method: "GET", Pattern: "/url-check", Access: Member, Limit: "30", Handle: s.checkURL, PHP: "UrlCheckController@check, CheckUrlRequest.php"},
 		{Name: "uploads.init", Method: "POST", Pattern: "/uploads/init", Access: Member, Limit: LimitDemoWrites, Body: AnyBody, Handle: s.initUpload, PHP: "UploadController@init, InitUploadRequest.php"},
 		{Name: "uploads.chunk", Method: "POST", Pattern: "/uploads/{uploadSession}/chunk", Access: Member, Limit: LimitDemoChunks, Body: ChunkFiles, Bind: []string{"uploadSession"}, Handle: s.storeChunk, PHP: "UploadController@chunk, StoreChunkRequest.php"},
 		{Name: "uploads.cancel", Method: "DELETE", Pattern: "/uploads/{uploadSession}", Access: Member, Limit: LimitDemoWrites, Body: AnyBody, Bind: []string{"uploadSession"}, Handle: s.cancelUpload, PHP: "UploadController@cancel, CancelUploadRequest.php"},

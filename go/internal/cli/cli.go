@@ -47,7 +47,8 @@ commands:
   user reset-password                    set a user's password and sign out every device
   user change-role EMAIL admin|member    change a user's role
   memories delete [--before=DATE] [--force] [-n]  delete memories (and their media and clippings)
-  search reindex                         rebuild the search index`
+  search reindex                         rebuild the search index
+  clippings fetch-content [--limit=10]   fetch text for web clippings (0: no limit)`
 
 // errUsage is a usage error: exit 2 with the usage text.
 var errUsage = errors.New("usage")
@@ -67,6 +68,7 @@ var commands = []command{
 	{"user", runUser},
 	{"memories", runMemories},
 	{"search", runSearch},
+	{"clippings", runClippings},
 }
 
 // environment is what every command gets: the streams, and the

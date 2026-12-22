@@ -19,7 +19,7 @@ when it is one of the plan's planned differences, when a PHP fix lands first (a 
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
 requests (D18 to D20, D35, D56 to D58), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
-no to a PHP fix, and it is always "Copy" (D36, D41 and D67, whose PHP behavior Go could not copy, are settled). D68 to D73, D77 to D79, D81, D83, D88 and D92 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. D75 is one the owner accepted (2026-12-17). Rows marked "plan"
+no to a PHP fix, and it is always "Copy" (D36, D41 and D67, whose PHP behavior Go could not copy, are settled). D68 to D73, D77 to D79, D81, D83, D88, D92 and D93 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. D75 is one the owner accepted (2026-12-17). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
 
 This document cannot list every framework detail. The parity suite is the final judge: a difference it finds that
@@ -115,11 +115,12 @@ added then.
 | D85 | A URL with non-ASCII characters passes the memory form but Browsershot refused it: an error on each of 14 nights and never a screenshot | `ScreenshotService::browsershot` | Fixed in PHP (branch `fix/clipping-limits`): the non-ASCII bytes are percent-encoded before Browsershot sees the URL, and every ASCII byte goes as stored. Browsershot still applies `filter_var`, so a non-ASCII or underscore host stays refused. Go does the same: encode the non-ASCII bytes, apply `filter_var`'s rule to the result, and give Chromium that string | done | n/a |
 | D86 | A failed screenshot write (the local disk does not throw) still created the media row | `MediaStorageService::storeScreenshotForClipping` | Fixed in PHP (branch `fix/clipping-limits`): check `put`, delete what was written, throw. Go returns the write error | done | n/a |
 | D87 | `clippings:screenshot --force` deleted the old screenshot before the capture, so a page that is gone lost its only copy | `ScreenshotClippings.php` | Fixed in PHP (branch `fix/clipping-limits`): capture first, then store the new row and soft-delete the old one in one transaction, then delete the old file, so a failure at any step leaves the clipping with its old screenshot only. Such a capture also fails when the page answers 400 to 599 (the proxy's 502 for a plain-http site that is down included), so an error page never replaces a screenshot. A page that answers 200 with a "not found" or a parked domain still does. A first capture keeps an error page, as before. Go does the same (9.7) | done | n/a |
-| D88 | Go only: cURL, built with their decoders, decodes a `br` or `zstd` body sent unasked; Go's standard library cannot | `netguard` | Owner to decide (section 19). Recommended: accept, the fetch counts as failed (`Failed:` and an error log) | 8 | n/a |
+| D88 | Go only: where Go's standard library reads a response differently from libcurl. libcurl reads and Go fails: a `br` or `zstd` body sent unasked (cURL has the decoders); a bare LF in chunk framing, or a chunk-size line over 4 KiB; a `Trailer` header naming a framing field; `Transfer-Encoding: identity`, `chunked` twice, or `gzip` on a HEAD; `Content-Length` written `2, 2`, with space before its colon, or past 64 bits; `http/1.1` in lower case; a 101 to a GET (PHP reports status 101); two different `Location` values, which libcurl 8.14 joins with `, ` and follows (production's 8.5 is assumed to) and newer ones refuse; a TLS server that offers only finite-field Diffie-Hellman suites. Each of these fails closed. Go reads and libcurl does not: two spaces after `HTTP/1.1`. Read differently: an HTTP/1.0 response that says `chunked` keeps its framing in Go's body | `netguard` | `br` and `zstd`: accepted for phase 8. The rest: owner to decide (section 19), recommended: accept. As built, a fetch that fails counts as failed (`Failed:` and an error log) and the URL check says `unreachable` | 8 | n/a |
 | D89 | A host name beginning with `-` was never pinned: cURL reads such a `CURLOPT_RESOLVE` entry as an instruction, not a name, and looked the name up again after the check | `PublicHttpClient` | Fixed in PHP (branch `fix/clipping-limits`): `assertPublic` refuses a host that starts with `-` or `+`. Go's `netguard` refuses the same hosts, so the answers match | done | n/a |
 | D90 | After any validation error on the create form, the web clipping addresses typed into it are gone: the form is filled from `old()` except for them. Saving again stores the memory without its clippings, and nothing says so | `components/web-clippings.blade.php`, `resources/js/components/web-clippings.js`; `components/web-clippings.tmpl` | Owner to decide (section 19). Recommended: fix in PHP, with the shared script reading the old values, then port the template | 11 | Copy |
 | D91 | A clipping on a non-ASCII host name can be saved but never fetched: Guzzle refuses the host, so each fetch fails with an error log, 14 times, and the URL check says `unreachable`. A screenshot is refused too (D85) | `PublicHttpClient` | Owner to decide (section 19). Recommended: copy, and convert such names to punycode after cutover | 8 | Copy |
 | D92 | A file sent with the form itself (no JavaScript) whose write fails, on a full disk, still gets its media row, because `putFileAs` answers false and nothing checks it: the memory is saved and the file is lost. A chunk's failed write is not checked either, but the assembled file's size is | `MediaStorageService::storeFile`, `UploadController::chunk` | Owner to decide (section 19). Recommended: fix in PHP as D86 was. Go returns the write error and saves nothing | 11 | Go differs: it fails the request |
+| D93 | Go only: the text after `Failed:` and in the fetch's logged `error` (and so in the error mail) is Go's, where PHP prints libcurl's or Guzzle's message. The log message `Content fetch failed for WebClipping #ID` is the same, so mail is still limited per clipping | `FetchClippingContent.php`; `go/internal/clippings/fetch.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8 | 8 | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -1703,10 +1704,12 @@ as one `*os.Root`, 9.2). `archtest` forbids `time.Now`, `crypto/rand` and `math/
 `os/exec` outside `proc`, and path-based `os` file functions (`Open`, `Create`, `OpenFile`, `Remove`,
 `RemoveAll`, `Rename`, `WriteFile`, `MkdirAll`) in `web`, `memories`, `media`, `clippings`, `jobs`, `auth`,
 `session` and `mail`. `http.DefaultClient`, `http.Get` and `net.Dial` are forbidden everywhere except `netguard`
-(which takes `Deps.Dial`) and `mail`.
+and `mail`. `app.New` builds the one `netguard.Client` (`App.Net`) from `app.Options.Resolver` and `Options.Dial`,
+both nil in production.
 
 `testkit` supplies: a settable clock (`Set`, `Advance`), a seeded deterministic reader, a recording mail sender (and
-one that fails on demand), a scripted runner (expected command, canned result, recorded calls), a map resolver, and
+one that fails on demand), a scripted runner (expected command, canned result, recorded calls), a fake internet
+(a resolver and dialer in front of an in-process server), and
 a browser fake returning fixed PNG bytes. The parity suite uses the real implementations with the PHP target's
 SMTP sink.
 
@@ -1926,20 +1929,30 @@ without blending as ImageMagick does.
   network `ip`, and the answer is every address in the resolver's order, or an error when there is none or any
   one is non-public. Non-public means inside `HostValidator::NON_PUBLIC_SUBNETS` (Symfony's
   `IpUtils::PRIVATE_SUBNETS` plus `224.0.0.0/4`, `ff00::/8`, `100::/64`, `::ffff:0:0:0/96`, `192.0.0.0/24`,
-  `3fff::/20` and `5f00::/16`), copied as one CIDR list. Each `netip.Addr` is checked as given, never unmapped: both of Go's resolvers keep an A answer as 4 bytes
-  and an AAAA answer as 16 under network `ip`, so an IPv4-mapped AAAA answer (`::ffff:93.184.215.14`) arrives as
-  `Is4In6`, falls in `::ffff:0:0/96` and is refused, as in PHP. `hostvalidator_ips.json` holds the list
+  `3fff::/20` and `5f00::/16`), copied as one CIDR list. Each `netip.Addr` is checked as given: both of Go's
+  resolvers keep a DNS A answer as 4 bytes and an AAAA answer as 16 under network `ip`, so an IPv4-mapped AAAA
+  answer (`::ffff:93.184.215.14`) arrives as `Is4In6`, falls in `::ffff:0:0/96` and is refused, as in PHP. A hosts
+  file on Linux is the exception: its IPv4 address arrives mapped too, so a mapped address is unmapped when a
+  lookup of `ip4` returns it as well. `hostvalidator_ips.json` holds the list
   (generated from PHP) and a corpus of addresses with PHP's verdicts, mapped forms included; `FuzzResolvePublic`
   and the unit tests check both directions against it.
 - `netguard.Client`: checks every hop, redirects included, as PHP's `PublicHttpClient` middleware does; dials only
-  the addresses `ResolvePublic` returned, in order, trying each in turn (the equivalent of PHP's `CURLOPT_RESOLVE`
-  entry listing them all); the dialer's `Control` hook checks the address it actually dials against the same list
-  as a second check (Go presents a mapped address as IPv4 there) and fails closed; ignores any proxy setting in
-  the environment; follows at most 5 redirects; sends PHP's headers; takes an optional body cap (D4), counted in
-  decoded bytes on every hop, redirect bodies included, a longer body being a distinct error. It sends no
-  `Accept-Encoding` and no `Referer`, keeps cookies for one request's redirect chain, follows a 300 with a
-  `Location`, decodes `gzip` and `deflate` itself (`DisableCompression`), and percent-encodes non-ASCII in the
-  query.
+  the addresses `ResolvePublic` returned (PHP's `CURLOPT_RESOLVE` entry lists them all), trying IPv4 and IPv6 in
+  turn so that one unreachable family does not use up the connect time, and refuses the list whole when one is not
+  public. The default dialer's `Control` hook checks the address it really dials against the same list (Go presents
+  a mapped address as IPv4 there) and fails closed. It ignores proxy settings, speaks HTTP/1 on a new connection
+  per hop, and follows at most 5 redirects. It reads URLs as PHP does (`parse_url`, then Guzzle's `Uri` and
+  `UriResolver`, golden `url_check.json`), and drops leading slashes and `{...}` expressions as Laravel does and
+  dot segments as libcurl does. A response head libcurl would refuse, or two different `Location` values, is an
+  error; where the two readers still differ is D88. It sends PHP's headers, no `Accept-Encoding` and no `Referer`,
+  keeps cookies for one request's redirect chain by Guzzle's rules (`cookies.go`, not `net/http/cookiejar`: a
+  cookie without a path is for the whole site), follows a 300 with a `Location`, and decodes `gzip` and `deflate`
+  itself (`DisableCompression`), zlib called gzip included. A compressed stream cut short inside a whole body is
+  kept as far as it goes, as libcurl 8.14 and 8.22 do and 8.24 does not (production has 8.5). Every body, redirect
+  bodies included, is capped at 5 MiB of decoded bytes (D4), a longer body being a distinct error. Timeouts are
+  per hop, and bound the decoding too.
+- `Client.Resolve`, `Client.CheckURL` and `Client.DialAddrs` are exported for the capture proxy and the screenshot
+  URL check (9.7).
 - URL probe (`GET /url-check`): port of `UrlCheckController.php`. The response is exactly `{"ok": bool, "status":
   int, "reason": "auth"|"unreachable"|null}` (lines 41 to 48): 2xx is ok, 401, 403 and 407 are `auth`, any other
   status or any error is `unreachable` (status 0 on error). HEAD first, GET with `Range: bytes=0-0` on 405 or 501,
@@ -1948,13 +1961,16 @@ without blending as ImageMagick does.
   unchanged. Golden `url_check.json` has that shape. The status is read from the response headers and the body is
   closed unread (D84); the probe passes the content fetch's body cap, so a redirect body over it is `unreachable`,
   as in PHP.
-- Content fetch (01:00 and `klog clippings fetch-content`): clippings with null content and `fetch_attempts < 14`,
-  `ORDER BY id`, limit 10 (0 = all); 15 s total, 10 s connect, 5 MiB body (D4; a longer page is `No content:`, not an
+- Content fetch (`klog clippings fetch-content`; the 01:00 task comes with the scheduler): clippings with null
+  content and `fetch_attempts < 14`, `ORDER BY id`, limit 10 (`--limit` is PHP's `(int)` cast; 0 or below = all); 15 s total, 10 s connect, 5 MiB body (D4; a longer page is `No content:`, not an
   error), `sanitize.Extract`, store title and content. As `FetchClippingContent.php` line 43, `fetch_attempts` is
   incremented in its own short `Write` before each try, whether the try then succeeds, finds no content or fails. A
-  test asserts `fetch_attempts` is 1 after a successful first fetch.
-- Parity: loopback targets are refused by design, so success paths are tested natively with a fake resolver and an
-  in-process server reached through `Deps.Dial` (parity spike).
+  test asserts `fetch_attempts` is 1 after a successful first fetch. A refused host is `No content:` with no error
+  log; any other failure is `Failed:` and an error log, and the run goes on. The bytes are not converted from their
+  charset, as PHP. A canceled run stops without counting a failure.
+- Parity: loopback targets are refused by design, so success paths are tested natively with
+  `testkit.NewInternet` (a fake resolver and dialer in front of an in-process server, over plain http). A test app
+  without it has no network: it knows no host name and connects nowhere.
 
 ### 9.7 Screenshots (Chromium)
 
@@ -2245,6 +2261,8 @@ enters the app's `go.mod` (section 16).
 func New(t *testing.T, opts ...Option) *App // temp data folder, migrated DB, clock at 2026-01-15 12:00:00 UTC, seeded rand, bcrypt cost 4
 func WithDemo() Option
 func WithConfig(fn func(*config.Config)) Option
+func NewInternet(t testing.TB, h http.Handler) *Internet // Set(host, addrs...), Down(addr), Requests(), Dialed()
+func WithInternet(i *Internet) Option                    // without it an app has no network
 
 func (a *App) Client() *Client                            // cookie jar, does not follow redirects
 // Session row at u's session_epoch unless AuthEpoch(n); 2FA passed unless PendingTwoFactor().
@@ -2349,11 +2367,12 @@ regenerating (skipped when the PHP tree is gone after cutover; the goldens stay 
 | `slugs.json`, `ascii_en.json` | `Str::slug` over every tag name in the PHP tests plus a Unicode corpus (CJK, Greek, Cyrillic, German, Nordic, Turkish, symbols, `@`, `_`, emoji, empty and whitespace-only); the `en` transliteration map (4.5) |
 | `strwidth.json`, `str_limit.json` | `mb_strwidth` per code point (as width ranges); `Str::limit(s, 80)` examples |
 | `hostvalidator_ips.json` | The address deny list and a corpus of addresses with PHP's verdict (9.6, D25) |
+| `url_check.json` | How PHP's client reads URLs and resolves redirects, and `GET /url-check`'s body and requests for sequences of answers |
 | `qr.json` | otpauth URIs as google2fa's `getQRCodeUrl` writes them, from short ones up to the longest case (a 255-character email and a 60-character `KLOG_APP_NAME`), each with the version and module matrix PHP's QR library picks at level L; Go's `QRMatrix` must give the same (3.3) |
 | `input_shape.json` | PHP's parsed array (`parse_str` and `$_POST`) for a corpus of urlencoded bodies, multipart text parts and query strings: nested, string-keyed, appended and out-of-order indices, a scalar replaced by an array and back, mangled names, nesting past 64 (2.4) |
 | `feed_order.json` | PHP's feed pages over memories that share a `memory_date`, mixed with other dates and inserted out of date order; pins the tie order (4.2) |
 | `filter_bool.json` | `filter_var(..., FILTER_VALIDATE_BOOLEAN)`, which is `$request->boolean()` (login's `remember`), for form values, JSON literals and requests through the two input middleware |
-| `assets.json`, `schema.json`, `media_headers.json`, `mimetypes.json`, `url_check.json`, `throttle_keys.json`, `php_tests.json` | As named |
+| `assets.json`, `schema.json`, `media_headers.json`, `mimetypes.json`, `throttle_keys.json`, `php_tests.json` | As named |
 
 ### 13.6 Required named tests
 
@@ -2703,7 +2722,7 @@ Riskiest three, in order:
 | D81: fix the search `from` and `to` in PHP (`date_format:Y-m-d`), or accept that Go refuses date forms beyond the numeric ones that PHP reads | Numeric forms only, as built in phase 7 | Cutover |
 | D82: copy PHP's unbounded search (a 500 past about 995 repeated types, tens of seconds from a few hundred, seconds for 100 short terms; in Go four slow ones stall the signed-in pages), or bound it in PHP first | Copy, as built in phase 7 | Cutover |
 | D83: accept that pages wait, and past 5 s answer 500, while `klog search reindex` runs, or rebuild in batches | Accept, as built in phase 7 | Cutover |
-| D88: accept that Go cannot decode a `br` or `zstd` body sent unasked, so that fetch fails with an error log where PHP stores the page, or add decoders | Accept | Phase 8 |
+| D88 and D93: accept that Go and libcurl read some responses differently (Go fails a `br` or `zstd` body sent unasked, a few odd response heads and framings and a DHE-only server), or add what it lacks; and that the `Failed:` and log error texts are Go's | Accept, as built in phase 8 | Cutover |
 | D90 to D92: clipping addresses lost after a validation error, clippings on non-ASCII hosts never fetched, and a form upload whose write failed still saved as if it had worked | D90 and D92: fix in PHP first. D91: copy | Phase 11 (D91: phase 8) |
 | Fix-first answers for D5, D22, D30, D33, D38, D48 (D4, D39, D41 and D84 to D87: fixed on `fix/clipping-limits`; D7, D31, D34, D40 and D42: fixed in phase 4a; D10, D21, D26, D32 and the phase 5 rows: fixed in PR 61; D2, D6, D9, D29, D74 and D76: fixed before phase 6) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |
 | Does nginx answer a malformed percent escape (`/%zz`) itself, in front of both apps (D36) | Answered 2026-12-15: Cloudflare answers it before nginx on both sites, so parity skips it as transport-level | Done |

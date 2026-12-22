@@ -33,6 +33,11 @@ The server holds `data/klog.lock`, so a second `serve` on the same data folder (
 start; supervisor retries it. It works in its own `data/tmp/<pid>/` and removes the folders of dead processes at
 start.
 
+## Outbound HTTPS
+
+The URL check and the clipping fetch verify certificates against the system's roots, so the server needs
+`ca-certificates` (`sudo apt-get install ca-certificates`).
+
 ## Media tools (Ubuntu 24.04)
 
 ```sh
@@ -65,7 +70,7 @@ The work folder needs room for one decoded photo at a time: about 36 MB for a 12
 `klog --env-file=klog.env search reindex` rebuilds it beside the live server, as the daemon's user. It runs in one
 transaction, which holds the database's write lock, so page requests wait until it ends, and answer 500 if that
 takes more than 5 s. A family-sized archive rebuilds in under a second. For a very large one (tens of thousands of
-memories), run `klog maintenance on` first and `off` after.
+memories), run `klog --env-file=klog.env maintenance on` first and the same with `off` after.
 
 ## Backups
 

@@ -26,6 +26,7 @@ import (
 	"github.com/diegovogel/klog/internal/jobs"
 	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/media"
+	"github.com/diegovogel/klog/internal/netguard"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/session"
 	"github.com/diegovogel/klog/internal/sqlite"
@@ -72,6 +73,11 @@ type Options struct {
 	Mail mail.Sender
 	// Sleep waits out the login timebox. Nil: time.Sleep.
 	Sleep func(time.Duration)
+	// Resolver and Dial replace what outbound requests reach the network
+	// with (testkit's fake internet). Nil: the system resolver, and a
+	// dialer that refuses non-public addresses.
+	Resolver netguard.Resolver
+	Dial     netguard.DialFunc
 }
 
 // App holds the shared parts.
@@ -106,6 +112,8 @@ type App struct {
 	// Uploads stores chunks, assembles them and cancels upload sessions
 	// (architecture 9.3); its per-session locks are the process's.
 	Uploads *media.Uploads
+	// Net sends requests to addresses users supply.
+	Net *netguard.Client
 	// JobHandlers are the worker's handlers by job kind (architecture
 	// 8.1). A job of a kind with none fails at once.
 	JobHandlers map[string]jobs.Handler
@@ -155,6 +163,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 	}
 	a.Box = box
 	a.Demo = demo.New(cfg.Demo)
+	a.Net = netguard.NewClient(netguard.Config{Resolver: o.Resolver, Dial: o.Dial})
 
 	root, err := os.OpenRoot(cfg.DataDir)
 	if err != nil {

@@ -174,6 +174,9 @@ Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and
 4. A URL that redirects to a private address is rejected.
 5. Run the content fetch subcommand. A clipping gains its title and archived text. Stored HTML matches PHP for the
    same page. **(both)**
+   Automated tests reach only an in-process server over plain HTTP, so do this on the server against public HTTPS
+   pages, among them one behind a large CDN and one that redirects to another host. Check the same addresses in the
+   clipping field. A page PHP stores and Go reports as `Failed:` is D88 or a new difference.
 6. A dead URL increases its attempt count and is skipped after 14.
 7. Screenshots: with Chromium present, run the pipeline check, enable the feature, run the screenshot subcommand.
    The screenshot appears on the card, is full-page and has no cookie banner on three well-known sites with

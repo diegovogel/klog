@@ -85,6 +85,7 @@ type options struct {
 	cost     int
 	hasher   auth.Hasher
 	realMail bool
+	internet *Internet
 }
 
 // WithDemo turns demo mode on.
@@ -112,7 +113,8 @@ func WithHasher(h auth.Hasher) Option { return func(o *options) { o.hasher = h }
 func WithRealMail() Option { return func(o *options) { o.realMail = true } }
 
 // New builds an app in a temporary data folder and closes it when the test
-// ends.
+// ends. Without WithInternet it has no network: it knows no host name and
+// connects nowhere.
 func New(t testing.TB, opts ...Option) *App {
 	t.Helper()
 	o := &options{cost: DefaultBcryptCost}
@@ -148,6 +150,7 @@ func New(t testing.TB, opts ...Option) *App {
 		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true, Tmp: true,
 		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep,
 	}
+	ao.Resolver, ao.Dial = o.internet.network()
 	if !o.realMail {
 		ao.Mail = ta.mail
 	}
