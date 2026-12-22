@@ -46,7 +46,7 @@ func (s *Server) feed(w http.ResponseWriter, rq *Request) error {
 		}
 		page.Cards = append(page.Cards, v)
 	}
-	page.Pagination = paginationView(fp.Page, fp.PerPage, fp.Total, len(fp.Cards))
+	page.Pagination = paginationView(fp.Page, fp.PerPage, fp.Total, len(fp.Cards), feedURL)
 	return s.render(w, rq, http.StatusOK, "memory-feed", page)
 }
 

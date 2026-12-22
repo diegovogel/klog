@@ -281,11 +281,35 @@ var generators = []generator{
 		packages: []string{"laravel/framework"},
 	},
 	{
+		file:   "search_page.json",
+		script: "search_page.php",
+		// The search route through the app's middleware: the request, the
+		// controller, the service and the scopes decide the results, and
+		// the page, its layout, components and paginator view the HTML.
+		sources: globs("app/Http/Controllers/SearchController.php", "app/Http/Requests/SearchRequest.php",
+			"app/Services/SearchService.php", "app/Services/SearchIndexer.php", "app/Observers/MemoryObserver.php",
+			"app/Models/*.php", "app/Enums/MemoryType.php", "app/Providers/AppServiceProvider.php",
+			"routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php", "resources/views/search/index.blade.php",
+			"resources/views/components/*.blade.php", "resources/views/components/layouts/*.blade.php",
+			"app/View/Components/*.php", "resources/views/vendor/pagination/tailwind.blade.php",
+			"database/migrations/*.php", "database/factories/*.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon"},
+	},
+	{
 		file:     "ascii_en.json",
 		script:   "ascii_en.php",
 		sources:  globs("go/tools/golden/php/lib.php"),
 		packages: []string{"laravel/framework", "voku/portable-ascii"},
 		generate: "./internal/memories", // ascii_en.go
+	},
+	{
+		file:   "search_match.json",
+		script: "search_match.php",
+		// buildMatchQuery alone; PCRE, mbstring and the collection are
+		// PHP's and the framework's.
+		sources:  globs("app/Services/SearchService.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+		generate: "./internal/memories", // match_tables.go
 	},
 	{
 		file:     "slugs.json",

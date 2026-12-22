@@ -18,11 +18,27 @@ session_invalidated_at, session_epoch FROM users WHERE id = ? LIMIT 1`
 	userByEmailSQL = `SELECT id, name, email, email_verified_at, password, remember_token, created_at, updated_at,
 two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_confirmed_at, role, deactivated_at,
 session_invalidated_at, session_epoch FROM users WHERE email = ? LIMIT 1`
+	// The search page's author list: every user, deactivated ones included.
+	usersByNameSQL = `SELECT id, name FROM users ORDER BY name, id`
 )
 
 // UserByID is User::find($id).
 func UserByID(ctx context.Context, q Querier, id int64) (User, bool, error) {
 	return scanUser(q.QueryRowContext(ctx, userByIDSQL, id), fmt.Sprintf("user %d", id))
+}
+
+// UserName is a user as the author filter lists it.
+type UserName struct {
+	ID   int64
+	Name string
+}
+
+// UsersByName is User::query()->orderBy('name')->get(), names and ids only.
+func UsersByName(ctx context.Context, q Querier) ([]UserName, error) {
+	return queryRows(ctx, q, "users by name", usersByNameSQL, func(r rowScanner) (u UserName, err error) {
+		err = r.Scan(&u.ID, &u.Name)
+		return u, err
+	})
 }
 
 // UserByEmail is User::where('email', $email)->first().

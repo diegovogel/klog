@@ -129,8 +129,8 @@ tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install scre
 tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it reports failure when pipeline test fails	dropped		planned difference 2
 tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it succeeds when all steps complete	dropped		planned difference 2
 tests/Feature/Commands/InstallClippingScreenshotsTest.php	clippings install screenshots	it skips already installed packages	dropped		planned difference 2
-tests/Feature/Commands/ReindexSearchCommandTest.php		it rebuilds the index for every memory	pending		7
-tests/Feature/Commands/ReindexSearchCommandTest.php		it reports zero when there are no memories to index	pending		7
+tests/Feature/Commands/ReindexSearchCommandTest.php		it rebuilds the index for every memory	go	internal/cli.TestReindexSearchCommand_RebuildsTheIndexForEveryMemory	
+tests/Feature/Commands/ReindexSearchCommandTest.php		it reports zero when there are no memories to index	go	internal/cli.TestReindexSearchCommand_ReportsZeroWhenThereAreNoMemoriesToIndex	
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it fails when Browsershot is not installed	pending		8
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it reports when all clippings already have screenshots	pending		8
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it skips a clipping on a private address without starting a browser or logging an error	pending		8
@@ -372,7 +372,7 @@ tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it generate
 tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it stores screenshots in the uploads_year_ month_ path	pending		8
 tests/Feature/MediaStorageServiceTest.php	storeScreenshotForClipping	it attaches the screenshot to the correct clipping via morph relationship	pending		8
 tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not fire a per card user count query on the feed	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotFireAPerCardUserCountQueryOnTheFeed	
-tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	pending		7
+tests/Feature/MemoryCardAuthorEagerLoadingTest.php		it does not N 1 the author relation on search results	go	internal/web.TestMemoryCardAuthorEagerLoading_DoesNotN1TheAuthorRelationOnSearchResults	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for pending images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsProcessingIndicatorForPendingImages	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows processing indicator for processing videos	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsProcessingIndicatorForProcessingVideos	
 tests/Feature/MemoryCardProcessingTest.php	memory card with processing media	it shows failure indicator for failed images	go	internal/web.TestMemoryCardProcessing_MemoryCardWithProcessingMedia_ShowsFailureIndicatorForFailedImages	
@@ -490,59 +490,59 @@ tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a scr
 tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture	it counts a capture that failed after a refusal as non public_not as an error	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture	it passes on a failure the proxy had no part in	pending		8
-tests/Feature/SearchControllerTest.php	auth	it redirects guests to login	pending		7
-tests/Feature/SearchControllerTest.php	auth	it loads the search page for authenticated users	pending		7
-tests/Feature/SearchControllerTest.php	initial state	it shows all memories when no query or filters are present	pending		7
-tests/Feature/SearchControllerTest.php	initial state	it does not render the no results message on the initial state	pending		7
-tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes the query through to the service	pending		7
-tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes filters through to the service	pending		7
-tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects invalid filter values	pending		7
-tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects date ranges where to is before from	pending		7
-tests/Feature/SearchControllerTest.php	author filter visibility	it hides the author filter when only one user exists	pending		7
-tests/Feature/SearchControllerTest.php	author filter visibility	it shows the author filter when multiple users exist	pending		7
-tests/Feature/SearchControllerTest.php	no results state	it shows the no matches message when a query has zero hits	pending		7
-tests/Feature/SearchControllerTest.php	feed search field	it renders a search form on the feed that posts to the search route	pending		7
-tests/Feature/SearchControllerTest.php	filter UI	it lists each child as a checkbox	pending		7
-tests/Feature/SearchIndexerTest.php	index	it inserts an fts row mirroring the memory	pending		7
-tests/Feature/SearchIndexerTest.php	index	it stores tag names and clipping urls in the fts row	pending		7
-tests/Feature/SearchIndexerTest.php	index	it overwrites an existing row rather than duplicating it	pending		7
-tests/Feature/SearchIndexerTest.php	index	it preserves word boundaries when stripping html from content	pending		7
-tests/Feature/SearchIndexerTest.php	index	it indexes html stripped content in a way that lets FTS match individual words	pending		7
-tests/Feature/SearchIndexerTest.php	extractText	it replaces tags with spaces to preserve word boundaries	pending		7
-tests/Feature/SearchIndexerTest.php	extractText	it decodes html entities	pending		7
-tests/Feature/SearchIndexerTest.php	extractText	it collapses runs of whitespace	pending		7
-tests/Feature/SearchIndexerTest.php	extractText	it returns empty string for empty input	pending		7
-tests/Feature/SearchIndexerTest.php	remove	it deletes the row for a memory	pending		7
-tests/Feature/SearchIndexerTest.php	remove	it is a no op when the memory has no row	pending		7
-tests/Feature/SearchIndexerTest.php	rebuild	it reindexes every memory from scratch	pending		7
-tests/Feature/SearchIndexerTest.php	rebuild	it drops stale rows when memories have been deleted	pending		7
-tests/Feature/SearchIndexerTest.php	observer integration	it auto indexes on memory create	pending		7
-tests/Feature/SearchIndexerTest.php	observer integration	it auto updates on memory update	pending		7
-tests/Feature/SearchIndexerTest.php	observer integration	it removes the fts row on soft delete	pending		7
-tests/Feature/SearchIndexerTest.php	observer integration	it restores the fts row when a soft deleted memory is restored	pending		7
-tests/Feature/SearchServiceTest.php	buildMatchQuery	it strips fts5 operator characters	pending		7
-tests/Feature/SearchServiceTest.php	buildMatchQuery	it appends prefix marker to each token	pending		7
-tests/Feature/SearchServiceTest.php	buildMatchQuery	it returns empty string for whitespace only input	pending		7
-tests/Feature/SearchServiceTest.php	buildMatchQuery	it handles unicode letters and numbers	pending		7
-tests/Feature/SearchServiceTest.php	buildMatchQuery	it lowercases tokens so fts5 reserved words never become operators	pending		7
-tests/Feature/SearchServiceTest.php	reserved keyword hardening	it returns results without exploding on all caps boolean words	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it matches memory title with stemming	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it matches memory content	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it matches via tag names	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it matches via web clipping urls	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it supports prefix matching	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it returns empty results when nothing matches	pending		7
-tests/Feature/SearchServiceTest.php	search by query	it sanitizes fts5 operator injection	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it returns all memories when no query and no filters	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it filters by author	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it filters by date range	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it filters by children_whereHas 	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it filters by type photo	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it filters by type text_non empty content 	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it filters by type webclip	pending		7
-tests/Feature/SearchServiceTest.php	filters without query	it combines type filters with OR logic	pending		7
-tests/Feature/SearchServiceTest.php	query combined with filters	it intersects fts match with eloquent filters	pending		7
-tests/Feature/SearchServiceTest.php	pagination	it paginates results	pending		7
+tests/Feature/SearchControllerTest.php	auth	it redirects guests to login	go	internal/web.TestSearchController_Auth_RedirectsGuestsToLogin	
+tests/Feature/SearchControllerTest.php	auth	it loads the search page for authenticated users	go	internal/web.TestSearchController_Auth_LoadsTheSearchPageForAuthenticatedUsers	
+tests/Feature/SearchControllerTest.php	initial state	it shows all memories when no query or filters are present	go	internal/web.TestSearchController_InitialState_ShowsAllMemoriesWhenNoQueryOrFiltersArePresent	
+tests/Feature/SearchControllerTest.php	initial state	it does not render the no results message on the initial state	go	internal/web.TestSearchController_InitialState_DoesNotRenderTheNoResultsMessageOnTheInitialState	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes the query through to the service	go	internal/web.TestSearchController_QueryFilterPlumbing_PassesTheQueryThroughToTheService	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes filters through to the service	go	internal/web.TestSearchController_QueryFilterPlumbing_PassesFiltersThroughToTheService	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects invalid filter values	go	internal/web.TestSearchController_QueryFilterPlumbing_RejectsInvalidFilterValues	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects date ranges where to is before from	go	internal/web.TestSearchController_QueryFilterPlumbing_RejectsDateRangesWhereToIsBeforeFrom	
+tests/Feature/SearchControllerTest.php	author filter visibility	it hides the author filter when only one user exists	go	internal/web.TestSearchController_AuthorFilterVisibility_HidesTheAuthorFilterWhenOnlyOneUserExists	
+tests/Feature/SearchControllerTest.php	author filter visibility	it shows the author filter when multiple users exist	go	internal/web.TestSearchController_AuthorFilterVisibility_ShowsTheAuthorFilterWhenMultipleUsersExist	
+tests/Feature/SearchControllerTest.php	no results state	it shows the no matches message when a query has zero hits	go	internal/web.TestSearchController_NoResultsState_ShowsTheNoMatchesMessageWhenAQueryHasZeroHits	
+tests/Feature/SearchControllerTest.php	feed search field	it renders a search form on the feed that posts to the search route	go	internal/web.TestSearchController_FeedSearchField_RendersASearchFormOnTheFeedThatPostsToTheSearchRoute	
+tests/Feature/SearchControllerTest.php	filter UI	it lists each child as a checkbox	go	internal/web.TestSearchController_FilterUI_ListsEachChildAsACheckbox	
+tests/Feature/SearchIndexerTest.php	index	it inserts an fts row mirroring the memory	go	internal/store.TestSearchIndexer_Index_InsertsAnFtsRowMirroringTheMemory	
+tests/Feature/SearchIndexerTest.php	index	it stores tag names and clipping urls in the fts row	go	internal/store.TestSearchIndexer_Index_StoresTagNamesAndClippingUrlsInTheFtsRow	
+tests/Feature/SearchIndexerTest.php	index	it overwrites an existing row rather than duplicating it	go	internal/store.TestSearchIndexer_Index_OverwritesAnExistingRowRatherThanDuplicatingIt	
+tests/Feature/SearchIndexerTest.php	index	it preserves word boundaries when stripping html from content	go	internal/store.TestSearchIndexer_Index_PreservesWordBoundariesWhenStrippingHtmlFromContent	
+tests/Feature/SearchIndexerTest.php	index	it indexes html stripped content in a way that lets FTS match individual words	go	internal/memories.TestSearchIndexer_Index_IndexesHtmlStrippedContentInAWayThatLetsFTSMatchIndividualWords	
+tests/Feature/SearchIndexerTest.php	extractText	it replaces tags with spaces to preserve word boundaries	go	internal/sanitize.TestSearchIndexer_ExtractText_ReplacesTagsWithSpacesToPreserveWordBoundaries	
+tests/Feature/SearchIndexerTest.php	extractText	it decodes html entities	go	internal/sanitize.TestSearchIndexer_ExtractText_DecodesHtmlEntities	
+tests/Feature/SearchIndexerTest.php	extractText	it collapses runs of whitespace	go	internal/sanitize.TestSearchIndexer_ExtractText_CollapsesRunsOfWhitespace	
+tests/Feature/SearchIndexerTest.php	extractText	it returns empty string for empty input	go	internal/sanitize.TestSearchIndexer_ExtractText_ReturnsEmptyStringForEmptyInput	
+tests/Feature/SearchIndexerTest.php	remove	it deletes the row for a memory	go	internal/store.TestSearchIndexer_Remove_DeletesTheRowForAMemory	
+tests/Feature/SearchIndexerTest.php	remove	it is a no op when the memory has no row	go	internal/store.TestSearchIndexer_Remove_IsANoOpWhenTheMemoryHasNoRow	
+tests/Feature/SearchIndexerTest.php	rebuild	it reindexes every memory from scratch	go	internal/store.TestSearchIndexer_Rebuild_ReindexesEveryMemoryFromScratch	
+tests/Feature/SearchIndexerTest.php	rebuild	it drops stale rows when memories have been deleted	go	internal/store.TestSearchIndexer_Rebuild_DropsStaleRowsWhenMemoriesHaveBeenDeleted	
+tests/Feature/SearchIndexerTest.php	observer integration	it auto indexes on memory create	go	internal/store.TestSearchIndexer_ObserverIntegration_AutoIndexesOnMemoryCreate	
+tests/Feature/SearchIndexerTest.php	observer integration	it auto updates on memory update	go	internal/store.TestSearchIndexer_ObserverIntegration_AutoUpdatesOnMemoryUpdate	
+tests/Feature/SearchIndexerTest.php	observer integration	it removes the fts row on soft delete	go	internal/store.TestSearchIndexer_ObserverIntegration_RemovesTheFtsRowOnSoftDelete	
+tests/Feature/SearchIndexerTest.php	observer integration	it restores the fts row when a soft deleted memory is restored	go	internal/store.TestSearchIndexer_ObserverIntegration_RestoresTheFtsRowWhenASoftDeletedMemoryIsRestored	
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it strips fts5 operator characters	go	internal/memories.TestSearchService_BuildMatchQuery_StripsFts5OperatorCharacters	
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it appends prefix marker to each token	go	internal/memories.TestSearchService_BuildMatchQuery_AppendsPrefixMarkerToEachToken	
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it returns empty string for whitespace only input	go	internal/memories.TestSearchService_BuildMatchQuery_ReturnsEmptyStringForWhitespaceOnlyInput	
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it handles unicode letters and numbers	go	internal/memories.TestSearchService_BuildMatchQuery_HandlesUnicodeLettersAndNumbers	
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it lowercases tokens so fts5 reserved words never become operators	go	internal/memories.TestSearchService_BuildMatchQuery_LowercasesTokensSoFts5ReservedWordsNeverBecomeOperators	
+tests/Feature/SearchServiceTest.php	reserved keyword hardening	it returns results without exploding on all caps boolean words	go	internal/memories.TestSearchService_ReservedKeywordHardening_ReturnsResultsWithoutExplodingOnAllCapsBooleanWords	
+tests/Feature/SearchServiceTest.php	search by query	it matches memory title with stemming	go	internal/memories.TestSearchService_SearchByQuery_MatchesMemoryTitleWithStemming	
+tests/Feature/SearchServiceTest.php	search by query	it matches memory content	go	internal/memories.TestSearchService_SearchByQuery_MatchesMemoryContent	
+tests/Feature/SearchServiceTest.php	search by query	it matches via tag names	go	internal/memories.TestSearchService_SearchByQuery_MatchesViaTagNames	
+tests/Feature/SearchServiceTest.php	search by query	it matches via web clipping urls	go	internal/memories.TestSearchService_SearchByQuery_MatchesViaWebClippingUrls	
+tests/Feature/SearchServiceTest.php	search by query	it supports prefix matching	go	internal/memories.TestSearchService_SearchByQuery_SupportsPrefixMatching	
+tests/Feature/SearchServiceTest.php	search by query	it returns empty results when nothing matches	go	internal/memories.TestSearchService_SearchByQuery_ReturnsEmptyResultsWhenNothingMatches	
+tests/Feature/SearchServiceTest.php	search by query	it sanitizes fts5 operator injection	go	internal/memories.TestSearchService_SearchByQuery_SanitizesFts5OperatorInjection	
+tests/Feature/SearchServiceTest.php	filters without query	it returns all memories when no query and no filters	go	internal/memories.TestSearchService_FiltersWithoutQuery_ReturnsAllMemoriesWhenNoQueryAndNoFilters	
+tests/Feature/SearchServiceTest.php	filters without query	it filters by author	go	internal/memories.TestSearchService_FiltersWithoutQuery_FiltersByAuthor	
+tests/Feature/SearchServiceTest.php	filters without query	it filters by date range	go	internal/memories.TestSearchService_FiltersWithoutQuery_FiltersByDateRange	
+tests/Feature/SearchServiceTest.php	filters without query	it filters by children_whereHas 	go	internal/memories.TestSearchService_FiltersWithoutQuery_FiltersByChildrenWhereHas	
+tests/Feature/SearchServiceTest.php	filters without query	it filters by type photo	go	internal/memories.TestSearchService_FiltersWithoutQuery_FiltersByTypePhoto	
+tests/Feature/SearchServiceTest.php	filters without query	it filters by type text_non empty content 	go	internal/memories.TestSearchService_FiltersWithoutQuery_FiltersByTypeTextNonEmptyContent	
+tests/Feature/SearchServiceTest.php	filters without query	it filters by type webclip	go	internal/memories.TestSearchService_FiltersWithoutQuery_FiltersByTypeWebclip	
+tests/Feature/SearchServiceTest.php	filters without query	it combines type filters with OR logic	go	internal/memories.TestSearchService_FiltersWithoutQuery_CombinesTypeFiltersWithORLogic	
+tests/Feature/SearchServiceTest.php	query combined with filters	it intersects fts match with eloquent filters	go	internal/memories.TestSearchService_QueryCombinedWithFilters_IntersectsFtsMatchWithEloquentFilters	
+tests/Feature/SearchServiceTest.php	pagination	it paginates results	go	internal/memories.TestSearchService_Pagination_PaginatesResults	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on all responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnAllResponses	also checks /offline and a 404, signed in
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Content Type Options nosniff on guest responses	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXContentTypeOptionsNosniffOnGuestResponses	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXFrameOptionsDENY	
@@ -700,7 +700,7 @@ tests/Feature/StoredContentCheckTest.php	stored content check against a browser	
 tests/Feature/StoredContentCheckTest.php	stored content check against a browser	it never accepts content that swallows the markup after it	go	internal/sanitize.TestStoredContentCheck_StoredContentCheckAgainstABrowser_NeverAcceptsContentThatSwallowsTheMarkupAfterIt	
 tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that passes the check as HTML	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsMemoryContentThatPassesTheCheckAsHTML	
 tests/Feature/StoredContentCheckTest.php	memory card	it prints memory content that fails the check escaped and logs the memory id	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsMemoryContentThatFailsTheCheckEscapedAndLogsTheMemoryId	
-tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	pending		7
+tests/Feature/StoredContentCheckTest.php	memory card	it applies the check to the cards on the search page too	go	internal/web.TestStoredContentCheck_MemoryCard_AppliesTheCheckToTheCardsOnTheSearchPageToo	
 tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that passes the check as HTML	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsClippingContentThatPassesTheCheckAsHTML	
 tests/Feature/StoredContentCheckTest.php	memory card	it prints clipping content that fails the check escaped and logs the clipping id	go	internal/web.TestStoredContentCheck_MemoryCard_PrintsClippingContentThatFailsTheCheckEscapedAndLogsTheClippingId	
 tests/Feature/StripWebClippingAttributesMigrationTest.php		it strips attributes from stored clipping content_soft deleted rows included	dropped		Laravel data migration: Go starts from the final schema, and import-laravel refuses a source that has not run it (internal/importer.TestImport_RefusesUnmigratedSource)

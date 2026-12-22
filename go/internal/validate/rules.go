@@ -1,6 +1,7 @@
 package validate
 
 import (
+	"math"
 	"math/big"
 	"regexp"
 	"slices"
@@ -164,9 +165,14 @@ func dateRule(name, ref, op string) Rule {
 }
 
 // timestamp is getDateTimestamp: the Unix time Carbon::parse gives, or none.
+// Carbon takes a number that is not a string (a JSON number) as that Unix
+// time, so 20260105 is in 1970.
 func (v *Validator) timestamp(val Value) (int64, bool) {
 	if val.Kind != KindString && !isNumeric(val) {
 		return 0, false
+	}
+	if val.Kind == KindNumber {
+		return numberTimestamp(val)
 	}
 	s := phpString(val)
 	if t, ok := relativeDate(s, v.clock()); ok {
@@ -176,6 +182,16 @@ func (v *Validator) timestamp(val Value) (int64, bool) {
 		return d.at.Unix(), true
 	}
 	return 0, false
+}
+
+// numberTimestamp is the second a JSON number names; no date can be read
+// from one too large for an int64.
+func numberTimestamp(val Value) (int64, bool) {
+	f, err := strconv.ParseFloat(val.Str, 64)
+	if err != nil || math.Abs(f) >= 1<<62 {
+		return 0, false
+	}
+	return int64(math.Floor(f)), true
 }
 
 func (v *Validator) clock() time.Time {

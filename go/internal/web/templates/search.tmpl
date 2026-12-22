@@ -1,0 +1,118 @@
+{{define "content"}}
+    <section class="search">
+
+        <form method="GET" action="{{route "search"}}" class="search__form">
+            <label for="search-q" class="search__label">Search memories</label>
+            <div class="search__field-row">
+                <input
+                    type="search"
+                    id="search-q"
+                    name="q"
+                    value="{{.Query}}"
+                    placeholder="Title, content, tags, web clippings…"
+                    autocomplete="off"
+                    class="search__field"
+                />
+                <button type="submit" class="search__submit">Search</button>
+            </div>
+
+            <details class="search__filters"{{if .Active}} open{{end}}>
+                <summary class="search__filters-summary">Filters</summary>
+
+                <fieldset class="search__filter-group">
+                    <legend>Type</legend>
+                    {{- range .Types}}
+                        <label class="search__checkbox">
+                            <input
+                                type="checkbox"
+                                name="types[]"
+                                value="{{.Value}}"{{if .Checked}} checked{{end}}>
+                            {{ucfirst .Value}}
+                        </label>
+                    {{- end}}
+                </fieldset>
+
+                <fieldset class="search__filter-group">
+                    <legend>Date range</legend>
+                    <label class="search__date">
+                        From
+                        <input type="date" name="from" value="{{.From}}">
+                    </label>
+                    <label class="search__date">
+                        To
+                        <input type="date" name="to" value="{{.To}}">
+                    </label>
+                </fieldset>
+
+                {{- if .Children}}
+                    <fieldset class="search__filter-group">
+                        <legend>Children</legend>
+                        {{- range .Children}}
+                            <label class="search__checkbox">
+                                <input
+                                    type="checkbox"
+                                    name="children[]"
+                                    value="{{.ID}}"{{if .Checked}} checked{{end}}>
+                                {{.Name}}
+                            </label>
+                        {{- end}}
+                    </fieldset>
+                {{- end}}
+
+                {{- if .ShowAuthors}}
+                    <fieldset class="search__filter-group">
+                        <legend>Author</legend>
+                        <label class="search__date">
+                            <select name="user_id">
+                                <option value="">Anyone</option>
+                                {{- range .Authors}}
+                                    <option
+                                        value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>
+                                {{- end}}
+                            </select>
+                        </label>
+                    </fieldset>
+                {{- end}}
+
+                <div class="search__filter-actions">
+                    <a href="{{route "search"}}" class="search__clear">Clear filters</a>
+                </div>
+            </details>
+        </form>
+
+        {{- if .Active}}
+            <p class="search__results-summary">
+                {{.Total}} {{plural "result" .Total}}
+                {{- if .Query}}
+                    for <strong>{{.Query}}</strong>
+                {{- end}}
+            </p>
+        {{- end}}
+
+        {{- if not .Cards}}
+            {{- if .Active}}
+                <div class="search__empty">
+                    <h2 class="search__empty-title">No memories match your search</h2>
+                    <p>Try a different query or <a href="{{route "search"}}">clear your filters</a>.</p>
+                </div>
+            {{- else}}
+                <div class="search__empty">
+                    <h2 class="search__empty-title">No memories yet</h2>
+                    <p>Start capturing moments by creating your first memory.</p>
+                </div>
+            {{- end}}
+        {{- else}}
+            <div class="search__results">
+                {{- range .Cards}}
+                    {{template "components/memory-card" .}}
+                {{- end}}
+            </div>
+
+            <div class="search__pagination">
+                {{template "vendor/pagination/tailwind" .Pagination}}
+            </div>
+        {{- end}}
+
+    </section>
+{{end}}
+{{- template "components/layouts/app" .}}

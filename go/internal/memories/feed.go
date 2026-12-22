@@ -40,7 +40,7 @@ type ClippingCard struct {
 	Screenshot *store.Media
 }
 
-// FeedPage is one page of GET /.
+// FeedPage is one page of GET / or of GET /search.
 type FeedPage struct {
 	Cards                []Card
 	Total, Page, PerPage int
@@ -64,21 +64,29 @@ func Feed(ctx context.Context, q store.Querier, page int, now time.Time) (FeedPa
 		return FeedPage{}, err
 	}
 	out := FeedPage{Total: total, Page: page, PerPage: PerPage}
+	if out.Cards, err = cards(ctx, q, rows, now); err != nil {
+		return FeedPage{}, err
+	}
+	return out, nil
+}
+
+// cards are the cards of a page's memories, in their order.
+func cards(ctx context.Context, q store.Querier, rows []store.Memory, now time.Time) ([]Card, error) {
 	if len(rows) == 0 {
-		return out, nil
+		return nil, nil
 	}
 	data, err := store.LoadCardData(ctx, q, rows)
 	if err != nil {
-		return FeedPage{}, err
+		return nil, err
 	}
-	out.Cards = make([]Card, 0, len(rows))
+	out := make([]Card, 0, len(rows))
 	for _, m := range rows {
 		if !m.MemoryDate.Valid {
-			return FeedPage{}, fmt.Errorf("memories: memory %d has no memory_date: Call to a member function toDateString() on null", m.ID)
+			return nil, fmt.Errorf("memories: memory %d has no memory_date: Call to a member function toDateString() on null", m.ID)
 		}
 		date, ok := validate.ParseStoredDateTime(m.MemoryDate.V, now)
 		if !ok {
-			return FeedPage{}, fmt.Errorf("memories: memory %d: memory_date %q does not parse", m.ID, m.MemoryDate.V)
+			return nil, fmt.Errorf("memories: memory %d: memory_date %q does not parse", m.ID, m.MemoryDate.V)
 		}
 		author, hasAuthor := data.AuthorNames[m.UserID]
 		c := Card{
@@ -103,7 +111,7 @@ func Feed(ctx context.Context, q store.Querier, page int, now time.Time) (FeedPa
 			}
 			c.Clippings = append(c.Clippings, cc)
 		}
-		out.Cards = append(out.Cards, c)
+		out = append(out, c)
 	}
 	return out, nil
 }

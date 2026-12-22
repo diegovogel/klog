@@ -706,4 +706,16 @@ func TestGoWriter_WritesMedia(t *testing.T) {
 	if _, err := w.CreateMedia(Media{Filename: "f3"}); err == nil {
 		t.Error("a media fixture without its required fields was written")
 	}
+	shot := Media{ClippingID: 7, Filename: "f4", MimeType: "image/png", Type: "image", Path: "p4"}
+	if _, err := w.CreateMedia(shot); err != nil {
+		t.Fatal(err)
+	}
+	if m, ok, err := store.MediaByFilename(ctx, db.Read(), "f4"); err != nil || !ok ||
+		m.MediableType != store.MediableWebClipping || m.MediableID != 7 {
+		t.Errorf("a screenshot fixture: %+v, %v %v", m, ok, err)
+	}
+	shot.MemoryID, shot.Filename = mid, "f5"
+	if _, err := w.CreateMedia(shot); err == nil {
+		t.Error("a media fixture on both a memory and a clipping was written")
+	}
 }

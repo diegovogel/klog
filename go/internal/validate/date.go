@@ -32,7 +32,7 @@ func parseDate(s string) (parsedDate, bool) {
 	hour, minute, sec, nsec := 0, 0, 0, 0
 	offset := 0
 	if !p.done() {
-		c := p.s[p.i]
+		c, day := p.s[p.i], s[:p.i]
 		switch {
 		case c == 'T' || c == 't':
 			p.i++
@@ -47,7 +47,8 @@ func parseDate(s string) (parsedDate, bool) {
 				}
 			}
 			// timelib's T forms with a fraction need a two-digit hour.
-			if oneDigitHour && strings.Contains(p.s[start:p.i], ".") {
+			if clock, _, fraction := strings.Cut(p.s[start:p.i], "."); fraction &&
+				(oneDigitHour || c == 'T' && !fractionAfterT(day, clock)) {
 				return parsedDate{}, false
 			}
 		case c == ' ':
@@ -69,6 +70,22 @@ func parseDate(s string) (parsedDate, bool) {
 	}
 	at := time.Date(y, time.Month(m), d, hour, minute, sec, nsec, time.UTC).Add(-time.Duration(offset) * time.Second)
 	return parsedDate{year: y, month: m, day: d, at: at, offset: offset}, true
+}
+
+// fractionAfterT reports whether timelib reads a fraction of a second after
+// an upper case "T", for the date day and the time clock. Its WDDX and
+// XML-RPC forms stop at the seconds: when one of them takes the date and
+// the time, the fraction left over is an error. A dashed date needs two
+// digits in each part, and the compact date refuses them.
+func fractionAfterT(day, clock string) bool {
+	twoDigits := len(clock) == len("15:04:05")
+	switch {
+	case len(day) > 4 && day[4] == '-':
+		return len(day) == len("2006-01-02") && day[7] == '-' && twoDigits
+	case len(day) == len("20060102") && allDigits(day):
+		return !twoDigits
+	}
+	return true
 }
 
 type dateScanner struct {
@@ -94,7 +111,7 @@ func (p *dateScanner) num(min, max int) (int, bool) {
 }
 
 // date reads Y-m-d (an optional '+' first, which needs a two-digit month
-// and day, as timelib's signed form does), Y/m/d, YYYYMMDD, d-m-Y, d.m.Y,
+// and day, as timelib's signed form does; it has no slashed one), Y/m/d, YYYYMMDD, d-m-Y, d.m.Y,
 // or m/d/Y with a two- or four-digit year.
 func (p *dateScanner) date() (y, m, d int, ok bool) {
 	save := p.i
@@ -105,6 +122,9 @@ func (p *dateScanner) date() (y, m, d int, ok bool) {
 	}
 	if y, ok = p.num(4, 4); ok && (p.peek('-') || p.peek('/')) {
 		sep := p.s[p.i]
+		if sep == '/' && minDigits == 2 {
+			return 0, 0, 0, false
+		}
 		p.i++
 		if m, ok = p.num(minDigits, 2); ok && m <= 12 && p.peek(sep) {
 			p.i++
@@ -247,6 +267,20 @@ func (p *dateScanner) zone() (int, bool) {
 		return sign * (h*3600 + m*60), true
 	}
 	return 0, false
+}
+
+// CarbonDate is Carbon::parse on a value the date rule passed: a string in
+// the offset it names, a JSON number as a Unix timestamp in UTC.
+func CarbonDate(v Value) (time.Time, bool) {
+	if v.Kind == KindNumber {
+		ts, ok := numberTimestamp(v)
+		return time.Unix(ts, 0).UTC(), ok
+	}
+	d, ok := parseDate(phpString(v))
+	if !ok {
+		return time.Time{}, false
+	}
+	return d.at.In(time.FixedZone("", d.offset)), true
 }
 
 // validDate is Laravel's date rule for a string: strtotime() reads it and

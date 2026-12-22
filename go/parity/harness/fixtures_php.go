@@ -363,16 +363,19 @@ func bcryptHash(password string, cost int) (string, error) {
 	return string(out), nil
 }
 
-// CreateMedia inserts a media row of a memory, mediable_type naming
-// Laravel's model class.
+// CreateMedia inserts a media row of a memory or a clipping, mediable_type
+// naming Laravel's model class.
 func (w *phpWriter) CreateMedia(m Media) (int64, error) {
+	if m.ClippingID != 0 {
+		return w.insertMedia(m, `App\Models\WebClipping`)
+	}
 	return w.insertMedia(m, `App\Models\Memory`)
 }
 
 // insertMedia inserts a media row with the given mediable_type.
 func (w *phpWriter) insertMedia(m Media, mediableType string) (int64, error) {
-	if m.MemoryID == 0 || m.Filename == "" || m.MimeType == "" || m.Type == "" || m.Path == "" {
-		return 0, fmt.Errorf("CreateMedia: MemoryID, Filename, MimeType, Type and Path are required")
+	if (m.MemoryID == 0) == (m.ClippingID == 0) || m.Filename == "" || m.MimeType == "" || m.Type == "" || m.Path == "" {
+		return 0, fmt.Errorf("CreateMedia: MemoryID or ClippingID, Filename, MimeType, Type and Path are required")
 	}
 	if m.Status == "" {
 		m.Status = "complete"
@@ -382,7 +385,7 @@ func (w *phpWriter) insertMedia(m Media, mediableType string) (int64, error) {
 	}
 	now := time.Now()
 	row := map[string]any{
-		"mediable_type": mediableType, "mediable_id": m.MemoryID, "filename": m.Filename,
+		"mediable_type": mediableType, "mediable_id": m.MemoryID + m.ClippingID, "filename": m.Filename,
 		"original_filename": m.OriginalFilename, "mime_type": m.MimeType, "size": m.Size, "path": m.Path, "type": m.Type,
 		"order": m.Order, "processing_status": m.Status, "created_at": now, "updated_at": now,
 	}
