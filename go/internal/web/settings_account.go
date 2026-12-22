@@ -93,7 +93,7 @@ func (s *Server) updatePassword(w http.ResponseWriter, rq *Request) error {
 	}
 	reseal := s.carryPendingSecret(rq)
 	if err := s.d.Auth.ChangePassword(ctx, rq.Session, u, f.Password); err != nil {
-		return s.renewError(w, rq, err)
+		return s.renewError(w, rq, err, "/settings")
 	}
 	if err := reseal(); err != nil {
 		return err
@@ -133,7 +133,7 @@ func (s *Server) logOutOtherDevices(w http.ResponseWriter, rq *Request) error {
 	reseal := s.carryPendingSecret(rq)
 	row, err := s.d.Auth.LogOutOtherDevices(ctx, rq.Session, u, password, device)
 	if err != nil {
-		return s.renewError(w, rq, err)
+		return s.renewError(w, rq, err, "/settings")
 	}
 	if err := reseal(); err != nil {
 		return err

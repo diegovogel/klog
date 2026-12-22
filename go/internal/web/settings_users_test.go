@@ -5,14 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/diegovogel/klog/internal/mail"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
+	"github.com/diegovogel/klog/internal/web"
 )
 
 const (
@@ -435,5 +439,95 @@ func TestFormErrorIsolation_DoesNotLeakTheAccountFormErrorsIntoTheInviteForm(t *
 	page := cl.Get(settingsPage).Status(200).Contains(`value="Pretender"`).Contains(`id="invite-name"`).Text()
 	if inviteNameLeak.MatchString(page) {
 		t.Error("the invite form took the account form's name")
+	}
+}
+
+// inviteServer is a server whose requests run on a context the test ends, as
+// a browser that goes away ends one.
+func inviteServer(t *testing.T, a *testkit.App) (*web.Server, *testkit.Client, func()) {
+	t.Helper()
+	srv, err := web.New(a.Deps(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var leave context.CancelFunc
+	cl := testkit.NewClient(t, a, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		mu.Lock()
+		leave = cancel
+		mu.Unlock()
+		srv.ServeHTTP(w, r.WithContext(ctx))
+	}))
+	cl.ActingAs(a.CreateUser(t, "ada@example.test", store.RoleAdmin))
+	return srv, cl, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		leave()
+	}
+}
+
+// A browser that goes away during the send leaves the invite whole: the
+// mailed link is the stored one.
+func TestSettings_InviteOutlivesTheBrowser(t *testing.T) {
+	a := testkit.New(t)
+	_, cl, leave := inviteServer(t, a)
+	a.Mail().OnSendContext(func(ctx context.Context, _ mail.Message) error {
+		leave()
+		return ctx.Err()
+	})
+	check := func(sent int) {
+		t.Helper()
+		u, ok := userByEmail(t, a, "new@example.test")
+		if !ok {
+			t.Fatal("no invited user")
+		}
+		inv, ok := invite(t, a, u.ID)
+		if got := a.Mail().To(u.Email); !ok || len(got) != sent || !strings.Contains(got[sent-1].HTML, inv.Token) {
+			t.Errorf("%d mails, the last without the stored token", len(got))
+		}
+	}
+	cl.Post(invitePath, newInvite("Newbie", "new@example.test", store.RoleMember))
+	check(1)
+	u, _ := userByEmail(t, a, "new@example.test")
+	cl.Post(userPath(u, "resend-invite"), nil)
+	check(2)
+}
+
+// A server that stops waiting cancels a send that still hangs, and the invite
+// is undone before the process exits.
+func TestSettings_ShutdownEndsAHungInvite(t *testing.T) {
+	a := testkit.New(t)
+	srv, cl, _ := inviteServer(t, a)
+	a.Mail().OnSendContext(func(ctx context.Context, _ mail.Message) error {
+		cut, cancel := context.WithCancel(context.Background())
+		cancel()
+		_ = srv.Shutdown(cut)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			t.Error("the send was not cancelled")
+			return nil
+		}
+	})
+	cl.Post(invitePath, newInvite("Newbie", "new@example.test", store.RoleMember))
+	if _, ok := userByEmail(t, a, "new@example.test"); ok {
+		t.Error("the invited user stayed behind")
+	}
+}
+
+// PHP's SQLite finds no id in a key with a NUL byte; the one linked here
+// reads what comes before it.
+func TestSettings_ANULByteInAUserIDNamesNobody(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := adminClient(t, a)
+	u := a.CreateUser(t, "new@example.com", store.RoleMember)
+	for _, action := range []string{"deactivate", "reactivate", "resend-invite"} {
+		cl.Post(fmt.Sprintf("/settings/users/%d%%00/%s", u.ID, action), nil).Status(404)
+	}
+	if got := a.User(t, u.ID); got != u {
+		t.Error("the user was changed")
 	}
 }

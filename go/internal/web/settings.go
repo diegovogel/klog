@@ -163,14 +163,16 @@ func (s *Server) settingsDone(w http.ResponseWriter, rq *Request, text string) e
 // renewError answers an error of a step that moves the session to a new id.
 // A session an earlier revocation killed is logged out, as its next request
 // would be. A row that is gone was renewed by a request running beside this
-// one (a form sent twice): nothing was written, and the answer is the one
-// that request's cookie would have got had it arrived later.
-func (s *Server) renewError(w http.ResponseWriter, rq *Request, err error) error {
+// one (a form sent twice): nothing was written. PHP sends the second request
+// on as it did the first, so this does too, to done; it sends no cookie,
+// which would replace the new one the other answer set (D112).
+func (s *Server) renewError(w http.ResponseWriter, rq *Request, err error, done string) error {
 	switch {
 	case errors.Is(err, session.ErrEpochMoved):
 		return s.kick(w, rq)
 	case errors.Is(err, session.ErrGone):
-		return errCSRF
+		rq.st.noSession = true
+		return s.redirect(w, rq, done)
 	}
 	return err
 }

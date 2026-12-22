@@ -306,17 +306,19 @@ func (h *onceHasher) Compare(hash string, pw []byte) bool {
 
 // A form sent twice: the second request runs while the first is still
 // checking the password, and moves the session to a new id. The first then
-// changes nothing and signs nobody in a second time.
+// changes nothing and signs nobody in a second time. It is sent on where the
+// second was, with no cookie to replace the one the second set (D112).
 func TestSettings_AFormSentTwiceChangesThingsOnce(t *testing.T) {
 	for name, c := range map[string]struct {
 		method, path string
 		form         url.Values
+		done         string
 	}{
-		"enable with email": {"POST", enablePath, url.Values{"method": {"email"}, "password": {"password"}}},
-		"regenerate":        {"POST", codesPath, url.Values{"password": {"password"}}},
-		"password change":   {"PATCH", passwordPath, passwordForm("password", "new-secret-1234")},
-		"log out others":    {"POST", logOutPath, url.Values{"password": {"password"}}},
-		"authenticator":     {"POST", enablePath, url.Values{"method": {"authenticator"}, "password": {"password"}}},
+		"enable with email": {"POST", enablePath, url.Values{"method": {"email"}, "password": {"password"}}, settingsPage},
+		"regenerate":        {"POST", codesPath, url.Values{"password": {"password"}}, settingsPage},
+		"password change":   {"PATCH", passwordPath, passwordForm("password", "new-secret-1234"), settingsPage},
+		"log out others":    {"POST", logOutPath, url.Values{"password": {"password"}}, settingsPage},
+		"authenticator":     {"POST", enablePath, url.Values{"method": {"authenticator"}, "password": {"password"}}, setupPage},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := &onceHasher{}
@@ -341,7 +343,10 @@ func TestSettings_AFormSentTwiceChangesThingsOnce(t *testing.T) {
 			if second == nil || second.Code != 302 {
 				t.Fatal("the second request did not run")
 			}
-			first.Status(419)
+			first.RedirectsTo(c.done)
+			if got := first.Header.Values("Set-Cookie"); len(got) != 0 {
+				t.Errorf("the late answer sets %d cookies", len(got))
+			}
 			if got := a.User(t, u.ID); got != between {
 				t.Error("the first request wrote the user after the second")
 			}
@@ -375,5 +380,82 @@ func TestSettings_AccountFormRendersAfterArrayInput(t *testing.T) {
 			cl.Patch(accountPath, c.form, "Referer", "http://localhost/settings").RedirectsTo(settingsPage)
 			cl.Get(settingsPage).Status(200).Contains(c.want)
 		})
+	}
+}
+
+// failCommits makes every Write that inserts a session fail at its COMMIT, as
+// a full disk would: a deferred foreign key that nothing satisfies.
+func failCommits(t *testing.T, a *testkit.App) {
+	t.Helper()
+	for _, q := range []string{
+		`CREATE TABLE commit_trap (user_id INTEGER REFERENCES users(id) DEFERRABLE INITIALLY DEFERRED)`,
+		`CREATE TRIGGER commit_trap AFTER INSERT ON sessions BEGIN INSERT INTO commit_trap VALUES (-1); END`,
+	} {
+		err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+			_, err := tx.ExecContext(tx.Context(), q)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A step that moves the session to a new id and then cannot commit leaves the
+// old id in charge: nothing changed, so nobody is signed out.
+func TestSettings_AFailedCommitKeepsTheSession(t *testing.T) {
+	for name, send := range map[string]func(*testing.T, *testkit.App, *testkit.Client) *testkit.Response{
+		"enable with email": func(_ *testing.T, _ *testkit.App, cl *testkit.Client) *testkit.Response {
+			return cl.Post(enablePath, url.Values{"method": {"email"}, "password": {"password"}})
+		},
+		"authenticator": func(_ *testing.T, _ *testkit.App, cl *testkit.Client) *testkit.Response {
+			return cl.Post(enablePath, url.Values{"method": {"authenticator"}, "password": {"password"}})
+		},
+		"confirm": func(t *testing.T, a *testkit.App, cl *testkit.Client) *testkit.Response {
+			openSetup(t, a, cl, testTOTPKey)
+			code, err := auth.TOTPCode(testTOTPKey, a.Clock().Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return cl.Post(confirmPath, url.Values{"code": {code}})
+		},
+		"regenerate": func(_ *testing.T, _ *testkit.App, cl *testkit.Client) *testkit.Response {
+			return cl.Post(codesPath, url.Values{"password": {"password"}})
+		},
+		"password change": func(_ *testing.T, _ *testkit.App, cl *testkit.Client) *testkit.Response {
+			return cl.Patch(passwordPath, passwordForm("password", "new-secret-1234"))
+		},
+		"log out others": func(_ *testing.T, _ *testkit.App, cl *testkit.Client) *testkit.Response {
+			return cl.Post(logOutPath, url.Values{"password": {"password"}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := testkit.New(t)
+			u, cl := settingsClient(t, a)
+			old, _ := cl.Cookie(session.CookieName)
+			failCommits(t, a)
+			send(t, a, cl).Status(500)
+			if got, _ := cl.Cookie(session.CookieName); got != old {
+				t.Error("the cookie changed")
+			}
+			if got := a.User(t, u.ID); got != u {
+				t.Error("the user changed")
+			}
+			cl.Get(settingsPage).Status(200)
+		})
+	}
+}
+
+// The same for a sign-in: the guest keeps the session it had.
+func TestSettings_AFailedSignInCommitKeepsTheGuestSession(t *testing.T) {
+	a := testkit.New(t)
+	a.CreateUser(t, "sam@example.test", store.RoleMember)
+	cl := a.Client(t)
+	token := cl.Token()
+	failCommits(t, a)
+	// The guest's own first row is stored before the trap.
+	loginPost(cl, "sam@example.test", "password").Status(500)
+	if cl.Token() != token {
+		t.Error("the guest session was replaced")
 	}
 }

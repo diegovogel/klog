@@ -21,6 +21,7 @@ const (
 	// setupAuthorizedSeconds is how long after the password step the setup
 	// page and its confirm are open (D5).
 	setupAuthorizedSeconds = 600
+	setupPath              = "/settings/two-factor/authenticator/setup"
 )
 
 // pendingSecret is the authenticator secret being set up, "" when the session
@@ -103,19 +104,19 @@ func (s *Server) enableTwoFactor(w http.ResponseWriter, rq *Request) error {
 	switch method {
 	case store.TwoFactorAuthenticator:
 		if err := s.renewSession(rq); err != nil {
-			return s.renewError(w, rq, err)
+			return s.renewError(w, rq, err, setupPath)
 		}
 		// A secret nobody has seen yet.
 		rq.Session.Forget(keyPendingSecret)
 		if err := rq.Session.Put(keyTOTPAuthorizedAt, s.d.Now().Unix()); err != nil {
 			return err
 		}
-		return s.redirect(w, rq, "/settings/two-factor/authenticator/setup")
+		return s.redirect(w, rq, setupPath)
 	case store.TwoFactorEmail:
 		reseal := s.carryPendingSecret(rq)
 		codes, err := s.turnOn(rq, method, "")
 		if err != nil {
-			return s.renewError(w, rq, err)
+			return s.renewError(w, rq, err, "/settings")
 		}
 		if err := errors.Join(reseal(), s.flashCodes(rq, codes)); err != nil {
 			return err
@@ -152,7 +153,7 @@ func (s *Server) regenerateRecoveryCodes(w http.ResponseWriter, rq *Request) err
 		return s.d.Sessions.Migrate(tx, rq.Session)
 	})
 	if err != nil {
-		return s.renewError(w, rq, err)
+		return s.renewError(w, rq, err, "/settings")
 	}
 	if err := errors.Join(reseal(), s.flashCodes(rq, codes)); err != nil {
 		return err
@@ -268,7 +269,7 @@ func (s *Server) confirmAuthenticator(w http.ResponseWriter, rq *Request) error 
 	}
 	codes, err := s.turnOn(rq, store.TwoFactorAuthenticator, secret)
 	if err != nil {
-		return s.renewError(w, rq, err)
+		return s.renewError(w, rq, err, "/settings")
 	}
 	rq.Session.Forget(keyPendingSecret)
 	rq.Session.Forget(keyTOTPAuthorizedAt)

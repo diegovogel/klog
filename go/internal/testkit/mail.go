@@ -14,7 +14,7 @@ type MailRecorder struct {
 	mu     sync.Mutex
 	sent   []mail.Message
 	fail   []error
-	onSend func(mail.Message) error
+	onSend func(context.Context, mail.Message) error
 }
 
 // Send records m, unless a FailNext error is queued or the OnSend hook
@@ -35,7 +35,7 @@ func (r *MailRecorder) Send(ctx context.Context, m mail.Message) error {
 		return queued
 	}
 	if hook != nil {
-		if err := hook(m); err != nil {
+		if err := hook(ctx, m); err != nil {
 			return err
 		}
 	}
@@ -57,6 +57,15 @@ func (r *MailRecorder) FailNext(err error) {
 // and outside the recorder's lock, so a test can act while a send is in
 // flight; an error from fn fails that send. Nil removes the hook.
 func (r *MailRecorder) OnSend(fn func(mail.Message) error) {
+	if fn == nil {
+		r.OnSendContext(nil)
+		return
+	}
+	r.OnSendContext(func(_ context.Context, m mail.Message) error { return fn(m) })
+}
+
+// OnSendContext is OnSend with the send's context, to test what ends it.
+func (r *MailRecorder) OnSendContext(fn func(context.Context, mail.Message) error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.onSend = fn

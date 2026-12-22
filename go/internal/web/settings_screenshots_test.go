@@ -11,6 +11,7 @@ import (
 	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
+	"github.com/diegovogel/klog/internal/web"
 )
 
 const (
@@ -293,5 +294,23 @@ func TestSettings_ScreenshotCheckRunsFromTheButton(t *testing.T) {
 	}
 	if s := screenshotsSectionOf(t, cl); !strings.Contains(s, "Chromium ready </span>") {
 		t.Error("the page does not show a ready browser")
+	}
+}
+
+// The button's job is picked up at once, not at the worker's next poll.
+func TestSettings_CheckChromiumWakesTheWorker(t *testing.T) {
+	a := testkit.New(t)
+	deps := a.Deps(t)
+	woken := 0
+	deps.JobsWake = func() { woken++ }
+	srv, err := web.New(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cl := testkit.NewClient(t, a, srv)
+	cl.ActingAs(a.CreateUser(t, "ada@example.test", store.RoleAdmin))
+	cl.Post(installPath, nil).RedirectsTo(settingsPage)
+	if woken != 1 {
+		t.Errorf("woken %d times", woken)
 	}
 }

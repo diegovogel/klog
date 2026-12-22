@@ -408,3 +408,41 @@ func TestSettings_UnknownUserIsA404BeforeTheGates(t *testing.T) {
 		t.Error("the user was deactivated")
 	}
 }
+
+// The authenticator's password step is what opens secret setup: a wrong
+// password opens nothing.
+func TestSettings_AuthenticatorStepRefusesAWrongPassword(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := settingsClient(t, a)
+	old, _ := cl.Cookie(session.CookieName)
+	cl.Post(enablePath, url.Values{"method": {"authenticator"}, "password": {"wrong"}}).SessionHasErrors("default", "password")
+	if _, ok := cl.Session().Get("totp_authorized_at"); ok {
+		t.Error("the step is authorized")
+	}
+	if got, _ := cl.Cookie(session.CookieName); got != old {
+		t.Error("the session id changed")
+	}
+	cl.Get(setupPage).RedirectsTo(settingsPage)
+}
+
+func TestSettings_PendingSecretSurvivesEnablingEmailCodes(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := settingsClient(t, a)
+	cl.Post(enablePath, url.Values{"method": {"authenticator"}, "password": {"password"}}).RedirectsTo(setupPage)
+	secret := shownKey(t, a, cl.Get(setupPage).Status(200).Text())
+	cl.Post(enablePath, url.Values{"method": {"email"}, "password": {"password"}}).RedirectsTo(settingsPage)
+	if got := shownKey(t, a, cl.Get(setupPage).Status(200).Text()); got != secret {
+		t.Error("the pending secret was lost or replaced")
+	}
+}
+
+// A code of the wrong length is refused by the rule, before it is checked.
+func TestSettings_AuthenticatorCodeIsSixCharacters(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := settingsClient(t, a)
+	openSetup(t, a, cl, testTOTPKey)
+	cl.Post(confirmPath, url.Values{"code": {"12345"}})
+	if got := cl.Session().Errors("default").First("code"); got != "The code field must be 6 characters." {
+		t.Errorf("error %q", got)
+	}
+}

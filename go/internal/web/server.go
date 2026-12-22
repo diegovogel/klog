@@ -81,6 +81,10 @@ type Server struct {
 	spool    *budget
 	idle     time.Duration // idleTimeout; shorter in tests
 	inflight sync.WaitGroup
+	// stopping ends, through stop, when the server has stopped waiting
+	// politely for its requests (Shutdown).
+	stopping context.Context
+	stop     context.CancelFunc
 	// beforeBodyParse, when set, runs as a urlencoded or JSON body starts
 	// to parse (tests).
 	beforeBodyParse func()
@@ -91,6 +95,15 @@ func (s *Server) wakeJobs() {
 	if s.d.JobsWake != nil {
 		s.d.JobsWake()
 	}
+}
+
+// outliveClient is the context of work a browser that goes away must not
+// stop half way. It still ends when the server stops, so a hung send fails,
+// and is undone, before the process exits.
+func (s *Server) outliveClient(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	unhook := context.AfterFunc(s.stopping, cancel)
+	return ctx, func() { unhook(); cancel() }
 }
 
 // New builds the server: the asset manifest, the route table (which
@@ -107,6 +120,7 @@ func newServer(d Deps, extra []Route) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{d: d, manifest: m, idle: idleTimeout}
+	s.stopping, s.stop = context.WithCancel(context.Background())
 	s.routes = append(s.table(), extra...)
 	checkRoutes(s.routes)
 	s.byName = map[string]*Route{}
@@ -168,8 +182,11 @@ func (s *Server) HTTPServer(addr string) *http.Server {
 }
 
 // Shutdown waits until every request ServeHTTP started has returned, or
-// ctx ends (8.3). The caller stops accepting connections first.
+// ctx ends (8.3). The caller stops accepting connections and gives running
+// requests their grace first, so what still runs on a context of
+// outliveClient is stopped now.
 func (s *Server) Shutdown(ctx context.Context) error {
+	s.stop()
 	done := make(chan struct{})
 	go func() {
 		s.inflight.Wait()

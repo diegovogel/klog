@@ -216,7 +216,9 @@ func (s *Service) ResendInvite(ctx context.Context, userID int64, acceptURL func
 	if err := s.sendInvite(ctx, u, inv, acceptURL); err != nil {
 		return store.UserInvite{}, err
 	}
-	err = s.o.DB.Write(ctx, func(tx *store.Tx) error {
+	// The link is out: it is stored also when the send's context has ended
+	// since.
+	err = s.o.DB.Write(context.WithoutCancel(ctx), func(tx *store.Tx) error {
 		tctx := tx.Context()
 		u, err := lockedUser(tx, userID)
 		if err != nil {

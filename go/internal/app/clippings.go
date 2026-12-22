@@ -106,11 +106,11 @@ func (a *App) checkChromium(ctx context.Context, j jobs.Job) error {
 	}
 	// The browser never started, because a converter or another command kept
 	// the heavy gate for the whole job: that says nothing about the browser,
-	// so no result is recorded and the next start checks again.
+	// so no result is recorded. A first start checks again at the next one.
 	if errors.Is(checkErr, proc.ErrHeavyWait) {
 		a.Logger.Warn("The Chromium check could not start", "error", checkErr.Error())
 		return a.Store.Write(context.WithoutCancel(ctx), func(tx *store.Tx) error {
-			return f.Mark(tx.Context(), tx, clippings.StateFailed, "The check could not start while another program was running. It runs again when klog serve restarts.")
+			return f.Mark(tx.Context(), tx, clippings.StateFailed, "The check could not start while another program was running. Run the check again.")
 		})
 	}
 	state, message := clippings.StateSuccess, "Chromium works."

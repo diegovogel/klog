@@ -44,7 +44,8 @@ func (v ErrorsView) Any() bool { return !v.e.Empty() }
 // OldView is the flashed old input (old() in Blade).
 type OldView struct{ in validate.Input }
 
-// Get is old($key) printed: "" for null, "1" for true, "" for false.
+// Get is old($key) printed: "" for null, "1" for true, "" for false, and a
+// JSON number as PHP casts it (1.0 is "1", 1e2 is "100").
 func (v OldView) Get(key string) string {
 	val, ok := v.in.Get(key)
 	if !ok {
@@ -77,8 +78,10 @@ func (v OldView) Has(key string) bool {
 
 func scalarString(v validate.Value) string {
 	switch v.Kind {
-	case validate.KindString, validate.KindNumber:
+	case validate.KindString:
 		return v.Str
+	case validate.KindNumber:
+		return validate.PHPString(v)
 	case validate.KindBool:
 		if v.Bool {
 			return "1"

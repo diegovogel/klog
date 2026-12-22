@@ -212,6 +212,13 @@ func (s *SMTP) converse(ctx context.Context, e envelope, data []byte) error {
 			return err
 		}
 	}
+	// Symfony refuses such a mailbox on a server without the extension;
+	// net/smtp would send the raw bytes.
+	if unicodeMailbox(e.from.Address) || unicodeMailbox(e.to.Address) {
+		if ok, _ := c.Extension("SMTPUTF8"); !ok {
+			return errors.New("the server does not offer SMTPUTF8, which a non-ASCII mailbox needs")
+		}
+	}
 	if err := c.Mail(e.from.Address); err != nil {
 		return err
 	}

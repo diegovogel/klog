@@ -3,6 +3,8 @@ package web_test
 import (
 	"context"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +146,16 @@ func TestAppSettings_TwoFactorExpiration_RejectsOutOfRangeValues(t *testing.T) {
 	}
 	if _, ok := setting(t, a, "two_factor_remember_days"); ok {
 		t.Error("stored all the same")
+	}
+}
+
+func TestSettings_MaintainerEmailIsAtMost255Characters(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := adminClient(t, a)
+	long := "a@" + strings.Repeat(strings.Repeat("b", 60)+".", 4) + "example.com"
+	cl.Patch(maintainerPath, url.Values{"maintainer_email": {long}})
+	got := cl.Session().Errors("default").Get("maintainer_email")
+	if !slices.Contains(got, "The maintainer email field must not be greater than 255 characters.") {
+		t.Errorf("errors %q", got)
 	}
 }

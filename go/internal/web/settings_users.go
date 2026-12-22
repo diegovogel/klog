@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -71,7 +70,9 @@ func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	// A browser that goes away must not leave the invite half made.
-	if _, err := s.d.Auth.Invite(context.WithoutCancel(ctx), invite, s.inviteURL); err != nil {
+	send, done := s.outliveClient(ctx)
+	defer done()
+	if _, err := s.d.Auth.Invite(send, invite, s.inviteURL); err != nil {
 		return s.actionFailed(w, rq, "invite", inviteFailed, "Sending an invitation failed", err)
 	}
 	return s.settingsDone(w, rq, "Invitation sent.")
@@ -79,7 +80,9 @@ func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 
 // resendInvite is UserManagementController::resendInvite.
 func (s *Server) resendInvite(w http.ResponseWriter, rq *Request) error {
-	_, err := s.d.Auth.ResendInvite(context.WithoutCancel(rq.R.Context()), rq.Target.ID, s.inviteURL)
+	send, done := s.outliveClient(rq.R.Context())
+	defer done()
+	_, err := s.d.Auth.ResendInvite(send, rq.Target.ID, s.inviteURL)
 	var refused *auth.RefusedError
 	switch {
 	case errors.As(err, &refused):

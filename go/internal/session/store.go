@@ -171,9 +171,12 @@ func (s *Store) Commit(ctx context.Context, w http.ResponseWriter, sess *Session
 // deleted) and a new CSRF token (Store::regenerate calls regenerateToken),
 // the data kept, two-factor not yet passed. The new row is inserted in tx,
 // so Commit later updates it. authEpoch is the users row's epoch that the
-// credential was checked against (D40, phase 4).
+// credential was checked against (D40, phase 4). If tx does not commit, sess
+// is as it was.
 func (s *Store) Login(tx *store.Tx, sess *Session, userID, authEpoch int64) error {
 	ctx := tx.Context()
+	before := *sess
+	tx.OnRollback(func() { *sess = before })
 	if sess.loaded {
 		if err := store.DeleteSession(ctx, tx, sess.hash); err != nil {
 			return err
@@ -218,7 +221,8 @@ var ErrGone = errors.New("session: the session row is gone")
 // same CSRF token, data, user, epoch and two-factor pass, so a copy of the
 // old cookie is worth nothing. A row that is gone is ErrGone and nothing is
 // written: the second request of a double submit must not make a second
-// signed-in session.
+// signed-in session. If tx does not commit, sess keeps its old ID, so the
+// response does not send a cookie that names no row.
 func (s *Store) Migrate(tx *store.Tx, sess *Session) error {
 	ctx := tx.Context()
 	row, ok, err := store.SessionByHash(ctx, tx, sess.hash)
@@ -245,6 +249,8 @@ func (s *Store) Migrate(tx *store.Tx, sess *Session) error {
 	if err := store.InsertSession(ctx, tx, row); err != nil {
 		return err
 	}
+	oldID, oldHash := sess.id, sess.hash
+	tx.OnRollback(func() { sess.id, sess.hash = oldID, oldHash })
 	sess.id, sess.hash = id, row.IDHash
 	return nil
 }

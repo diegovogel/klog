@@ -28,9 +28,14 @@ type Querier interface {
 
 // Tx is a write transaction on the one write connection.
 type Tx struct {
-	tx  *sql.Tx
-	ctx context.Context
+	tx   *sql.Tx
+	ctx  context.Context
+	undo []func()
 }
+
+// OnRollback runs fn if the transaction does not commit: what a callback
+// changed outside the database goes back with it.
+func (t *Tx) OnRollback(fn func()) { t.undo = append(t.undo, fn) }
 
 // Context is the transaction's context: the caller's, with its deadline and
 // the in-Write marker (InWrite).
@@ -137,12 +142,22 @@ func (db *DB) WriteFor(ctx context.Context, d time.Duration, fn func(tx *Tx) err
 	// own id: clear only ours.
 	defer db.writer.CompareAndSwap(gid, 0)
 	defer sqlTx.Rollback()
-	if err := fn(&Tx{tx: sqlTx, ctx: ctx}); err != nil {
+	t := &Tx{tx: sqlTx, ctx: ctx}
+	committed := false
+	defer func() {
+		if !committed {
+			for i := len(t.undo) - 1; i >= 0; i-- {
+				t.undo[i]()
+			}
+		}
+	}()
+	if err := fn(t); err != nil {
 		return err
 	}
 	if err := sqlTx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
+	committed = true
 	return nil
 }
 

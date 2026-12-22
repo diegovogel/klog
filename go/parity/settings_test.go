@@ -78,6 +78,8 @@ func TestSettings_Account(t *testing.T) {
 
 	for _, refused := range []struct{ email, current, message string }{
 		{"new@example.test", "", "Your current password is required to change your email address."},
+		// A change of the letter case alone is a change.
+		{"ANA@example.test", "", "Your current password is required to change your email address."},
 		{"new@example.test", "wrong-horse", "That is not your current password."},
 		{"bea@example.test", "correct-horse", "The email has already been taken."},
 	} {
@@ -97,6 +99,20 @@ func TestSettings_Account(t *testing.T) {
 	wantEffects(t, "a new email", before, snapshotUser(t, app, id), fUpdated)
 	if got := userColumn(app, id, "email"); got != "'new@example.test'" {
 		t.Errorf("email %s", got)
+	}
+
+	// A number in a JSON body comes back in the field as PHP casts it.
+	for sent, shown := range map[string]string{"1e2": "100", "1.0": "1", "3.6e1": "36", "-0.0": "-0"} {
+		body := fmt.Sprintf(`{"_method":"PATCH","_token":%q,"name":%s,"email":"new@example.test"}`, c.Token(settingsPath), sent)
+		req, err := http.NewRequest(http.MethodPost, app.BaseURL+"/settings/account", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Referer", app.BaseURL+settingsPath)
+		r := c.Do(req)
+		wantRedirect(t, r, settingsPath)
+		wantValue(t, c.Follow(r), shown)
 	}
 }
 
@@ -445,6 +461,24 @@ func TestSettings_UserManagement(t *testing.T) {
 
 	if got := do(http.MethodPost, admin, "reactivate", url.Values{}); got.Status != http.StatusOK {
 		t.Errorf("reactivating an active user: %d", got.Status)
+	}
+
+	// A NUL byte after an id names no user.
+	before = snapshotUser(t, app, id)
+	for _, key := range []string{"%00", "%00abc"} {
+		r := c.Submit(settingsPath, http.MethodPost, fmt.Sprintf("/settings/users/%d%s/deactivate", id, key), url.Values{})
+		if r.Status != http.StatusNotFound {
+			t.Errorf("deactivate %d%s: %d", id, key, r.Status)
+		}
+	}
+	wantEffects(t, "a NUL in the id", before, snapshotUser(t, app, id))
+
+	// The table is in binary order: capitals first.
+	app.CreateUser(harness.User{Name: "amy", Email: "amy@example.test"})
+	app.CreateUser(harness.User{Name: "Zed", Email: "zed@example.test"})
+	page := c.Get(settingsPath).Body
+	if zed, amy := strings.Index(page, "zed@example.test"), strings.Index(page, "amy@example.test"); zed < 0 || amy < zed {
+		t.Errorf("zed at %d, amy at %d", zed, amy)
 	}
 }
 

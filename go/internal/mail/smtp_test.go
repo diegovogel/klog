@@ -32,7 +32,7 @@ type received struct {
 	helo, auth, from string
 	rcpt             []string
 	data             string
-	tls              bool
+	tls, utf8        bool
 }
 
 // sink is a minimal SMTP server on 127.0.0.1 for the sender's tests.
@@ -43,6 +43,7 @@ type sink struct {
 	auth     bool        // offer AUTH PLAIN
 	silent   bool        // accept and never answer
 	dropQuit bool        // close the connection on QUIT without a reply
+	utf8     bool        // offer SMTPUTF8
 
 	mu  sync.Mutex
 	got []received
@@ -116,6 +117,9 @@ func (s *sink) serve(t *testing.T, c net.Conn) {
 		case "EHLO", "HELO":
 			r.helo = arg
 			lines := []string{"250-sink"}
+			if s.utf8 {
+				lines = append(lines, "250-SMTPUTF8")
+			}
 			if s.starttls != nil && !r.tls {
 				lines = append(lines, "250-STARTTLS")
 			}
@@ -137,9 +141,11 @@ func (s *sink) serve(t *testing.T, c net.Conn) {
 			say("235 ok")
 		case "MAIL":
 			r.from = between(arg, "<", ">")
+			r.utf8 = strings.HasSuffix(arg, " SMTPUTF8")
 			say("250 ok")
 		case "RCPT":
-			r.rcpt = append(r.rcpt, between(arg, "<", ">"))
+			// The last ">": a quoted local part may hold one.
+			r.rcpt = append(r.rcpt, arg[strings.IndexByte(arg, '<')+1:max(strings.LastIndexByte(arg, '>'), 0)])
 			say("250 ok")
 		case "DATA":
 			say("354 go ahead")
@@ -502,5 +508,58 @@ func TestIDRightAndEHLO(t *testing.T) {
 		if got := [2]string{idRight(host), ehloName(host)}; got != want {
 			t.Errorf("%s: %q, want %q", host, got, want)
 		}
+	}
+}
+
+// An address is sent as typed, a quoted local part included, as PHP's
+// Symfony sends it.
+func TestSMTP_QuotedLocalPartIsSentAsTyped(t *testing.T) {
+	for _, address := range []string{
+		`"a b"@example.test`, `"a"@example.test`, `"a@b"@example.test`, `""@example.test`,
+		`"a\"b"@example.test`, `"a\\b"@example.test`, `"a> x"@example.test`, `"a b"@[127.0.0.1]`,
+	} {
+		s := startSink(t, &sink{})
+		m := testMessage(t)
+		m.To = Address{Name: "Ana", Email: address}
+		if err := NewSMTP(smtpOptions(s, "none")).Send(context.Background(), m); err != nil {
+			t.Errorf("%s: %v", address, err)
+			continue
+		}
+		got := only(t, s)
+		if len(got.rcpt) != 1 || got.rcpt[0] != address {
+			t.Errorf("%s: RCPT %q", address, got.rcpt)
+		}
+		if !strings.Contains(got.data, "To: \"Ana\" <"+address+">\r\n") {
+			t.Errorf("%s: no To header in\n%s", address, got.data)
+		}
+	}
+}
+
+func TestSMTP_QuotedLocalPartStaysAStrictForm(t *testing.T) {
+	for _, address := range []string{
+		`"a@example.test`, `a"@example.test`, `"a"b"@example.test`, `"a\"@example.test`, "\"a\tb\"@example.test",
+		"\"a\x00\"@example.test", `"a"@`, `"a"@b> NOTIFY=NEVER`, `"a" <b@example.test>`, `"a"@b.c (x)`,
+	} {
+		if _, err := (Address{Email: address}).parse(); !errors.Is(err, ErrAddress) {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
+}
+
+// A non-ASCII local part needs SMTPUTF8, as Symfony requires: net/smtp alone
+// would send the raw bytes.
+func TestSMTP_NonASCIILocalPartNeedsSMTPUTF8(t *testing.T) {
+	m := testMessage(t)
+	m.To = Address{Email: "\u00fc@example.test"}
+	s := startSink(t, &sink{})
+	if err := NewSMTP(smtpOptions(s, "none")).Send(context.Background(), m); err == nil || !strings.Contains(err.Error(), "SMTPUTF8") {
+		t.Errorf("without the extension: %v", err)
+	}
+	s = startSink(t, &sink{utf8: true})
+	if err := NewSMTP(smtpOptions(s, "none")).Send(context.Background(), m); err != nil {
+		t.Fatalf("with the extension: %v", err)
+	}
+	if got := only(t, s); !got.utf8 || len(got.rcpt) != 1 || got.rcpt[0] != m.To.Email {
+		t.Errorf("SMTPUTF8 %v RCPT %q", got.utf8, got.rcpt)
 	}
 }
