@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -188,6 +189,17 @@ func commandLines(t *testing.T, containing string) []string {
 	return slices.DeleteFunc(all, func(line string) bool { return !strings.Contains(line, containing) })
 }
 
+// requested are the addresses a browser's network log names.
+func requested(netLog string) []string {
+	b, err := os.ReadFile(netLog)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	urls := regexp.MustCompile(`"url":"[^"]*`).FindAllString(string(b), -1)
+	slices.Sort(urls)
+	return slices.Compact(urls)
+}
+
 var (
 	red   = [3]uint32{0xffff, 0, 0}
 	green = [3]uint32{0, 0xffff, 0}
@@ -216,7 +228,10 @@ body{margin:0;background:#fff}
 func TestScreenshot_TakesTheWholePageWithoutItsOverlays(t *testing.T) {
 	w := newWeb(t)
 	w.page("public.example/", overlays)
+	netLog := filepath.Join(t.TempDir(), "net.json")
+	w.chrome.ExtraArgs = []string{"--log-net-log=" + netLog}
 	r := w.capture(t, clippings.Shot{URL: "http://public.example/"})
+	w.chrome.ExtraArgs = nil
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
@@ -229,7 +244,7 @@ func TestScreenshot_TakesTheWholePageWithoutItsOverlays(t *testing.T) {
 	// The browser asked for nothing of its own: a refusal that is not the
 	// page's would make a failure look like the page's doing.
 	if len(r.refusals) != 0 {
-		t.Errorf("refused %+v", r.refusals)
+		t.Errorf("refused %+v; the browser's requests: %q", r.refusals, requested(netLog))
 	}
 
 	// The check that the browser works takes the window as it is.
@@ -510,7 +525,9 @@ func TestScreenshot_WorksInADeepDataFolder(t *testing.T) {
 }
 
 // TestScreenshot_RenderersAreKilledFirstWhenMemoryRunsOut: Linux's OOM
-// killer takes the highest score, which must be a page's renderer, not klog.
+// killer takes the highest score. Chromium gives a page's renderer 300, above
+// a server's usual 0, whatever it inherits (CI's runner starts processes at
+// 500).
 func TestScreenshot_RenderersAreKilledFirstWhenMemoryRunsOut(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("oom_score_adj is Linux's")
@@ -524,7 +541,6 @@ func TestScreenshot_RenderersAreKilledFirstWhenMemoryRunsOut(t *testing.T) {
 		n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
 		return n
 	}
-	own := score("self")
 	var mu sync.Mutex
 	var renderers []int
 	dir := t.TempDir()
@@ -562,8 +578,8 @@ func TestScreenshot_RenderersAreKilledFirstWhenMemoryRunsOut(t *testing.T) {
 		t.Fatal("no renderer was found")
 	}
 	for _, s := range renderers {
-		if s <= own {
-			t.Errorf("a renderer's oom_score_adj is %d, this process's %d", s, own)
+		if s < 300 {
+			t.Errorf("a renderer's oom_score_adj is %d", s)
 		}
 	}
 }
