@@ -46,12 +46,15 @@ class ScreenshotProxy
         $this->process->start();
 
         $port = null;
-        try {
-            $this->process->waitUntil(function () use (&$port): bool {
-                $port = $this->lines()[0]['port'] ?? null;
+        $listening = function () use (&$port): bool {
+            $port = $this->lines()[0]['port'] ?? null;
 
-                return is_int($port);
-            });
+            return is_int($port);
+        };
+        try {
+            // On a busy machine start() can read the line itself, and
+            // waitUntil() sees only what is read after it is called.
+            $listening() || $this->process->waitUntil($listening);
         } catch (ProcessTimedOutException) {
             // Reported below, like an exit before listening.
         }

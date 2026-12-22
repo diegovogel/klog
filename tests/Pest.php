@@ -92,7 +92,10 @@ function serveTestScript(string $php): array
 
     $server = new Process([PHP_BINARY, '-S', '127.0.0.1:'.$port, $folder.'/router.php']);
     $server->start();
-    $server->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'started'));
+    // start() can read the line itself, and waitUntil() sees only what is read
+    // after it is called.
+    $started = fn (): bool => str_contains($server->getErrorOutput(), 'started');
+    $started() || $server->waitUntil($started);
 
     return [$server, $port, $folder];
 }
