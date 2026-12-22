@@ -54,7 +54,7 @@ type FeedPage struct {
 // (golden feed_order.json), NULL dates last.
 //
 // page is the current page, at least 1 (web resolves it as Laravel does).
-// An offset past int64 with memories present is store.ErrFeedPageOverflow
+// An offset past int64 with memories present is store.ErrPageOverflow
 // (D66, a 500). A memory on the page whose memory_date is NULL, or does not
 // parse, is an error too, as the card's toDateString() fails in PHP (D63).
 // now is the time a relative stored date is read against.

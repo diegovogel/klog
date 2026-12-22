@@ -176,16 +176,16 @@ func queryStrings(ctx context.Context, q Querier, query string, args ...any) ([]
 	}, args...)
 }
 
-// ErrFeedPageOverflow is a feed or search page whose offset,
+// ErrPageOverflow is a feed or search page whose offset,
 // (page-1)*perPage, does not fit in an int64 while there are memories to
 // page: PHP's forPage computes it as a float and offset()'s int cast fails,
 // a 500 (D66).
-var ErrFeedPageOverflow = errors.New("store: the page's offset overflows")
+var ErrPageOverflow = errors.New("store: the page's offset overflows")
 
 // pageOffset is the offset of page, both arguments at least 1.
 func pageOffset(perPage, page int) (int64, error) {
 	if int64(page-1) > math.MaxInt64/int64(perPage) {
-		return 0, fmt.Errorf("%w (page %d, %d per page)", ErrFeedPageOverflow, page, perPage)
+		return 0, fmt.Errorf("%w (page %d, %d per page)", ErrPageOverflow, page, perPage)
 	}
 	return int64(page-1) * int64(perPage), nil
 }
@@ -193,7 +193,7 @@ func pageOffset(perPage, page int) (int64, error) {
 // FeedPage is Memory::latest('memory_date')->paginate(perPage) on page:
 // the live memory count, then, only when it is above 0, the page's rows.
 // page is at least 1 and may be as large as math.MaxInt64; an offset that
-// overflows with memories present is ErrFeedPageOverflow, before the page
+// overflows with memories present is ErrPageOverflow, before the page
 // query runs (D66).
 func FeedPage(ctx context.Context, q Querier, perPage, page int) (rows []Memory, total int, err error) {
 	if perPage < 1 || page < 1 {

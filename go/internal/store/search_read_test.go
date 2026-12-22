@@ -43,16 +43,19 @@ func TestSearchPage_TieOrder(t *testing.T) {
 }
 
 // TestSearchPage_Plan: without text the page walks the date index, as the
-// feed does; with text FTS5 drives and each match is read by its id.
+// feed does; with text FTS5 drives and each match is read by its id. The
+// webclip filter reads web_clippings once, not once per match.
 func TestSearchPage_Plan(t *testing.T) {
 	a := testkit.New(t)
-	a.CreateMemory(t, testkit.Title("word"))
+	m := a.CreateMemory(t, testkit.Title("word"))
+	a.CreateClipping(t, m.ID, "https://example.com/word")
 	for _, c := range []struct {
 		f    store.SearchFilters
 		want []string
 	}{
 		{store.SearchFilters{}, []string{"USING INDEX memories_memory_date_index"}},
 		{store.SearchFilters{Match: "word*"}, []string{"VIRTUAL TABLE INDEX", "USING INTEGER PRIMARY KEY"}},
+		{store.SearchFilters{Match: "word*", Types: []string{"webclip"}}, []string{"VIRTUAL TABLE INDEX", "LIST SUBQUERY"}},
 	} {
 		var statements []string
 		ctx := store.ObserveStatements(context.Background(), func(q string) { statements = append(statements, q) })
@@ -102,8 +105,8 @@ func TestSearchPage_Overflow(t *testing.T) {
 	for _, f := range []store.SearchFilters{{}, {Match: "word*"}} {
 		statements = nil
 		_, _, err := store.SearchPage(ctx, a.Store.Read(), f, 10, math.MaxInt64)
-		if !errors.Is(err, store.ErrFeedPageOverflow) || len(statements) != 1 {
-			t.Errorf("%+v: %v after %d statements, want ErrFeedPageOverflow after the count", f, err, len(statements))
+		if !errors.Is(err, store.ErrPageOverflow) || len(statements) != 1 {
+			t.Errorf("%+v: %v after %d statements, want ErrPageOverflow after the count", f, err, len(statements))
 		}
 	}
 	if got, total := searchPage(t, a, store.SearchFilters{}, 2); total != 1 || len(got) != 0 {

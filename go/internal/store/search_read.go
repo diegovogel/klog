@@ -28,9 +28,12 @@ WHERE memories_fts MATCH ? AND memories.deleted_at IS NULL`
 
 	// One condition of the type filter each; the chosen ones are joined by OR
 	// (Memory::scopeFilterByTypes).
-	searchTypeText    = `(memories.content IS NOT NULL AND memories.content != '')`
-	searchTypeWebclip = `EXISTS (SELECT 1 FROM web_clippings WHERE web_clippings.memory_id = memories.id
-AND web_clippings.deleted_at IS NULL)`
+	searchTypeText = `(memories.content IS NOT NULL AND memories.content != '')`
+	// A list, not PHP's correlated EXISTS: web_clippings has no index on
+	// memory_id, so that one scans the table once for every memory it tests.
+	// Both match the same rows.
+	searchTypeWebclip = `memories.id IN (SELECT web_clippings.memory_id FROM web_clippings
+WHERE web_clippings.deleted_at IS NULL)`
 	searchTypePhoto = `EXISTS (SELECT 1 FROM media WHERE media.mediable_id = memories.id AND media.mediable_type = 'memory'
 AND media.type = 'image' AND media.deleted_at IS NULL)`
 	searchTypeVideo = `EXISTS (SELECT 1 FROM media WHERE media.mediable_id = memories.id AND media.mediable_type = 'memory'
@@ -133,7 +136,7 @@ func searchArgs(f SearchFilters) []any {
 
 // SearchPage is the count of the memories f matches, then, only when it is
 // above 0, the rows of the page, as paginate() runs them. page is at least 1;
-// an offset that overflows with matches present is ErrFeedPageOverflow (D66).
+// an offset that overflows with matches present is ErrPageOverflow (D66).
 func SearchPage(ctx context.Context, q Querier, f SearchFilters, perPage, page int) (rows []Memory, total int, err error) {
 	if perPage < 1 || page < 1 {
 		return nil, 0, fmt.Errorf("store: search page %d of %d per page", page, perPage)

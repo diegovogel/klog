@@ -1,7 +1,6 @@
 package web
 
 import (
-	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -96,16 +95,11 @@ func (s *Server) search(w http.ResponseWriter, rq *Request) error {
 		page.Authors = append(page.Authors, SearchAuthor{ID: u.ID, Name: u.Name, Selected: f.UserID != nil && *f.UserID == u.ID})
 	}
 	if len(fp.Cards) > 0 {
-		page.Cards = make([]CardView, 0, len(fp.Cards))
-		for _, c := range fp.Cards {
-			v, err := s.cardView(rq, c, page.CSRF)
-			if err != nil {
-				return err
-			}
-			page.Cards = append(page.Cards, v)
+		if page.Cards, err = s.cardViews(rq, fp.Cards, page.CSRF); err != nil {
+			return err
 		}
 		page.Pagination = paginationView(fp.Page, fp.PerPage, fp.Total, len(fp.Cards),
-			searchURL(rq.R.URL.EscapedPath(), query(rq.R)))
+			searchURL(urlPath(rq), query(rq.R)))
 	}
 	return s.render(w, rq, http.StatusOK, "search", page)
 }
@@ -146,19 +140,6 @@ type searchLookups struct {
 func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, memories.SearchFilters, error) {
 	var none memories.SearchFilters
 	var lookupErr error
-	exists := func(check func(any) (bool, error)) func(validate.Value) bool {
-		return func(v validate.Value) bool {
-			raw, ok := boundValue(v)
-			if !ok {
-				return false
-			}
-			found, err := check(raw)
-			if err != nil {
-				lookupErr = errors.Join(lookupErr, err)
-			}
-			return found
-		}
-	}
 	v := validate.New(in)
 	v.Clock(now)
 	v.Field("q", validate.Nullable, validate.String, validate.Max(200))
@@ -167,8 +148,8 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 	v.Field("from", validate.Nullable, validate.Date)
 	v.Field("to", validate.Nullable, validate.Date, validate.AfterOrEqual("from"))
 	v.Field("children", validate.Nullable, validate.Array)
-	v.Field("children.*", validate.Integer, validate.Exists(exists(l.child)))
-	v.Field("user_id", validate.Nullable, validate.Integer, validate.Exists(exists(l.user)))
+	v.Field("children.*", validate.Integer, validate.Exists(existsRule(&lookupErr, l.child)))
+	v.Field("user_id", validate.Nullable, validate.Integer, validate.Exists(existsRule(&lookupErr, l.user)))
 	errs := v.Errors()
 	if lookupErr != nil {
 		return "", none, lookupErr
@@ -190,17 +171,11 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 	if f.Children, err = listInts(in, "children"); err != nil {
 		return "", none, err
 	}
-	for _, d := range []struct {
-		key string
-		to  **time.Time
-	}{{"from", &f.From}, {"to", &f.To}} {
-		if v, ok := in.Get(d.key); ok && phpTruthy(v) {
-			t, ok := validate.CarbonDate(v)
-			if !ok {
-				return "", none, fmt.Errorf("web: search: validated %s is not a date", d.key)
-			}
-			*d.to = &t
-		}
+	if f.From, err = searchDate(in, "from"); err != nil {
+		return "", none, err
+	}
+	if f.To, err = searchDate(in, "to"); err != nil {
+		return "", none, err
 	}
 	if v, ok := in.Get("user_id"); ok && phpTruthy(v) {
 		id, err := validatedInt(in, "user_id")
@@ -211,4 +186,17 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 	}
 	q, _ := in.String("q")
 	return q, f, nil
+}
+
+// searchDate is a validated date filter, nil when the request has none.
+func searchDate(in validate.Input, key string) (*time.Time, error) {
+	v, ok := in.Get(key)
+	if !ok || !phpTruthy(v) {
+		return nil, nil
+	}
+	t, ok := validate.CarbonDate(v)
+	if !ok {
+		return nil, fmt.Errorf("web: search: validated %s is not a date", key)
+	}
+	return &t, nil
 }

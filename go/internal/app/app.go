@@ -336,11 +336,18 @@ func (a *App) Close(ctx context.Context) error {
 	return a.close(ctx, true, true)
 }
 
-// CloseRunning closes without the checkpoint, for a shutdown that left
-// requests running (architecture 8.3 step 5): the -wal file stays and
-// SQLite recovers it at the next open. The work folder stays too, since a
-// running request may still spool into it; its lock is released, so the
-// next start's sweep removes it.
+// CloseRunning closes without the checkpoint. A shutdown that left requests
+// running uses it (architecture 8.3 step 5): the -wal file stays and SQLite
+// recovers it at the next open. The work folder stays too, since a running
+// request may still spool into it; its lock is released, so the next start's
+// sweep removes it.
+//
+// A CLI command that runs beside a server uses it too. There a reader
+// holding the WAL makes the TRUNCATE checkpoint wait out the busy timeout,
+// holding up writes meanwhile, and fail a command whose work is already
+// committed. Such a command has no work folder, and SQLite still checkpoints
+// when the last connection closes, so on a stopped data folder it leaves one
+// file.
 func (a *App) CloseRunning() error {
 	return a.close(context.Background(), false, false)
 }

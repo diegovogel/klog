@@ -171,17 +171,16 @@ func (v *Validator) timestamp(val Value) (int64, bool) {
 	if val.Kind != KindString && !isNumeric(val) {
 		return 0, false
 	}
-	if val.Kind == KindNumber {
-		return numberTimestamp(val)
+	if val.Kind != KindNumber {
+		if t, ok := relativeDate(phpString(val), v.clock()); ok {
+			return t.Unix(), true
+		}
 	}
-	s := phpString(val)
-	if t, ok := relativeDate(s, v.clock()); ok {
-		return t.Unix(), true
+	t, ok := CarbonDate(val)
+	if !ok {
+		return 0, false
 	}
-	if d, ok := parseDate(s); ok {
-		return d.at.Unix(), true
-	}
-	return 0, false
+	return t.Unix(), true
 }
 
 // numberTimestamp is the second a JSON number names; no date can be read

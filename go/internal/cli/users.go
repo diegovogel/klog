@@ -19,9 +19,8 @@ import (
 
 // runUser is `klog user create`, `klog user reset-password` and `klog user
 // change-role EMAIL ROLE` (architecture 12), in place of CreateUserCommand,
-// ResetPasswordCommand and ChangeUserRoleCommand. They open the database
-// without the data folder's lock and without migrating, as artisan does, so
-// they run beside a live server.
+// ResetPasswordCommand and ChangeUserRoleCommand. They run beside a live
+// server (withApp).
 func runUser(ctx context.Context, env *environment, args []string) error {
 	if len(args) == 0 {
 		return errUsage
@@ -35,19 +34,9 @@ func runUser(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := env.config()
-	if err != nil {
-		return err
-	}
-	a, err := app.New(ctx, cfg, app.Options{LogOut: env.io.Err})
-	if err != nil {
-		return err
-	}
-	err = userCommand(ctx, a, env.io, args[0], operands)
-	if closeErr := a.Close(context.Background()); err == nil {
-		err = closeErr
-	}
-	return err
+	return env.withApp(ctx, func(a *app.App) error {
+		return userCommand(ctx, a, env.io, args[0], operands)
+	})
 }
 
 // userCommand runs one user subcommand against an open app. Its messages

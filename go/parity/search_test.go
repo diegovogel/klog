@@ -45,11 +45,7 @@ func formMemory(t *testing.T, app *harness.Instance, c *harness.Client, title, d
 		form[k] = v
 	}
 	wantRedirect(t, c.SubmitMultipart("/memories/create", "/memories", form, nil), "/")
-	id, err := strconv.ParseInt(app.SQL("SELECT max(id) FROM memories"), 10, 64)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
+	return sqlID(t, app, "SELECT max(id) FROM memories")
 }
 
 func sqlID(t *testing.T, app *harness.Instance, query string) int64 {

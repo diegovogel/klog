@@ -38,13 +38,8 @@ func (s *Server) feed(w http.ResponseWriter, rq *Request) error {
 		page.Empty = true
 		return s.render(w, rq, http.StatusOK, "memory-feed", page)
 	}
-	page.Cards = make([]CardView, 0, len(fp.Cards))
-	for _, c := range fp.Cards {
-		v, err := s.cardView(rq, c, page.CSRF)
-		if err != nil {
-			return err
-		}
-		page.Cards = append(page.Cards, v)
+	if page.Cards, err = s.cardViews(rq, fp.Cards, page.CSRF); err != nil {
+		return err
 	}
 	page.Pagination = paginationView(fp.Page, fp.PerPage, fp.Total, len(fp.Cards), feedURL)
 	return s.render(w, rq, http.StatusOK, "memory-feed", page)

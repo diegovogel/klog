@@ -31,7 +31,7 @@ func MatchQuery(query string) string {
 	}, query)
 	// PHP splits without /u, at ASCII white space only: a no-break space or
 	// an ideographic space stays inside its token.
-	tokens := strings.FieldsFunc(clean, func(r rune) bool { return r == ' ' || '\t' <= r && r <= '\r' })
+	tokens := strings.FieldsFunc(clean, func(r rune) bool { return r < utf8.RuneSelf && sanitize.IsSpace(byte(r)) })
 	for i, t := range tokens {
 		tokens[i] = sanitize.MBStrToLower(t) + "*"
 	}

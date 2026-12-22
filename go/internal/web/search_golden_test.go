@@ -23,20 +23,16 @@ type searchPageCase struct {
 }
 
 // normalizeSearch makes Blade's and Go's search sections comparable: the
-// cards are cut out, white space around tags is dropped and other runs
-// become one space, PHP's absolute URLs become paths and entities the
-// characters they stand for.
+// cards are cut out, PHP's absolute URLs become paths, white space is read
+// as normalizeHTML reads it (and dropped before ">"), and entities become
+// the characters they stand for.
 func normalizeSearch(s string) string {
 	if from := strings.Index(s, `<div class="search__results">`); from >= 0 {
 		to := strings.Index(s, `<div class="search__pagination">`)
 		s = s[:from] + `<div class="search__results"></div>` + s[to:]
 	}
 	s = strings.ReplaceAll(s, "http://localhost/search", "/search")
-	s = strings.Join(strings.Fields(s), " ")
-	for _, r := range [][2]string{{" >", ">"}, {"> ", ">"}, {" <", "<"}} {
-		s = strings.ReplaceAll(s, r[0], r[1])
-	}
-	return html.UnescapeString(s)
+	return html.UnescapeString(strings.ReplaceAll(normalizeHTML(s), " >", ">"))
 }
 
 // searchSection is the page's <section class="search">.

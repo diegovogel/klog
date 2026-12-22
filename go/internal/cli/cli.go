@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/config"
 )
 
@@ -81,6 +82,25 @@ func (e *environment) config() (*config.Config, error) {
 		return nil, fmt.Errorf("configuration:\n  %s", strings.ReplaceAll(err.Error(), "\n", "\n  "))
 	}
 	return cfg, nil
+}
+
+// withApp runs fn on an app opened as artisan opens it: without the data
+// folder's lock and without migrating, so a command runs beside a live
+// server. It closes without the checkpoint (app.CloseRunning).
+func (e *environment) withApp(ctx context.Context, fn func(a *app.App) error) error {
+	cfg, err := e.config()
+	if err != nil {
+		return err
+	}
+	a, err := app.New(ctx, cfg, app.Options{LogOut: e.io.Err})
+	if err != nil {
+		return err
+	}
+	err = fn(a)
+	if closeErr := a.CloseRunning(); err == nil {
+		err = closeErr
+	}
+	return err
 }
 
 // Main runs one command and returns its exit code.
