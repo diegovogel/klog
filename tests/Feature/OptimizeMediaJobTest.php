@@ -74,7 +74,8 @@ describe('OptimizeMedia job', function () {
         Exceptions::assertReportedCount(1);
         Exceptions::assertReported(
             fn (MediaConversionException $e) => $e->getMessage() === 'A photo or video could not be converted; the server log says which file and why.'
-                && $e->getPrevious()->getMessage() === "no decode delegate for {$media->path}",
+                && $e->getPrevious()->getMessage() === "no decode delegate for {$media->path}"
+                && $e->context() === ['media_id' => $media->id, 'path' => $media->path],
         );
         // The log says which file and why, below the level that is mailed.
         expect($logged)->toBe([

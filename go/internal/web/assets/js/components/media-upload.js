@@ -111,7 +111,11 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
 
     // Uploads that finished before a failed save come back as they were. The
     // server has the files, so nothing is sent, and focus stays where it is.
+    // Back can rebuild the page from the browser's copy, which still lists an
+    // upload removed since: the history entry remembers those (see removeFile).
     upload.querySelectorAll('[data-media-upload-old]').forEach(old => {
+        if (window.history.state?.removedUploads?.includes(old.value)) return
+
         const entry = {
             file: { name: old.dataset.name, type: old.dataset.type, size: Number(old.dataset.size) },
             status: 'uploaded',
@@ -230,6 +234,11 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
         // Clean up server-side if upload was started
         if (entry.uploadId && cancelUrlTemplate) {
             cancelUpload(cancelUrlTemplate.replace('__ID__', entry.uploadId))
+
+            if (entry.restored) {
+                const removed = window.history.state?.removedUploads ?? []
+                window.history.replaceState({ ...window.history.state, removedUploads: [...removed, entry.uploadId] }, '')
+            }
         }
 
         // Revoke blob URLs for videos (images revoke on load, videos keep theirs)

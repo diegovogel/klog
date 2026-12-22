@@ -106,7 +106,8 @@ globalThis.document = {
     querySelector: () => null,
     createElement: tag => new Element(tag),
 }
-globalThis.window = { addEventListener () {}, location: { href: 'https://klog.test/memories/create' } }
+const history = { state: null, replaceState (state) { this.state = state } }
+globalThis.window = { addEventListener () {}, history, location: { href: 'https://klog.test/memories/create' } }
 globalThis.fetch = async (url, init) => {
     requests.push(`${init.method} ${url}`)
     return { ok: true, status: 200, text: async () => '{}' }
@@ -144,4 +145,15 @@ test('removing a restored upload cancels it and leaves it out of the save', () =
     assert.equal(count.textContent, 2)
     assert.deepEqual(requests, ['DELETE /uploads/id-photo'])
     assert.deepEqual(submitted(), ['id-memo', 'id-clip'])
+})
+
+test('a copy of the page that Back rebuilds leaves out the removed upload', async () => {
+    preview.children = []
+    old('id-memo', 'memo.m4a', 'audio/mp4', '700')
+    old('id-photo', '"beach" <1>.jpg', 'image/jpeg', '5000')
+    restored.splice(0, restored.length, ...upload.children)
+
+    await import('../../resources/js/components/media-upload.js?back')
+
+    assert.deepEqual(names(), ['memo.m4a'])
 })

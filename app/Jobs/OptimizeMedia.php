@@ -50,7 +50,7 @@ class OptimizeMedia implements ShouldQueue
                 'mime_type' => $media->mime_type,
             ]);
 
-            throw new MediaConversionException($e);
+            throw new MediaConversionException($e, $media->id, $media->path);
         }
     }
 

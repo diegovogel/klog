@@ -56,7 +56,7 @@
       "tests/Feature/MemoryStoreTransactionTest.php": "7378f77c1ebb8857b3ff90d7b75e4cdf96f68bb9fdf2b0e2091433ce08513874",
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
       "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
-      "tests/Feature/OptimizeMediaJobTest.php": "e498760447288417f102b50c4782f841a9769434f71d18e677d13d76b47ed8b4",
+      "tests/Feature/OptimizeMediaJobTest.php": "b98db9235155eb81d025dfe225ddb0318629225635bb0410f1cdaf70f091d2f6",
       "tests/Feature/PublicHttpClientTest.php": "3ad92ca24d87b4af4869a80a5cd1c7f354028ce47d80e1e648ec2895ad026cb8",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
       "tests/Feature/RedirectBackTest.php": "5a05875f55626f9d66e6aa76c4a212b49867845c2a20e69b933b9e4bc209e03f",
