@@ -283,8 +283,10 @@ func usableHeader(h http.Header) bool {
 	return true
 }
 
-// lookup resolves a hop's host within the hop's timeout. A lookup that takes
-// longer is one that failed.
+// lookup resolves a hop's host. As in PHP, whose lookup ends before curl's
+// clock starts, its time does not count against the request's; it has the same
+// limit of its own, where PHP has only the system resolver's. A lookup that
+// takes longer is one that failed.
 func (c *Client) lookup(ctx context.Context, host string, timeout time.Duration) ([]netip.Addr, error) {
 	lookupCtx := ctx
 	if timeout > 0 {

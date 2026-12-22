@@ -1969,7 +1969,8 @@ without blending as ImageMagick does.
   itself (`DisableCompression`), zlib called gzip included. A compressed stream cut short inside a whole body is
   kept as far as it goes, as libcurl 8.14 and 8.22 do and 8.24 does not (production has 8.5). Every body, redirect
   bodies included, is capped at 5 MiB of decoded bytes (D4), a longer body being a distinct error. Timeouts are
-  per hop, and bound the decoding too.
+  per hop, and bound the decoding too. A hop's DNS lookup comes before that clock starts, as in PHP, with the same
+  limit of its own.
 - `Client.Resolve`, `Client.CheckURL` and `Client.DialAddrs` are exported for the capture proxy and the screenshot
   URL check (9.7).
 - URL probe (`GET /url-check`): port of `UrlCheckController.php`. The response is exactly `{"ok": bool, "status":

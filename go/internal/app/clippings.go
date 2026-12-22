@@ -70,8 +70,12 @@ func (a *App) StartScreenshots(ctx context.Context) error {
 		return err
 	}
 	return a.Store.Write(ctx, func(tx *store.Tx) error {
-		// One already queued stays the only one.
 		if ok, err := f.Reserve(tx.Context(), tx); err != nil || !ok {
+			return err
+		}
+		// One already queued, or left running for Serve's recovery, stays the
+		// only one, also when its status is old enough to count as stuck.
+		if open, err := store.JobOpen(tx.Context(), tx, checkJobKind); err != nil || open {
 			return err
 		}
 		// Two attempts, so a server killed during the check runs it again.

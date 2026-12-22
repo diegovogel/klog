@@ -120,6 +120,47 @@ func TestServe_FirstStartChecksChromium(t *testing.T) {
 	}
 }
 
+// A restart long after the check was queued, or after a server died during
+// it, finds its status stuck or forgotten but its job still there.
+func TestServe_ARestartKeepsTheOneCheck(t *testing.T) {
+	for _, c := range []struct {
+		running bool
+		later   time.Duration
+		state   string
+	}{
+		{false, 20 * time.Minute, "stuck"},
+		{true, 20 * time.Minute, "stuck"},
+		{false, 2 * time.Hour, "idle"},
+		{true, 2 * time.Hour, "idle"},
+	} {
+		t.Run(fmt.Sprintf("running %v, %s", c.running, c.state), func(t *testing.T) {
+			a := started(t, true, testkit.WithBrowser(testkit.NewBrowser()))
+			if c.running {
+				write(t, a, func(ctx context.Context, tx *store.Tx) error {
+					if _, _, err := store.ClaimJob(ctx, tx, a.Clock().Now()); err != nil {
+						return err
+					}
+					return a.Screenshots().Mark(ctx, tx, clippings.StateRunning, "")
+				})
+			}
+			a.Clock().Advance(c.later)
+			if state, _ := status(t, a); state != c.state {
+				t.Fatalf("status %q before the restart", state)
+			}
+			start(t, a)
+			if state, _ := status(t, a); state != "queued" {
+				t.Errorf("status %q", state)
+			}
+			if _, _, err := jobs.Recover(context.Background(), a.Store, a.Clock().Now(), a.JobHandlers); err != nil {
+				t.Fatal(err)
+			}
+			if n := a.DrainJobs(t); n != 1 {
+				t.Errorf("%d checks ran", n)
+			}
+		})
+	}
+}
+
 // A server with no browser learns it without an error, and so without mail.
 func TestServe_ACheckWithoutABrowserIsNoError(t *testing.T) {
 	a := started(t, true)
