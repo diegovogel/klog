@@ -64,8 +64,14 @@
     @if(in_array($status['state'] ?? null, \App\Services\ScreenshotFeatureService::STATES_IN_PROGRESS, true))
         <div class="alert alert--info" data-screenshot-status>
             <p><strong>Working…</strong> {{ $status['message'] ?? '' }}</p>
-            <p>This page will refresh automatically when the operation completes.</p>
+            @if(session('recovery_codes'))
+                <p>Save your recovery codes, then reload this page to see the result.</p>
+            @else
+                <p>This page will refresh automatically when the operation completes.</p>
+            @endif
         </div>
+        {{-- A reload would drop the recovery codes, which show only once. --}}
+        @unless(session('recovery_codes'))
         <script>
             (function () {
                 let intervalId = null;
@@ -82,5 +88,6 @@
                 intervalId = setInterval(poll, 2000);
             })();
         </script>
+        @endunless
     @endif
 </section>

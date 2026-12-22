@@ -6,6 +6,9 @@
         data-url-check-url="{{.Upload.URLCheckURL}}"
         class="web-clippings"
     >
+        {{- range .OldClippings}}
+                <data value="{{.}}" data-web-clippings-old hidden></data>
+        {{- end}}
         <div data-web-clippings-list class="web-clippings__list"></div>
 
         <button type="button" data-web-clippings-add class="web-clippings__add">

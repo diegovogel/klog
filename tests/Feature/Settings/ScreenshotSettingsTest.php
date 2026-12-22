@@ -146,3 +146,17 @@ describe('install/uninstall dispatch', function () {
 
 // Detailed install/rollback coverage lives in InstallRollbackTest.php, which
 // exercises every combination of prior per-package presence.
+
+describe('status poll', function () {
+    it('does not reload the page while recovery codes are shown', function () {
+        app(ScreenshotFeatureService::class)->markStatus('running', 'Installing', 'install');
+
+        $this->get(route('settings'))->assertSee('window.location.reload', false);
+
+        $this->withSession(['recovery_codes' => ['AAAAA-BBBBB']])
+            ->get(route('settings'))
+            ->assertSee('AAAAA-BBBBB')
+            ->assertSee('reload this page to see the result')
+            ->assertDontSee('window.location.reload', false);
+    });
+});

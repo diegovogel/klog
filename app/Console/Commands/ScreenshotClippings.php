@@ -7,6 +7,7 @@ use App\Services\MediaStorageService;
 use App\Services\NonPublicUrlException;
 use App\Services\ScreenshotService;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -69,6 +70,9 @@ class ScreenshotClippings extends Command
                 // Together, so a failure leaves the clipping the one it had.
                 DB::transaction(function () use ($mediaStorageService, $clipping, $tempPath, $old): void {
                     $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
+                    // Asked after the insert, which holds the write lock: a delete
+                    // for good has committed, or waits and then finds the new row.
+                    WebClipping::withTrashed()->findOrFail($clipping->id);
                     $old?->delete();
                 });
                 @unlink($tempPath);
@@ -79,6 +83,10 @@ class ScreenshotClippings extends Command
 
                 $captured++;
                 $this->line("  Captured: {$clipping->url}");
+            } catch (ModelNotFoundException) {
+                @unlink($tempPath);
+                $failed++;
+                $this->warn("  Skipped, deleted during the capture: {$clipping->url}");
             } catch (NonPublicUrlException) {
                 $failed++;
                 $this->warn("  Skipped, not a public address: {$clipping->url}");

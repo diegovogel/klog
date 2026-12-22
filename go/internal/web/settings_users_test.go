@@ -239,6 +239,70 @@ func TestInviteHandlesMailFailure_RedirectsWithAnErrorWhenTheInviteServiceThrows
 	}
 }
 
+// trigger adds a rival row inside the invite's own Write, after its rules
+// ran, as a second request would have between the two.
+func trigger(t *testing.T, a *testkit.App, sql string) {
+	t.Helper()
+	err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), sql)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUserManagement_Invite_AnswersASecondIdenticalInviteWithTheAddressMessageNotAMailFailure(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := adminClient(t, a)
+	trigger(t, a, `CREATE TRIGGER rival BEFORE INSERT ON users BEGIN
+		INSERT INTO users (name, email, password) VALUES ('First', NEW.email, 'x'); END`)
+
+	cl.Post(invitePath, newInvite("Twice", "twice@example.com", store.RoleMember), "Referer", "http://localhost/settings").
+		RedirectsTo(settingsPage)
+	if got := pageError(cl, "invite", "email"); got != "The email has already been taken." {
+		t.Errorf("email error %q", got)
+	}
+	if got := pageError(cl, "default", "invite"); got != "" {
+		t.Errorf("invite error %q", got)
+	}
+	if len(a.Mail().Sent()) != 0 {
+		t.Error("a mail was sent")
+	}
+	if strings.Contains(a.Logs(), "Sending an invitation failed") {
+		t.Errorf("a failure was logged:\n%s", a.Logs())
+	}
+	cl.Get(settingsPage).Status(200).Contains(`value="twice@example.com"`)
+}
+
+func TestUserManagement_Invite_StillReportsAnotherUniqueViolationAsAFailedInvite(t *testing.T) {
+	a := testkit.New(t)
+	admin, cl := adminClient(t, a)
+	trigger(t, a, fmt.Sprintf(`CREATE TRIGGER rival BEFORE INSERT ON user_invites BEGIN
+		INSERT INTO user_invites (user_id, token, expires_at) VALUES (%d, NEW.token, '2100-01-01 00:00:00'); END`, admin.ID))
+
+	cl.Post(invitePath, newInvite("Newbie", "newbie@example.com", store.RoleMember))
+	if got := pageError(cl, "default", "invite"); got != inviteFixed {
+		t.Errorf("invite error %q", got)
+	}
+	if !strings.Contains(a.Logs(), "user_invites.token") {
+		t.Error("the failure is not logged")
+	}
+	if _, ok := userByEmail(t, a, "newbie@example.com"); ok {
+		t.Error("the invited user stayed behind")
+	}
+}
+
+func TestUserManagement_UsersTable_NamesEachRoleSelectAfterItsUser(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := adminClient(t, a, testkit.Name("Ada Admin"))
+	a.CreateUser(t, "mo@example.test", store.RoleMember, testkit.Name("Mo Member"))
+
+	cl.Get(settingsPage).Status(200).
+		Contains(`aria-label="Role for Mo Member"`).
+		Contains(`aria-label="Role for Ada Admin"`)
+}
+
 func TestInviteResendBlocking_BlocksResendingAnInviteWhenTheUserHasBeenDeactivated(t *testing.T) {
 	a := testkit.New(t)
 	_, cl := adminClient(t, a)

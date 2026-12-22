@@ -601,8 +601,12 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 		if _, err := chunk(t, a, s, 0, []byte("ab")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := chunk(t, a, s, 1, []byte("cd")); err == nil || !strings.Contains(err.Error(), "part 0") {
+		_, err := chunk(t, a, s, 1, []byte("cd"))
+		if err == nil || !strings.Contains(err.Error(), s.ID) || !strings.Contains(err.Error(), "part 0: ") {
 			t.Fatalf("assembly: %v", err)
+		}
+		if m := errorMail(t, a, err); strings.Contains(m, s.ID) || !strings.Contains(m, "media: assembling an upload: openat: no such file") {
+			t.Errorf("mail: %s", m)
 		}
 		if f := files(t, a); !slices.Equal(f, []string{"chunks/" + s.ID + "/1.part"}) {
 			t.Errorf("files %q", f)
@@ -619,4 +623,15 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 			t.Errorf("files %q", f)
 		}
 	})
+}
+
+// errorMail is the mail that logging err makes.
+func errorMail(t testing.TB, a *testkit.App, err error) string {
+	t.Helper()
+	a.App.Logger.Error(err.Error(), "err", err)
+	mails := a.ErrorMails(t)
+	if len(mails) != 1 {
+		t.Fatalf("%d error mails", len(mails))
+	}
+	return mails[0].HTML
 }

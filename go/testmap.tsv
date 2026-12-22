@@ -92,6 +92,8 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it reads chunk indi
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 409 when another request completes the set while the chunk waits for its lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AnswersA409WhenAnotherRequestCompletesTheSetWhileTheChunkWaitsForItsLock	
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it stores and records nothing when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_StoresAndRecordsNothingWhenAnotherRequestHoldsTheSessionLock	
 tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it answers a 404 naming no id when the session is deleted while the chunk waits for its lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_AnswersA404NamingNoIdWhenTheSessionIsDeletedWhileTheChunkWaitsForItsLock	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it records no chunk whose write fails and keeps the earlier copy	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_RecordsNoChunkWhoseWriteFailsAndKeepsTheEarlierCopy	
+tests/Feature/ChunkedUploadTest.php	chunked upload → chunk	it keeps the session and chunk out of a storage error message	go	internal/web.TestChunkedUpload_ChunkedUpload_Chunk_KeepsTheSessionAndChunkOutOfAStorageErrorMessage	
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it deletes chunks and session on cancel	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_DeletesChunksAndSessionOnCancel	
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it rejects cancellation of another user session	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_RejectsCancellationOfAnotherUserSession	
 tests/Feature/ChunkedUploadTest.php	chunked upload → cancel	it leaves the session and its chunks when another request holds the session lock	go	internal/web.TestChunkedUpload_ChunkedUpload_Cancel_LeavesTheSessionAndItsChunksWhenAnotherRequestHoldsTheSessionLock	
@@ -106,6 +108,8 @@ tests/Feature/ChunkedUploadTest.php	chunked upload → memory store integration	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all memories and their relations	go	internal/cli.TestDeleteMemories_MemoryDelete_SoftDeletesAllMemoriesAndTheirRelations	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it removes a screenshot stored just before its clipping is deleted	go	internal/cli.TestDeleteMemories_MemoryDelete_RemovesAScreenshotStoredJustBeforeItsClippingIsDeleted	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it keeps a clipping with its screenshot when deleting the screenshot fails	go	internal/cli.TestDeleteMemories_MemoryDelete_KeepsAClippingWithItsScreenshotWhenDeletingTheScreenshotFails	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	go	internal/cli.TestDeleteMemories_MemoryDelete_ShowsMessageWhenNoMemoriesMatch	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	go	internal/cli.TestDeleteMemories_MemoryDelete_AsksForConfirmationInInteractiveMode	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	go	internal/cli.TestDeleteMemories_MemoryDelete_ProceedsWhenConfirmationIsAccepted	
@@ -147,6 +151,7 @@ tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps the old screenshot when storing a forced capture fails	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsTheOldScreenshotWhenStoringAForcedCaptureFails	
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps only the old screenshot when its row cannot be deleted	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsOnlyTheOldScreenshotWhenItsRowCannotBeDeleted	
 tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it includes clippings at max attempts when_ force is used	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_IncludesClippingsAtMaxAttemptsWhenForceIsUsed	
+tests/Feature/Commands/ScreenshotClippingsTest.php	clippings screenshot	it keeps no screenshot of a clipping deleted for good during the capture	go	internal/cli.TestScreenshotClippings_ClippingsScreenshot_KeepsNoScreenshotOfAClippingDeletedForGoodDuringTheCapture	
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it migrates confirmed authenticator users to email method	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it clears unconfirmed authenticator setups	dropped		planned difference 1
 tests/Feature/Commands/UninstallAuthenticatorTest.php	2fa uninstall authenticator	it reports failure when package removal fails	dropped		planned difference 1
@@ -216,6 +221,9 @@ tests/Feature/CreateMemoryTest.php	create memory	it does not show the error bann
 tests/Feature/CreateMemoryTest.php	create memory	it stores a memory with clippings and media together	go	internal/web.TestCreateMemory_CreateMemory_StoresAMemoryWithClippingsAndMediaTogether	
 tests/Feature/CreateMemoryTest.php	create memory	it renders the create form when old input has the wrong shape	go	internal/web.TestCreateMemory_CreateMemory_RendersTheCreateFormWhenOldInputHasTheWrongShape	
 tests/Feature/CreateMemoryTest.php	create memory	it numbers media from zero whatever the field keys	go	internal/web.TestCreateMemory_CreateMemory_NumbersMediaFromZeroWhateverTheFieldKeys	
+tests/Feature/CreateMemoryTest.php	create memory	it brings back the typed clipping addresses after a validation error	go	internal/web.TestCreateMemory_CreateMemory_BringsBackTheTypedClippingAddressesAfterAValidationError	
+tests/Feature/CreateMemoryTest.php	create memory	it brings back only text from hostile clipping input	go	internal/web.TestCreateMemory_CreateMemory_BringsBackOnlyTextFromHostileClippingInput	
+tests/Feature/CreateMemoryTest.php	create memory	it saves nothing when a file sent with the form cannot be written	go	internal/web.TestCreateMemory_CreateMemory_SavesNothingWhenAFileSentWithTheFormCannotBeWritten	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes same origin and none	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesSameOriginAndNone	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it refuses any other value even with a valid token	go	internal/web.TestCsrf_CSRF_SecFetchSite_RefusesAnyOtherValueEvenWithAValidToken	
 tests/Feature/CsrfTest.php	CSRF → Sec Fetch Site	it passes a cross site request whose Origin is exactly APP_URL	go	internal/web.TestCsrf_CSRF_SecFetchSite_PassesACrossSiteRequestWhoseOriginIsExactlyAPPURL	
@@ -677,6 +685,7 @@ tests/Feature/Settings/ScreenshotSettingsTest.php	flag toggle	it skips auto inst
 tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an install job and marks status	go	internal/web.TestScreenshotSettings_InstallUninstallDispatch_QueuesAnInstallJobAndMarksStatus	
 tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it queues an uninstall job	dropped		planned difference 2
 tests/Feature/Settings/ScreenshotSettingsTest.php	install uninstall dispatch	it exposes status as JSON	go	internal/web.TestScreenshotSettings_InstallUninstallDispatch_ExposesStatusAsJSON	
+tests/Feature/Settings/ScreenshotSettingsTest.php	status poll	it does not reload the page while recovery codes are shown	go	internal/web.TestScreenshotSettings_StatusPoll_DoesNotReloadThePageWhileRecoveryCodesAreShown	
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when the prior reservation is stuck in queued state	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenThePriorReservationIsStuckInQueuedState	
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it does NOT allow re reservation while a worker is actively running within the threshold	go	internal/clippings.TestScreenshotStuckQueued_DoesNOTAllowReReservationWhileAWorkerIsActivelyRunningWithinTheThreshold	
 tests/Feature/Settings/ScreenshotStuckQueuedTest.php		it allows re reservation when running has been stuck longer than the worker timeout	go	internal/clippings.TestScreenshotStuckQueued_AllowsReReservationWhenRunningHasBeenStuckLongerThanTheWorkerTimeout	
@@ -716,6 +725,9 @@ tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it does not disabl
 tests/Feature/Settings/UserManagementTest.php	invite	it creates a user_an invite_and sends the mail	go	internal/web.TestUserManagement_Invite_CreatesAUserAnInviteAndSendsTheMail	
 tests/Feature/Settings/UserManagementTest.php	invite	it rejects duplicate email	go	internal/web.TestUserManagement_Invite_RejectsDuplicateEmail	
 tests/Feature/Settings/UserManagementTest.php	invite	it forbids non admins	go	internal/web.TestUserManagement_Invite_ForbidsNonAdmins	
+tests/Feature/Settings/UserManagementTest.php	invite	it answers a second identical invite with the address message_not a mail failure	go	internal/web.TestUserManagement_Invite_AnswersASecondIdenticalInviteWithTheAddressMessageNotAMailFailure	
+tests/Feature/Settings/UserManagementTest.php	invite	it still reports another unique violation as a failed invite	go	internal/web.TestUserManagement_Invite_StillReportsAnotherUniqueViolationAsAFailedInvite	
+tests/Feature/Settings/UserManagementTest.php	users table	it names each role select after its user	go	internal/web.TestUserManagement_UsersTable_NamesEachRoleSelectAfterItsUser	
 tests/Feature/Settings/UserManagementTest.php	resend invite	it replaces the existing token and re sends	go	internal/web.TestUserManagement_ResendInvite_ReplacesTheExistingTokenAndReSends	
 tests/Feature/Settings/UserManagementTest.php	resend invite	it blocks resending after acceptance	go	internal/web.TestUserManagement_ResendInvite_BlocksResendingAfterAcceptance	
 tests/Feature/Settings/UserManagementTest.php	role updates	it blocks self demotion	go	internal/web.TestUserManagement_RoleUpdates_BlocksSelfDemotion	
@@ -821,6 +833,9 @@ tests/Feature/TwoFactorSettingsTest.php	authenticator setup	it returns 404 when 
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation without a session secret	go	internal/web.TestTwoFactorSettings_AuthenticatorConfirmation_RejectsConfirmationWithoutASessionSecret	
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it rejects confirmation with wrong code	go	internal/web.TestTwoFactorSettings_AuthenticatorConfirmation_RejectsConfirmationWithWrongCode	
 tests/Feature/TwoFactorSettingsTest.php	authenticator confirmation	it confirms authenticator with valid code	go	internal/web.TestTwoFactorSettings_AuthenticatorConfirmation_ConfirmsAuthenticatorWithValidCode	
+tests/Feature/TwoFactorSettingsTest.php	password managers and history	it offers the current password to every two factor password field	go	internal/web.TestTwoFactorSettings_PasswordManagersAndHistory_OffersTheCurrentPasswordToEveryTwoFactorPasswordField	
+tests/Feature/TwoFactorSettingsTest.php	password managers and history	it keeps a page that shows recovery codes out of the browser cache	go	internal/web.TestTwoFactorSettings_PasswordManagersAndHistory_KeepsAPageThatShowsRecoveryCodesOutOfTheBrowserCache	
+tests/Feature/TwoFactorSettingsTest.php	password managers and history	it keeps the authenticator setup page out of the browser cache	go	internal/web.TestTwoFactorSettings_PasswordManagersAndHistory_KeepsTheAuthenticatorSetupPageOutOfTheBrowserCache	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes incomplete sessions older than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesIncompleteSessionsOlderThanTheConfiguredTTL	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it preserves incomplete sessions newer than the configured TTL	go	internal/media.TestUploadCleanup_UploadCleanup_PreservesIncompleteSessionsNewerThanTheConfiguredTTL	
 tests/Feature/UploadCleanupTest.php	upload cleanup	it deletes completed sessions older than 7 days	go	internal/media.TestUploadCleanup_UploadCleanup_DeletesCompletedSessionsOlderThan7Days	

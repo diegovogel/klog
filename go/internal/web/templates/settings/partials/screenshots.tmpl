@@ -54,8 +54,13 @@
     {{if .Admin.Screenshots.InProgress}}
         <div class="alert alert--info" data-screenshot-status>
             <p><strong>Working…</strong> {{.Admin.Screenshots.Message}}</p>
-            <p>This page will refresh automatically when the operation completes.</p>
+            {{if .RecoveryCodes}}
+                <p>Save your recovery codes, then reload this page to see the result.</p>
+            {{else}}
+                <p>This page will refresh automatically when the operation completes.</p>
+            {{end}}
         </div>
+        {{if not .RecoveryCodes}}
         <script>
             (function () {
                 let intervalId = null;
@@ -72,5 +77,6 @@
                 intervalId = setInterval(poll, 2000);
             })();
         </script>
+        {{end}}
     {{end}}
 </section>

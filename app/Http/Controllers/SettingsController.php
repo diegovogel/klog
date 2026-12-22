@@ -8,6 +8,7 @@ use App\Services\MaintainerResolverService;
 use App\Services\ScreenshotFeatureService;
 use App\Services\TwoFactorConfigService;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class SettingsController extends Controller
@@ -19,7 +20,7 @@ class SettingsController extends Controller
         private ScreenshotFeatureService $screenshots,
     ) {}
 
-    public function show(Request $request): View
+    public function show(Request $request): View|Response
     {
         $user = $request->user();
         $isAdmin = $user->isAdmin();
@@ -45,6 +46,11 @@ class SettingsController extends Controller
             ];
         }
 
-        return view('settings.index', $data);
+        $view = view('settings.index', $data);
+
+        // Recovery codes show once, so the browser's history must not keep them.
+        return $request->session()->has('recovery_codes')
+            ? response($view)->header('Cache-Control', 'no-store')
+            : $view;
     }
 }

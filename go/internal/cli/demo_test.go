@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -251,5 +252,47 @@ func TestServe_WaitsAShorterTimeForErrorMail(t *testing.T) {
 	stop := app.DefaultGrace + app.DefaultCut + app.DefaultWorkerStop + app.DefaultRemovalsDrain + got
 	if got != app.ServeMailDrain || stop >= time.Minute {
 		t.Errorf("serve waits %v for mail, %v in all", got, stop)
+	}
+}
+
+// A reset waits for `klog backup --media` to finish, and says so.
+func TestDemoReset_SaysItWaitsForAMediaBackup(t *testing.T) {
+	env, dir := testEnv(t, "KLOG_DEMO=true")
+	migrate(t, filepath.Join(dir, "klog.sqlite"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.MkdirAll("locks", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, ok, err := config.TryFlock(root, config.FileRemovalsLock, false)
+	if err != nil || !ok {
+		t.Fatalf("lock: %v %v", ok, err)
+	}
+	release = sync.OnceFunc(release)
+	defer release()
+
+	var out syncBuffer
+	exit := make(chan int, 1)
+	go func() {
+		exit <- Main(context.Background(), []string{"demo", "reset"},
+			IO{In: strings.NewReader(""), Out: &out, Err: io.Discard, Env: env})
+	}()
+	const line = "Waiting for a media backup to finish…\n"
+	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(out.String(), line); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("not said: %q", out.String())
+		}
+	}
+	select {
+	case code := <-exit:
+		t.Fatalf("did not wait: exit %d\n%s", code, out.String())
+	default:
+	}
+	release()
+	if code := <-exit; code != 0 || strings.Count(out.String(), line) != 1 {
+		t.Errorf("exit %d\n%s", code, out.String())
 	}
 }

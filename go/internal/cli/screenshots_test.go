@@ -19,6 +19,7 @@ import (
 	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/memories"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 )
@@ -665,5 +666,42 @@ func TestScreenshotCommands_WaitForAMediaBackup(t *testing.T) {
 	}
 	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the file: %v", err)
+	}
+}
+
+func TestScreenshotClippings_ClippingsScreenshot_KeepsNoScreenshotOfAClippingDeletedForGoodDuringTheCapture(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		force bool
+	}{{"first capture", false}, {"recapture", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			a := newShotApp(t)
+			clip := a.clipping(t, "1")
+			if c.force {
+				a.withScreenshot(t, clip.ID)
+			}
+			a.browser.Capture = func(ctx context.Context, s clippings.Shot) error {
+				if _, err := memories.ForceDelete(ctx, memories.Deps{DB: a.Store, Data: a.Data, Now: a.Clock().Now, Logger: a.App.App.Logger, Removals: a.App.App.Removals}, a.memory); err != nil {
+					return err
+				}
+				_, err := s.Out.Write(testkit.PNG())
+				return err
+			}
+			var args []string
+			if c.force {
+				args = []string{"--force"}
+			}
+			wantLines(t, a.shoot(t, args...), "  Skipped, deleted during the capture: http://example.com/1",
+				"Captured 0/1 screenshots. 1 failed.")
+			var rows int
+			if err := a.Store.Read().QueryRowContext(context.Background(), "SELECT count(*) FROM media").Scan(&rows); err != nil {
+				t.Fatal(err)
+			}
+			if files := filesUnder(t, a.App, "media"); rows != 0 || len(files) != 0 {
+				t.Errorf("%d media rows, files %v", rows, files)
+			}
+			wantNoErrorLog(t, a.App)
+			wantNoCaptureLeftovers(t, a.App)
+		})
 	}
 }

@@ -725,3 +725,72 @@ func writeDataFile(t *testing.T, a *testkit.App, path string, data []byte) {
 		t.Fatal(err)
 	}
 }
+
+// oldClipping is the element web-clippings.js turns into a row.
+func oldClipping(value string) string {
+	return `<data value="` + value + `" data-web-clippings-old hidden></data>`
+}
+
+func TestCreateMemory_CreateMemory_BringsBackTheTypedClippingAddressesAfterAValidationError(t *testing.T) {
+	a, cl, _ := storeApp(t)
+	cl.Post("/memories", url.Values{
+		"title": {strings.Repeat("a", 256)}, "memory_date": {storeDate},
+		"clippings[]": {"https://example.com/?a=1&b=2", "", "not a url", "ftp://example.com/file"},
+	}, fromCreate...).RedirectsTo("/memories/create")
+	body := cl.Get("/memories/create").Status(200).Contains(errorBanner).Text()
+	for _, want := range []string{"https://example.com/?a=1&amp;b=2", "not a url", "ftp://example.com/file"} {
+		if !strings.Contains(body, oldClipping(want)) {
+			t.Errorf("the form lacks %q", want)
+		}
+	}
+	if n := strings.Count(body, "data-web-clippings-old"); n != 3 {
+		t.Errorf("%d old clippings, want 3", n)
+	}
+	if n := memoryCount(t, a); n != 0 {
+		t.Errorf("%d memories", n)
+	}
+}
+
+func TestCreateMemory_CreateMemory_BringsBackOnlyTextFromHostileClippingInput(t *testing.T) {
+	_, cl, _ := storeApp(t)
+	// With memory_date, max_input_vars' 1,000 fields.
+	form := url.Values{"memory_date": {storeDate}, "clippings[0][nested][]": {"deeper"}, "clippings[1]": {`"><script>alert(1)</script>`}}
+	for i := 2; i < 999; i++ {
+		form.Set(fmt.Sprintf("clippings[%d]", i), "x")
+	}
+	cl.Post("/memories", form, fromCreate...).RedirectsTo("/memories/create")
+	body := cl.Get("/memories/create").Status(200).Text()
+	if !strings.Contains(body, oldClipping("&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;")) || strings.Contains(body, "<script>alert(1)") {
+		t.Error("the markup is not escaped")
+	}
+	if n := strings.Count(body, "data-web-clippings-old"); n != 998 {
+		t.Errorf("%d old clippings, want 998", n)
+	}
+}
+
+func TestCreateMemory_CreateMemory_SavesNothingWhenAFileSentWithTheFormCannotBeWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not stop root")
+	}
+	a, cl, _ := storeApp(t)
+	month := filepath.Join(a.Config.DataDir, "media", "uploads", "2026", "03")
+	if err := os.MkdirAll(month, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(month, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(month, 0o700) })
+	jpeg := sample(t, "jpeg jfif")
+	for range 2 {
+		postMultipart(cl, url.Values{"memory_date": {storeDate}}, filePart("media[]", "p.jpg", "image/jpeg", jpeg)).Status(500)
+	}
+	if n := memoryCount(t, a); n != 0 {
+		t.Errorf("%d memories", n)
+	}
+	sameFiles(t, a)
+	// The new name is not in the message, so the two are one mail.
+	if mails := a.ErrorMails(t); len(mails) != 1 || !strings.Contains(mails[0].HTML, "media: placing the upload: renameat: permission denied") {
+		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+}

@@ -246,7 +246,7 @@ func TestSettingsHardening_AnswersAnArrayWhereAPasswordBelongsWithAValidationMes
 		"log out others": {"POST", logOutPath, url.Values{"password[]": array}, "logout_others", "password"},
 		"enable":         {"POST", enablePath, url.Values{"method": {"email"}, "password[]": array}, "default", "password"},
 		"disable":        {"POST", disablePath, url.Values{"password[]": array}, "default", "password"},
-		"recovery codes": {"POST", codesPath, url.Values{"password[]": array}, "default", "password"},
+		"recovery codes": {"POST", codesPath, url.Values{"password[]": array}, "regenerate", "password"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := testkit.New(t)

@@ -148,7 +148,7 @@ it('answers an array where a password belongs with a validation message', functi
     'log out others' => ['post', 'settings.log-out-other-devices', ['password' => ['x']], 'logout_others', 'password'],
     'enable' => ['post', 'two-factor.enable', ['method' => 'email', 'password' => ['x']], 'default', 'password'],
     'disable' => ['post', 'two-factor.disable', ['password' => ['x']], 'default', 'password'],
-    'recovery codes' => ['post', 'two-factor.recovery-codes', ['password' => ['x']], 'default', 'password'],
+    'recovery codes' => ['post', 'two-factor.recovery-codes', ['password' => ['x']], 'regenerate', 'password'],
 ]);
 
 it('renders the settings page when old input is an array', function (string $method, string $route, array $data) {

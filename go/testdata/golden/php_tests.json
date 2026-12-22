@@ -17,19 +17,19 @@
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
-      "tests/Feature/ChunkedUploadTest.php": "49a729f5cbda176f107f7bf2fe323b4ff3ad00cc32a8c678e567702b9d463f42",
-      "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
+      "tests/Feature/ChunkedUploadTest.php": "aeb8b5151f03eddb3dffd13f3c58e61de8e06460f88f21f2391a590a8aa93d25",
+      "tests/Feature/Commands/DeleteMemoriesTest.php": "60c2979bad98d6cdb3ae8f66209752561d7ecf08ccbdf120550cd3e6cbbd0095",
       "tests/Feature/Commands/FetchClippingContentTest.php": "b130fb46cec298e6de22a6db669bb5a4d0112d6ece3334e8ee5e71b131508d36",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
       "tests/Feature/Commands/ReindexSearchCommandTest.php": "a9a859550a0788169e7d64569df8bc1d5da8e4f85e2983e3dc307351e05c8e2e",
-      "tests/Feature/Commands/ScreenshotClippingsTest.php": "0aa85c08a8d117e030c3a53e39cb2cc1f2ef779b6b8f519704ef7fb57f042fe2",
+      "tests/Feature/Commands/ScreenshotClippingsTest.php": "eac524a1f67005f264056e0e5befeaf07bae37ceb46ca307374586de6a15b9de",
       "tests/Feature/Commands/UninstallAuthenticatorTest.php": "ad15d53317effddbfa1f5fac99e229f3a7619cad6420ddab7018d26e47de717e",
       "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
       "tests/Feature/Commands/VerifyScreenshotPipelineTest.php": "d7b1b7862f2d598d71b7fac4671cc72d0f9bfd9b5351b5e34ba34ae9adf421a3",
       "tests/Feature/CorsTest.php": "5e65b66fa76b2e16c141a9d8717068249b3f0c3ee0e6a3bfb458655dbdd62910",
-      "tests/Feature/CreateMemoryTest.php": "e3740c5f59e0e3eddee38897e87784fc802edba526c7a0e0303920897b1778c7",
+      "tests/Feature/CreateMemoryTest.php": "86c791559f38513997f5c2e14b9fcb6dfe644ee3ce4025951b1347c66498f125",
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
@@ -38,7 +38,7 @@
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
       "tests/Feature/HealthCheckTest.php": "fca43c77ed5fbef17776c9644a2f557b53abe30cedad0eaf1743f8581eec16d0",
-      "tests/Feature/HttpHelperTest.php": "46482b263bdd86df6eb45f97d80c88b9d56834269ed06dff0719d182e0a9e2f4",
+      "tests/Feature/HttpHelperTest.php": "78fd3d3baae6652f4ad2653f00c86435188c547bea418935ae7bc92f79dcea19",
       "tests/Feature/LoginTimingTest.php": "2c9c19687c24c9a1c833ea1a6774b4f314282ef60c041d4620ce911a99c2b8bc",
       "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
@@ -97,15 +97,15 @@
       "tests/Feature/Settings/ScreenshotReserveAfterCompletionTest.php": "66060765ed4d45f4992ed3e5195303e54c17ad14c66302283bc1e9f7f8d0f2ee",
       "tests/Feature/Settings/ScreenshotReserveAtomicityTest.php": "520fa64b2f102de7bf9aeb3c72bdccab7f80a0a15517f07ed1e10569c5958ec1",
       "tests/Feature/Settings/ScreenshotScheduleGuardTest.php": "5841007992dda4c50bd6e2a01f5449f29d1060eb2ba24080aab106db5a7e776c",
-      "tests/Feature/Settings/ScreenshotSettingsTest.php": "e137c166bf96db69ccf25b496da10bbc981cb20b056c41066778524084b713e4",
+      "tests/Feature/Settings/ScreenshotSettingsTest.php": "07ad9a15f70c2dc62ce4360d97df3b5dd6187f44fc2e9f9e0778a00f6eaad295",
       "tests/Feature/Settings/ScreenshotStuckQueuedTest.php": "45263dbd6c5d5b2b843bc1be197ea3385c621e27358dc2311c3aed4bdb1616d7",
       "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
       "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
       "tests/Feature/Settings/SettingsErrorRenderingTest.php": "4269fe7062725d70a58cb27724ad5cae46e32f025cafbafb12aff960f22eed63",
-      "tests/Feature/Settings/SettingsHardeningTest.php": "907373f7e974d1ebd26533574af0944d7ec1be91666554be37904482c18c73e3",
+      "tests/Feature/Settings/SettingsHardeningTest.php": "b2718ba71b6c1718ebe5cea948c09497e3fe4cffeb955f4fa964135127e777e9",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
-      "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
+      "tests/Feature/Settings/UserManagementTest.php": "374dee718866283ea5ca833517c9bf80989f96189c9a16e1fa84ad4c2cab1403",
       "tests/Feature/StorageRoutesTest.php": "f7be04d1de9f207df44290a0b627e86efdd28869c9fb3268ff000145922c1949",
       "tests/Feature/StoreMemoryRequestTest.php": "29c9ed18e491e18168e52a7aa268d716d4f206cfe59e6c39293fc2f420cd7eec",
       "tests/Feature/StoredContentCheckTest.php": "85a3c0a618831e5ad9bec4bf447c69faabf4c9d952b1c9112d2196424ec6c3bc",
@@ -114,7 +114,7 @@
       "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
       "tests/Feature/TwoFactorChallengeTest.php": "70c400e5865a134f72b86cb5785f546496c380c257d57699c3c32cfd66b54803",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
-      "tests/Feature/TwoFactorSettingsTest.php": "2a9924275e8badf3cf453776a24ed4335f8eda2b16931ae815720635357e9bfe",
+      "tests/Feature/TwoFactorSettingsTest.php": "3a79c210e2f8a1bbe67d1ec5c9a53ce7a8a360493485e3093bd43b526a256337",
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "6d0798112cb2ccc7888284294eb74a04c4c16c8122ff3f93e6f49156e3e0058f",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
@@ -568,6 +568,16 @@
     {
       "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → chunk",
+      "it": "it records no chunk whose write fails and keeps the earlier copy"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it keeps the session and chunk out of a storage error message"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
       "it": "it rejects chunks for another user session"
     },
     {
@@ -696,6 +706,16 @@
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
       "describe": "memory delete",
       "it": "it permanently deletes with_ force and removes files from disk"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it removes a screenshot stored just before its clipping is deleted"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it keeps a clipping with its screenshot when deleting the screenshot fails"
     },
     {
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
@@ -906,6 +926,15 @@
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
       "describe": "clippings screenshot",
       "it": "it includes clippings at max attempts when_ force is used"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it keeps no screenshot of a clipping deleted for good during the capture",
+      "datasets": [
+        "first capture",
+        "recapture"
+      ]
     },
     {
       "file": "tests/Feature/Commands/UninstallAuthenticatorTest.php",
@@ -1272,6 +1301,21 @@
       "file": "tests/Feature/CreateMemoryTest.php",
       "describe": "create memory",
       "it": "it numbers media from zero whatever the field keys"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it brings back the typed clipping addresses after a validation error"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it brings back only text from hostile clipping input"
+    },
+    {
+      "file": "tests/Feature/CreateMemoryTest.php",
+      "describe": "create memory",
+      "it": "it saves nothing when a file sent with the form cannot be written"
     },
     {
       "file": "tests/Feature/CsrfTest.php",
@@ -3743,6 +3787,11 @@
       "it": "it exposes status as JSON"
     },
     {
+      "file": "tests/Feature/Settings/ScreenshotSettingsTest.php",
+      "describe": "status poll",
+      "it": "it does not reload the page while recovery codes are shown"
+    },
+    {
       "file": "tests/Feature/Settings/ScreenshotStuckQueuedTest.php",
       "describe": "",
       "it": "it allows re reservation when the prior reservation is stuck in queued state"
@@ -3961,6 +4010,21 @@
       "file": "tests/Feature/Settings/UserManagementTest.php",
       "describe": "invite",
       "it": "it forbids non admins"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it answers a second identical invite with the address message_not a mail failure"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "invite",
+      "it": "it still reports another unique violation as a failed invite"
+    },
+    {
+      "file": "tests/Feature/Settings/UserManagementTest.php",
+      "describe": "users table",
+      "it": "it names each role select after its user"
     },
     {
       "file": "tests/Feature/Settings/UserManagementTest.php",
@@ -4562,6 +4626,21 @@
       "file": "tests/Feature/TwoFactorSettingsTest.php",
       "describe": "authenticator setup",
       "it": "it returns 404 when authenticator is not available"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "password managers and history",
+      "it": "it offers the current password to every two factor password field"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "password managers and history",
+      "it": "it keeps a page that shows recovery codes out of the browser cache"
+    },
+    {
+      "file": "tests/Feature/TwoFactorSettingsTest.php",
+      "describe": "password managers and history",
+      "it": "it keeps the authenticator setup page out of the browser cache"
     },
     {
       "file": "tests/Feature/TwoFactorSettingsTest.php",

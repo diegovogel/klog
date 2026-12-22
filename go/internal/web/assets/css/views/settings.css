@@ -9,6 +9,12 @@
     margin-block-end: var(--klog-space-lg);
 }
 
+.settings-section__subtitle {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-block-end: var(--klog-space-md);
+}
+
 .settings-section__status {
     font-size: 0.9375rem;
     margin-block-end: var(--klog-space-lg);
@@ -40,6 +46,78 @@
     display: flex;
     gap: var(--klog-space-sm);
     flex-wrap: wrap;
+}
+
+/* ===== Users table ===== */
+/* Five columns don't fit the page's width with real names and addresses, so
+   each user is a block: name, address, then role, status and actions. */
+.settings-table {
+    display: block;
+    font-size: 0.875rem;
+
+    /* Out of sight, still there for a screen reader. */
+    & thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    & tbody {
+        display: block;
+    }
+
+    & tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--klog-space-sm);
+        padding-block: var(--klog-space-md);
+        border-bottom: 1px solid var(--klog-border);
+    }
+
+    & td {
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+
+    /* Name and email */
+    & td:nth-child(-n+2) {
+        flex-basis: 100%;
+        overflow-wrap: anywhere;
+    }
+
+    & td:first-child {
+        font-weight: 600;
+    }
+
+    & form,
+    & select,
+    & button {
+        margin: 0;
+    }
+
+    /* Pico stretches selects and buttons to the full width. */
+    & select,
+    & button {
+        width: auto;
+    }
+
+    & select {
+        min-width: 7.5rem;
+    }
+
+    & .settings-section__status-badge {
+        margin-inline-start: 0;
+    }
+}
+
+.settings-table__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--klog-space-sm);
 }
 
 .recovery-codes {
@@ -90,6 +168,8 @@
     font-size: 0.8125rem;
     letter-spacing: 2px;
     margin-block-start: var(--klog-space-sm);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .back-link {

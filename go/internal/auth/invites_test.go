@@ -464,7 +464,7 @@ func TestInvite_CompensationSparesChangedStub(t *testing.T) {
 
 // TestInvite_ParallelSameEmail: two invites of one email at once make one
 // user and one invite; the loser fails on users_email_unique before any
-// mail, which is not a validation error (D35).
+// mail (D35, D123).
 func TestInvite_ParallelSameEmail(t *testing.T) {
 	a, svc := setup(t)
 	var wg sync.WaitGroup
@@ -483,7 +483,7 @@ func TestInvite_ParallelSameEmail(t *testing.T) {
 			a.Sensitive(invs[i].Token)
 			continue
 		}
-		if !a.Store.IsUnique(err) {
+		if !errors.Is(err, auth.ErrEmailTaken) || !a.Store.IsUnique(err) {
 			t.Errorf("the loser's error is %v, not the unique email violation", err)
 		}
 	}

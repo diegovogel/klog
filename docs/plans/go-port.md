@@ -245,6 +245,8 @@ app after cutover would not be there, which is acceptable for one occasional use
 7. **New data layout and config names**, reached through the importer.
 8. **One sign-in after cutover** for every user and device.
 9. **`media:migrate-to-private` is not ported.** It is a finished one-off.
+10. **Two texts name Klog's own settings** (D114): the maintainer field's hint says `KLOG_MAINTAINER_EMAIL`, and
+    the error mail's tip says where Klog takes a recipient from (the Settings page or that setting).
 
 Each one gets a line in the README upgrade notes.
 

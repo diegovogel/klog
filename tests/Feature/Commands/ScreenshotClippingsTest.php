@@ -357,4 +357,33 @@ describe('clippings:screenshot', function () {
             ->expectsOutputToContain('Captured 1/1 screenshots. 0 failed.')
             ->assertSuccessful();
     });
+
+    it('keeps no screenshot of a clipping deleted for good during the capture', function (bool $force) {
+        Storage::fake('local');
+        Log::spy();
+        $clipping = WebClipping::factory()->create();
+        if ($force) {
+            Storage::disk('local')->put('uploads/old.png', 'old');
+            $clipping->screenshot()->create(Media::factory()->image()->raw(['path' => 'uploads/old.png', 'mediable_id' => $clipping->id]));
+        }
+
+        $mock = Mockery::mock(ScreenshotService::class);
+        $mock->shouldReceive('isAvailable')->andReturn(true);
+        $mock->shouldReceive('capture')->once()->andReturnUsing(function () use ($clipping) {
+            $clipping->memory->forceDeleteWithRelations();
+            $path = tempnam(sys_get_temp_dir(), 'klog_test_');
+            file_put_contents($path, str_repeat('x', 512));
+
+            return $path;
+        });
+        $this->app->instance(ScreenshotService::class, $mock);
+
+        $this->artisan($force ? 'clippings:screenshot --force' : 'clippings:screenshot')
+            ->expectsOutputToContain('Skipped, deleted during the capture:')
+            ->assertSuccessful();
+
+        Log::shouldNotHaveReceived('error');
+        expect(Media::withTrashed()->count())->toBe(0)
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
+    })->with(['first capture' => false, 'recapture' => true]);
 });

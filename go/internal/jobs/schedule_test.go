@@ -236,21 +236,23 @@ func TestScheduler_DropsWhatIsDueInMaintenance(t *testing.T) {
 }
 
 // TestScheduler_ClockJumps: minutes jumped over are not replayed, and a
-// clock set back runs a minute again, as cron does.
+// clock set back a little reruns none; one corrected by three hours or more
+// goes on from its new time.
 func TestScheduler_ClockJumps(t *testing.T) {
 	ev := newEvents()
 	l := start(t, at("00:58:00"), recorder(t, ev, "one", "0 1 * * *"), recorder(t, ev, "two", "0 2 * * *"),
 		recorder(t, ev, "five", "0 5 * * *"), recorder(t, ev, "before", "59 0 * * *"))
 	l.tick(at("05:00:00"))
 	ev.wait(t, "five")
+	// Four hours back: a corrected clock, which goes on from there.
 	l.tick(at("01:00:00"))
 	ev.wait(t, "one")
-	// The runner takes "before" only once "one" has ended.
+	// A minute back and forward again reruns nothing.
 	l.tick(at("00:59:00"))
-	ev.wait(t, "before")
 	l.tick(at("01:00:00"))
-	ev.wait(t, "one")
-	if got := ev.all(); !slices.Equal(got, []string{"five", "one", "before", "one"}) {
+	l.tick(at("02:00:00"))
+	ev.wait(t, "two")
+	if got := ev.all(); !slices.Equal(got, []string{"five", "one", "two"}) {
 		t.Errorf("ran %q", got)
 	}
 }

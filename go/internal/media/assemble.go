@@ -83,7 +83,7 @@ func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.Up
 	final := dir + "/" + uuid + "." + t.Extension()
 	if err := u.Data.Rename(part, "media/"+final); err != nil {
 		u.remove(part)
-		return s, fmt.Errorf("media: naming the assembled upload: %w", err)
+		return s, sessionError("naming the assembled upload", err, s.ID)
 	}
 	// A row never names a file whose name is not on disk yet.
 	if err := SyncFolders(u.Data, []string{final}); err != nil {
@@ -118,7 +118,7 @@ func (u *Uploads) assemble(ctx context.Context, s store.UploadSession) (store.Up
 func (u *Uploads) join(s store.UploadSession, name string) (int64, error) {
 	out, err := u.Data.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return 0, fmt.Errorf("media: assembling upload session %s: %w", s.ID, err)
+		return 0, sessionError("assembling an upload", err, s.ID)
 	}
 	size, err := u.appendParts(s, out)
 	if cerr := out.Close(); err == nil {
@@ -126,7 +126,7 @@ func (u *Uploads) join(s store.UploadSession, name string) (int64, error) {
 	}
 	if err != nil {
 		u.remove(name)
-		return 0, fmt.Errorf("media: assembling upload session %s: %w", s.ID, err)
+		return 0, sessionError("assembling an upload", err, s.ID)
 	}
 	return size, nil
 }
@@ -156,7 +156,7 @@ func (u *Uploads) appendPart(name string, out io.Writer) (int64, error) {
 func (u *Uploads) sniffFile(name string, size int64) (string, error) {
 	f, err := u.Data.Open(name)
 	if err != nil {
-		return "", fmt.Errorf("media: reading the assembled upload: %w", err)
+		return "", &fileError{what: "reading the assembled upload", err: err}
 	}
 	defer f.Close()
 	sniff := u.hooks.sniff
@@ -165,7 +165,7 @@ func (u *Uploads) sniffFile(name string, size int64) (string, error) {
 	}
 	t, err := sniff(f, size)
 	if err != nil {
-		return "", fmt.Errorf("media: sniffing the assembled upload: %w", err)
+		return "", &fileError{what: "sniffing the assembled upload", err: err}
 	}
 	return t, nil
 }

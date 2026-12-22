@@ -15,10 +15,10 @@
             <p class="form-error">{{.Errors.First "maintainer_email"}}</p>
             {{end}}
             {{if .Admin.MaintainerFromEnv}}
-                <p class="form-hint">A <code>MAINTAINER_EMAIL</code> env var is set; the value here always wins.</p>
+                <p class="form-hint">A <code>KLOG_MAINTAINER_EMAIL</code> env var is set; the value here always wins.</p>
             {{end}}
         </div>
 
-        <button type="submit" class="btn btn--primary">Save</button>
+        <button type="submit" class="btn btn--primary">Save Maintainer Email</button>
     </form>
 </section>

@@ -59,6 +59,8 @@ func screenshotClippings(ctx context.Context, a *app.App, stdio IO, limit int64,
 				return say("  Captured: %s", url)
 			case clippings.SkippedNotPublic:
 				return warn("  Skipped, not a public address: %s", url)
+			case clippings.SkippedDeleted:
+				return warn("  Skipped, deleted during the capture: %s", url)
 			}
 			return warn("  Failed: %s \u2014 %s", url, consoleLiteral(err.Error()))
 		},

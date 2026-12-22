@@ -6,6 +6,7 @@ import { get } from '../lib/http.js'
  *   - [data-web-clippings-list] row container
  *   - [data-web-clippings-add] "Add Clipping" button
  *   - [data-url-check-url] endpoint that probes URL reachability
+ *   - [data-web-clippings-old] values typed before a failed save, one each
  */
 document.querySelectorAll('[data-web-clippings]').forEach(container => {
     const list = container.querySelector('[data-web-clippings-list]')
@@ -14,10 +15,19 @@ document.querySelectorAll('[data-web-clippings]').forEach(container => {
 
     const urlCheckUrl = container.dataset.urlCheckUrl
 
-    addBtn.addEventListener('click', () => addRow(list, urlCheckUrl))
+    addBtn.addEventListener('click', () => addRow(list, urlCheckUrl, addBtn).focus())
+
+    // What was typed before a failed save comes back, without taking focus.
+    container.querySelectorAll('[data-web-clippings-old]').forEach(old => {
+        const input = addRow(list, urlCheckUrl, addBtn)
+        input.value = old.value
+        // What is not a URL yet gets its suggestion at once; no request is sent.
+        if (!isValidHttpUrl(old.value)) input.dispatchEvent(new Event('blur'))
+        old.remove()
+    })
 })
 
-function addRow (list, urlCheckUrl) {
+function addRow (list, urlCheckUrl, addBtn) {
     const group = document.createElement('div')
     group.className = 'web-clippings__group'
 
@@ -28,6 +38,7 @@ function addRow (list, urlCheckUrl) {
     input.type = 'url'
     input.name = 'clippings[]'
     input.placeholder = 'https://example.com'
+    input.setAttribute('aria-label', 'Clipping URL')
     input.className = 'web-clippings__input'
 
     const message = document.createElement('div')
@@ -41,9 +52,12 @@ function addRow (list, urlCheckUrl) {
     removeBtn.className = 'web-clippings__remove'
     removeBtn.textContent = '\u00D7'
     removeBtn.title = 'Remove'
+    removeBtn.setAttribute('aria-label', 'Remove clipping')
     removeBtn.addEventListener('click', () => {
         ui.cancel()
         group.remove()
+        // Or focus drops to the page with the button.
+        addBtn.focus()
     })
 
     row.appendChild(input)
@@ -52,7 +66,7 @@ function addRow (list, urlCheckUrl) {
     group.appendChild(message)
     list.appendChild(group)
 
-    input.focus()
+    return input
 }
 
 function wireValidation (input, message, urlCheckUrl) {

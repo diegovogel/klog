@@ -314,3 +314,20 @@ func TestSettings_CheckChromiumWakesTheWorker(t *testing.T) {
 		t.Errorf("woken %d times", woken)
 	}
 }
+
+func TestScreenshotSettings_StatusPoll_DoesNotReloadThePageWhileRecoveryCodesAreShown(t *testing.T) {
+	a := testkit.New(t)
+	_, cl := adminClient(t, a)
+	mark(t, a, clippings.StateRunning, "Checking")
+	cl.Get(settingsPage).Status(200).Contains("window.location.reload")
+
+	cl.Post(enablePath, url.Values{"method": {"email"}, "password": {"password"}}).RedirectsTo(settingsPage)
+	page := cl.Get(settingsPage).Status(200).Contains("reload this page to see the result")
+	body := page.Text()
+	if len(shownCodes(t, a, body)) == 0 {
+		t.Fatal("no codes on the page")
+	}
+	if strings.Contains(body, "window.location.reload") {
+		t.Error("the page would reload and drop the codes")
+	}
+}

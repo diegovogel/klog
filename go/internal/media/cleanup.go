@@ -2,7 +2,6 @@ package media
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/diegovogel/klog/internal/store"
@@ -102,7 +101,7 @@ func (u *Uploads) cleanupOne(ctx context.Context, id string, expiry store.Upload
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("media: cleaning up upload session %s: %w", id, err)
+		return sessionError("cleaning up an expired upload", err, id)
 	}
 	if assembling {
 		report.Skipped++

@@ -15,7 +15,7 @@ import (
 // seeded demo: demo:reset on PHP, the reset at start on Go.
 
 const (
-	demoBanner  = "Demo instance · resets daily · not real data"
+	demoBanner  = "Demo instance · resets regularly · not real data"
 	demoBlocked = "This action is disabled in the demo."
 )
 

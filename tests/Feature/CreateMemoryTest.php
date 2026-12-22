@@ -1,11 +1,14 @@
 <?php
 
 use App\Models\Child;
+use App\Models\Media;
 use App\Models\Memory;
 use App\Models\Tag;
 use App\Models\UploadSession;
 use App\Models\User;
+use App\Services\UploadStorageException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -706,5 +709,72 @@ describe('create memory', function () {
             'first.jpg' => 0,
             'second.jpg' => 1,
         ]);
+    });
+
+    it('brings back the typed clipping addresses after a validation error', function () {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->from(route('memories.create'))
+            ->post(route('memories.store'), [
+                'title' => str_repeat('a', 256),
+                'memory_date' => '2026-02-15',
+                'clippings' => ['https://example.com/?a=1&b=2', '', 'not a url', 'ftp://example.com/file'],
+            ])
+            ->assertRedirect(route('memories.create'))
+            ->assertSessionHasErrors(['title', 'clippings.1']);
+
+        $html = $this->actingAs($user)->get(route('memories.create'))->assertSuccessful()->getContent();
+
+        expect($html)
+            ->toContain('<data value="https://example.com/?a=1&amp;b=2" data-web-clippings-old hidden></data>')
+            ->toContain('<data value="not a url" data-web-clippings-old hidden></data>')
+            ->toContain('<data value="ftp://example.com/file" data-web-clippings-old hidden></data>')
+            ->and(substr_count($html, 'data-web-clippings-old'))->toBe(3);
+    });
+
+    it('brings back only text from hostile clipping input', function () {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->from(route('memories.create'))
+            ->post(route('memories.store'), [
+                'memory_date' => '2026-02-15',
+                'clippings' => [['nested' => ['deeper']], '"><script>alert(1)</script>', ...array_fill(0, 998, 'x')],
+            ])
+            ->assertRedirect(route('memories.create'));
+
+        $html = $this->actingAs($user)->get(route('memories.create'))->assertSuccessful()->getContent();
+
+        expect($html)
+            ->toContain('value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"')
+            ->not->toContain('<script>alert(1)')
+            ->and(substr_count($html, 'data-web-clippings-old'))->toBe(999);
+    });
+
+    it('saves nothing when a file sent with the form cannot be written', function () {
+        Storage::fake('local');
+        Exceptions::fake();
+        $user = User::factory()->create();
+
+        // A folder where the second file is to go makes its write fail.
+        $uuids = [Str::uuid(), Str::uuid()];
+        Storage::disk('local')->makeDirectory('uploads/'.now()->format('Y/m').'/'.$uuids[1].'.jpg/in-the-way');
+        Str::createUuidsUsingSequence($uuids);
+
+        $this->actingAs($user)
+            ->post(route('memories.store'), [
+                'memory_date' => '2026-02-15',
+                'media' => [UploadedFile::fake()->image('first.jpg'), UploadedFile::fake()->image('second.jpg')],
+            ])
+            ->assertStatus(500);
+        Str::createUuidsNormally();
+
+        expect(Memory::withTrashed()->count())->toBe(0)
+            ->and(Media::withTrashed()->count())->toBe(0)
+            ->and(Storage::disk('local')->allFiles())->toBe([]);
+        Exceptions::assertReported(
+            fn (UploadStorageException $e) => $e->getMessage() === 'Could not write the uploaded file',
+        );
     });
 });

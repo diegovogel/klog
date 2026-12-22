@@ -63,7 +63,7 @@
                     <form method="POST" action="{{route "settings.users.role.update" .ID}}" class="settings-table__inline-form">
                         <input type="hidden" name="_token" value="{{$.CSRF}}" autocomplete="off">
                         <input type="hidden" name="_method" value="PATCH">
-                        <select name="role" onchange="this.form.submit()" {{if .Self}}disabled{{end}}>
+                        <select name="role" aria-label="Role for {{.Name}}" onchange="this.form.submit()" {{if .Self}}disabled{{end}}>
                             <option value="admin" {{if eq .Role "admin"}}selected{{end}}>
                                 Admin
                             </option>

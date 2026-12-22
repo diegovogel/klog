@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/diegovogel/klog/internal/mail"
@@ -47,6 +48,10 @@ const (
 	refusedNotInvited  = "This user was not invited; cannot resend an invite."
 	refusedAccepted    = "User has already accepted their invite."
 )
+
+// ErrEmailTaken is an invite whose insert found its address in use: another
+// request made that user after this one's rules ran (D123).
+var ErrEmailTaken = errors.New("auth: the email is already in use")
 
 // ErrInviteConsumed is InviteAlreadyConsumedException: another accept
 // claimed the invite first (a 404 in the controller).
@@ -102,9 +107,9 @@ func (s *Service) sendInvite(ctx context.Context, u store.User, inv store.UserIn
 // invite and the user, but only while both are still what this call wrote
 // (a resend or an accept that ran during the send wins), and then puts the
 // AUTOINCREMENT sequences back where PHP's rollback would leave them, unless
-// a later row took a higher id (D35). The send error is returned; the route
-// shows its fixed text for any error here, a taken email included (the
-// loser of two parallel invites fails on users_email_unique, D35).
+// a later row took a higher id (D35). The send error is returned. The loser
+// of two parallel invites for one address fails on users_email_unique before
+// any mail, with ErrEmailTaken.
 func (s *Service) Invite(ctx context.Context, in NewInvite, acceptURL func(token string) string) (store.UserInvite, error) {
 	stub, err := secret.Alphanumeric(s.o.Rand, stubPasswordLength)
 	if err != nil {
@@ -129,6 +134,10 @@ func (s *Service) Invite(ctx context.Context, in NewInvite, acceptURL func(token
 		}
 		now := s.o.Now()
 		id, err := store.InsertUser(tctx, tx, store.NewUserRow{Name: in.Name, Email: in.Email, Password: stubHash, Role: in.Role}, now)
+		// The driver's text names the column that was not unique.
+		if err != nil && s.o.DB.IsUnique(err) && strings.Contains(err.Error(), "users.email") {
+			return fmt.Errorf("%w: %w", ErrEmailTaken, err)
+		}
 		if err != nil {
 			return err
 		}

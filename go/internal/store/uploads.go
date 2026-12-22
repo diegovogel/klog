@@ -51,6 +51,29 @@ RETURNING path`
 // cancel or an attach deleted it). It wraps sql.ErrNoRows.
 var ErrNoUploadSession = fmt.Errorf("store: no such upload session: %w", sql.ErrNoRows)
 
+// uploadError is a failed statement on one upload session. Its text names the
+// session, and the chunk when there is one, for the log. The mail leaves them
+// out, so that one cause is one error mail (D143).
+type uploadError struct {
+	err     error
+	session string
+}
+
+func (e *uploadError) Error() string { return e.err.Error() + " (upload session " + e.session + ")" }
+
+func (e *uploadError) Unwrap() error { return e.err }
+
+// Mailed is the form mail.ErrorHandler mails.
+func (e *uploadError) Mailed() string { return e.err.Error() }
+
+// forSession is err as an uploadError of session, and nil for nil.
+func forSession(err error, session string) error {
+	if err == nil {
+		return nil
+	}
+	return &uploadError{err, session}
+}
+
 // NewUploadSession is what UploadController::init writes.
 type NewUploadSession struct {
 	ID               string // a UUID
@@ -104,7 +127,7 @@ func AddChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time
 	}
 	indices, err := ChunkIndices(s.ReceivedChunkIndices)
 	if err != nil {
-		return ChunkAdded{}, fmt.Errorf("store: upload session %s: %w", id, err)
+		return ChunkAdded{}, forSession(fmt.Errorf("store: upload session: %w", err), id)
 	}
 	var out ChunkAdded
 	if !slices.Contains(indices, index) {
@@ -117,7 +140,7 @@ func AddChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time
 		s.ReceivedChunkIndices = string(list)
 		s.UpdatedAt = NewText(FormatTime(now))
 		if _, err := tx.ExecContext(ctx, recordChunkSQL, s.ReceivedChunks, s.ReceivedChunkIndices, s.UpdatedAt, id); err != nil {
-			return ChunkAdded{}, fmt.Errorf("store: record chunk %d of upload session %s: %w", index, id, err)
+			return ChunkAdded{}, forSession(fmt.Errorf("store: record an upload chunk: %w", err), fmt.Sprintf("%s, chunk %d", id, index))
 		}
 		out.Added = true
 	}
@@ -189,7 +212,8 @@ func phpIntOfJSON(raw json.RawMessage) int64 {
 // updated_at. It reports whether the row was still there.
 func CompleteUploadSession(ctx context.Context, tx *Tx, id, mimeType, path string, now time.Time) (bool, error) {
 	res, err := tx.ExecContext(ctx, completeUploadSessionSQL, mimeType, path, FormatTime(now), id)
-	return affectedOne("complete upload session "+id, res, err)
+	ok, err := affectedOne("complete upload session", res, err)
+	return ok, forSession(err, id)
 }
 
 // DeleteUploadSession deletes the row: an attach claiming its file (D9) or
@@ -197,7 +221,8 @@ func CompleteUploadSession(ctx context.Context, tx *Tx, id, mimeType, path strin
 // the row was there.
 func DeleteUploadSession(ctx context.Context, tx *Tx, id string) (bool, error) {
 	res, err := tx.ExecContext(ctx, deleteUploadSessionSQL, id)
-	return affectedOne("remove upload session "+id, res, err)
+	ok, err := affectedOne("remove upload session", res, err)
+	return ok, forSession(err, id)
 }
 
 // ClaimUploadSessionForCancel deletes the row and returns its path (NULL
@@ -209,7 +234,7 @@ func ClaimUploadSessionForCancel(ctx context.Context, tx *Tx, id string) (path T
 		return Text{}, false, nil
 	}
 	if err != nil {
-		return Text{}, false, fmt.Errorf("store: cancel upload session %s: %w", id, err)
+		return Text{}, false, forSession(fmt.Errorf("store: cancel upload session: %w", err), id)
 	}
 	return path, true, nil
 }
@@ -239,7 +264,7 @@ func DeleteExpiredUpload(ctx context.Context, tx *Tx, id string, e UploadExpiry)
 		return Text{}, false, nil
 	}
 	if err != nil {
-		return Text{}, false, fmt.Errorf("store: delete expired upload session %s: %w", id, err)
+		return Text{}, false, forSession(fmt.Errorf("store: delete expired upload session: %w", err), id)
 	}
 	return path, true, nil
 }

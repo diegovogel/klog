@@ -21,6 +21,7 @@ type SettingsPage struct {
 	Account       AccountView
 	Password      ErrorsView // the "password" bag
 	LogoutOthers  ErrorsView // the "logout_others" bag
+	Regenerate    ErrorsView // the "regenerate" bag
 	TwoFactor     TwoFactorView
 	RecoveryCodes []string // flashed by the previous request
 	AdminErrors   []string
@@ -87,6 +88,7 @@ func (s *Server) showSettings(w http.ResponseWriter, rq *Request) error {
 	}
 	page.Password = ErrorsView{e: rq.Session.Errors("password")}
 	page.LogoutOthers = ErrorsView{e: rq.Session.Errors("logout_others")}
+	page.Regenerate = ErrorsView{e: rq.Session.Errors("regenerate")}
 
 	if auth.TwoFactorEnabled(u) {
 		left, err := s.d.Auth.RecoveryCodesLeft(u)
@@ -112,6 +114,9 @@ func (s *Server) showSettings(w http.ResponseWriter, rq *Request) error {
 			return err
 		}
 		page.Admin = &admin
+	}
+	if len(page.RecoveryCodes) > 0 {
+		return s.renderCached(w, rq, http.StatusOK, "settings/index", page, noStore)
 	}
 	return s.render(w, rq, http.StatusOK, "settings/index", page)
 }

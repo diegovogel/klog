@@ -142,7 +142,7 @@ func TestTemplates_ParseWithStubs(t *testing.T) {
 		`<script type="module" src="/assets/0123456789abcdef/js/app.js"></script>`,
 		`value="a&#34;b@example.test"`,
 		`<span class="form-error">The email field is required.</span>`,
-		"Demo instance · resets daily · not real data",
+		"Demo instance · resets regularly · not real data",
 		"<code>demo@example.test</code>",
 		"checked",
 	} {

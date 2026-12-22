@@ -27,7 +27,10 @@ type CreatePage struct {
 	Tags        []TagOption // the datalist: every live tag by name
 	TagPills    []TagOption // one per old tags[] value that names a live tag
 	NewTags     []string
-	Upload      UploadView
+	// OldClippings are the addresses typed before a failed store, which
+	// web-clippings.js makes rows again.
+	OldClippings []string
+	Upload       UploadView
 }
 
 // ChildOption is one checkbox of the child selector.
@@ -128,6 +131,11 @@ func (s *Server) createMemory(w http.ResponseWriter, rq *Request) error {
 		}
 	}
 	page.NewTags = scalarTexts(oldScalars(old, "new_tags"))
+	for _, v := range oldScalars(old, "clippings") {
+		if v.Kind == validate.KindString && !validate.Blank(v) {
+			page.OldClippings = append(page.OldClippings, v.Str)
+		}
+	}
 
 	page.Upload, err = s.uploadView()
 	if err != nil {

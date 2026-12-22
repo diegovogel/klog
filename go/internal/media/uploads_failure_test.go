@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/store"
@@ -356,5 +357,61 @@ func TestUploads_CancelFailures(t *testing.T) {
 		if !strings.Contains(a.Logs(), "An upload's files could not be removed") {
 			t.Errorf("logs: %s", a.Logs())
 		}
+	})
+}
+
+// A failed statement on a session names it and the chunk for the log, and
+// leaves both out of the mail, so that one cause is one error mail (D143).
+func TestUploads_DatabaseErrorsMailNoSession(t *testing.T) {
+	refuse := func(t *testing.T, a *testkit.App, statement string) {
+		execSQL(t, a, `CREATE TRIGGER refused BEFORE `+statement+` ON upload_sessions BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	}
+	check := func(t *testing.T, a *testkit.App, err error, id string) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "refused") || !strings.Contains(err.Error(), "upload session "+id) {
+			t.Fatalf("error: %v", err)
+		}
+		if m := errorMail(t, a, err); !strings.Contains(m, "refused") || strings.Contains(m, id) {
+			t.Errorf("mail: %s", m)
+		}
+	}
+	t.Run("record a chunk", func(t *testing.T) {
+		a, u := upApp(t)
+		s := jpegSession(t, a, u)
+		refuse(t, a, "UPDATE")
+		_, err := chunk(t, a, s, 0, []byte("abcd"))
+		check(t, a, err, s.ID)
+		if !strings.Contains(err.Error(), ", chunk 0)") {
+			t.Errorf("error without the chunk: %v", err)
+		}
+	})
+	t.Run("complete", func(t *testing.T) {
+		a, u := upApp(t)
+		s := jpegSession(t, a, u)
+		refuse(t, a, "UPDATE OF completed_at")
+		_, err := chunk(t, a, s, 0, []byte("abcd"))
+		check(t, a, err, s.ID)
+	})
+	t.Run("unsupported", func(t *testing.T) {
+		a, u := upApp(t)
+		s := jpegSession(t, a, u)
+		a.App.Uploads.SetSniff(func(io.ReaderAt, int64) (string, error) { return "text/plain", nil })
+		refuse(t, a, "DELETE")
+		_, err := chunk(t, a, s, 0, []byte("abcd"))
+		check(t, a, err, s.ID)
+	})
+	t.Run("cancel", func(t *testing.T) {
+		a, u := upApp(t)
+		s := jpegSession(t, a, u)
+		refuse(t, a, "DELETE")
+		check(t, a, a.App.Uploads.Cancel(context.Background(), s), s.ID)
+	})
+	t.Run("cleanup", func(t *testing.T) {
+		a, u := upApp(t)
+		s := jpegSession(t, a, u)
+		refuse(t, a, "DELETE")
+		a.Clock().Advance(a.Config.Uploads.SessionTTL + time.Hour)
+		_, err := a.App.Uploads.Cleanup(context.Background(), a.Config.Uploads.SessionTTL)
+		check(t, a, err, s.ID)
 	})
 }

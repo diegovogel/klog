@@ -124,7 +124,7 @@ func (s *Server) disableTwoFactor(w http.ResponseWriter, rq *Request) error {
 // new id with the codes, so a copy of the old cookie does not read them.
 func (s *Server) regenerateRecoveryCodes(w http.ResponseWriter, rq *Request) error {
 	ctx, u := rq.R.Context(), *rq.User
-	if _, err := parsePasswordOnly(rq.Input, "default", "", s.currentPassword(ctx, u)); err != nil {
+	if _, err := parsePasswordOnly(rq.Input, "regenerate", "", s.currentPassword(ctx, u)); err != nil {
 		return err
 	}
 	codes, err := s.d.Auth.RegenerateRecoveryCodes(ctx, u.ID, func(tx *store.Tx) error {
@@ -214,8 +214,8 @@ func (s *Server) showAuthenticatorSetup(w http.ResponseWriter, rq *Request) erro
 	if err != nil {
 		return err
 	}
-	return s.render(w, rq, http.StatusOK, "settings/two-factor-authenticator-setup",
-		AuthenticatorSetupPage{Page: s.page(rq, ""), Secret: secret, QR: qrView(matrix)})
+	return s.renderCached(w, rq, http.StatusOK, "settings/two-factor-authenticator-setup",
+		AuthenticatorSetupPage{Page: s.page(rq, ""), Secret: secret, QR: qrView(matrix)}, noStore)
 }
 
 // parseConfirm is the rules of

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -210,5 +211,31 @@ func TestCLI_ThrownErrorIsPrintedAlone(t *testing.T) {
 	}
 	if mails := sink.got(); len(mails) != 1 {
 		t.Errorf("%d mails", len(mails))
+	}
+}
+
+// Before the first `klog serve` there is no database: a command says so, once,
+// and neither logs nor mails it.
+func TestCLI_ACommandBeforeTheFirstServeSaysToStartIt(t *testing.T) {
+	sink := startSlowSink(t)
+	env, dir := testEnv(t, "KLOG_MAIL_TRANSPORT=smtp", "KLOG_SMTP_HOST=127.0.0.1", "KLOG_SMTP_PORT="+strconv.Itoa(sink.port),
+		"KLOG_SMTP_TLS=none", "KLOG_MAIL_FROM=klog@example.com", "KLOG_MAINTAINER_EMAIL=admin@example.com")
+	const want = "there is no database yet; start `klog serve` once to create it"
+	for _, args := range [][]string{
+		{"user", "change-role", "a@example.com", "admin"}, {"memories", "delete", "-n"}, {"search", "reindex"},
+		{"clippings", "screenshot"}, {"backup", filepath.Join(t.TempDir(), "klog.sqlite")},
+		{"backup", "--media", filepath.Join(t.TempDir(), "backup")},
+	} {
+		code, out, errOut := runWith(t, env, "", args...)
+		all := out + errOut
+		if code != 1 || strings.Count(all, want) != 1 || strings.Contains(all, `"level":"ERROR"`) {
+			t.Errorf("%q: exit %d\n%s", args, code, all)
+		}
+	}
+	if mails := sink.got(); len(mails) != 0 {
+		t.Errorf("mailed: %q", mails)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "klog.sqlite")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the database: %v", err)
 	}
 }

@@ -65,9 +65,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   CSS and JS, as it got them when they were static files. With no bundler, nothing is added or checked at build
   time: every import needs its full relative specifier including `.js`, and `user-select` and `backdrop-filter`
   need a hand-written `-webkit-` twin on the line above for Safari (Vite used to add it);
-  `tests/Feature/FrontendSourceTest.php` checks both. `resources/js/lib/http.js` has JavaScript tests in
-  `tests/js/http.test.mjs` (Node's built-in runner, no packages), which `tests/Feature/HttpHelperTest.php`
-  runs as part of the PHP suite when `node` is on the PATH.
+  `tests/Feature/FrontendSourceTest.php` checks both. The JavaScript tests in `tests/js/*.test.mjs` (Node's
+  built-in runner, no packages) are run by `tests/Feature/HttpHelperTest.php` as part of the PHP suite when `node` is
+  on the PATH.
 - **Session-based auth with optional 2FA** — no public registration, no password reset flow. Users are created
   via `php artisan user:create` or admin invite (see "Two-tier roles" below). Public routes: `/login` and
   `/invites/{token}`. Two-factor authentication supports two methods: email (always available) and authenticator
@@ -154,7 +154,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   same `uploads/YYYY/MM/` path as direct uploads. The form submits upload UUIDs as hidden inputs instead of raw
   files. Attaching an upload deletes its `upload_sessions` row, so an upload id is claimed once (D9). The 03:00
   `UploadCleanupService` deletes expired sessions, and a completed session's file unless a media row (trashed
-  included) has that path; a cancel keeps such a file too. Chunk bytes are bounded by `total_size`, and a chunk
+  included) has that path; a cancel keeps such a file too. The `local`
+  disk does not throw, so check what a write answers, and keep ids and paths out of an upload error's message
+  (`UploadStorageException`). Chunk bytes are bounded by `total_size`, and a chunk
   and a cancel run under the session's `upload:<id>` lock of the file cache store (D6). Config in `config/klog.php`
   under `uploads` key. Traditional multipart upload still works as fallback (no-JS).
 - **Server-side media optimization** — HEIC/HEIF/AVIF images are converted to JPEG and MOV/WebM videos
@@ -259,7 +261,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   apt packages, backups) are in `go/deploy/README.md`.
 - A record logged at error is mailed to the maintainer (`mail.ErrorHandler`, behind `app.App.Logger`), with the
   text of its `err` attribute: log at error only what PHP would report, and put no secret, bound value, token or
-  per-request name in an error or panic text. Log expected failures at warn. A test counting mail leaves error mails
+  per-request name in an error or panic text, unless the error has a `Mailed() string` method, which gives the mail a
+  form without it (`internal/mail/mailed.go`). Log expected failures at warn. A test counting mail leaves error mails
   out with `mail.IsErrorOccurred`, or reads them with `testkit`'s `ErrorMails`.
 - Send every request to a user-supplied address through `internal/netguard` (`app.App.Net`). A testkit app has no
   network unless given one (`testkit.NewInternet`, `WithInternet`).

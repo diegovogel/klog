@@ -118,7 +118,11 @@ func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 	}
 	// Waits for a `klog backup --media` before anything is closed, and keeps
 	// one from starting until the files and rows agree again.
-	release, err := a.Removals.Lock(ctx)
+	release, free, err := a.Removals.TryLock()
+	if err == nil && !free {
+		step("Waiting for a media backup to finish…")
+		release, err = a.Removals.Lock(ctx)
+	}
 	if err != nil {
 		return err
 	}

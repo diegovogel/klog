@@ -277,6 +277,7 @@
     padding: 0.25rem 0.75rem;
     font-size: 0.8125rem;
     z-index: 1;
+    color: var(--klog-text);
     background-color: var(--klog-bg-card);
     border: 1px solid var(--klog-border);
     border-radius: var(--klog-radius);

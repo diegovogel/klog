@@ -7,8 +7,8 @@ use App\Services\AuthenticatorService;
 use App\Services\TwoFactorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 class TwoFactorSettingsController extends Controller
 {
@@ -68,7 +68,8 @@ class TwoFactorSettingsController extends Controller
 
     public function regenerateRecoveryCodes(Request $request): RedirectResponse
     {
-        $request->validate([
+        // Its own bag: the disable form's password field has the same name.
+        $request->validateWithBag('regenerate', [
             'password' => ['bail', 'required', 'string', 'current_password'],
         ]);
 
@@ -86,7 +87,7 @@ class TwoFactorSettingsController extends Controller
             ->with('success', 'Recovery codes have been regenerated.');
     }
 
-    public function showAuthenticatorSetup(Request $request): View|RedirectResponse
+    public function showAuthenticatorSetup(Request $request): Response|RedirectResponse
     {
         if (! $this->authenticatorService->isAvailable()) {
             abort(404);
@@ -104,10 +105,11 @@ class TwoFactorSettingsController extends Controller
         $qrCodeUri = $this->authenticatorService->qrCodeUri($request->user(), $secret);
         $qrCodeSvg = $this->authenticatorService->generateQrCodeSvg($qrCodeUri);
 
-        return view('settings.two-factor-authenticator-setup', [
+        // The page holds the secret, so the browser's history must not keep it.
+        return response()->view('settings.two-factor-authenticator-setup', [
             'secret' => $secret,
             'qrCodeSvg' => $qrCodeSvg,
-        ]);
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function confirmAuthenticator(Request $request): RedirectResponse

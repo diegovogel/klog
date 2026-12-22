@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 #[ObservedBy([MemoryObserver::class])]
@@ -249,13 +250,17 @@ class Memory extends Model
             $media->forceDelete();
         });
 
-        $this->webClippings->each(function (WebClipping $clipping) {
-            if ($clipping->screenshot) {
-                Storage::disk('local')->delete($clipping->screenshot->path);
-                $clipping->screenshot->forceDelete();
-            }
+        // Together, so a failed delete can be run again and finds the screenshot.
+        // The clipping first: a capture under way then keeps no screenshot, or
+        // has stored the one found here (clippings:screenshot).
+        $this->webClippings->each(fn (WebClipping $clipping) => DB::transaction(function () use ($clipping): void {
             $clipping->forceDelete();
-        });
+
+            if ($screenshot = $clipping->screenshot()->first()) {
+                Storage::disk('local')->delete($screenshot->path);
+                $screenshot->forceDelete();
+            }
+        }));
 
         $this->forceDelete();
     }

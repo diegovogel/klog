@@ -107,8 +107,8 @@ func migratesAndRefuses(t *testing.T, drv sqlite.Driver) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "klog.sqlite")
 
-	if _, err := store.Open(ctx, path, drv, store.Options{}); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing file without Migrate: %v, want a not-exist error", err)
+	if _, err := store.Open(ctx, path, drv, store.Options{}); !errors.Is(err, store.ErrNoDatabase) {
+		t.Fatalf("missing file without Migrate: %v, want ErrNoDatabase", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("Open without Migrate created the file")

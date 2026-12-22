@@ -11,7 +11,7 @@ import (
 
 // Port of tests/Feature/HttpHelperTest.php: resources/js/lib/http.js
 // replaced axios, and the upload and clipping scripts depend on what it
-// sends and throws. Its tests are JavaScript under tests/js (Node's built-in
+// sends and throws. The tests under tests/js/*.test.mjs (Node's built-in
 // runner, no packages), run here so the Go suite runs them too, against the
 // PHP tree's copy, which TestAssets_SameAsPHP keeps equal to the embedded
 // one. As in PHP, a missing node skips locally and fails in CI.

@@ -195,10 +195,10 @@ func (u *Uploads) storeLocked(ctx context.Context, in ChunkInput) (store.ChunkAd
 	// putFileAs creates the folder, which an imported session may lack.
 	dir := chunkFolder(id)
 	if err := u.Data.MkdirAll(dir, 0o700); err != nil {
-		return store.ChunkAdded{}, fmt.Errorf("media: chunk folder of upload session %s: %w", id, err)
+		return store.ChunkAdded{}, sessionError("an upload's chunk folder", err, id)
 	}
 	if err := u.Data.Rename(in.Spooled, partName(id, in.Index)); err != nil {
-		return store.ChunkAdded{}, fmt.Errorf("media: storing chunk %d of upload session %s: %w", in.Index, id, err)
+		return store.ChunkAdded{}, sessionError("storing an upload chunk", err, id)
 	}
 	if h := u.hooks.afterPartStored; h != nil {
 		h(id, in.Index)
@@ -228,12 +228,12 @@ func (u *Uploads) storedBytes(id string, index int64) (int64, error) {
 		return 0, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("media: chunk folder of upload session %s: %w", id, err)
+		return 0, sessionError("an upload's chunk folder", err, id)
 	}
 	defer dir.Close()
 	entries, err := dir.ReadDir(-1)
 	if err != nil {
-		return 0, fmt.Errorf("media: chunk folder of upload session %s: %w", id, err)
+		return 0, sessionError("an upload's chunk folder", err, id)
 	}
 	replaced := strconv.FormatInt(index, 10) + ".part"
 	var total int64
@@ -246,7 +246,7 @@ func (u *Uploads) storedBytes(id string, index int64) (int64, error) {
 			continue // assembly or a cancel removed it meanwhile
 		}
 		if err != nil {
-			return 0, fmt.Errorf("media: chunk part %s of upload session %s: %w", e.Name(), id, err)
+			return 0, sessionError("an upload's chunk part", err, id)
 		}
 		total += info.Size()
 	}
@@ -317,7 +317,7 @@ func (u *Uploads) Lock(ctx context.Context, id string) (unlock func(), err error
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, fmt.Errorf("media: upload session %s stayed locked by another request for %s", id, wait)
+		return nil, sessionError("an upload stayed locked by another request", fmt.Errorf("waited %s", wait), id)
 	}
 	return unlock, nil
 }
