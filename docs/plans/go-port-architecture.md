@@ -153,6 +153,8 @@ added then.
 | D123 | A double-clicked Send invite reports a mail failure although the first request invited and mailed: the second fails on the unique index of `users.email` | `UserManagementController::invite` | Copy; later answer it with `The email has already been taken.` | n/a | n/a |
 | D124 | `users.email` is unique by exact letter case, so an invite or an address change that differs only in case makes a second account for one mailbox | `InviteUserRequest`, `UpdateAccountRequest`, the `users` migration | Owner to decide. Go copies PHP. Recommended: compare without case in PHP, then port, after checking the existing addresses for such pairs | Cutover | Copy |
 | D125 | The browser's Back shows the recovery codes, and the authenticator's setup page with its secret, again from its history | `TwoFactorSettingsController` | Copy; later send `no-store` on both answers | n/a | n/a |
+| D126 | The error mail reused one `Mailable` for every recipient it tried, and `Mail::to()` appends to it: an attempt after a refused address still carried that address, so one address the server refuses for good blocked every fallback, and other failures could mail several users at once | `EmailLogHandler::sendErrorEmail` | Fixed in PHP (phase 10a): each send gets its own `ErrorOccurred`, with a PHP test that reads the recipients of each attempt. Go ports it in phase 10: one address per attempt (10) | done | n/a |
+| D127 | The error mail carried secrets: a database error's message holds the SQL with every bound value, also inside a wrapper's message such as a view error's, and `getTraceAsString` prints the start of each argument where `zend.exception_ignore_args` is off | `EmailLogHandler::write` and `extractStackTrace`, `QueryException::formatMessage` | Fixed in PHP (phase 10a): wherever the mailed message holds the message of a `QueryException` in the `getPrevious()` chain, that exception's previous message (the driver's text) takes its place; the trace is built from `getTrace()` without arguments; the dedupe key is the md5 of the cleaned message, so one failing query with other values is one mail in 15 minutes. `storage/logs/laravel.log`, a file on the server, keeps Laravel's own text. Go ports it in phase 10: no bound value and no argument is mailed (10) | done | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -2134,7 +2136,7 @@ without blending as ImageMagick does.
 |---|---|---|
 | Two-factor code | `<app>`, space, the character U+2014 (written `\u2014` in Go source), space, `Your verification code`; to the user's name and address | `Mail/TwoFactorCodeMail.php` |
 | Invite | `You've been invited to <app>`; body with `/invites/<token>` as an absolute URL on `KLOG_URL` (D50), `diffForHumans` and `toDayDateTimeString` of the expiry; to the bare address | `Mail/UserInvited.php` |
-| Error | `[<app>] Error: ` plus `Str::limit(message, 80)`: when `mb_strwidth` exceeds 80, cut to display width 80 with `mb_strimwidth` (East Asian wide and fullwidth characters count 2), right-trim PHP's `rtrim` characters, append `...` | `Mail/ErrorOccurred.php` line 24 |
+| Error | `[<app>] Error: ` plus `Str::limit(message, 80)` of the mailed message (10): when `mb_strwidth` exceeds 80, cut to display width 80 with `mb_strimwidth` (East Asian wide and fullwidth characters count 2), right-trim PHP's `rtrim` characters, append `...` | `Mail/ErrorOccurred.php` line 24 |
 
 `mail.limitWidth` ports `Str::limit` with a width table that `tools/golden` generates from PHP's `mb_strwidth` over
 every code point (`strwidth.json`, turned into Go source by `go generate`). `str_limit.json` pins examples: 50 CJK
@@ -2176,16 +2178,21 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
   record is ever dropped, as PHP's synchronous send inside `Log::error` never drops one. The wait is bounded only by
   the SMTP deadlines of 9.8, as PHP's send is. The sender's own records are never queued (the context flag below),
   so it never waits on itself. Dedupe as
-  `EmailLogHandler.php` lines 37 to 59: a record whose key `error_email:<md5(message)>` is in `kv` is skipped;
+  `EmailLogHandler::write`: a record whose key `error_email:<md5(mailed message)>` is in `kv` is skipped;
   otherwise the key is set for 15 minutes after the send attempt, whether or not any send succeeded (PHP swallows
   transport failures before `Cache::put`). Records logged while sending error mail are never mailed (context flag),
   so a broken mailer cannot loop.
+- No bound value and no argument is mailed (D127). PHP's mailed message is the record's, with each `QueryException`
+  of the exception chain replaced by the driver's own text, and subject, body and dedupe key all use it, so one
+  failing query with other values is one mail. Go's driver errors carry no bound values, so its mailed message is
+  used as it is.
 - PHP sends inside `Log::error`, so every artisan run that logs at error has mailed before it exits. Go drains the
   queue until it is empty before the process ends: `serve` at shutdown (8.3 step 4), and `cli.Main` for every other
   subcommand, before it returns its exit code (section 12). Each send is bounded by the SMTP deadlines of 9.8.
   `TestCLI_DrainsErrorMail`: `klog clippings fetch-content` with one failing fetch returns, and the mail recorder
   already holds the mail.
-- Recipients, as `EmailLogHandler::sendErrorEmail` and `MaintainerResolverService.php`: first one resolved address,
+- Recipients, as `EmailLogHandler::sendErrorEmail` and `MaintainerResolverService.php`, each attempt a mail of its
+  own to one address (D126): first one resolved address,
   the first non-empty of `app_settings.maintainer_email`, `KLOG_MAINTAINER_EMAIL` and
   `app_settings.maintainer_email_autodiscovered`, the last only while it is, byte for byte, the email of a user in
   the list below (D101). The next one is not tried when sending to it fails. If there is
@@ -2196,10 +2203,12 @@ characters give the first 40 plus `...`; 79 `a`, a space and `bc` give 79 `a` pl
   env value only. Test: a CLI-created admin with no invite row and no configured maintainer receives the mail.
 - Body as `emails/error-occurred.blade.php`: level name (`$record->level->name`, Monolog's enum case names
   `Error`, `Critical`, `Alert`, `Emergency`), time
-  formatted `Y-m-d H:i:s T`, message, and the "Stack Trace" block when there is one. PHP fills it from an exception
-  in the log context (`getTraceAsString`). Go fills it from the record's `stack` attribute when present (panics:
-  the recover sites attach `runtime/debug.Stack()`), else from its `err` attribute as the wrapped error chain, one
-  `errors.Unwrap` level per line; without either, the block is omitted as in PHP. Only records that match PHP's
+  formatted `Y-m-d H:i:s T`, message, and the "Stack Trace" block when there is one. PHP builds it from the
+  `getTrace()` of an exception in the log context, one `#n file(line): Class->function()` line per frame
+  (`[internal function]` where there is no file) and `#n {main}` last, with no arguments. Go fills it from the
+  record's `stack` attribute when present (panics: the recover sites attach `runtime/debug.Stack()`), with the
+  argument words that stack prints between a call's parentheses left out of the mail, else from its `err` attribute
+  as the wrapped error chain, one `errors.Unwrap` level per line; without either, the block is omitted as in PHP. Only records that match PHP's
   `exception` context carry `err` or `stack`: uncaught handler errors, panics, top-level CLI errors and the
   worker's report of a failed job. The three in-place logs above carry an `error` string, so their mails have no
   block, as in PHP. The PHP test "includes stack trace when exception is in context" maps to a Go test logging an

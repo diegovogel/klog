@@ -5,11 +5,16 @@ use App\Logging\EmailLogHandler;
 use App\Mail\ErrorOccurred;
 use App\Models\AppSetting;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Monolog\Level;
 use Monolog\LogRecord;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 
 function makeLogRecord(Level $level = Level::Error, string $message = 'Test error', array $context = []): LogRecord
 {
@@ -20,6 +25,15 @@ function makeLogRecord(Level $level = Level::Error, string $message = 'Test erro
         message: $message,
         context: $context,
     );
+}
+
+function failedQuery(string $value): QueryException
+{
+    try {
+        DB::select('select * from nowhere where token = ?', [$value]);
+    } catch (QueryException $e) {
+        return $e;
+    }
 }
 
 describe('EmailLogHandler', function () {
@@ -153,6 +167,122 @@ describe('EmailLogHandler', function () {
             $handler->handle(makeLogRecord());
 
             expect(AppSetting::getValue('maintainer_email'))->toBeNull();
+        });
+    });
+
+    describe('a refused address', function () {
+        it('is not carried into the next send', function () {
+            $transport = new class extends AbstractTransport
+            {
+                /** @var list<list<string>> */
+                public array $attempts = [];
+
+                protected function doSend(SentMessage $message): void
+                {
+                    $recipients = array_map(fn ($to) => $to->getAddress(), $message->getEnvelope()->getRecipients());
+                    $this->attempts[] = $recipients;
+
+                    if (array_intersect($recipients, ['env@example.com', 'user1@example.com']) !== []) {
+                        throw new TransportException('Recipient refused');
+                    }
+                }
+
+                public function __toString(): string
+                {
+                    return 'refusing://';
+                }
+            };
+
+            Mail::swap(new MailManager(app()));
+            Mail::extend('refusing', fn () => $transport);
+            config()->set('mail.mailers.refusing', ['transport' => 'refusing']);
+            config()->set('mail.default', 'refusing');
+            config()->set('klog.maintainer_email', 'env@example.com');
+            User::factory()->create(['email' => 'user1@example.com']);
+            User::factory()->create(['email' => 'user2@example.com']);
+
+            (new EmailLogHandler)->handle(makeLogRecord());
+
+            expect($transport->attempts)->toBe([
+                ['env@example.com'],
+                ['user1@example.com'],
+                ['user2@example.com'],
+            ])->and(AppSetting::getValue('maintainer_email_autodiscovered'))->toBe('user2@example.com');
+        });
+    });
+
+    describe('what is left out of the mail', function () {
+        beforeEach(function () {
+            config()->set('klog.maintainer_email', 'admin@example.com');
+        });
+
+        it('mails a database error without its SQL and bound values', function (Closure $wrap, string $suffix) {
+            $query = failedQuery('bound-secret');
+            $exception = $wrap($query);
+
+            (new EmailLogHandler)->handle(makeLogRecord(
+                message: $exception->getMessage(),
+                context: ['exception' => $exception],
+            ));
+
+            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($query, $suffix) {
+                return $mail->errorMessage === $query->getPrevious()->getMessage().$suffix
+                    && ! str_contains($mail->envelope()->subject, 'Connection')
+                    && ! str_contains($mail->render(), 'bound-secret');
+            });
+        })->with([
+            'thrown as it is' => [fn (QueryException $e) => $e, ''],
+            'wrapped twice, as a view error is' => [
+                fn (QueryException $e) => new RuntimeException(
+                    $e->getMessage().' (View: page) (again)',
+                    previous: new RuntimeException($e->getMessage().' (View: page)', previous: $e),
+                ),
+                ' (View: page) (again)',
+            ],
+        ]);
+
+        it('sends one mail for a failing query whatever its values', function () {
+            $handler = new EmailLogHandler;
+
+            foreach (['first', 'second'] as $value) {
+                $exception = failedQuery($value);
+                $handler->handle(makeLogRecord(message: $exception->getMessage(), context: ['exception' => $exception]));
+            }
+
+            Mail::assertSentCount(1);
+        });
+
+        it('mails the stack trace without arguments', function () {
+            // The same throw with and without arguments in its trace: the mail
+            // must read as PHP's own trace does without them.
+            $before = ini_get('zend.exception_ignore_args');
+            $thrown = [];
+
+            try {
+                foreach (['0', '1'] as $ignoreArgs) {
+                    ini_set('zend.exception_ignore_args', $ignoreArgs);
+
+                    try {
+                        array_map(fn (string $password) => throw new RuntimeException('Save failed'), ['pw-secret']);
+                    } catch (RuntimeException $e) {
+                        $thrown[] = $e;
+                    }
+                }
+            } finally {
+                ini_set('zend.exception_ignore_args', $before);
+            }
+
+            [$withArguments, $without] = $thrown;
+            expect($withArguments->getTraceAsString())->toContain('pw-secret')
+                ->and($without->getTraceAsString())->toContain('[internal function]: ', '{main}');
+
+            (new EmailLogHandler)->handle(makeLogRecord(message: 'Save failed', context: ['exception' => $withArguments]));
+
+            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($without) {
+                expect($mail->stackTrace)->toBe($without->getTraceAsString());
+
+                return true;
+            });
         });
     });
 
