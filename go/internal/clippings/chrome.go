@@ -133,9 +133,9 @@ const accountsSink = "klog.invalid"
 // off private addresses: <-loopback> stops Chromium from sending loopback and
 // link-local requests around the proxy, and WebRTC may not send UDP outside
 // it. Full Chrome reads another switch for that than the headless shell does,
-// so both are given. Refusing browser sign-in and the last disabled features
-// stop Google Chrome from calling Google on its own (account list, Safe
-// Browsing keys, search preconnect), as PHP's headless shell never does.
+// so both are given. The last disabled features and gaia-url keep Google
+// Chrome's own calls (Safe Browsing keys, search, account list) off Google,
+// as PHP's headless shell never makes them.
 func (c *Chrome) args(s Shot) []string {
 	args := []string{
 		"--remote-debugging-pipe",
@@ -167,7 +167,6 @@ func (c *Chrome) args(s Shot) []string {
 		"--no-pings",
 		"--metrics-recording-only",
 		"--disable-search-engine-choice-screen",
-		"--allow-browser-signin=false",
 		"--gaia-url=https://" + accountsSink,
 		"--disable-features=Translate,MediaRouter,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,SearchEnginePreconnector,SafeBrowsingHashPrefixRealTimeLookups,SafeBrowsingOhttpKeyService",
 		"--disable-popup-blocking",
