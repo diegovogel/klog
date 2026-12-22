@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Closure;
+
 class WebClippingContentService
 {
     /** @var array<int, string> Elements to strip along with their contents */
@@ -14,6 +16,12 @@ class WebClippingContentService
     /** @var array<int, string> Allowed structural tags for strip_tags(), and for HtmlSanitizer's stored-content check */
     public const ALLOWED_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'br', 'blockquote'];
 
+    /**
+     * PCRE's default of 1,000,000 is too low for a large page: preg_replace()
+     * then returns null and the clipping keeps no text.
+     */
+    private const BACKTRACK_LIMIT = '1000000000';
+
     public function __construct(private PublicHttpClient $client) {}
 
     /**
@@ -23,13 +31,16 @@ class WebClippingContentService
      */
     public function extractText(string $url): array
     {
+        // A page over the client's size limit is refused, not cut: a cut page
+        // loses its closing tags, and the text of a script or of the head
+        // would be kept as content.
         try {
             $response = $this->client->request()
                 ->timeout(15)
                 ->connectTimeout(10)
                 ->withUserAgent('Klog/1.0 (personal archiver)')
                 ->get($url);
-        } catch (NonPublicUrlException) {
+        } catch (NonPublicUrlException|ResponseTooLargeException) {
             return ['title' => null, 'content' => null];
         }
 
@@ -39,10 +50,36 @@ class WebClippingContentService
 
         $html = $response->body();
 
-        return [
+        return $this->withRaisedBacktrackLimit(fn (): array => [
             'title' => $this->extractTitle($html),
             'content' => $this->extractContent($html),
-        ];
+        ]);
+    }
+
+    /**
+     * Run $extract with PCRE's backtrack limit raised, and put it back.
+     */
+    private function withRaisedBacktrackLimit(Closure $extract): mixed
+    {
+        $previous = ini_set('pcre.backtrack_limit', self::BACKTRACK_LIMIT);
+
+        try {
+            return $extract();
+        } finally {
+            if ($previous !== false) {
+                ini_set('pcre.backtrack_limit', $previous);
+            }
+        }
+    }
+
+    /**
+     * A pattern for an element with its contents. An opening tag with no end
+     * tag after it means no later one has an end tag either, so (*COMMIT)
+     * stops there: trying each in turn takes quadratic time.
+     */
+    private static function elementPattern(string $open, string $contents, ?string $close = null): string
+    {
+        return '/<'.$open.'(?:[^>]*+>'.$contents.'<\/'.($close ?? $open).'>|(*COMMIT)(*FAIL))/si';
     }
 
     /**
@@ -50,7 +87,7 @@ class WebClippingContentService
      */
     private function extractTitle(string $html): ?string
     {
-        if (preg_match('/<title[^>]*>(.*?)<\/title>/si', $html, $matches)) {
+        if (preg_match(self::elementPattern('title', '(.*?)'), $html, $matches)) {
             $title = trim(html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 
             return $title !== '' ? $title : null;
@@ -65,20 +102,16 @@ class WebClippingContentService
     private function extractContent(string $html): ?string
     {
         // Isolate <body> content if present
-        if (preg_match('/<body[^>]*>(.*)<\/body>/si', $html, $matches)) {
+        if (preg_match(self::elementPattern('body', '(.*)'), $html, $matches)) {
             $html = $matches[1];
         }
 
         // Remove elements that should be stripped entirely (tag + contents)
         foreach (self::STRIP_ELEMENTS as $tag) {
+            $html = preg_replace(self::elementPattern($tag.'\b', '.*?', $tag), '', $html);
+            // Handle self-closing variants, stopping at a tag that never ends
             $html = preg_replace(
-                '/<'.$tag.'\b[^>]*>.*?<\/'.$tag.'>/si',
-                '',
-                $html
-            );
-            // Handle self-closing variants
-            $html = preg_replace(
-                '/<'.$tag.'\b[^>]*\/?\s*>/si',
+                '/<'.$tag.'\b(?:[^>]*+>|(*COMMIT)(*FAIL))/si',
                 '',
                 $html
             );

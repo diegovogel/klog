@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> **Keep this file current.** When making changes that affect the project's structure, conventions, data model, or tech stack, update this file to reflect those changes. If you notice any errors or outdated information in this file, fix it proactively.
+> **Keep this file current.** When making changes that affect the project's structure, conventions, data model, or tech stack, update this file to reflect those changes. If you notice any errors or outdated information in this file, fix it proactively. `AGENTS.md` is a copy of this file with its own title: make every edit in both.
 
 ## Project Overview
 
@@ -109,23 +109,29 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   active admins. Invite accept uses an atomic conditional `UPDATE` so a single token can't be consumed twice.
 - **Web clipping content extraction** — `clippings:fetch-content` fetches page HTML via Laravel's HTTP client,
   strips non-content elements, and stores minimal structural HTML (headings, paragraphs, lists). Runs daily at 01:00.
-  No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped.
+  No external dependencies. Failed URLs are retried up to 14 times before being permanently skipped. A page over
+  5 MiB (decoded) is refused, not cut, and counts as an attempt without content.
 - **URL probe with SSRF protection** — `/url-check` validates web-clipping URLs at form-blur time
   (suggests fixes for partial entries like `google.com`, warns on auth-walled / unreachable URLs).
   Requests start from `PublicHttpClient::request()`, a Guzzle middleware that runs on every hop, redirects
   included: it rejects any host that resolves to an address in `HostValidator::NON_PUBLIC_SUBNETS` and pins
   the validated IP via `CURLOPT_RESOLVE` to defeat DNS rebinding. The clipping content fetch uses it too:
-  send any outbound HTTP to a user-supplied URL through it.
+  send any outbound HTTP to a user-supplied URL through it. It caps every response body, redirect bodies
+  included, at `MAX_BODY_BYTES` (`request($maxBytes)` sets another), removes a `'stream'` option (PHP's stream
+  handler ignores the pinned address), and refuses a host that starts with `-` or `+` (cURL never pins it).
+  Test pinning with a `.invalid` host (`.test` resolves to the local machine under Herd).
 - **Stored content is printed raw only if it passes the stored-content check** (`HtmlSanitizer::passesStored*Check`,
   D26 of `docs/plans/go-port-architecture.md`), else escaped and logged. The check accepts exactly what
   `HtmlSanitizer::sanitize`, `WebClippingContentService` and `DemoSeeder` write: changing what they write means
   changing the check with it (and its Go port, `go/internal/sanitize/stored.go`), or those rows show as markup.
 - **Optional screenshot add-on** — web clipping screenshots use `spatie/browsershot` + `puppeteer`, installed via
   `php artisan clippings:install-screenshots`. The schedule in `routes/console.php` activates automatically via
-  `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`. The app
-  works without it. Failed URLs are retried up to 14 times. `--force` recaptures all clippings, replacing existing
-  screenshots. Before capture, `ScreenshotService` injects CSS and JS to dismiss cookie banners, consent dialogs,
-  and other overlays (three-phase: selector-based click → text-based button click → removal of large fixed overlays).
+  `class_exists()` check. Screenshots are full-page PNGs stored as polymorphic `Media` on `WebClipping`; one over
+  50 MiB is deleted and the attempt fails. The app works without it. Failed URLs are retried up to 14 times.
+  `--force` recaptures all clippings, replacing existing screenshots; an old one is deleted only after the new one
+  is stored, and an error page (400 to 599) never replaces one. Before capture, `ScreenshotService` injects CSS and
+  JS to dismiss cookie banners, consent dialogs, and other overlays (three-phase: selector-based click → text-based
+  button click → removal of large fixed overlays).
   Chromium reaches the page only through `resources/node/screenshot-proxy.cjs` (`ScreenshotProxy`, started per
   capture), a forward proxy that refuses the same non-public list. A pre-check of the URL is not enough: a public
   page can redirect, meta-refresh or script-navigate the browser to an internal address, and Chromium's own Local

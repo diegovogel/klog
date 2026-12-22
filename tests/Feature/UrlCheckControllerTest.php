@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Services\HostValidator;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
 it('redirects guests to login', function () {
@@ -77,7 +78,7 @@ describe('url check (authenticated)', function () {
             ->assertExactJson(['ok' => false, 'status' => 0, 'reason' => 'unreachable']);
     });
 
-    it('falls back to a streamed GET with a tiny Range when HEAD returns 405', function () {
+    it('falls back to a GET with a tiny Range when HEAD returns 405', function () {
         Http::fake(function ($request) {
             return $request->method() === 'HEAD'
                 ? Http::response('', 405)
@@ -261,5 +262,61 @@ describe('HostValidator::curlResolveEntry', function () {
     it('brackets IPv6 addresses', function () {
         expect(HostValidator::curlResolveEntry('example.com', 443, ['2606:4700::1', '1.2.3.4']))
             ->toBe('example.com:443:[2606:4700::1],1.2.3.4');
+    });
+});
+
+/*
+ * Real requests: public.invalid resolves nowhere, so it is reached only through
+ * the address the check pinned.
+ */
+describe('url check (GET after a refused HEAD)', function () {
+    beforeEach(function () {
+        $this->actingAs(User::factory()->create());
+        [$this->server, $port, $this->folder] = serveTestScript(<<<'PHP'
+            <?php
+            if ($_SERVER['REQUEST_METHOD'] === 'HEAD') {
+                http_response_code(405);
+
+                return;
+            }
+            if ($_SERVER['REQUEST_URI'] === '/large-redirect') {
+                header('Location: /', true, 302);
+                echo str_repeat('a', 5 * 1024 * 1024 + 1);
+
+                return;
+            }
+            // A body that doesn't end: reading it would take the whole timeout.
+            header('Content-Length: 100');
+            echo 'x';
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+            flush();
+            sleep(30);
+            PHP);
+        $this->url = "http://public.invalid:{$port}/";
+
+        $this->mock(HostValidator::class)->shouldReceive('resolvePublic')->andReturn(['127.0.0.1']);
+    });
+
+    afterEach(function () {
+        $this->server->stop(1);
+        File::deleteDirectory($this->folder);
+    });
+
+    it('connects to the checked address and reads only the status', function () {
+        $start = microtime(true);
+
+        $this->getJson(route('url-check', ['url' => $this->url]))
+            ->assertOk()
+            ->assertExactJson(['ok' => true, 'status' => 200, 'reason' => null]);
+
+        expect(microtime(true) - $start)->toBeLessThan(3.0);
+    });
+
+    it('gives up on a redirect body past the size limit', function () {
+        $this->getJson(route('url-check', ['url' => $this->url.'large-redirect']))
+            ->assertOk()
+            ->assertExactJson(['ok' => false, 'status' => 0, 'reason' => 'unreachable']);
     });
 });
