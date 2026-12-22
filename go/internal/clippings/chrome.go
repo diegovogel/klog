@@ -251,7 +251,9 @@ func (c *Chrome) Screenshot(ctx context.Context, s Shot) (err error) {
 			}
 			err = &BrowserError{Err: errors.Join(err, leftErr), Stderr: res.Stderr}
 		} else if leftErr != nil && c.Log != nil {
-			// The picture is taken and good; the next sweep stops what stayed.
+			// The picture is taken and good. What did not end in time has its
+			// SIGKILL and ends once the kernel lets it: a later sweep, which
+			// could no longer find it by s.Dir, would have nothing to add.
 			c.Log.Warn("A program the browser left running could not be stopped", "error", leftErr.Error())
 		}
 	}()
