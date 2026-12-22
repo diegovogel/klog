@@ -52,6 +52,10 @@ deactivated_at = COALESCE(?4, deactivated_at) WHERE id = ?5 RETURNING session_ep
 two_factor_recovery_codes = ?3, two_factor_confirmed_at = ?4, updated_at = ?4 WHERE id = ?5`
 	disableTwoFactorSQL = `UPDATE users SET two_factor_method = NULL, two_factor_secret = NULL, two_factor_recovery_codes = NULL,
 two_factor_confirmed_at = NULL, updated_at = ?1 WHERE id = ?2`
+	// The account form's forceFill()->save(): nothing is written when both
+	// already hold these values.
+	updateUserProfileSQL = `UPDATE users SET name = ?1, email = ?2, updated_at = ?3
+WHERE id = ?4 AND (name IS NOT ?1 OR email IS NOT ?2)`
 	deleteUserSQL = `DELETE FROM users WHERE id = ?`
 	// Every memory, trashed ones included: memories.user_id is ON DELETE
 	// RESTRICT, so only a count of every row says whether a delete can
@@ -75,6 +79,14 @@ func InsertUser(ctx context.Context, tx *Tx, u NewUserRow, now time.Time) (int64
 		return 0, fmt.Errorf("store: insert user: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// UpdateUserProfile saves a user's name and email.
+func UpdateUserProfile(ctx context.Context, tx *Tx, id int64, name, email string, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, updateUserProfileSQL, name, email, FormatTime(now), id); err != nil {
+		return fmt.Errorf("store: update profile of user %d: %w", id, err)
+	}
+	return nil
 }
 
 // RehashPassword replaces the password hash only while the row still holds

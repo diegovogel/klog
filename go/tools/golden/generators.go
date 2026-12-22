@@ -296,6 +296,21 @@ var generators = []generator{
 		packages: []string{"laravel/framework", "nesbot/carbon"},
 	},
 	{
+		file:   "settings_page.json",
+		script: "settings_page.php",
+		// The settings routes through the app's middleware: the controllers
+		// and the services they read decide what the views get.
+		sources: globs("app/Http/Controllers/SettingsController.php", "app/Http/Controllers/TwoFactorSettingsController.php",
+			"app/Services/AuthenticatorService.php", "app/Services/MaintainerResolverService.php",
+			"app/Services/TwoFactorConfigService.php", "app/Services/ScreenshotFeatureService.php",
+			"app/Models/*.php", "app/Enums/*.php", "app/Providers/AppServiceProvider.php",
+			"routes/web.php", "bootstrap/app.php", "app/Http/Middleware/*.php", "resources/views/settings/*.blade.php",
+			"resources/views/settings/partials/*.blade.php", "resources/views/components/*.blade.php",
+			"resources/views/components/layouts/*.blade.php", "app/View/Components/*.php", "config/klog.php",
+			"database/migrations/*.php", "database/factories/*.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon"},
+	},
+	{
 		file:     "ascii_en.json",
 		script:   "ascii_en.php",
 		sources:  globs("go/tools/golden/php/lib.php"),

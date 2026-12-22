@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"time"
@@ -34,6 +35,10 @@ type Session struct {
 // ID is the cookie value, for test clients that sign a session in
 // directly.
 func (s *Session) ID() string { return s.id }
+
+// Binding names the session's row, to tie a sealed value to it. It changes
+// with the ID.
+func (s *Session) Binding() string { return hex.EncodeToString(s.hash) }
 
 // Token is the CSRF token: 40 characters from [A-Za-z0-9].
 func (s *Session) Token() string { return s.token }

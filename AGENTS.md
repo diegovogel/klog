@@ -251,8 +251,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   network unless given one (`testkit.NewInternet`, `WithInternet`).
 - Go converts media in its job worker, after the response (PHP's sync queue converts during the request). Unit
   tests run jobs with testkit's `DrainJobs`; parity cases wait with `WaitForMedia`. Real-tool tests need `ffmpeg`,
-  `ffprobe` and, for HEIC, libheif's tools (the parity picture cases also a PHP Imagick that decodes HEIC): they skip
-  locally without them and fail in CI.
+  `ffprobe`, for HEIC, libheif's tools (the parity picture cases also a PHP Imagick that decodes HEIC) and, for the
+  2FA QR code, `zbarimg`: they skip locally without them and fail in CI.
 - The screenshot tests against a real browser run Playwright's headless shell or a Chromium on the machine
   (`CHROMIUM_TEST_PATH` picks one; on macOS never the user's Google Chrome) and skip without one; CI fails without
   the runner's Google Chrome. Run them with both a headless shell and a full Chrome: the two differ (PDFs, password

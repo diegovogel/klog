@@ -101,11 +101,12 @@ jobs:
       # The parity fixtures write into each test server's database with the sqlite3 CLI.
       # The converter's real-tool tests and the parity suite's conversion cases need
       # production's media tools: they fail here, not skip, when one is missing
-      # (testkit.RequireTool and the parity suite read CI).
-      - name: Install sqlite3, FFmpeg and libheif
+      # (testkit.RequireTool and the parity suite read CI). zbarimg reads the
+      # authenticator setup page's QR codes back.
+      - name: Install sqlite3, FFmpeg, libheif and zbar
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends sqlite3 ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-x265
+          sudo apt-get install -y --no-install-recommends sqlite3 ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-x265 zbar-tools
 
       - name: Print media tool versions
         run: |

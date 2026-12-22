@@ -405,6 +405,9 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 							continue
 						}
 					}
+					if status, location, ok := matrixGoDifference(line.Route, state); ok && target == harness.TargetGo && !*updateMatrix {
+						w.Status, w.Location = status, location
+					}
 					resp := matrixRequest(t, app, r, state, n)
 					line.Status, line.Location, line.Cookies = resp.Status, resp.Location(), matrixCookies(resp.Header)
 					if *updateMatrix {
@@ -433,6 +436,17 @@ func TestMatrix_TargetMatchesTable(t *testing.T) {
 		}
 		writeMatrix(t, lines)
 	}
+}
+
+// matrixGoDifference is where the Go app answers otherwise than the table,
+// which is PHP's. Planned difference 1: the authenticator needs no add-on in
+// Go, so to a signed-in user its setup page asks for the password, where PHP
+// without the add-on answers 404.
+func matrixGoDifference(route, state string) (status int, location string, ok bool) {
+	if route == "GET /settings/two-factor/authenticator/setup" && (state == "member" || state == "admin" || state == "remember") {
+		return http.StatusFound, "/settings", true
+	}
+	return 0, "", false
 }
 
 // matrixRequirePHP85 refuses to write the table from another PHP than

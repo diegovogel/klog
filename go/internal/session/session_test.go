@@ -3,6 +3,7 @@ package session_test
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
@@ -631,6 +632,99 @@ func TestSession_LogoutRaceDoesNotResurrect(t *testing.T) {
 	}
 	if _, ok := f.row(c.Value); ok {
 		t.Fatal("the logged-out session's row came back")
+	}
+}
+
+// TestSession_Migrate: a new ID for the same session: the token, the data,
+// the user, the epoch and the two-factor pass go with it, and the old ID is
+// worth nothing.
+func TestSession_Migrate(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, session.SecureAuto)
+	seedUser(t, f.db, 1)
+	s, _ := f.request("", false, nil)
+	login := func(tx *store.Tx) error { return f.st.Login(tx, s, 1, 3) }
+	if err := f.db.Write(ctx, login); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := f.st.Load(ctx, cookieRequest(s.ID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Passed by another request after this one loaded: the pass stays.
+	f.request(s.ID(), false, func(s *session.Session) { s.TwoFactorOK = true })
+	f.clock.Advance(time.Minute)
+	_ = loaded.Put("kept", "value")
+	oldID, token, binding := loaded.ID(), loaded.Token(), loaded.Binding()
+	before, _ := f.row(oldID)
+	if binding != hex.EncodeToString(hash(oldID)) {
+		t.Fatalf("binding %q does not name the row", binding)
+	}
+
+	if err := f.db.Write(ctx, func(tx *store.Tx) error { return f.st.Migrate(tx, loaded) }); err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ID() == oldID || loaded.Token() != token || loaded.Binding() != hex.EncodeToString(hash(loaded.ID())) {
+		t.Fatalf("after Migrate: id changed %v, token kept %v, binding %q",
+			loaded.ID() != oldID, loaded.Token() == token, loaded.Binding())
+	}
+	if _, ok := f.row(oldID); ok {
+		t.Fatal("the old row is still there")
+	}
+	after, ok := f.row(loaded.ID())
+	if !ok || after.UserID.V != 1 || after.AuthEpoch != 3 || !after.TwoFactorOK || after.CSRFToken != token ||
+		after.CreatedAt != before.CreatedAt || after.LastSeenAt != f.clock.Now().Unix() || !strings.Contains(after.Data, `"kept"`) {
+		t.Fatalf("new row %+v, %v (old %+v)", after, ok, before)
+	}
+	w := httptest.NewRecorder()
+	if err := f.st.Commit(ctx, w, loaded, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Result().Cookies(); len(got) != 1 || got[0].Value != loaded.ID() {
+		t.Fatalf("Commit sends %v", got)
+	}
+}
+
+// TestSession_MigrateTwice: two requests of one browser (a double submit)
+// make one session, not two: the second finds the row gone and writes
+// nothing, when it saves included.
+func TestSession_MigrateTwice(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, session.SecureAuto)
+	seedUser(t, f.db, 1)
+	s, _ := f.request("", false, nil)
+	if err := f.db.Write(ctx, func(tx *store.Tx) error { return f.st.Login(tx, s, 1, 0) }); err != nil {
+		t.Fatal(err)
+	}
+	load := func() *session.Session {
+		t.Helper()
+		sess, err := f.st.Load(ctx, cookieRequest(s.ID()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sess
+	}
+	first, second := load(), load()
+	if err := f.db.Write(ctx, func(tx *store.Tx) error { return f.st.Migrate(tx, first) }); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(tx *store.Tx) error{
+		"Migrate":   func(tx *store.Tx) error { return f.st.Migrate(tx, second) },
+		"MoveEpoch": func(tx *store.Tx) error { return f.st.MoveEpoch(tx, second, 1) },
+	} {
+		if err := f.db.Write(ctx, change); !errors.Is(err, session.ErrGone) {
+			t.Fatalf("%s of a renewed session: %v, want ErrGone", name, err)
+		}
+	}
+	if err := f.st.Commit(ctx, httptest.NewRecorder(), second, false); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := f.db.Read().QueryRowContext(ctx, `SELECT count(*) FROM sessions WHERE user_id = 1`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.row(first.ID()); !ok || rows != 1 {
+		t.Fatalf("%d sessions of the user, the renewed one stored %v", rows, ok)
 	}
 }
 

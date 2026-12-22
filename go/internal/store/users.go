@@ -20,6 +20,15 @@ two_factor_method, two_factor_secret, two_factor_recovery_codes, two_factor_conf
 session_invalidated_at, session_epoch FROM users WHERE email = ? LIMIT 1`
 	// The search page's author list: every user, deactivated ones included.
 	usersByNameSQL = `SELECT id, name FROM users ORDER BY name, id`
+	// The settings page's user table, with each user's one invite
+	// (user_invites is unique on user_id).
+	settingsUsersSQL = `SELECT u.id, u.name, u.email, u.role, u.deactivated_at, i.id IS NOT NULL, i.accepted_at
+FROM users u LEFT JOIN user_invites i ON i.user_id = u.id ORDER BY u.name, u.id`
+	// Rule::unique('users', 'email')->ignore($id).
+	emailTakenSQL = `SELECT EXISTS (SELECT 1 FROM users WHERE email = ?1 AND id <> ?2)`
+	// getUserEmailsInOrder(): an active user with no pending invite.
+	mayGetErrorMailSQL = `SELECT EXISTS (SELECT 1 FROM users u WHERE u.email = ?1 AND u.deactivated_at IS NULL
+AND NOT EXISTS (SELECT 1 FROM user_invites i WHERE i.user_id = u.id AND i.accepted_at IS NULL))`
 )
 
 // UserByID is User::find($id).
@@ -39,6 +48,48 @@ func UsersByName(ctx context.Context, q Querier) ([]UserName, error) {
 		err = r.Scan(&u.ID, &u.Name)
 		return u, err
 	})
+}
+
+// SettingsUser is a user as the settings page's table lists it.
+type SettingsUser struct {
+	ID               int64
+	Name, Email      string
+	Role             UserRole
+	DeactivatedAt    Text
+	Invited          bool // has an invite row
+	InviteAcceptedAt Text
+}
+
+// SettingsUsers is User::query()->with('invite')->orderBy('name')->get().
+func SettingsUsers(ctx context.Context, q Querier) ([]SettingsUser, error) {
+	return queryRows(ctx, q, "users for settings", settingsUsersSQL, func(r rowScanner) (u SettingsUser, err error) {
+		var role string
+		if err = r.Scan(&u.ID, &u.Name, &u.Email, &role, &u.DeactivatedAt, &u.Invited, &u.InviteAcceptedAt); err != nil {
+			return u, err
+		}
+		u.Role, err = ParseUserRole(role)
+		return u, err
+	})
+}
+
+// EmailTaken reports whether a user other than exceptID has email, compared
+// byte for byte.
+func EmailTaken(ctx context.Context, q Querier, email string, exceptID int64) (bool, error) {
+	var taken bool
+	if err := q.QueryRowContext(ctx, emailTakenSQL, email, exceptID).Scan(&taken); err != nil {
+		return false, fmt.Errorf("store: email taken: %w", err)
+	}
+	return taken, nil
+}
+
+// MayGetErrorMail reports whether email is, byte for byte, the address of a
+// user who is not deactivated and has no unaccepted invite.
+func MayGetErrorMail(ctx context.Context, q Querier, email string) (bool, error) {
+	var ok bool
+	if err := q.QueryRowContext(ctx, mayGetErrorMailSQL, email).Scan(&ok); err != nil {
+		return false, fmt.Errorf("store: error mail recipient: %w", err)
+	}
+	return ok, nil
 }
 
 // UserByEmail is User::where('email', $email)->first().

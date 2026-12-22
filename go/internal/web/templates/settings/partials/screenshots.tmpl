@@ -1,0 +1,76 @@
+<section class="settings-section" data-screenshots-section>
+    <h2 class="settings-section__title">Web clipping screenshots</h2>
+    <p>Captures full-page screenshots of every web clipping. Needs Chromium on this server.</p>
+
+    <div class="settings-section__status">
+        <span class="settings-section__status-badge {{if .Admin.Screenshots.Ready}}settings-section__status-badge--enabled{{end}}">
+            {{if .Admin.Screenshots.Ready}}Chromium ready{{else}}Chromium not ready{{end}}
+        </span>
+        <span class="settings-section__status-badge {{if .Admin.Screenshots.Enabled}}settings-section__status-badge--enabled{{end}}">
+            {{if .Admin.Screenshots.Enabled}}Enabled{{else}}Disabled{{end}}
+        </span>
+    </div>
+
+    {{if .Admin.Screenshots.ShowWarning}}
+        <div class="alert alert--warning">
+            Screenshots are enabled but Chromium has not passed its check. Run the check below.
+        </div>
+    {{end}}
+
+    {{if .Admin.Screenshots.Failed}}
+        <div class="alert alert--error">
+            <strong>Last check failed.</strong>
+            {{if .Admin.Screenshots.Message}}
+                <pre style="white-space: pre-wrap;">{{.Admin.Screenshots.Message}}</pre>
+            {{end}}
+        </div>
+    {{end}}
+
+    {{if .Admin.Screenshots.Stuck}}
+        <div class="alert alert--error">
+            <strong>Chromium check stuck.</strong>
+            <p>The check hasn't been picked up. Make sure klog serve is running and try again.</p>
+        </div>
+    {{end}}
+
+    <div class="settings-section__methods">
+        <form method="POST" action="{{route "settings.screenshots.update"}}">
+            <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+            <input type="hidden" name="_method" value="PATCH">
+            <input type="hidden" name="enabled" value="{{if .Admin.Screenshots.Enabled}}0{{else}}1{{end}}">
+            <button type="submit" class="btn {{if .Admin.Screenshots.Enabled}}btn--secondary{{else}}btn--primary{{end}}">
+                {{if .Admin.Screenshots.Enabled}}Disable{{else}}Enable{{end}}
+            </button>
+        </form>
+
+        <div class="divider"></div>
+
+        <form method="POST" action="{{route "settings.screenshots.install"}}">
+            <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+            <button type="submit" class="btn {{if .Admin.Screenshots.Ready}}btn--secondary{{else}}btn--primary{{end}}">Check Chromium</button>
+        </form>
+    </div>
+
+    {{if .Admin.Screenshots.InProgress}}
+        <div class="alert alert--info" data-screenshot-status>
+            <p><strong>Working…</strong> {{.Admin.Screenshots.Message}}</p>
+            <p>This page will refresh automatically when the operation completes.</p>
+        </div>
+        <script>
+            (function () {
+                let intervalId = null;
+                const poll = () => fetch({{route "settings.screenshots.status"}}, {headers: {'Accept': 'application/json'}})
+                    .then(r => r.json())
+                    .then(data => {
+                        const state = data.status.state;
+                        if (state === 'success' || state === 'failed' || state === 'idle' || state === 'stuck') {
+                            clearInterval(intervalId);
+                            window.location.reload();
+                        }
+                    })
+                    .catch(() => {});
+                intervalId = setInterval(poll, 2000);
+            })();
+        </script>
+    {{end}}
+</section>

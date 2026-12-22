@@ -1,0 +1,56 @@
+{{define "title"}}Settings - {{.AppName}}{{end}}
+{{- define "content"}}
+    <div class="page-header">
+        <h1 class="page-title">Settings</h1>
+        <form method="POST" action="{{route "logout"}}">
+            <input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off">
+            <button type="submit" class="btn btn--secondary">Log out</button>
+        </form>
+    </div>
+
+    {{if .Flash.Success}}
+        <div class="alert alert--success">{{.Flash.Success}}</div>
+    {{end}}
+
+    {{if .Flash.Error}}
+        <div class="alert alert--error">{{.Flash.Error}}</div>
+    {{end}}
+
+    {{if .AdminErrors}}
+        <div class="alert alert--error">
+            <ul>
+                {{range .AdminErrors}}
+                    <li>{{.}}</li>
+                {{end}}
+            </ul>
+        </div>
+    {{end}}
+
+    {{if .RecoveryCodes}}
+        <div class="alert alert--warning">
+            <p><strong>Save your recovery codes</strong></p>
+            <p>Store these codes in a safe place. Each code can only be used once. If you lose access to your authentication method, you can use one of these codes to sign in.</p>
+            <pre class="recovery-codes">{{range .RecoveryCodes}}{{.}}
+{{end}}</pre>
+        </div>
+    {{end}}
+
+    {{template "settings/partials/account" .}}
+
+    {{template "settings/partials/two-factor" .}}
+
+    {{if .Admin}}
+        {{template "settings/partials/maintainer-email" .}}
+
+        {{template "settings/partials/two-factor-expiration" .}}
+
+        {{template "settings/partials/screenshots" .}}
+
+        {{template "settings/partials/users" .}}
+    {{end}}
+
+    <p class="back-link">
+        <a href="/">&larr; Back</a>
+    </p>
+{{end}}
+{{- template "components/layouts/app" .}}

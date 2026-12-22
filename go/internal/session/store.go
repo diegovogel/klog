@@ -205,9 +205,49 @@ func (s *Store) Login(tx *store.Tx, sess *Session, userID, authEpoch int64) erro
 }
 
 // ErrEpochMoved is MoveEpoch's refusal: the session's row is not at the
-// epoch just before the revocation (an earlier revocation made it stale),
-// is not signed in as sess.UserID, or is gone.
+// epoch just before the revocation (an earlier revocation made it stale) or
+// is not signed in as sess.UserID.
 var ErrEpochMoved = errors.New("session: the session is not at the epoch before the revocation")
+
+// ErrGone is a change to a session whose row is no longer there: another
+// request of the same browser renewed it, or it was deleted.
+var ErrGone = errors.New("session: the session row is gone")
+
+// Migrate is session()->migrate(true), inside the Write of the password step
+// that calls for it: the row is replaced by one under a new ID, with the
+// same CSRF token, data, user, epoch and two-factor pass, so a copy of the
+// old cookie is worth nothing. A row that is gone is ErrGone and nothing is
+// written: the second request of a double submit must not make a second
+// signed-in session.
+func (s *Store) Migrate(tx *store.Tx, sess *Session) error {
+	ctx := tx.Context()
+	row, ok, err := store.SessionByHash(ctx, tx, sess.hash)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrGone
+	}
+	id, err := secret.Token(s.o.Rand, idBytes)
+	if err != nil {
+		return fmt.Errorf("session: new id: %w", err)
+	}
+	data, err := sess.data.encode()
+	if err != nil {
+		return err
+	}
+	if err := store.DeleteSession(ctx, tx, sess.hash); err != nil {
+		return err
+	}
+	now := s.o.Now()
+	row.IDHash, row.Data, row.CSRFToken, row.LastSeenAt = hashID(id), data, sess.token, now.Unix()
+	row.TwoFactorOK = row.TwoFactorOK || sess.TwoFactorOK
+	if err := store.InsertSession(ctx, tx, row); err != nil {
+		return err
+	}
+	sess.id, sess.hash = id, row.IDHash
+	return nil
+}
 
 // MoveEpoch moves the acting session to the epoch a revocation returned,
 // inside that revocation's Write (auth.Revoke's Keep), only from epoch-1:
@@ -220,6 +260,13 @@ func (s *Store) MoveEpoch(tx *store.Tx, sess *Session, epoch int64) error {
 		return err
 	}
 	if !moved {
+		_, ok, err := store.SessionByHash(tx.Context(), tx, sess.hash)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrGone
+		}
 		return ErrEpochMoved
 	}
 	sess.AuthEpoch = epoch

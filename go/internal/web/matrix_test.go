@@ -331,6 +331,12 @@ func TestMatrix_RoutesMatchTable(t *testing.T) {
 				}
 				// A handler of the phase in progress may be ported before
 				// GO_PHASE reaches it; it must then answer as the line says.
+				// Planned difference 1, as parity's matrixGoDifference: the
+				// authenticator needs no add-on, so its setup page asks for
+				// the password where PHP answers 404.
+				if l.Route == "GET /settings/two-factor/authenticator/setup" && l.Status == http.StatusNotFound {
+					l.Status, l.Location = http.StatusFound, "/settings"
+				}
 				got := matrixLine{Status: r.Code, Location: matrixLocation(r.Header), Cookies: matrixCookies(r.Header)}
 				if got.Status != l.Status || got.Location != l.Location || got.Cookies != l.Cookies {
 					t.Errorf("%s %s\n got: %d %q %q\nwant: %d %q %q", state, l.Route,

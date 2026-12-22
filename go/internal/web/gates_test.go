@@ -97,11 +97,11 @@ func TestGates_BlockInDemo(t *testing.T) {
 	if msg != demo.BlockedMessage {
 		t.Errorf("flash error %q", msg)
 	}
-	// Outside demo mode the row reaches its (phase 5) handler.
+	// Outside demo mode the row reaches its handler.
 	b := testkit.New(t)
 	cl2 := b.Client(t)
 	cl2.ActingAs(b.CreateUser(t, "m@example.test", store.RoleMember))
-	cl2.Patch("/settings/account", url.Values{"name": {"x"}}).Status(500)
+	cl2.Patch("/settings/account", url.Values{"name": {"x"}}).SessionHasErrors("account", "email")
 }
 
 func TestGates_DemoThrottle(t *testing.T) {
