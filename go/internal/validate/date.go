@@ -268,9 +268,9 @@ func (p *dateScanner) zone() (int, bool) {
 	return 0, false
 }
 
-// CarbonDate is Carbon::parse on a value a date rule compares: a string in
+// carbonDate is Carbon::parse on a value a date rule compares: a string in
 // the offset it names, a JSON number as a Unix timestamp in UTC.
-func CarbonDate(v Value) (time.Time, bool) {
+func carbonDate(v Value) (time.Time, bool) {
 	if v.Kind == KindNumber {
 		ts, ok := numberTimestamp(v)
 		return time.Unix(ts, 0).UTC(), ok

@@ -92,8 +92,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   middleware alias, registered in `bootstrap/app.php`). New users are invited via `settings.users.invite`, which
   creates a stub user + a single-use 64-char `UserInvite` (2-day expiration), then mails a signed `/invites/{token}`
   setup URL. Removed users are *deactivated* (`users.deactivated_at`), not deleted, so memory authorship survives.
-  Two accounts never share an address in any ASCII letter case: the unique index is case-sensitive, so every
-  write of a user's address checks `User::emailTaken` (Go: `store.EmailTaken`, inside the write).
+  No write may give an account an address another one has in any ASCII letter case: the unique index is
+  case-sensitive, so every write of a user's address checks `User::emailTaken` (Go: `store.EmailTaken`, inside the
+  write). Older pairs that clash stay, and two PHP invites at once can still both succeed (D124).
   Login rejects deactivated users with the generic `auth.failed` message. The `EnsureUserActive` middleware
   (alias `user-active`, applied to every authenticated route) kicks deactivated users mid-session on their next
   request — and enforces a per-user **session epoch**, an integer `users.session_epoch`. Every revocation goes

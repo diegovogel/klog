@@ -131,7 +131,10 @@ type ChunkResult struct {
 // than this index plus this chunk must fit the declared size
 // (ErrChunksExceedSize, D6). The part then replaces any earlier one of the
 // same index and its index is recorded once (D37). The request whose index
-// completed the set assembles the file after the lock is released.
+// completed the set assembles the file after the lock is released. When
+// that fails for any reason but the file's type, its index is taken back so
+// that a retry assembles again (D146), unless the parts are short of the
+// declared size: the client chose those sizes, so the set stays recorded.
 //
 // The request's end is ignored, as PHP-FPM finishes a request whose client
 // left: the upload script aborts a chunk when a file is removed mid-upload
@@ -156,7 +159,7 @@ func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, e
 	if err != nil {
 		return ChunkResult{}, err
 	}
-	added, err := u.storeLocked(ctx, in)
+	added, short, err := u.storeLocked(ctx, in)
 	unlock()
 	if err != nil {
 		return ChunkResult{}, err
@@ -168,7 +171,7 @@ func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, e
 		}
 		done, err := u.assemble(ctx, s)
 		if err != nil {
-			if !errors.Is(err, ErrUnsupportedUpload) && !errors.Is(err, ErrUploadGone) {
+			if !short && !errors.Is(err, ErrUnsupportedUpload) && !errors.Is(err, ErrUploadGone) {
 				u.reopen(ctx, s.ID, in.Index)
 			}
 			return ChunkResult{}, err
@@ -178,37 +181,37 @@ func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, e
 	return ChunkResult{Received: s.ReceivedChunks, Total: s.TotalChunks, Complete: s.ReceivedChunks == s.TotalChunks, ID: s.ID}, nil
 }
 
-// storeLocked is the body of the chunk's lock.
-func (u *Uploads) storeLocked(ctx context.Context, in ChunkInput) (store.ChunkAdded, error) {
+// storeLocked is the body of the chunk's lock. short says that the parts,
+// this one included, come to less than the declared size.
+func (u *Uploads) storeLocked(ctx context.Context, in ChunkInput) (added store.ChunkAdded, short bool, err error) {
 	id := in.Session.ID
 	s, ok, err := store.UploadSessionByRouteKey(ctx, u.DB.Read(), id)
 	switch {
 	case err != nil:
-		return store.ChunkAdded{}, err
+		return store.ChunkAdded{}, false, err
 	case !ok:
-		return store.ChunkAdded{}, ErrUploadGone
+		return store.ChunkAdded{}, false, ErrUploadGone
 	case s.ReceivedChunks == s.TotalChunks:
-		return store.ChunkAdded{}, ErrUploadComplete
+		return store.ChunkAdded{}, false, ErrUploadComplete
 	}
 	stored, err := u.storedBytes(id, in.Index)
 	if err != nil {
-		return store.ChunkAdded{}, err
+		return store.ChunkAdded{}, false, err
 	}
 	if stored+in.Size > s.TotalSize {
-		return store.ChunkAdded{}, ErrChunksExceedSize
+		return store.ChunkAdded{}, false, ErrChunksExceedSize
 	}
 	// putFileAs creates the folder, which an imported session may lack.
 	dir := chunkFolder(id)
 	if err := u.Data.MkdirAll(dir, 0o700); err != nil {
-		return store.ChunkAdded{}, sessionError("an upload's chunk folder", err, id)
+		return store.ChunkAdded{}, false, sessionError("an upload's chunk folder", err, id)
 	}
 	if err := u.Data.Rename(in.Spooled, partName(id, in.Index)); err != nil {
-		return store.ChunkAdded{}, sessionError("storing an upload chunk", err, id)
+		return store.ChunkAdded{}, false, sessionError("storing an upload chunk", err, id)
 	}
 	if h := u.hooks.afterPartStored; h != nil {
 		h(id, in.Index)
 	}
-	var added store.ChunkAdded
 	err = u.DB.Write(ctx, func(tx *store.Tx) error {
 		var err error
 		added, err = store.AddChunkIndex(tx.Context(), tx, id, in.Index, u.Now())
@@ -218,9 +221,9 @@ func (u *Uploads) storeLocked(ctx context.Context, in ChunkInput) (store.ChunkAd
 		// The row went while the part was stored: nothing will ever use
 		// the folder this request may have made again.
 		u.remove(dir)
-		return store.ChunkAdded{}, ErrUploadGone
+		return store.ChunkAdded{}, false, ErrUploadGone
 	}
-	return added, err
+	return added, stored+in.Size < s.TotalSize, err
 }
 
 // storedBytes is the size of every part in the session's chunk folder but

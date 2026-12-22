@@ -170,7 +170,7 @@ func (v *Validator) timestamp(val Value) (int64, bool) {
 			return t.Unix(), true
 		}
 	}
-	t, ok := CarbonDate(val)
+	t, ok := carbonDate(val)
 	if !ok {
 		return 0, false
 	}

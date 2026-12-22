@@ -106,8 +106,14 @@ globalThis.document = {
     querySelector: () => null,
     createElement: tag => new Element(tag),
 }
-const history = { state: null, replaceState (state) { this.state = state } }
-globalThis.window = { addEventListener () {}, history, location: { href: 'https://klog.test/memories/create' } }
+const stored = new Map()
+const sessionStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) }
+const pageshow = []
+globalThis.window = {
+    addEventListener: (type, listener) => { if (type === 'pageshow') pageshow.push(listener) },
+    sessionStorage,
+    location: { href: 'https://klog.test/memories/create' },
+}
 globalThis.fetch = async (url, init) => {
     requests.push(`${init.method} ${url}`)
     return { ok: true, status: 200, text: async () => '{}' }
@@ -156,4 +162,19 @@ test('a copy of the page that Back rebuilds leaves out the removed upload', asyn
     await import('../../resources/js/components/media-upload.js?back')
 
     assert.deepEqual(names(), ['memo.m4a'])
+})
+
+test('a copy of the page that the browser kept whole drops an upload removed on another one', () => {
+    // Removed on a later page of this tab.
+    stored.set('removedUploads', JSON.stringify(['id-photo', 'id-memo']))
+    requests.length = 0
+
+    for (const listener of pageshow) listener({ persisted: false })
+    assert.deepEqual(names(), ['memo.m4a'])
+
+    for (const listener of pageshow) listener({ persisted: true })
+    assert.deepEqual(names(), [])
+    assert.equal(counter.hidden, true)
+    assert.deepEqual(submitted(), [])
+    assert.deepEqual(requests, [])
 })

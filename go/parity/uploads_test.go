@@ -337,26 +337,22 @@ func TestUploads_Answers(t *testing.T) {
 }
 
 // The assembled size differs from the declared one: a 500 that keeps the
-// parts and takes the last chunk back, so it is accepted again and
-// assembles again (D146; its own instance, since the 500 logs the
-// exception).
+// parts, then the 409 of a complete set (its own instance, since the 500
+// logs the exception).
 func TestUploads_SizeMismatch(t *testing.T) {
 	harness.GoFrom(t, 6)
 	t.Parallel()
 	app := harness.New(t, harness.Options{ErrorsExpected: true})
 	u := newUploader(t, app, "ana@example.test")
-	png := tinyPNG(t)
-	first, second := png[:10], png[10:]
-	id := u.start("photo.png", "image/png", len(png), 2)
-	wantJSON(t, u.chunk(id, "0", first), 200, id, `{"received":1,"total":2,"complete":false,"upload_id":"<id>"}`)
-	wantJSON(t, u.chunk(id, "1", second[1:]), 500, "", `{"message":"Server Error"}`)
-	if s := sessionRow(t, app, id); s == nil || s["completed_at"] != nil || str(s["received_chunk_indices"]) != "[0]" {
+	id := u.start("photo.png", "image/png", 10, 2)
+	wantJSON(t, u.chunk(id, "0", []byte("abc")), 200, id, `{"received":1,"total":2,"complete":false,"upload_id":"<id>"}`)
+	r := u.chunk(id, "1", []byte("def"))
+	wantStatus(t, r, http.StatusInternalServerError)
+	wantJSON(t, r, 500, "", `{"message":"Server Error"}`)
+	if s := sessionRow(t, app, id); s == nil || s["completed_at"] != nil || str(s["received_chunk_indices"]) != "[0,1]" {
 		t.Errorf("the session: %v", s)
 	}
-	wantJSON(t, u.chunk(id, "1", second), 200, id, `{"received":2,"total":2,"complete":true,"upload_id":"<id>"}`)
-	if s := sessionRow(t, app, id); s == nil || s["completed_at"] == nil || str(s["received_chunk_indices"]) != "[0,1]" {
-		t.Errorf("the session after the retry: %v", s)
-	}
+	wantJSON(t, u.chunk(id, "1", []byte("def")), 409, "", `{"error":"Upload already complete."}`)
 }
 
 // Overlapping chunk requests (D37), replayed one after another: a retried

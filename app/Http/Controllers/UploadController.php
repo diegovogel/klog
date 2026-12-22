@@ -67,7 +67,9 @@ class UploadController extends Controller
      *
      * An assembly that fails for any reason but the file's type takes this
      * chunk's index back, so that retry sends the chunk again and assembles
-     * again (register row D146).
+     * again (register row D146). A set short of the declared size stays
+     * recorded, so the retry is the 409: the client chose those sizes, and
+     * taking the index back would let it assemble the file again and again.
      *
      * The index is cast to an integer (register row D74): the integer rule also
      * accepts "+1" and "-0", which would otherwise name a second part for the
@@ -87,9 +89,11 @@ class UploadController extends Controller
         $chunkIndex = (int) $request->validated('chunk_index');
         $chunk = $request->file('chunk');
 
+        $storedBytes = 0;
+
         $completedNow = $this->uploadLock($uploadSession)->block(
             self::LOCK_WAIT_SECONDS,
-            function () use ($uploadSession, $chunkIndex, $chunk): bool {
+            function () use ($uploadSession, $chunkIndex, $chunk, &$storedBytes): bool {
                 $uploadSession->refresh();
 
                 if ($uploadSession->isComplete()) {
@@ -98,8 +102,8 @@ class UploadController extends Controller
 
                 $this->onFiles(
                     ['upload_id' => $uploadSession->id, 'chunk_index' => $chunkIndex],
-                    function () use ($uploadSession, $chunkIndex, $chunk): void {
-                        $this->ensureWithinDeclaredSize($uploadSession, $chunkIndex, (int) $chunk->getSize());
+                    function () use ($uploadSession, $chunkIndex, $chunk, &$storedBytes): void {
+                        $storedBytes = $this->ensureWithinDeclaredSize($uploadSession, $chunkIndex, (int) $chunk->getSize());
                         $this->storePart($uploadSession, $chunkIndex, $chunk);
                     },
                 );
@@ -124,7 +128,9 @@ class UploadController extends Controller
             } catch (ValidationException $e) {
                 throw $e;
             } catch (\Throwable $e) {
-                $this->takeBackChunk($uploadSession, $chunkIndex);
+                if ($storedBytes === $uploadSession->total_size) {
+                    $this->takeBackChunk($uploadSession, $chunkIndex);
+                }
 
                 throw $e;
             }
@@ -259,7 +265,8 @@ class UploadController extends Controller
     }
 
     /**
-     * Refuse a chunk that would take the session's stored bytes past its declared size.
+     * Refuse a chunk that would take the session's stored bytes past its declared size,
+     * and return what they come to with it.
      *
      * Every part stored in the chunk folder counts, recorded or not (another
      * request may have stored one without recording its index yet), except the
@@ -267,7 +274,7 @@ class UploadController extends Controller
      *
      * @throws ValidationException when the stored parts and this chunk exceed the declared size.
      */
-    private function ensureWithinDeclaredSize(UploadSession $session, int $chunkIndex, int $chunkSize): void
+    private function ensureWithinDeclaredSize(UploadSession $session, int $chunkIndex, int $chunkSize): int
     {
         $disk = Storage::disk(self::DISK);
         $replacedPart = $session->chunksDirectory().$chunkIndex.'.part';
@@ -284,6 +291,8 @@ class UploadController extends Controller
                 'chunk' => 'The uploaded chunks exceed the file\'s size.',
             ]);
         }
+
+        return $storedBytes + $chunkSize;
     }
 
     /**
@@ -342,7 +351,6 @@ class UploadController extends Controller
 
             if ($type === null) {
                 $session->delete();
-                $disk->delete($assemblyPath);
                 $disk->deleteDirectory($session->chunksDirectory());
 
                 throw ValidationException::withMessages([

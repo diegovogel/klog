@@ -226,6 +226,16 @@ func TestOptimizeMediaJob_OptimizeMediaJob_ReportsAFailedAttemptOnceWithAMessage
 			t.Errorf("log %v", recs[0])
 		}
 	}
+	// The reported record names it too, for a server that logs errors only.
+	var reported []any
+	for _, r := range records(t, a, "heif-dec: decode media/"+files[0].Path+": no decode delegate") {
+		if r["level"] == "ERROR" && r["path"] == files[0].Path {
+			reported = append(reported, r["media_id"])
+		}
+	}
+	if len(reported) != 2 || reported[0] != float64(files[0].ID) {
+		t.Errorf("reported media ids %v", reported)
+	}
 	for _, last := range queryLastErrors(t, a) {
 		if !strings.Contains(last, "no decode delegate") {
 			t.Errorf("last_error %q", last)

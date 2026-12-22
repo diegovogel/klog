@@ -366,7 +366,8 @@ func (w *Worker) write(ctx context.Context, j Job, what string, fn func(tx *stor
 }
 
 // report logs a failed attempt at error: the error's text as the message
-// and the error as err, or for a panic its value and stack.
+// and the error as err, or for a panic its value and stack. An error with a
+// LogAttrs method adds those to the record, as an exception's context does.
 func (w *Worker) report(ctx context.Context, j Job, runErr error) {
 	attrs := []slog.Attr{slog.String("job", j.Kind), slog.Int64("job_id", j.ID), slog.Int("attempt", j.Attempts)}
 	var p *panicError
@@ -374,6 +375,10 @@ func (w *Worker) report(ctx context.Context, j Job, runErr error) {
 		attrs = append(attrs, slog.String("stack", string(p.stack)))
 	} else {
 		attrs = append(attrs, slog.Any("err", runErr))
+		var withContext interface{ LogAttrs() []slog.Attr }
+		if errors.As(runErr, &withContext) {
+			attrs = append(attrs, withContext.LogAttrs()...)
+		}
 	}
 	w.Logger.LogAttrs(ctx, slog.LevelError, runErr.Error(), attrs...)
 }

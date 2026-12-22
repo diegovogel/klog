@@ -1,7 +1,6 @@
 package web
 
 import (
-	"fmt"
 	"html"
 	"net/http"
 	"slices"
@@ -75,18 +74,14 @@ func (s *Server) search(w http.ResponseWriter, rq *Request) error {
 		Page: s.page(rq, "Search – "+sanitize.Escape(s.d.Config.AppName).String()),
 		// e() prints bytes that are not UTF-8 as U+FFFD.
 		Query:       html.UnescapeString(sanitize.Escape(term).String()),
-		Active:      term != "" || len(f.Types) > 0 || f.From != nil || f.To != nil || len(f.Children) > 0 || f.UserID != nil,
+		Active:      term != "" || len(f.Types) > 0 || f.From != "" || f.To != "" || len(f.Children) > 0 || f.UserID != nil,
+		From:        f.From,
+		To:          f.To,
 		ShowAuthors: len(users) > 1,
 		Total:       fp.Total,
 	}
 	for _, t := range memories.TypeValues {
 		page.Types = append(page.Types, SearchCheck{Value: t, Checked: slices.Contains(f.Types, t)})
-	}
-	if f.From != nil {
-		page.From = f.From.Format(time.DateOnly)
-	}
-	if f.To != nil {
-		page.To = f.To.Format(time.DateOnly)
 	}
 	for _, c := range children {
 		page.Children = append(page.Children, ChildOption{ID: c.ID, Name: c.Name, Checked: slices.Contains(f.Children, c.ID)})
@@ -174,12 +169,9 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 		return "", none, err
 	}
 	f.Children = firstOfEach(children)
-	if f.From, err = searchDate(in, "from"); err != nil {
-		return "", none, err
-	}
-	if f.To, err = searchDate(in, "to"); err != nil {
-		return "", none, err
-	}
+	// A validated date is Y-m-d as sent; an empty one is null.
+	f.From, _ = in.String("from")
+	f.To, _ = in.String("to")
 	if v, ok := in.Get("user_id"); ok && phpTruthy(v) {
 		id, err := validatedInt(in, "user_id")
 		if err != nil {
@@ -202,18 +194,4 @@ func firstOfEach[T comparable](values []T) []T {
 		}
 	}
 	return out
-}
-
-// searchDate is a validated date filter (Y-m-d), nil when the request has
-// none.
-func searchDate(in validate.Input, key string) (*time.Time, error) {
-	v, ok := in.Get(key)
-	if !ok || !phpTruthy(v) {
-		return nil, nil
-	}
-	t, err := time.Parse(time.DateOnly, v.Str)
-	if err != nil {
-		return nil, fmt.Errorf("web: search: validated %s: %w", key, err)
-	}
-	return &t, nil
 }

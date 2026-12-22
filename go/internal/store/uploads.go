@@ -95,7 +95,9 @@ func CreateUploadSession(ctx context.Context, tx *Tx, s NewUploadSession, now ti
 
 // UploadAssemblingKey is the kv marker the chunk that completes a session
 // takes, so exactly one request assembles it. Assembly deletes it in the
-// Write that completes the session; a failed assembly leaves it to expire.
+// Write that completes the session, and RemoveChunkIndex when a failed one
+// is reopened; otherwise (a set short of its size, a process that died) it
+// expires.
 func UploadAssemblingKey(id string) string { return "upload.assembling:" + id }
 
 // uploadAssemblingTTL is how long the marker lives.

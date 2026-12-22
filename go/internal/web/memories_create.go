@@ -192,14 +192,12 @@ func finishedUploads(ctx context.Context, q store.Querier, userID int64, old val
 		return nil, false, nil
 	}
 	var ids []string
-	seen := map[string]bool{}
 	for _, e := range v.Map.Entries() {
-		if id := e.Value.Str; e.Value.Kind == validate.KindString && id != "" && !seen[id] {
-			seen[id] = true
+		if id := e.Value.Str; e.Value.Kind == validate.KindString && id != "" {
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) == 0 {
+	if ids = firstOfEach(ids); len(ids) == 0 {
 		return nil, false, nil
 	}
 	// Matched here, not in SQL, however many ids the request carried.

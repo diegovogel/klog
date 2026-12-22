@@ -109,12 +109,28 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
         addFiles(e.dataTransfer.files)
     })
 
+    // Uploads this tab has cancelled. Back can bring up any copy of the page,
+    // also from another history entry, which still lists them.
+    const removedUploads = () => {
+        try {
+            return JSON.parse(window.sessionStorage.getItem('removedUploads')) ?? []
+        } catch {
+            return []
+        }
+    }
+
+    // A page the browser kept whole does not run this script again.
+    window.addEventListener('pageshow', e => {
+        if (!e.persisted) return
+
+        const removed = removedUploads()
+        entries.filter(en => removed.includes(en.uploadId)).forEach(dropEntry)
+    })
+
     // Uploads that finished before a failed save come back as they were. The
     // server has the files, so nothing is sent, and focus stays where it is.
-    // Back can rebuild the page from the browser's copy, which still lists an
-    // upload removed since: the history entry remembers those (see removeFile).
     upload.querySelectorAll('[data-media-upload-old]').forEach(old => {
-        if (window.history.state?.removedUploads?.includes(old.value)) return
+        if (removedUploads().includes(old.value)) return
 
         const entry = {
             file: { name: old.dataset.name, type: old.dataset.type, size: Number(old.dataset.size) },
@@ -235,12 +251,18 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
         if (entry.uploadId && cancelUrlTemplate) {
             cancelUpload(cancelUrlTemplate.replace('__ID__', entry.uploadId))
 
-            if (entry.restored) {
-                const removed = window.history.state?.removedUploads ?? []
-                window.history.replaceState({ ...window.history.state, removedUploads: [...removed, entry.uploadId] }, '')
+            try {
+                window.sessionStorage.setItem('removedUploads', JSON.stringify([...removedUploads(), entry.uploadId]))
+            } catch {
+                // Storage is blocked: only Back can then list the upload again.
             }
         }
 
+        dropEntry(entry)
+    }
+
+    // Takes an entry off the page and out of the save.
+    function dropEntry (entry) {
         // Revoke blob URLs for videos (images revoke on load, videos keep theirs)
         if (entry.el) {
             const video = entry.el.querySelector('video')
@@ -250,7 +272,7 @@ document.querySelectorAll('[data-media-upload]').forEach(upload => {
             entry.el.remove()
         }
 
-        entries.splice(index, 1)
+        entries.splice(entries.indexOf(entry), 1)
 
         // Re-bind remove buttons with updated indices
         entries.forEach((en, i) => {

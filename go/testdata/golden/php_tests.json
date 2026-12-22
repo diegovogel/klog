@@ -17,7 +17,7 @@
       "tests/Feature/Auth/RememberMeStampsAuthCreatedAtTest.php": "019187044d8e17a34f731c17176453596043a643474250a6bddd5c44d9f27f10",
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
-      "tests/Feature/ChunkedUploadTest.php": "af49c0e95ca8e1bffc1bdfcdb1007d975fd319537cfb161c594a0b2f13eeb955",
+      "tests/Feature/ChunkedUploadTest.php": "c53fedfce2bf5d4bc0f26e7be6af652b10a56f4715d335bc93a8020d9108cc6c",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "60c2979bad98d6cdb3ae8f66209752561d7ecf08ccbdf120550cd3e6cbbd0095",
       "tests/Feature/Commands/FetchClippingContentTest.php": "b130fb46cec298e6de22a6db669bb5a4d0112d6ece3334e8ee5e71b131508d36",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
@@ -581,7 +581,6 @@
       "it": "it lets a retry of the last chunk finish an assembly that failed",
       "datasets": [
         "('a part that cannot be read')",
-        "('a wrong size')",
         "('a name that cannot be given')",
         "('a row that cannot be updated')"
       ]
@@ -590,6 +589,11 @@
       "file": "tests/Feature/ChunkedUploadTest.php",
       "describe": "chunked upload → chunk",
       "it": "it names no size in the error of an assembled file of the wrong size"
+    },
+    {
+      "file": "tests/Feature/ChunkedUploadTest.php",
+      "describe": "chunked upload → chunk",
+      "it": "it answers a resend of a short set without assembling it again"
     },
     {
       "file": "tests/Feature/ChunkedUploadTest.php",

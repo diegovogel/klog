@@ -10,7 +10,7 @@ import (
 // SearchFilters are SearchRequest::filters(): a zero field filters nothing.
 type SearchFilters struct {
 	Types    []string // MemoryType values
-	From, To *time.Time
+	From, To string   // Y-m-d
 	Children []int64
 	UserID   *int64
 }
@@ -27,11 +27,11 @@ type SearchFilters struct {
 func Search(ctx context.Context, q store.Querier, query string, f SearchFilters, page int, now time.Time) (FeedPage, error) {
 	sf := store.SearchFilters{Match: MatchQuery(query), Types: f.Types, Children: f.Children, UserID: f.UserID}
 	// From the start of the first day to the end of the last.
-	if f.From != nil {
-		sf.From = f.From.Format(time.DateOnly) + " 00:00:00"
+	if f.From != "" {
+		sf.From = f.From + " 00:00:00"
 	}
-	if f.To != nil {
-		sf.To = f.To.Format(time.DateOnly) + " 23:59:59"
+	if f.To != "" {
+		sf.To = f.To + " 23:59:59"
 	}
 	rows, total, err := store.SearchPage(ctx, q, sf, PerPage, page)
 	if err != nil {

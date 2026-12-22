@@ -64,10 +64,19 @@ var ErrUnconvertible = errors.New("media: the row cannot be converted")
 // is the cause, which the error log and jobs.last_error keep, and the mail
 // gets one sentence that names no file, path or program output, so odd files
 // make no new mails (D140).
-type conversionError struct{ err error }
+type conversionError struct {
+	err   error
+	media store.Media
+}
 
 func (e *conversionError) Error() string { return e.err.Error() }
 func (e *conversionError) Unwrap() error { return e.err }
+
+// LogAttrs is MediaConversionException's context: the worker's report names
+// the file in the log at any level, and the mail takes only the error.
+func (e *conversionError) LogAttrs() []slog.Attr {
+	return []slog.Attr{slog.Int64("media_id", e.media.ID), slog.String("path", e.media.Path)}
+}
 
 // Mailed is MediaConversionException's message.
 func (e *conversionError) Mailed() string {
@@ -145,7 +154,7 @@ func (o *Optimizer) Run(ctx context.Context, jobID int64, payload string) error 
 			slog.String("error", err.Error()), slog.String("path", m.Path), slog.String("mime_type", m.MimeType))
 		// A missing tool's text is fixed and says what to install.
 		if !errors.Is(err, ErrToolMissing) {
-			return &conversionError{err}
+			return &conversionError{err, m}
 		}
 	}
 	return err
