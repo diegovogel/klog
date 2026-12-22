@@ -26,8 +26,8 @@ type Shot struct {
 	// Proxy is the host:port every request of the browser goes to, which
 	// reaches public addresses only.
 	Proxy string
-	// Dir is the capture's own empty folder: the browser's home, temporary
-	// folder and profile. The caller removes it.
+	// Dir is the capture's own empty folder: the browser's home and profile.
+	// The caller removes it.
 	Dir string
 	Out io.Writer // gets the PNG
 	// Plain takes the window as it is, leaving overlays alone: the check
@@ -184,7 +184,7 @@ func (c *Chrome) Screenshot(ctx context.Context, s Shot) (err error) {
 	l := c.timeouts()
 	p, err := c.Exec.StartPiped(ctx, proc.Cmd{
 		Path: path, Args: c.args(s), Dir: s.Dir,
-		Timeout: l.process, MaxStderr: 16 << 10, Heavy: true,
+		Timeout: l.process, MaxStderr: 16 << 10, Heavy: true, ShortTemp: true,
 	})
 	if err != nil {
 		return err

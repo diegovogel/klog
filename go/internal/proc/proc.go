@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -40,6 +41,11 @@ type Cmd struct {
 	// Result.Signal. Without Prlimit (macOS) the caller checks sizes after
 	// the run (architecture 9.5).
 	FSize int64
+	// ShortTemp gives the program a TMPDIR of its own directly under /tmp,
+	// in place of Dir, removed once it has ended: Chromium makes a Unix
+	// socket in TMPDIR, whose path the system limits to about 100 bytes,
+	// which a work folder under a data folder easily passes.
+	ShortTemp bool
 }
 
 // Result is how a program ended and what it printed.
@@ -99,12 +105,17 @@ func (e *Exec) Run(ctx context.Context, c Cmd) (Result, error) {
 		return Result{}, err
 	}
 	defer release()
+	temp, removeTemp, err := tempFor(c)
+	if err != nil {
+		return Result{}, err
+	}
+	defer removeTemp()
 
 	runCtx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	stdout := &headBuffer{max: c.MaxStdout}
 	stderr := &tailBuffer{max: c.MaxStderr}
-	cmd := e.command(runCtx, c)
+	cmd := e.command(runCtx, c, temp)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
@@ -162,9 +173,22 @@ func (e *Exec) acquire(ctx context.Context, c Cmd) (release func(), err error) {
 	return release, nil
 }
 
+// tempFor is the folder c's program gets as TMPDIR, and what removes it
+// afterwards.
+func tempFor(c Cmd) (dir string, remove func(), err error) {
+	if !c.ShortTemp {
+		return c.Dir, func() {}, nil
+	}
+	if dir, err = os.MkdirTemp("/tmp", "klog-"); err != nil {
+		return "", nil, fmt.Errorf("proc: a temporary folder for %s: %w", c.Path, err)
+	}
+	// What cannot be removed is left to the system's cleaning of /tmp.
+	return dir, func() { _ = os.RemoveAll(dir) }, nil
+}
+
 // command is c ready to start, without its output: in its own process group,
 // which ctx's end kills whole, with an environment built from scratch.
-func (e *Exec) command(ctx context.Context, c Cmd) *exec.Cmd {
+func (e *Exec) command(ctx context.Context, c Cmd, temp string) *exec.Cmd {
 	path, args := c.Path, c.Args
 	if c.FSize > 0 && e.Prlimit != "" {
 		path = e.Prlimit
@@ -176,7 +200,7 @@ func (e *Exec) command(ctx context.Context, c Cmd) *exec.Cmd {
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = c.Dir
-	cmd.Env = []string{"PATH=" + childPath, "HOME=" + c.Dir, "LANG=C.UTF-8", "TMPDIR=" + c.Dir}
+	cmd.Env = []string{"PATH=" + childPath, "HOME=" + c.Dir, "LANG=C.UTF-8", "TMPDIR=" + temp}
 	cmd.SysProcAttr = sysProcAttr()
 	// The group is the program and every child it forked, which a kill of
 	// the leader alone would leave running.

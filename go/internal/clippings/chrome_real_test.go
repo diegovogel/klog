@@ -136,6 +136,10 @@ func (w *web) capture(t *testing.T, shot clippings.Shot) result {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	r := result{err: w.chrome.Screenshot(ctx, shot)}
+	var failed *clippings.BrowserError
+	if errors.As(r.err, &failed) {
+		t.Logf("the browser's stderr: %s", failed.Stderr)
+	}
 	r.refusals = proxy.Refusals()
 	if r.err == nil {
 		r.picture, err = png.Decode(&out)

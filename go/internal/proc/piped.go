@@ -44,8 +44,8 @@ func (p *Piped) Kill() {
 	}
 }
 
-// Wait waits for the program to end, then releases the heavy gate and closes
-// the pipes. The error and the Result are Run's, without stdout. It is safe
+// Wait waits for the program to end, then releases the heavy gate, closes
+// the pipes and removes a ShortTemp. The error and the Result are Run's, without stdout. It is safe
 // to repeat.
 func (p *Piped) Wait() (Result, error) {
 	<-p.done
@@ -71,12 +71,18 @@ func (e *Exec) StartPiped(ctx context.Context, c Cmd) (_ *Piped, err error) {
 	if err != nil {
 		return nil, err
 	}
+	temp, removeTemp, err := tempFor(c)
+	if err != nil {
+		release()
+		return nil, err
+	}
 	var files []*os.File
 	defer func() {
 		if err != nil {
 			for _, f := range files {
 				_ = f.Close()
 			}
+			removeTemp()
 			release()
 		}
 	}()
@@ -101,13 +107,16 @@ func (e *Exec) StartPiped(ctx context.Context, c Cmd) (_ *Piped, err error) {
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, c.Timeout)
-	cmd := e.command(runCtx, c)
+	cmd := e.command(runCtx, c, temp)
 	cmd.ExtraFiles = []*os.File{childIn, childOut}
 	// A file, not a buffer: Wait then returns when the program ends, without
 	// waiting for a child that still holds its stderr.
 	cmd.Stderr = childErr
 
-	p := &Piped{In: in, Out: out, done: make(chan struct{}), release: release}
+	p := &Piped{In: in, Out: out, done: make(chan struct{}), release: func() {
+		removeTemp()
+		release()
+	}}
 	stderr := &tailBuffer{max: c.MaxStderr}
 	copied := make(chan struct{})
 	started := make(chan error)

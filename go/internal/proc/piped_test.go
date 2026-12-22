@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -175,4 +176,34 @@ func TestPiped_RefusesAndReleases(t *testing.T) {
 	if _, err := (&Exec{}).StartPiped(ctx, c); !errors.Is(err, context.Canceled) {
 		t.Errorf("a canceled context: %v", err)
 	}
+}
+
+// TestExec_ShortTemp: a TMPDIR near the root, whatever the work folder, gone
+// when the program is.
+func TestExec_ShortTemp(t *testing.T) {
+	c := sh(`echo "$TMPDIR" > where; echo x > "$TMPDIR/file"`)
+	c.Dir, c.ShortTemp = t.TempDir(), true
+	check := func(how string) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(c.Dir, "where"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		temp := strings.TrimSpace(string(b))
+		if filepath.Dir(temp) != "/tmp" || len(temp) > 30 {
+			t.Errorf("%s: TMPDIR is %s", how, temp)
+		}
+		if _, err := os.Stat(temp); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: %s is still there: %v", how, temp, err)
+		}
+	}
+	if r, err := (&Exec{}).Run(context.Background(), c); err != nil || r.ExitCode != 0 {
+		t.Fatalf("Run: %v, %+v", err, r)
+	}
+	check("Run")
+	p := startPiped(t, context.Background(), &Exec{}, c)
+	if r, err := p.Wait(); err != nil || r.ExitCode != 0 {
+		t.Fatalf("StartPiped: %v, %+v", err, r)
+	}
+	check("StartPiped")
 }
