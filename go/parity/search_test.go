@@ -236,7 +236,6 @@ func TestSearch_Filters(t *testing.T) {
 		{"one day", []string{"from", "2026-01-04", "to", "2026-01-04"}, []int64{audio}},
 		{"from", []string{"from", "2026-01-10"}, []int64{plain, left}},
 		{"to", []string{"to", "2026-01-02"}, []int64{photo, text}},
-		{"a date in its own offset", []string{"from", "2026-01-03T01:00:00+14:00", "to", "2026-01-03T01:00:00+14:00"}, []int64{video}},
 		{"a child", []string{"children[]", one}, []int64{kid1}},
 		{"two children", []string{"children[]", one, "children[]", two}, []int64{kid2, kid1}},
 		{"a trashed child", []string{"children[]", three}, nil},
@@ -263,8 +262,6 @@ func TestSearch_Filters(t *testing.T) {
 			}
 		})
 	}
-	// The form shows the day as written, not the day in UTC.
-	wantMatch(t, searchGet(c, "", "from", "2026-01-03T01:00:00+14:00"), true, `name="from" value="2026-01-03"`)
 }
 
 // searchJSON is GET /search with a JSON body, which the request validates
@@ -296,10 +293,13 @@ func TestSearch_Validation(t *testing.T) {
 		{"types%5B%5D=bogus", one("types.0", "The selected types.0 is invalid.")},
 		{"types%5B%5D=Photo", one("types.0", "The selected types.0 is invalid.")},
 		{"types%5B%5D=", `{"message":"The types.0 field must be a string. (and 1 more error)","errors":{"types.0":["The types.0 field must be a string.","The selected types.0 is invalid."]}}`},
-		{"from=abc", one("from", "The from field must be a valid date.")},
-		{"from=2026-02-30", one("from", "The from field must be a valid date.")},
+		{"from=abc", one("from", "The from field must match the format Y-m-d.")},
+		{"from=2026-02-30", one("from", "The from field must match the format Y-m-d.")},
+		{"from=2026-1-5", one("from", "The from field must match the format Y-m-d.")},
+		{"to=20260105", one("to", "The to field must match the format Y-m-d.")},
 		{"from=2026-05-01&to=2026-04-01", one("to", "The to field must be a date after or equal to from.")},
-		{"from=tomorrow&to=2026-01-01", `{"message":"The from field must be a valid date. (and 1 more error)","errors":{"from":["The from field must be a valid date."],"to":["The to field must be a date after or equal to from."]}}`},
+		// A from that is not a day is not compared with `to`.
+		{"from=tomorrow&to=2026-01-01", one("from", "The from field must match the format Y-m-d.")},
 		{"children=1", one("children", "The children field must be an array.")},
 		{"children%5B%5D=999", one("children.0", "The selected children.0 is invalid.")},
 		{"children%5B%5D=1.0", one("children.0", "The children.0 field must be an integer.")},
@@ -312,23 +312,29 @@ func TestSearch_Validation(t *testing.T) {
 		})
 	}
 	for _, ok := range []string{
-		"", "q=" + strings.Repeat("%C3%A9", 200), "types%5B%5D=%20photo%20", "from=2026-1-5&to=20260105", "from=1/5/2026",
+		"", "q=" + strings.Repeat("%C3%A9", 200), "types%5B%5D=%20photo%20", "from=2026-01-05&to=2026-01-05", "to=2026-01-05",
 		"user_id=%2B" + strconv.FormatInt(uid, 10), "user_id=", "from=&to=", "types%5Bx%5D=audio",
 	} {
 		wantStatus(t, searchJSON(t, app, c, "/search?"+ok, ""), 200)
 	}
 
-	// A number in a JSON body is a Unix timestamp to after_or_equal and to
-	// the filter: 20260105 is in August 1970.
+	// A number in a JSON body is no date, and `to` is not compared with it.
 	wantJSON(t, searchJSON(t, app, c, "/search", `{"from":"2026-01-01","to":20260105}`), 422, "",
-		one("to", "The to field must be a date after or equal to from."))
-	r := searchJSON(t, app, c, "/search", `{"from":20260105,"to":"2026-03-01"}`)
+		one("to", "The to field must match the format Y-m-d."))
+	wantJSON(t, searchJSON(t, app, c, "/search", `{"from":20260105,"to":"2000-01-01"}`), 422, "",
+		one("from", "The from field must match the format Y-m-d."))
+	wantStatus(t, searchJSON(t, app, c, "/search", `{"types":[],"children":{}}`), 200)
+
+	// An empty types or children is no filter (D80), and a repeated entry
+	// counts once: SQLite refuses about 1,000 conditions in one statement
+	// (D82).
+	for _, path := range []string{"/search?types=", "/search?children=", "/search?q=only+only&types=&children=",
+		"/search?" + strings.Repeat("types%5B%5D=text&", 998)} {
+		wantStatus(t, c.Get(path), 200)
+	}
+	r := searchJSON(t, app, c, "/search", `{"types":null,"children":null}`)
 	wantStatus(t, r, 200)
 	wantText(t, r, "Only one")
-	if !strings.Contains(r.Body, `value="1970-08-23"`) {
-		t.Error("the from input does not show the timestamp's date")
-	}
-	wantStatus(t, searchJSON(t, app, c, "/search", `{"types":[],"children":{}}`), 200)
 
 	// A browser is sent back: to its Referer, else to the previous page.
 	wantStatus(t, searchGet(c, "ok"), 200)
@@ -345,16 +351,6 @@ func TestSearch_Errors(t *testing.T) {
 	c, uid := signedIn(t, app)
 	app.CreateMemory(harness.Memory{UserID: uid, Title: "Only one memory", Date: day("2026-03-01")})
 
-	// filters() hands a null types or children to array_values and
-	// array_map (D80).
-	for _, path := range []string{"/search?types=", "/search?children=", "/search?q=x&types=&children="} {
-		wantStatus(t, c.Get(path), 500)
-	}
-	wantStatus(t, searchJSON(t, app, c, "/search", `{"types":null}`), 500)
-	// Each type is a condition of its own, and SQLite refuses an expression
-	// about 1,000 deep (D82).
-	wantStatus(t, c.Get("/search?"+strings.Repeat("types%5B%5D=text&", 998)), 500)
-	wantStatus(t, c.Get("/search?"+strings.Repeat("types%5B%5D=text&", 900)), 200)
 	// The offset of the last page number does not fit an int64 (D66).
 	wantStatus(t, c.Get("/search?page=9223372036854775807"), 500)
 	wantStatus(t, c.Get("/search?q=memory&page=9223372036854775807"), 500)

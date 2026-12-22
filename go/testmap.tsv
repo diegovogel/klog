@@ -164,6 +164,7 @@ tests/Feature/Commands/UserCommandsTest.php	user create	it should create a membe
 tests/Feature/Commands/UserCommandsTest.php	user create	it should create an admin when selected	go	internal/cli.TestUserCommands_UserCreate_ShouldCreateAnAdminWhenSelected	
 tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when passwords do not match	go	internal/cli.TestUserCommands_UserCreate_ShouldFailWhenPasswordsDoNotMatch	
 tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when email is already taken	go	internal/cli.TestUserCommands_UserCreate_ShouldFailWhenEmailIsAlreadyTaken	
+tests/Feature/Commands/UserCommandsTest.php	user create	it should fail when email is taken in other letter case	go	internal/cli.TestUserCommands_UserCreate_ShouldFailWhenEmailIsTakenInOtherLetterCase	
 tests/Feature/Commands/UserCommandsTest.php	user reset password	it should reset the password for an existing user	go	internal/cli.TestUserCommands_UserResetPassword_ShouldResetThePasswordForAnExistingUser	
 tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when passwords do not match	go	internal/cli.TestUserCommands_UserResetPassword_ShouldFailWhenPasswordsDoNotMatch	
 tests/Feature/Commands/UserCommandsTest.php	user reset password	it should fail when user does not exist	go	internal/cli.TestUserCommands_UserResetPassword_ShouldFailWhenUserDoesNotExist	
@@ -275,6 +276,7 @@ tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it 
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not crash when no recipients are available	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_DoesNotCrashWhenNoRecipientsAreAvailable	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_DoesNotSaveMaintainerWhenUsingEnvVar	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a refused address	it is not carried into the next send	go	internal/mail.TestEmailLogHandler_EmailLogHandler_ARefusedAddress_IsNotCarriedIntoTheNextSend	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a refused address	it passes over an address the mailer cannot use	go	internal/mail.TestEmailLogHandler_EmailLogHandler_ARefusedAddress_PassesOverAnAddressTheMailerCannotUse	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a database error without its SQL and bound values	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsADatabaseErrorWithoutItsSQLAndBoundValues	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails an error as it was logged when its text looks like a log placeholder	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsAnErrorAsItWasLoggedWhenItsTextLooksLikeALogPlaceholder	
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it lets no log channel rewrite a message	dropped		reads config/logging.php for placeholder processors: klog has one log handler and slog fills in no placeholders
@@ -531,6 +533,9 @@ tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes the quer
 tests/Feature/SearchControllerTest.php	query_ filter plumbing	it passes filters through to the service	go	internal/web.TestSearchController_QueryFilterPlumbing_PassesFiltersThroughToTheService	
 tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects invalid filter values	go	internal/web.TestSearchController_QueryFilterPlumbing_RejectsInvalidFilterValues	
 tests/Feature/SearchControllerTest.php	query_ filter plumbing	it rejects date ranges where to is before from	go	internal/web.TestSearchController_QueryFilterPlumbing_RejectsDateRangesWhereToIsBeforeFrom	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it takes an empty types or children as no filter	go	internal/web.TestSearchController_QueryFilterPlumbing_TakesAnEmptyTypesOrChildrenAsNoFilter	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it takes only a Y m d date for from and to	go	internal/web.TestSearchController_QueryFilterPlumbing_TakesOnlyAYMDDateForFromAndTo	
+tests/Feature/SearchControllerTest.php	query_ filter plumbing	it counts a repeated type and child once	go	internal/web.TestSearchController_QueryFilterPlumbing_CountsARepeatedTypeAndChildOnce	
 tests/Feature/SearchControllerTest.php	author filter visibility	it hides the author filter when only one user exists	go	internal/web.TestSearchController_AuthorFilterVisibility_HidesTheAuthorFilterWhenOnlyOneUserExists	
 tests/Feature/SearchControllerTest.php	author filter visibility	it shows the author filter when multiple users exist	go	internal/web.TestSearchController_AuthorFilterVisibility_ShowsTheAuthorFilterWhenMultipleUsersExist	
 tests/Feature/SearchControllerTest.php	no results state	it shows the no matches message when a query has zero hits	go	internal/web.TestSearchController_NoResultsState_ShowsTheNoMatchesMessageWhenAQueryHasZeroHits	
@@ -555,6 +560,7 @@ tests/Feature/SearchIndexerTest.php	observer integration	it removes the fts row 
 tests/Feature/SearchIndexerTest.php	observer integration	it restores the fts row when a soft deleted memory is restored	go	internal/store.TestSearchIndexer_ObserverIntegration_RestoresTheFtsRowWhenASoftDeletedMemoryIsRestored	
 tests/Feature/SearchServiceTest.php	buildMatchQuery	it strips fts5 operator characters	go	internal/memories.TestSearchService_BuildMatchQuery_StripsFts5OperatorCharacters	
 tests/Feature/SearchServiceTest.php	buildMatchQuery	it appends prefix marker to each token	go	internal/memories.TestSearchService_BuildMatchQuery_AppendsPrefixMarkerToEachToken	
+tests/Feature/SearchServiceTest.php	buildMatchQuery	it counts a repeated term once_keeping the first of each in order	go	internal/memories.TestSearchService_BuildMatchQuery_CountsARepeatedTermOnceKeepingTheFirstOfEachInOrder	
 tests/Feature/SearchServiceTest.php	buildMatchQuery	it returns empty string for whitespace only input	go	internal/memories.TestSearchService_BuildMatchQuery_ReturnsEmptyStringForWhitespaceOnlyInput	
 tests/Feature/SearchServiceTest.php	buildMatchQuery	it handles unicode letters and numbers	go	internal/memories.TestSearchService_BuildMatchQuery_HandlesUnicodeLettersAndNumbers	
 tests/Feature/SearchServiceTest.php	buildMatchQuery	it lowercases tokens so fts5 reserved words never become operators	go	internal/memories.TestSearchService_BuildMatchQuery_LowercasesTokensSoFts5ReservedWordsNeverBecomeOperators	
@@ -614,6 +620,9 @@ tests/Feature/Settings/AccountSettingsTest.php	account update	it updates name wi
 tests/Feature/Settings/AccountSettingsTest.php	account update	it requires current password to change email	go	internal/web.TestAccountSettings_AccountUpdate_RequiresCurrentPasswordToChangeEmail	
 tests/Feature/Settings/AccountSettingsTest.php	account update	it updates email with correct current password	go	internal/web.TestAccountSettings_AccountUpdate_UpdatesEmailWithCorrectCurrentPassword	
 tests/Feature/Settings/AccountSettingsTest.php	account update	it rejects email already in use	go	internal/web.TestAccountSettings_AccountUpdate_RejectsEmailAlreadyInUse	
+tests/Feature/Settings/AccountSettingsTest.php	account update	it rejects another user s email in other letter case	go	internal/web.TestAccountSettings_AccountUpdate_RejectsAnotherUserSEmailInOtherLetterCase	
+tests/Feature/Settings/AccountSettingsTest.php	account update	it lets a user change the letter case of their own email	go	internal/web.TestAccountSettings_AccountUpdate_LetsAUserChangeTheLetterCaseOfTheirOwnEmail	
+tests/Feature/Settings/AccountSettingsTest.php	account update	it saves an unchanged email that another account has in other letter case	go	internal/web.TestAccountSettings_AccountUpdate_SavesAnUnchangedEmailThatAnotherAccountHasInOtherLetterCase	
 tests/Feature/Settings/AccountSettingsTest.php	password update	it changes password with correct current password	go	internal/web.TestAccountSettings_PasswordUpdate_ChangesPasswordWithCorrectCurrentPassword	
 tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects wrong current password	go	internal/web.TestAccountSettings_PasswordUpdate_RejectsWrongCurrentPassword	
 tests/Feature/Settings/AccountSettingsTest.php	password update	it rejects mismatched confirmation	go	internal/web.TestAccountSettings_PasswordUpdate_RejectsMismatchedConfirmation	
@@ -724,6 +733,7 @@ tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it disables the sc
 tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it does not disable the flag if the uninstall fails	dropped		planned difference 2
 tests/Feature/Settings/UserManagementTest.php	invite	it creates a user_an invite_and sends the mail	go	internal/web.TestUserManagement_Invite_CreatesAUserAnInviteAndSendsTheMail	
 tests/Feature/Settings/UserManagementTest.php	invite	it rejects duplicate email	go	internal/web.TestUserManagement_Invite_RejectsDuplicateEmail	
+tests/Feature/Settings/UserManagementTest.php	invite	it refuses an address that differs from a user s only in letter case	go	internal/web.TestUserManagement_Invite_RefusesAnAddressThatDiffersFromAUserSOnlyInLetterCase	
 tests/Feature/Settings/UserManagementTest.php	invite	it forbids non admins	go	internal/web.TestUserManagement_Invite_ForbidsNonAdmins	
 tests/Feature/Settings/UserManagementTest.php	invite	it answers a second identical invite with the address message_not a mail failure	go	internal/web.TestUserManagement_Invite_AnswersASecondIdenticalInviteWithTheAddressMessageNotAMailFailure	
 tests/Feature/Settings/UserManagementTest.php	invite	it still reports another unique violation as a failed invite	go	internal/web.TestUserManagement_Invite_StillReportsAnotherUniqueViolationAsAFailedInvite	

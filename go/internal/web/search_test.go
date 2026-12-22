@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -97,6 +98,67 @@ func TestSearchController_QueryFilterPlumbing_RejectsDateRangesWhereToIsBeforeFr
 	a := testkit.New(t)
 	signedInMember(t, a, "member@example.test").Get("/search?from=2025-12-31&to=2025-01-01").
 		Status(302).SessionHasErrors("default", "to")
+}
+
+func TestSearchController_QueryFilterPlumbing_TakesAnEmptyTypesOrChildrenAsNoFilter(t *testing.T) {
+	a := testkit.New(t)
+	cl := signedInMember(t, a, "member@example.test")
+	a.CreateMemory(t)
+	a.CreateMemory(t)
+	for _, path := range []string{"/search?types=&children=", "/search?types=", "/search?children="} {
+		if ids, _ := searchCards(t, cl, path); len(ids) != 2 {
+			t.Errorf("%s: cards %v", path, ids)
+		}
+	}
+}
+
+func TestSearchController_QueryFilterPlumbing_TakesOnlyAYMDDateForFromAndTo(t *testing.T) {
+	const from, to = "The from field must match the format Y-m-d.", "The to field must match the format Y-m-d."
+	for _, c := range []struct {
+		name  string
+		query url.Values
+		want  map[string]string
+	}{
+		{"a date in words", url.Values{"from": {"10 January 2026"}}, map[string]string{"from": from}},
+		{"a compact date", url.Values{"to": {"20260105"}}, map[string]string{"to": to}},
+		{"a day that does not exist", url.Values{"from": {"2026-02-30"}, "to": {"2026-01-01"}}, map[string]string{"from": from}},
+		{"a from that is not compared with", url.Values{"from": {"tomorrow"}, "to": {"2026-01-01"}}, map[string]string{"from": from}},
+		{"both", url.Values{"from": {"soon"}, "to": {"later"}}, map[string]string{"from": from, "to": to}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := testkit.New(t)
+			cl := signedInMember(t, a, "member@example.test")
+			cl.Get("/search?" + c.query.Encode()).Status(302)
+			errs := cl.Session().Errors("default")
+			for _, key := range []string{"from", "to"} {
+				var want []string
+				if m, ok := c.want[key]; ok {
+					want = []string{m}
+				}
+				if got := errs.Get(key); !slices.Equal(got, want) {
+					t.Errorf("%s: %q, want %q", key, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestSearchController_QueryFilterPlumbing_CountsARepeatedTypeAndChildOnce(t *testing.T) {
+	a := testkit.New(t)
+	cl := signedInMember(t, a, "member@example.test")
+	m := a.CreateMemory(t, testkit.Content("words"), testkit.Children("Ana"))
+	// As many conditions are more than SQLite takes in one statement.
+	res, statements := observed(cl, "/search?"+strings.Repeat("types%5B%5D=text&", 997)+"children%5B%5D=1&children%5B%5D=1")
+	res.Status(200)
+	if ids, _ := feedCards(t, res.Text()); !slices.Equal(ids, []int64{m.ID}) {
+		t.Errorf("cards %v", ids)
+	}
+	for _, s := range statements {
+		if strings.Contains(s, "memories.content != ''") &&
+			(strings.Count(s, "memories.content != ''") != 1 || !strings.Contains(s, "children.id IN (?)")) {
+			t.Errorf("a repeat reaches the statement: %s", s)
+		}
+	}
 }
 
 func TestSearchController_AuthorFilterVisibility_HidesTheAuthorFilterWhenOnlyOneUserExists(t *testing.T) {
@@ -225,21 +287,9 @@ func TestSearch_QueryCountIsConstant(t *testing.T) {
 	}
 }
 
-// TestSearch_NullTypesIs500: an empty types or children passes the rules,
-// and PHP's filters() then throws (D80).
-func TestSearch_NullTypesIs500(t *testing.T) {
-	for _, path := range []string{"/search?types=", "/search?children=", "/search?types=&q=a"} {
-		a := testkit.New(t)
-		signedInMember(t, a, "member@example.test").Get(path).Status(500)
-		if !strings.Contains(a.Logs(), "is null where an array is read") {
-			t.Errorf("%s: the cause is not logged:\n%s", path, a.Logs())
-		}
-	}
-}
-
-// TestSearch_JSONNumberDates: a JSON body's number is a Unix timestamp, to
-// the rules and to the filter.
-func TestSearch_JSONNumberDates(t *testing.T) {
+// TestSearch_JSONBody: a JSON body's null types or children is no filter, and
+// its number is no date.
+func TestSearch_JSONBody(t *testing.T) {
 	a := testkit.New(t)
 	cl := signedInMember(t, a, "member@example.test")
 	a.CreateMemory(t, testkit.MemoryDate("2026-01-05 00:00:00"))
@@ -249,11 +299,13 @@ func TestSearch_JSONNumberDates(t *testing.T) {
 		r.Header.Set("Accept", jsonAccept)
 		return cl.Do(r)
 	}
-	res := get(`{"from": 20260105, "to": "2026-01-31"}`).Status(200).Contains(`name="from" value="1970-08-23"`)
+	res := get(`{"types":null,"children":null,"to":"2026-01-31"}`).Status(200)
 	if ids, _ := feedCards(t, res.Text()); len(ids) != 1 {
 		t.Errorf("cards %v", ids)
 	}
-	get(`{"from": "2026-01-01", "to": 20260105}`).Status(422).Contains(`"to"`)
+	if body := get(`{"from": 20260105, "to": "2000-01-01"}`).Status(422).Text(); !strings.Contains(body, `"from":`) || strings.Contains(body, `"to":`) {
+		t.Errorf("errors %s", body)
+	}
 }
 
 func TestStoredContentCheck_MemoryCard_AppliesTheCheckToTheCardsOnTheSearchPageToo(t *testing.T) {

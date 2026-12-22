@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use Closure;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 
@@ -20,7 +21,11 @@ class CreateUserCommand extends Command
 
         $validator = Validator::make(
             ['email' => $email],
-            ['email' => ['required', 'email', 'unique:users,email']],
+            ['email' => ['required', 'email', function (string $attribute, mixed $value, Closure $fail): void {
+                if (is_string($value) && User::emailTaken($value)) {
+                    $fail('validation.unique')->translate();
+                }
+            }]],
         );
 
         if ($validator->fails()) {

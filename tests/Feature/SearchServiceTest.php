@@ -21,6 +21,12 @@ describe('buildMatchQuery', function () {
         expect($this->search->buildMatchQuery('birth part'))->toBe('birth* part*');
     });
 
+    it('counts a repeated term once, keeping the first of each in order', function () {
+        expect($this->search->buildMatchQuery('Part birth PART part Birth'))->toBe('part* birth*')
+            // Numbers PHP holds equal are still two terms.
+            ->and($this->search->buildMatchQuery('1e3 1000 01 1'))->toBe('1e3* 1000* 01* 1*');
+    });
+
     it('returns empty string for whitespace-only input', function () {
         expect($this->search->buildMatchQuery('   '))->toBe('');
     });

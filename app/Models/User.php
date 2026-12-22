@@ -63,6 +63,18 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Whether a user (other than $ignoreId) has this address, ASCII letters
+     * compared without case: two accounts must not share a mailbox.
+     */
+    public static function emailTaken(string $email, ?int $ignoreId = null): bool
+    {
+        return static::query()
+            ->whereRaw('email = ? COLLATE NOCASE', [$email])
+            ->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->exists();
+    }
+
     public function rememberedDevices(): HasMany
     {
         return $this->hasMany(TwoFactorRememberedDevice::class);

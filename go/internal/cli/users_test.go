@@ -109,6 +109,17 @@ func TestUserCommands_UserCreate_ShouldFailWhenEmailIsAlreadyTaken(t *testing.T)
 	}
 }
 
+func TestUserCommands_UserCreate_ShouldFailWhenEmailIsTakenInOtherLetterCase(t *testing.T) {
+	a := testkit.New(t)
+	a.CreateUser(t, "taken@example.com", store.RoleMember)
+	code, out, errOut := userRun(t, a, answers("Jane Doe", "Taken@Example.com"), "create")
+	wantRun(t, code, out, errOut, 1, "The email has already been taken.")
+	var n int
+	if err := a.Store.Read().QueryRowContext(context.Background(), `SELECT count(*) FROM users`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d users (%v)", n, err)
+	}
+}
+
 func TestUserCommands_UserResetPassword_ShouldResetThePasswordForAnExistingUser(t *testing.T) {
 	a := testkit.New(t)
 	a.CreateUser(t, "jane@example.com", store.RoleMember)

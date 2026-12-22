@@ -145,8 +145,15 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 	v.Field("q", validate.Nullable, validate.String, validate.Max(200))
 	v.Field("types", validate.Nullable, validate.Array)
 	v.Field("types.*", validate.String, validate.In(memories.TypeValues...))
-	v.Field("from", validate.Nullable, validate.Date)
-	v.Field("to", validate.Nullable, validate.Date, validate.AfterOrEqual("from"))
+	v.Field("from", validate.Bail, validate.Nullable, validate.DateFormat("Y-m-d"))
+	to := []validate.Rule{validate.Bail, validate.Nullable, validate.DateFormat("Y-m-d")}
+	// Only a day is compared with `to`, as SearchRequest asks first.
+	day := validate.New(in)
+	day.Field("from", validate.DateFormat("Y-m-d"))
+	if !day.Fails() {
+		to = append(to, validate.AfterOrEqual("from"))
+	}
+	v.Field("to", to...)
 	v.Field("children", validate.Nullable, validate.Array)
 	v.Field("children.*", validate.Integer, validate.Exists(existsRule(&lookupErr, l.child)))
 	v.Field("user_id", validate.Nullable, validate.Integer, validate.Exists(existsRule(&lookupErr, l.user)))
@@ -159,18 +166,14 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 	}
 
 	var f memories.SearchFilters
-	// types or children present and null passes the rules, then filters()
-	// hands null to array_values or array_map: a TypeError (D80).
-	for _, key := range []string{"types", "children"} {
-		if v, ok := in.Get(key); ok && v.Kind == validate.KindNull {
-			return "", none, fmt.Errorf("web: search: %s is null where an array is read", key)
-		}
-	}
-	f.Types = listStrings(in, "types")
-	var err error
-	if f.Children, err = listInts(in, "children"); err != nil {
+	// An empty types or children is null and filters nothing. A repeated
+	// entry counts once: every repeat of a type is another condition in SQL.
+	f.Types = firstOfEach(listStrings(in, "types"))
+	children, err := listInts(in, "children")
+	if err != nil {
 		return "", none, err
 	}
+	f.Children = firstOfEach(children)
 	if f.From, err = searchDate(in, "from"); err != nil {
 		return "", none, err
 	}
@@ -188,15 +191,29 @@ func parseSearch(in validate.Input, l searchLookups, now time.Time) (string, mem
 	return q, f, nil
 }
 
-// searchDate is a validated date filter, nil when the request has none.
+// firstOfEach is array_unique: the first of each value, in order.
+func firstOfEach[T comparable](values []T) []T {
+	var out []T
+	seen := make(map[T]bool, len(values))
+	for _, v := range values {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// searchDate is a validated date filter (Y-m-d), nil when the request has
+// none.
 func searchDate(in validate.Input, key string) (*time.Time, error) {
 	v, ok := in.Get(key)
 	if !ok || !phpTruthy(v) {
 		return nil, nil
 	}
-	t, ok := validate.CarbonDate(v)
-	if !ok {
-		return nil, fmt.Errorf("web: search: validated %s is not a date", key)
+	t, err := time.Parse(time.DateOnly, v.Str)
+	if err != nil {
+		return nil, fmt.Errorf("web: search: validated %s: %w", key, err)
 	}
 	return &t, nil
 }

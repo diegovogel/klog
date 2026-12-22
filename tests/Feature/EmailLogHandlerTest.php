@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Mail;
 use Monolog\Level;
 use Monolog\LogRecord;
 use Monolog\Processor\PsrLogMessageProcessor;
+use Symfony\Component\Mailer\Exception\InvalidArgumentException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Symfony\Component\Mailer\SentMessage;
@@ -212,6 +213,46 @@ describe('EmailLogHandler', function () {
                 ['user1@example.com'],
                 ['user2@example.com'],
             ])->and(AppSetting::getValue('maintainer_email_autodiscovered'))->toBe('user2@example.com');
+        });
+
+        it('passes over an address the mailer cannot use', function () {
+            $transport = new class extends AbstractTransport
+            {
+                /** @var list<string> */
+                public array $attempts = [];
+
+                protected function doSend(SentMessage $message): void
+                {
+                    $recipient = $message->getEnvelope()->getRecipients()[0]->getAddress();
+                    $this->attempts[] = $recipient;
+
+                    // As SmtpTransport does without SMTPUTF8.
+                    if (str_starts_with($recipient, 'zoë')) {
+                        throw new InvalidArgumentException('Invalid addresses: non-ASCII characters not supported in local-part of email.');
+                    }
+                }
+
+                public function __toString(): string
+                {
+                    return 'picky://';
+                }
+            };
+
+            Mail::swap(new MailManager(app()));
+            Mail::extend('picky', fn () => $transport);
+            config()->set('mail.mailers.picky', ['transport' => 'picky']);
+            config()->set('mail.default', 'picky');
+            config()->set('klog.maintainer_email', 'not an address');
+
+            // As only a hand edit or an import leaves them.
+            foreach (['name(note)@example.test', '', "tab\t@example.test", 'zoë@example.test', 'user@example.com'] as $email) {
+                User::factory()->create(['email' => $email]);
+            }
+
+            (new EmailLogHandler)->handle(makeLogRecord());
+
+            expect($transport->attempts)->toBe(['zoë@example.test', 'user@example.com'])
+                ->and(AppSetting::getValue('maintainer_email_autodiscovered'))->toBe('user@example.com');
         });
     });
 

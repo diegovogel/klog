@@ -42,6 +42,19 @@ describe('invite', function () {
         ])->assertSessionHasErrors('email', null, 'invite');
     });
 
+    it('refuses an address that differs from a user\'s only in letter case', function () {
+        User::factory()->create(['email' => 'dup@example.com']);
+
+        $this->post(route('settings.users.invite'), [
+            'name' => 'Dup',
+            'email' => 'Dup@Example.COM',
+            'role' => UserRole::MEMBER->value,
+        ])->assertSessionHasErrors(['email' => 'The email has already been taken.'], null, 'invite');
+
+        expect(User::count())->toBe(2);
+        Mail::assertNothingSent();
+    });
+
     it('forbids non-admins', function () {
         $member = User::factory()->create();
         $this->actingAs($member)->withSession(['two_factor_confirmed' => true]);

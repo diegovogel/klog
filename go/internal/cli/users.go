@@ -92,7 +92,7 @@ type errorLine string
 func (e errorLine) Error() string { return string(e) }
 
 // userCreate is CreateUserCommand: name, then the email (required, email,
-// unique:users,email; the first message ends the command), then the
+// not taken; the first message ends the command), then the
 // password twice, then the role (member by default).
 func userCreate(ctx context.Context, a *app.App, p *prompter, out *consoleWriter) error {
 	name, err := p.ask("Name")
@@ -119,7 +119,12 @@ func userCreate(ctx context.Context, a *app.App, p *prompter, out *consoleWriter
 	}
 	// An empty name or password is PHP's null: CreateUser refuses it after
 	// the hashed cast, with SQLite's NOT NULL words, as PHP's insert fails.
-	if _, err := a.Auth.CreateUser(ctx, auth.NewUser{Name: name, Email: email, Password: password, Role: store.UserRole(role)}); err != nil {
+	_, err = a.Auth.CreateUser(ctx, auth.NewUser{Name: name, Email: email, Password: password, Role: store.UserRole(role)})
+	// Taken since the rules ran: their message.
+	if errors.Is(err, auth.ErrEmailTaken) {
+		return errorLine(validate.Message("unique", "email", nil))
+	}
+	if err != nil {
 		return err
 	}
 	return out.writeln("<info>User " + email + " created.</info>")
@@ -135,7 +140,7 @@ func createEmailError(ctx context.Context, db *store.DB, email string) (string, 
 	}
 	v := validate.New(in)
 	v.Field("email", validate.Required, validate.Email, validate.Unique(func(val validate.Value) bool {
-		_, taken, err := store.UserByEmail(ctx, db.Read(), val.Str)
+		taken, err := store.EmailTaken(ctx, db.Read(), val.Str, 0)
 		if err != nil {
 			lookupErr = err
 		}

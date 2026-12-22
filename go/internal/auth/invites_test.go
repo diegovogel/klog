@@ -463,16 +463,17 @@ func TestInvite_CompensationSparesChangedStub(t *testing.T) {
 }
 
 // TestInvite_ParallelSameEmail: two invites of one email at once make one
-// user and one invite; the loser fails on users_email_unique before any
-// mail (D35, D123).
+// user and one invite; the loser finds the address taken before any mail
+// (D35, D123).
 func TestInvite_ParallelSameEmail(t *testing.T) {
 	a, svc := setup(t)
 	var wg sync.WaitGroup
 	invs := make([]store.UserInvite, 2)
 	errs := make([]error, 2)
-	for i := range 2 {
+	// One mailbox, in two letter cases (D124).
+	for i, email := range []string{"same@example.test", "Same@Example.test"} {
 		wg.Go(func() {
-			invs[i], errs[i] = svc.Invite(context.Background(), auth.NewInvite{Name: "N", Email: "same@example.test"}, inviteURL)
+			invs[i], errs[i] = svc.Invite(context.Background(), auth.NewInvite{Name: "N", Email: email}, inviteURL)
 		})
 	}
 	wg.Wait()
@@ -483,8 +484,8 @@ func TestInvite_ParallelSameEmail(t *testing.T) {
 			a.Sensitive(invs[i].Token)
 			continue
 		}
-		if !errors.Is(err, auth.ErrEmailTaken) || !a.Store.IsUnique(err) {
-			t.Errorf("the loser's error is %v, not the unique email violation", err)
+		if !errors.Is(err, auth.ErrEmailTaken) {
+			t.Errorf("the loser's error is %v, not ErrEmailTaken", err)
 		}
 	}
 	if ok != 1 {

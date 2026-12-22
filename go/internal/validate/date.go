@@ -12,13 +12,12 @@ import (
 // datetime inputs send and the common numeric ones; any other string is
 // treated as one PHP cannot read (see the package notes for the gap).
 
-// parsedDate is a date string as date_parse reports it, with the moment it
-// names (Carbon::parse in UTC, overflow carried as PHP carries it) and the
-// offset it was written in, seconds east of UTC (Carbon keeps it).
+// parsedDate is the moment a date string names (Carbon::parse in UTC,
+// overflow carried as PHP carries it) and the offset it was written in,
+// seconds east of UTC (Carbon keeps it).
 type parsedDate struct {
-	year, month, day int
-	at               time.Time
-	offset           int
+	at     time.Time
+	offset int
 }
 
 // parseDate reads s, or reports false when it is not a supported form.
@@ -69,7 +68,7 @@ func parseDate(s string) (parsedDate, bool) {
 		}
 	}
 	at := time.Date(y, time.Month(m), d, hour, minute, sec, nsec, time.UTC).Add(-time.Duration(offset) * time.Second)
-	return parsedDate{year: y, month: m, day: d, at: at, offset: offset}, true
+	return parsedDate{at: at, offset: offset}, true
 }
 
 // fractionAfterT reports whether timelib reads a fraction of a second after
@@ -269,7 +268,7 @@ func (p *dateScanner) zone() (int, bool) {
 	return 0, false
 }
 
-// CarbonDate is Carbon::parse on a value the date rule passed: a string in
+// CarbonDate is Carbon::parse on a value a date rule compares: a string in
 // the offset it names, a JSON number as a Unix timestamp in UTC.
 func CarbonDate(v Value) (time.Time, bool) {
 	if v.Kind == KindNumber {
@@ -281,23 +280,6 @@ func CarbonDate(v Value) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return d.at.In(time.FixedZone("", d.offset)), true
-}
-
-// validDate is Laravel's date rule for a string: strtotime() reads it and
-// date_parse()'s year, month and day pass checkdate().
-func validDate(s string) bool {
-	d, ok := parseDate(s)
-	if !ok {
-		return false
-	}
-	if d.year < 1 || d.year > 32767 || d.month < 1 || d.month > 12 || d.day < 1 {
-		return false
-	}
-	return d.day <= daysIn(d.year, d.month)
-}
-
-func daysIn(y, m int) int {
-	return time.Date(y, time.Month(m)+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
 // relativeDate is what strtotime() and Carbon::parse make of the few

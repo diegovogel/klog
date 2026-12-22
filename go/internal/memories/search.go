@@ -26,8 +26,7 @@ type SearchFilters struct {
 // is NULL or does not parse (D63).
 func Search(ctx context.Context, q store.Querier, query string, f SearchFilters, page int, now time.Time) (FeedPage, error) {
 	sf := store.SearchFilters{Match: MatchQuery(query), Types: f.Types, Children: f.Children, UserID: f.UserID}
-	// From the start of the first day to the end of the last, each in the
-	// offset its date was written in.
+	// From the start of the first day to the end of the last.
 	if f.From != nil {
 		sf.From = f.From.Format(time.DateOnly) + " 00:00:00"
 	}

@@ -13,7 +13,7 @@ import (
 // UpdateProfile is the account form's save, as Eloquent saves the model the
 // request loaded (u): only a value that differs from u's is written, so
 // saving a name does not put back an address another request has changed
-// since.
+// since. A new address that another user has is ErrEmailTaken.
 func (s *Service) UpdateProfile(ctx context.Context, u store.User, name, email string) error {
 	var newName, newEmail store.Text
 	if name != u.Name {
@@ -23,6 +23,11 @@ func (s *Service) UpdateProfile(ctx context.Context, u store.User, name, email s
 		newEmail = store.NewText(email)
 	}
 	return s.o.DB.Write(ctx, func(tx *store.Tx) error {
+		if newEmail.Valid {
+			if err := freeEmail(tx, email, u.ID); err != nil {
+				return err
+			}
+		}
 		return store.UpdateUserProfile(tx.Context(), tx, u.ID, newName, newEmail, s.o.Now())
 	})
 }

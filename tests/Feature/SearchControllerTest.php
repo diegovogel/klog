@@ -78,6 +78,66 @@ describe('query + filter plumbing', function () {
             ->get(route('search', ['from' => '2025-12-31', 'to' => '2025-01-01']))
             ->assertSessionHasErrors('to');
     });
+
+    it('takes an empty types or children as no filter', function () {
+        Memory::factory()->count(2)->create();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('search', ['types' => '', 'children' => '']));
+
+        $response->assertSuccessful();
+        expect($response->viewData('results')->total())->toBe(2);
+    });
+
+    it('takes only a Y-m-d date for from and to', function (array $query, array $errors) {
+        $this->actingAs(User::factory()->create())
+            ->get(route('search', $query))
+            ->assertRedirect();
+
+        expect(session('errors')->getBag('default')->getMessages())->toBe($errors);
+    })->with([
+        'a date in words' => [
+            ['from' => '10 January 2026'],
+            ['from' => ['The from field must match the format Y-m-d.']],
+        ],
+        'a compact date' => [
+            ['to' => '20260105'],
+            ['to' => ['The to field must match the format Y-m-d.']],
+        ],
+        'a day that does not exist' => [
+            ['from' => '2026-02-30', 'to' => '2026-01-01'],
+            ['from' => ['The from field must match the format Y-m-d.']],
+        ],
+        // strtotime reads this one as later than `to`: `to` is not at fault.
+        'a from that is not compared with' => [
+            ['from' => 'tomorrow', 'to' => '2026-01-01'],
+            ['from' => ['The from field must match the format Y-m-d.']],
+        ],
+        'both' => [
+            ['from' => 'soon', 'to' => 'later'],
+            [
+                'from' => ['The from field must match the format Y-m-d.'],
+                'to' => ['The to field must match the format Y-m-d.'],
+            ],
+        ],
+    ]);
+
+    it('counts a repeated type and child once', function () {
+        $child = Child::factory()->create();
+        Memory::factory()->create(['content' => 'words'])->children()->attach($child);
+
+        // As many conditions are more than SQLite takes in one statement. With
+        // the children this stays under PHP's 1000 variables.
+        $response = $this->actingAs(User::factory()->create())->get(route('search', [
+            'types' => array_fill(0, 997, 'text'),
+            'children' => [$child->id, $child->id],
+        ]));
+
+        $response->assertSuccessful();
+        expect($response->viewData('filters')['types'])->toBe(['text'])
+            ->and($response->viewData('filters')['children'])->toBe([$child->id])
+            ->and($response->viewData('results')->total())->toBe(1);
+    });
 });
 
 describe('author filter visibility', function () {

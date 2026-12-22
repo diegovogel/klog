@@ -45,6 +45,41 @@ describe('account update', function () {
             'current_password' => 'password',
         ])->assertSessionHasErrors('email', null, 'account');
     });
+
+    it('rejects another user\'s email in other letter case', function () {
+        User::factory()->create(['email' => 'taken@example.com']);
+
+        $this->patch(route('settings.account.update'), [
+            'name' => $this->user->name,
+            'email' => 'Taken@Example.com',
+            'current_password' => 'password',
+        ])->assertSessionHasErrors(['email' => 'The email has already been taken.'], null, 'account');
+
+        expect($this->user->fresh()->email)->toBe($this->user->email);
+    });
+
+    it('lets a user change the letter case of their own email', function () {
+        $email = ucfirst($this->user->email);
+
+        $this->patch(route('settings.account.update'), [
+            'name' => $this->user->name,
+            'email' => $email,
+            'current_password' => 'password',
+        ])->assertRedirect(route('settings'))->assertSessionHasNoErrors();
+
+        expect($this->user->fresh()->email)->toBe($email);
+    });
+
+    it('saves an unchanged email that another account has in other letter case', function () {
+        User::factory()->create(['email' => ucfirst($this->user->email)]);
+
+        $this->patch(route('settings.account.update'), [
+            'name' => 'New Name',
+            'email' => $this->user->email,
+        ])->assertRedirect(route('settings'))->assertSessionHasNoErrors();
+
+        expect($this->user->fresh()->name)->toBe('New Name');
+    });
 });
 
 describe('password update', function () {
