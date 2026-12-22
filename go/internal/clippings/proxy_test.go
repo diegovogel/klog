@@ -212,6 +212,17 @@ func TestProxy_RefusesANameWithOneAddressThatIsNotPublic(t *testing.T) {
 			t.Errorf("%q got %q", c.request, reply)
 		}
 	}
+	// The browser's calls to the account server it was given are refused
+	// without a report, which would blame them on the page.
+	before := len(p.Refusals())
+	for _, request := range []string{connect(accountsSink + ":443"), get("http://" + accountsSink + "/ListAccounts")} {
+		if reply := throughProxy(t, p, request); !strings.HasPrefix(reply, "HTTP/1.1 403") {
+			t.Errorf("%q got %q", request, reply)
+		}
+	}
+	if got := p.Refusals()[before:]; len(got) != 0 {
+		t.Errorf("reported %+v", got)
+	}
 	if d := w.dials(); len(d) != 0 {
 		t.Errorf("connected to %q", d)
 	}

@@ -124,6 +124,11 @@ func (c *Chrome) Version(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(string(res.Stdout)), nil
 }
 
+// accountsSink is where Google Chrome is told its account server is: a name
+// that resolves nowhere, so its calls end at the proxy. No switch or feature
+// stops it from making them.
+const accountsSink = "klog.invalid"
+
 // args are the program's switches. The proxy ones are what keeps the browser
 // off private addresses: <-loopback> stops Chromium from sending loopback and
 // link-local requests around the proxy, and WebRTC may not send UDP outside
@@ -163,6 +168,7 @@ func (c *Chrome) args(s Shot) []string {
 		"--metrics-recording-only",
 		"--disable-search-engine-choice-screen",
 		"--allow-browser-signin=false",
+		"--gaia-url=https://" + accountsSink,
 		"--disable-features=Translate,MediaRouter,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,SearchEnginePreconnector,SafeBrowsingHashPrefixRealTimeLookups,SafeBrowsingOhttpKeyService",
 		"--disable-popup-blocking",
 		"--enable-automation",

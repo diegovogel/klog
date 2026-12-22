@@ -128,6 +128,10 @@ func (p *captureProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *captureProxy) refuse(host string, document bool) {
+	// The browser's own calls are not the page's doing.
+	if name, _, _ := strings.Cut(host, ":"); name == accountsSink {
+		return
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.refusals = append(p.refusals, refusal{Host: host, Document: document})
