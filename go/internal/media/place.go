@@ -37,13 +37,13 @@ func Place(root *os.Root, spooled string, now time.Time, id, ext string) (string
 	}
 	fi, err := root.Lstat(spooled)
 	if err != nil {
-		return "", fmt.Errorf("media: spooled file: %w", err)
+		return "", &fileError{what: "spooled file", err: err}
 	}
 	if !fi.Mode().IsRegular() {
 		return "", fmt.Errorf("media: spooled path %q is not a regular file", spooled)
 	}
 	if err := root.Chmod(spooled, 0o600); err != nil {
-		return "", fmt.Errorf("media: spooled file: %w", err)
+		return "", &fileError{what: "spooled file", err: err}
 	}
 	dir := "uploads/" + now.UTC().Format("2006/01")
 	rel := dir + "/" + id + "." + ext
@@ -56,7 +56,7 @@ func Place(root *os.Root, spooled string, now time.Time, id, ext string) (string
 		return "", fmt.Errorf("media: %s: %w", rel, err)
 	}
 	if err := root.Rename(spooled, "media/"+rel); err != nil {
-		return "", fmt.Errorf("media: placing the upload: %w", err)
+		return "", &fileError{what: "placing the upload", err: err}
 	}
 	return rel, nil
 }

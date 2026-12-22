@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Media;
 use App\Models\WebClipping;
 use App\Services\MediaStorageService;
 use App\Services\NonPublicUrlException;
@@ -67,11 +68,25 @@ class ScreenshotClippings extends Command
                 // An error page must not replace a screenshot of the real one.
                 $tempPath = $screenshotService->capture($clipping->url, refuseErrorPage: $old !== null);
                 // Together, so a failure leaves the clipping the one it had.
-                DB::transaction(function () use ($mediaStorageService, $clipping, $tempPath, $old): void {
-                    $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
+                $media = DB::transaction(function () use ($mediaStorageService, $clipping, $tempPath, $old): Media {
+                    $media = $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
                     $old?->delete();
+
+                    return $media;
                 });
                 @unlink($tempPath);
+
+                // Asked after the commit: a delete for good during the capture
+                // has removed the clipping by now, and a later one finds this row.
+                if (WebClipping::withTrashed()->whereKey($clipping->id)->doesntExist()) {
+                    $media->forceDelete();
+                    $old?->forceDelete();
+                    Storage::disk('local')->delete(array_filter([$media->path, $old?->path]));
+                    $failed++;
+                    $this->warn("  Skipped, deleted during the capture: {$clipping->url}");
+
+                    continue;
+                }
 
                 if ($old) {
                     Storage::disk('local')->delete($old->path);

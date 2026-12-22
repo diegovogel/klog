@@ -78,7 +78,9 @@ func (s *Scheduler) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		now := s.Now()
 		minute := now.Truncate(time.Minute)
-		if !minute.Equal(last) {
+		// A clock stepped back reruns no minute, as cron. A step of three
+		// hours or more is a corrected clock, which goes on from there.
+		if minute.After(last) || last.Sub(minute) >= 3*time.Hour {
 			last = minute
 			for i, t := range s.Tasks {
 				switch {

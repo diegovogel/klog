@@ -4,6 +4,7 @@ package clippings
 // MediaStorageService::storeScreenshotForClipping.
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -222,8 +223,12 @@ type ShotOutcome int
 const (
 	Captured ShotOutcome = iota
 	SkippedNotPublic
+	SkippedDeleted
 	ShotFailed
 )
+
+// errClippingGone is a clipping deleted for good while it was captured.
+var errClippingGone = errors.New("the web clipping was deleted during the capture")
 
 // ShotProgress is told what Run does, as it does it.
 type ShotProgress struct {
@@ -280,6 +285,8 @@ func (s *Screenshotter) Run(ctx context.Context, limit int64, force bool, p Shot
 			return res, ctx.Err()
 		case errors.Is(err, netguard.ErrNotPublic):
 			outcome = SkippedNotPublic
+		case errors.Is(err, errClippingGone):
+			outcome = SkippedDeleted
 		default:
 			outcome = ShotFailed
 			s.Log.Error(fmt.Sprintf("Screenshot failed for WebClipping #%d", c.ID), "url", c.URL, "error", err.Error())
@@ -352,6 +359,11 @@ func (s *Screenshotter) keep(ctx context.Context, clippingID int64, file string,
 	err = media.SyncFolders(s.Data, []string{rel})
 	if err == nil {
 		err = s.DB.Write(ctx, func(tx *store.Tx) error {
+			// A delete for good has committed, or waits for this Write and
+			// then finds the screenshot's row.
+			if ok, err := store.ClippingExists(tx.Context(), tx, clippingID); err != nil || !ok {
+				return cmp.Or(err, errClippingGone)
+			}
 			if _, err := store.AddMedia(tx.Context(), tx, store.NewMedia{
 				MediableType: store.MediableWebClipping, MediableID: clippingID, Filename: uuid,
 				OriginalFilename: "screenshot.png", MimeType: "image/png", Size: info.Size(), Path: rel,

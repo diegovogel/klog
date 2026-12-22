@@ -27,7 +27,9 @@ func Backup(ctx context.Context, drv sqlite.Driver, path, dest string) (err erro
 	if _, err := os.Lstat(dest); err == nil {
 		return fmt.Errorf("%w: %s", ErrBackupExists, dest)
 	}
-	if _, err := os.Stat(path); err != nil {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w (%s)", ErrNoDatabase, path)
+	} else if err != nil {
 		return fmt.Errorf("store: backup source: %w", err)
 	}
 	dir := filepath.Dir(dest)

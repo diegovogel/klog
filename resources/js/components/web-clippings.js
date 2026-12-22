@@ -6,6 +6,7 @@ import { get } from '../lib/http.js'
  *   - [data-web-clippings-list] row container
  *   - [data-web-clippings-add] "Add Clipping" button
  *   - [data-url-check-url] endpoint that probes URL reachability
+ *   - [data-web-clippings-old] values typed before a failed save, one each
  */
 document.querySelectorAll('[data-web-clippings]').forEach(container => {
     const list = container.querySelector('[data-web-clippings-list]')
@@ -14,7 +15,13 @@ document.querySelectorAll('[data-web-clippings]').forEach(container => {
 
     const urlCheckUrl = container.dataset.urlCheckUrl
 
-    addBtn.addEventListener('click', () => addRow(list, urlCheckUrl))
+    addBtn.addEventListener('click', () => addRow(list, urlCheckUrl).focus())
+
+    // What was typed before a failed save comes back, without taking focus.
+    container.querySelectorAll('[data-web-clippings-old]').forEach(old => {
+        addRow(list, urlCheckUrl).value = old.value
+        old.remove()
+    })
 })
 
 function addRow (list, urlCheckUrl) {
@@ -52,7 +59,7 @@ function addRow (list, urlCheckUrl) {
     group.appendChild(message)
     list.appendChild(group)
 
-    input.focus()
+    return input
 }
 
 function wireValidation (input, message, urlCheckUrl) {

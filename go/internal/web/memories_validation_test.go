@@ -162,8 +162,8 @@ func postNoAjaxJSON(t *testing.T, cl *testkit.Client, body any) *testkit.Respons
 }
 
 // 13.6: after a refused store the form shows the title, the date, the
-// content, the children, the tags and the new ones again; files and
-// clippings are never restored. Children and tags match their old ids as
+// content, the clipping addresses, the children, the tags and the new ones
+// again; files are never restored. Children and tags match their old ids as
 // PHP's loose == does.
 func TestMemoriesCreate_OldInputRestored(t *testing.T) {
 	a, cl, _ := storeApp(t)
@@ -199,12 +199,13 @@ func TestMemoriesCreate_OldInputRestored(t *testing.T) {
 		fmt.Sprintf(`<input type="hidden" name="tags[]" value="%d">`, park.ID),
 		`<input type="hidden" name="new_tags[]" value="sun">`,
 		`<p class="form-error">Each clipping must be a valid URL.</p>`,
+		`<data value="not-a-clipping-url" data-web-clippings-old hidden></data>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the form lacks %q", want)
 		}
 	}
-	for _, gone := range []string{"not-a-clipping-url", "secret-file-name", fmt.Sprintf(`name="tags[]" value="%d"`, beach.ID)} {
+	for _, gone := range []string{"secret-file-name", fmt.Sprintf(`name="tags[]" value="%d"`, beach.ID)} {
 		if strings.Contains(body, gone) {
 			t.Errorf("the form shows %q", gone)
 		}

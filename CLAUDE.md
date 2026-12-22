@@ -154,7 +154,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   same `uploads/YYYY/MM/` path as direct uploads. The form submits upload UUIDs as hidden inputs instead of raw
   files. Attaching an upload deletes its `upload_sessions` row, so an upload id is claimed once (D9). The 03:00
   `UploadCleanupService` deletes expired sessions, and a completed session's file unless a media row (trashed
-  included) has that path; a cancel keeps such a file too. Chunk bytes are bounded by `total_size`, and a chunk
+  included) has that path; a cancel keeps such a file too. The `local`
+  disk does not throw, so check what a write answers, and keep ids and paths out of an upload error's message
+  (`UploadStorageException`). Chunk bytes are bounded by `total_size`, and a chunk
   and a cancel run under the session's `upload:<id>` lock of the file cache store (D6). Config in `config/klog.php`
   under `uploads` key. Traditional multipart upload still works as fallback (no-JS).
 - **Server-side media optimization** — HEIC/HEIF/AVIF images are converted to JPEG and MOV/WebM videos

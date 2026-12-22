@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -601,7 +602,7 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 		if _, err := chunk(t, a, s, 0, []byte("ab")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := chunk(t, a, s, 1, []byte("cd")); err == nil || !strings.Contains(err.Error(), "part 0") {
+		if _, err := chunk(t, a, s, 1, []byte("cd")); err == nil || logAttr(err, "chunk_index") != "0" {
 			t.Fatalf("assembly: %v", err)
 		}
 		if f := files(t, a); !slices.Equal(f, []string{"chunks/" + s.ID + "/1.part"}) {
@@ -619,4 +620,17 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 			t.Errorf("files %q", f)
 		}
 	})
+}
+
+// logAttr is what err tells the log under key, "" without it.
+func logAttr(err error, key string) string {
+	var detailed interface{ LogAttrs() []slog.Attr }
+	if errors.As(err, &detailed) {
+		for _, a := range detailed.LogAttrs() {
+			if a.Key == key {
+				return a.Value.String()
+			}
+		}
+	}
+	return ""
 }

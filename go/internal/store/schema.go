@@ -35,6 +35,9 @@ var (
 	// ErrNeedsMigration is an older schema opened by a command that does not
 	// migrate (only `serve` and `import-laravel` do).
 	ErrNeedsMigration = errors.New("the database schema is older than this binary; start `klog serve` once to migrate it")
+	// ErrNoDatabase is a command that does not create the database, run
+	// before the first `klog serve`.
+	ErrNoDatabase = errors.New("there is no database yet; start `klog serve` once to create it")
 )
 
 // Migration is one numbered schema file.
@@ -116,8 +119,10 @@ func Open(ctx context.Context, path string, drv sqlite.Driver, o Options) (*DB, 
 		if v > len(ms) {
 			return nil, fmt.Errorf("%w (schema version %d, this binary knows %d)", ErrTooNew, v, len(ms))
 		}
-	case !o.Migrate || !errors.Is(err, os.ErrNotExist):
+	case !errors.Is(err, os.ErrNotExist):
 		return nil, fmt.Errorf("store: %w", err)
+	case !o.Migrate:
+		return nil, fmt.Errorf("%w (%s)", ErrNoDatabase, path)
 	default:
 		// SQLite treats an empty file as a new database.
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

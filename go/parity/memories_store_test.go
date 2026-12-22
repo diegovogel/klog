@@ -86,8 +86,9 @@ func insertChild(t *testing.T, app *harness.Instance, name string) string {
 }
 
 // A failed submit brings back what was typed and chosen (title, date,
-// content, children, new children, tags, new tags), never the files or the
-// clippings, with the field's error under it and the form's banner.
+// content, clipping addresses, children, new children, tags, new tags), never
+// the files, with the field's error under it and the form's banner. The
+// addresses come as elements the form's script makes rows of (D90).
 func TestMemories_CreateFormOldInput(t *testing.T) {
 	harness.GoFrom(t, 5)
 	t.Parallel()
@@ -135,8 +136,8 @@ func TestMemories_CreateFormOldInput(t *testing.T) {
 	if m == nil || html.UnescapeString(m[1]) != "<p>Hello <strong>there</strong></p>" {
 		t.Errorf("content textarea %q", m)
 	}
-	if strings.Contains(page.Body, "kept-nowhere") {
-		t.Error("the clipping came back")
+	if !strings.Contains(page.Body, `<data value="https://example.com/kept-nowhere" data-web-clippings-old hidden></data>`) {
+		t.Error("the clipping did not come back")
 	}
 	if got := app.SQL("SELECT count(*) FROM memories"); got != "1" {
 		t.Errorf("%s memories, want only the fixture", got)

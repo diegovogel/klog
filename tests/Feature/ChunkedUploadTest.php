@@ -7,9 +7,11 @@ use App\Models\Memory;
 use App\Models\UploadSession;
 use App\Models\User;
 use App\Services\UploadCleanupService;
+use App\Services\UploadStorageException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
@@ -363,6 +365,66 @@ describe('chunked upload', function () {
             expect((new finfo(FILEINFO_MIME_TYPE))->buffer($webm))->toBe('video/webm')
                 ->and($session->mime_type)->toBe('audio/webm')
                 ->and($session->path)->toEndWith('.webm');
+        });
+
+        it('records no chunk whose write fails and keeps the earlier copy', function () {
+            Storage::fake('local');
+            Exceptions::fake();
+            $user = User::factory()->create();
+            $session = UploadSession::create([
+                'user_id' => $user->id,
+                'original_filename' => 'photo.jpg',
+                'mime_type' => 'image/jpeg',
+                'total_size' => 1000,
+                'total_chunks' => 2,
+            ]);
+            $disk = Storage::disk('local');
+            $disk->put($session->chunksDirectory().'0.part', 'earlier copy');
+            // A folder where the chunk is first written makes the write fail.
+            $disk->makeDirectory($session->chunksDirectory().'0.part.tmp/in-the-way');
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session->id), [
+                    'chunk_index' => 0,
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk', 'new copy'),
+                ])
+                ->assertStatus(500);
+
+            expect($session->refresh()->received_chunk_indices)->toBe([])
+                ->and($disk->get($session->chunksDirectory().'0.part'))->toBe('earlier copy');
+            Exceptions::assertReported(
+                fn (UploadStorageException $e) => $e->getMessage() === 'Could not write an upload chunk'
+                    && $e->context() === ['upload_id' => $session->id, 'chunk_index' => 0],
+            );
+        });
+
+        it('keeps the session and chunk out of a storage error message', function () {
+            Storage::fake('local');
+            Exceptions::fake();
+            $user = User::factory()->create();
+            $session = UploadSession::create([
+                'user_id' => $user->id,
+                'original_filename' => 'photo.jpg',
+                'mime_type' => 'image/jpeg',
+                'total_size' => 1000,
+                'total_chunks' => 2,
+                'received_chunks' => 1,
+                // Recorded, but its file is gone.
+                'received_chunk_indices' => [0],
+            ]);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session->id), [
+                    'chunk_index' => 1,
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk', 'second'),
+                ])
+                ->assertStatus(500);
+
+            Exceptions::assertReported(fn (UploadStorageException $e) => str_contains($e->getMessage(), 'Failed to open stream')
+                && ! str_contains($e->getMessage(), $session->id)
+                && ! str_contains($e->getMessage(), '0.part')
+                && $e->context()['upload_id'] === $session->id);
+            expect(Storage::disk('local')->allFiles('uploads/'.now()->format('Y/m')))->toBe([]);
         });
 
         it('rejects chunks for another user session', function () {

@@ -250,11 +250,14 @@ class Memory extends Model
         });
 
         $this->webClippings->each(function (WebClipping $clipping) {
-            if ($clipping->screenshot) {
-                Storage::disk('local')->delete($clipping->screenshot->path);
-                $clipping->screenshot->forceDelete();
-            }
+            // The clipping first: a capture under way then keeps no screenshot,
+            // or has stored the one found here (clippings:screenshot).
             $clipping->forceDelete();
+
+            if ($screenshot = $clipping->screenshot()->first()) {
+                Storage::disk('local')->delete($screenshot->path);
+                $screenshot->forceDelete();
+            }
         });
 
         $this->forceDelete();

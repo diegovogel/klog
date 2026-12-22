@@ -252,6 +252,9 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 		drv = *o.Driver
 	}
 	db, err := store.Open(ctx, cfg.DatabasePath(), drv, store.Options{Migrate: o.Migrate, Now: a.Clock.Now})
+	if errors.Is(err, store.ErrNoDatabase) {
+		return nil, err // a new install, not a fault: nothing to log or mail
+	}
 	if err != nil {
 		err = fmt.Errorf("opening %s: %w", cfg.DatabasePath(), err)
 		if ctx.Err() == nil {

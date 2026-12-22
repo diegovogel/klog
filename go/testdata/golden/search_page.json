@@ -24,7 +24,7 @@
       "app/Models/AppSetting.php": "4e87e96cdd52993f2eeb8f9549c923b4d270c6268362827f11b49858f13b511e",
       "app/Models/Child.php": "aae7f7e2cec70e9b7bae11422cd8741c56f87966739b422969bacbf17e9eef51",
       "app/Models/Media.php": "7f511ae3b698519235dee0f626fe4ae5a40a2f3611fb59046da75921064f7225",
-      "app/Models/Memory.php": "92f52f7e47d9bdd5fb16e96ecd429f437be84ba3c239bee5214295d2d885cf36",
+      "app/Models/Memory.php": "57f927acdd0c033db29d8d6e7f270d673165d1e2ecd04cc3d09c3ea380e0d2b3",
       "app/Models/Tag.php": "07619270779f29c66eb6d0d815633264116bd3d839f74f3e540b28f8355d03db",
       "app/Models/TwoFactorRememberedDevice.php": "fe1a0db69b4648c130241889cfe12559dbe4f5147a2836ef283621f131544204",
       "app/Models/UploadSession.php": "2583f68413252e3d51cbf4472dc5f30ca27913e3cc321168dd41dcf00814b0f7",
@@ -84,7 +84,7 @@
       "resources/views/components/memory-card.blade.php": "993ee8aa08918ee8a1e6e6f818f4c6b4fbca80ee2b5200e808efa69fed190ead",
       "resources/views/components/rich-editor.blade.php": "cfed82d24ec88a4cad0f234bc78e24d48280f263abbe24dd66e15b478a4c74ff",
       "resources/views/components/tag-input.blade.php": "7be6b049afe15a37ac6e49f780f0e7dd8d54abf2601690517080db546bd1373e",
-      "resources/views/components/web-clippings.blade.php": "44f0cb1f4abde88adc3bce2c9bd728db2de47561bbe73b02903af9b8a41a480c",
+      "resources/views/components/web-clippings.blade.php": "6be35d9e48c0dbaac933b8828bd2b7c0b62313fcf80e1aaec3974d44270bc687",
       "resources/views/search/index.blade.php": "e26e66e51a40bf4d3eb7ff0f57176e66ad74cc785da23a10bd91ae58c22c6ce5",
       "resources/views/vendor/pagination/tailwind.blade.php": "dd5504010161926f59a9ad7dad59701fefc1b7814396764d3ebe274270b8508c",
       "routes/web.php": "d6005cefbe39c1dd48cd43d77ab751203b450833f751ddf32ef42413d4e7bf84"

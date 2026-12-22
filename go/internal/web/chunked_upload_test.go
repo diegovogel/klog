@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -359,6 +360,67 @@ func TestChunkedUpload_ChunkedUpload_Chunk_IncrementsReceivedChunksCounter(t *te
 	got, _ := a.UploadSession(t, s.ID)
 	if got.ReceivedChunks != 1 || got.ReceivedChunkIndices != "[0]" {
 		t.Errorf("received %d, indices %s", got.ReceivedChunks, got.ReceivedChunkIndices)
+	}
+}
+
+func TestChunkedUpload_ChunkedUpload_Chunk_RecordsNoChunkWhoseWriteFailsAndKeepsTheEarlierCopy(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not stop root")
+	}
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	for _, id := range []string{"0d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f", "1d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f"} {
+		s := a.CreateUploadSession(t, testkit.UploadOpts{UserID: u.ID, ID: id, TotalSize: 4000000, TotalChunks: 2})
+		dir := filepath.Join(a.Config.DataDir, "chunks", s.ID)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "0.part"), []byte("earlier copy"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+		cl.PostChunk(chunkPath(s.ID), "0", []byte("new copy")).Status(http.StatusInternalServerError)
+
+		if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunkIndices != "[]" && got.ReceivedChunkIndices != "" {
+			t.Errorf("indices %s", got.ReceivedChunkIndices)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "0.part")); err != nil || string(b) != "earlier copy" {
+			t.Errorf("part %q, %v", b, err)
+		}
+		if !strings.Contains(a.Logs(), `"upload_id":"`+s.ID+`","chunk_index":0`) {
+			t.Errorf("the log lacks the session and chunk:\n%s", a.Logs())
+		}
+	}
+	// One cause, one mail.
+	if mails := a.ErrorMails(t); len(mails) != 1 || !strings.Contains(mails[0].HTML, "media: storing an upload chunk: renameat: permission denied") {
+		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+}
+
+func TestChunkedUpload_ChunkedUpload_Chunk_KeepsTheSessionAndChunkOutOfAStorageErrorMessage(t *testing.T) {
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	// The recorded part's file is gone.
+	for _, id := range []string{"0d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f", "1d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f"} {
+		s := a.CreateUploadSession(t, testkit.UploadOpts{UserID: u.ID, ID: id, TotalSize: 1000, TotalChunks: 2,
+			Indices: []int64{0}, NoChunkFolder: true})
+		cl.PostChunk(chunkPath(s.ID), "1", []byte("second")).Status(http.StatusInternalServerError)
+		if !strings.Contains(a.Logs(), `"upload_id":"`+s.ID+`","chunk_index":0`) {
+			t.Errorf("the log lacks the session and chunk:\n%s", a.Logs())
+		}
+	}
+	mails := a.ErrorMails(t)
+	if len(mails) != 1 || !strings.Contains(mails[0].HTML, "media: assembling an upload: openat: no such file or directory") {
+		t.Fatalf("%d error mails: %v", len(mails), mails)
+	}
+	for _, f := range storedFiles(t, a) {
+		if strings.HasPrefix(f, "media/") {
+			t.Errorf("%s stayed", f)
+		}
 	}
 }
 

@@ -8,15 +8,19 @@ use App\Http\Requests\InitUploadRequest;
 use App\Http\Requests\StoreChunkRequest;
 use App\Models\UploadSession;
 use App\Services\UploadCleanupService;
+use App\Services\UploadStorageException;
+use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\File;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\FilesystemException;
 
 class UploadController extends Controller
 {
@@ -67,6 +71,7 @@ class UploadController extends Controller
      *
      * @throws ValidationException when the stored parts and this chunk exceed the declared size.
      * @throws LockTimeoutException when another request holds the session's lock too long.
+     * @throws UploadStorageException when the disk fails; the chunk is then not recorded.
      */
     public function chunk(StoreChunkRequest $request, UploadSession $uploadSession): JsonResponse
     {
@@ -86,12 +91,12 @@ class UploadController extends Controller
                     abort($this->alreadyComplete());
                 }
 
-                $this->ensureWithinDeclaredSize($uploadSession, $chunkIndex, (int) $chunk->getSize());
-
-                Storage::disk(self::DISK)->putFileAs(
-                    $uploadSession->chunksDirectory(),
-                    $chunk,
-                    $chunkIndex.'.part',
+                $this->onFiles(
+                    ['upload_id' => $uploadSession->id, 'chunk_index' => $chunkIndex],
+                    function () use ($uploadSession, $chunkIndex, $chunk): void {
+                        $this->ensureWithinDeclaredSize($uploadSession, $chunkIndex, (int) $chunk->getSize());
+                        $this->storePart($uploadSession, $chunkIndex, $chunk);
+                    },
                 );
 
                 $receivedIndices = array_map('intval', $uploadSession->received_chunk_indices);
@@ -109,7 +114,7 @@ class UploadController extends Controller
         );
 
         if ($completedNow) {
-            $this->assembleFile($uploadSession);
+            $this->onFiles(['upload_id' => $uploadSession->id], fn () => $this->assembleFile($uploadSession));
         }
 
         return response()->json([
@@ -152,6 +157,46 @@ class UploadController extends Controller
         });
 
         return response()->json([], 204);
+    }
+
+    /**
+     * Write one part beside its name and rename it over it, so a failed write
+     * leaves an earlier copy of the chunk as it was.
+     *
+     * @throws UploadStorageException when the disk refuses the part.
+     */
+    private function storePart(UploadSession $session, int $chunkIndex, UploadedFile $chunk): void
+    {
+        $disk = Storage::disk(self::DISK);
+        $part = $session->chunksDirectory().$chunkIndex.'.part';
+
+        // The local disk doesn't throw: a failure is only the return value.
+        if ($disk->putFileAs($session->chunksDirectory(), $chunk, $chunkIndex.'.part.tmp') === false
+            || ! $disk->move($part.'.tmp', $part)) {
+            $disk->delete($part.'.tmp');
+
+            throw new UploadStorageException('Could not write an upload chunk', [
+                'upload_id' => $session->id,
+                'chunk_index' => $chunkIndex,
+            ]);
+        }
+    }
+
+    /**
+     * Run a step on a session's files, so that a warning or filesystem error,
+     * which names them, becomes an exception that doesn't.
+     *
+     * @param  array<string, mixed>  $context
+     *
+     * @throws UploadStorageException
+     */
+    private function onFiles(array $context, Closure $step): void
+    {
+        try {
+            $step();
+        } catch (\ErrorException|FilesystemException $e) {
+            throw UploadStorageException::from($e, $context);
+        }
     }
 
     private function alreadyComplete(): JsonResponse
@@ -222,16 +267,24 @@ class UploadController extends Controller
         $disk->makeDirectory($directory);
 
         $outputPath = $disk->path($assemblyPath);
-        $outputStream = fopen($outputPath, 'wb');
 
-        for ($i = 0; $i < $session->total_chunks; $i++) {
-            $chunkPath = $disk->path($session->chunksDirectory().$i.'.part');
-            $chunkStream = fopen($chunkPath, 'rb');
-            stream_copy_to_stream($chunkStream, $outputStream);
-            fclose($chunkStream);
+        try {
+            $outputStream = fopen($outputPath, 'wb');
+
+            for ($i = 0; $i < $session->total_chunks; $i++) {
+                $chunkPath = $disk->path($session->chunksDirectory().$i.'.part');
+                $chunkStream = fopen($chunkPath, 'rb');
+                stream_copy_to_stream($chunkStream, $outputStream);
+                fclose($chunkStream);
+            }
+
+            fclose($outputStream);
+        } catch (\ErrorException $e) {
+            // No row will name a file cut short, and it would hold the disk full.
+            $disk->delete($assemblyPath);
+
+            throw $e;
         }
-
-        fclose($outputStream);
 
         $actualSize = filesize($outputPath);
         if ($actualSize !== $session->total_size) {
@@ -253,7 +306,11 @@ class UploadController extends Controller
         }
 
         $finalPath = $directory.'/'.$uuid.'.'.$type->extension();
-        $disk->move($assemblyPath, $finalPath);
+        if (! $disk->move($assemblyPath, $finalPath)) {
+            $disk->delete($assemblyPath);
+
+            throw new UploadStorageException('Could not name the assembled upload', ['upload_id' => $session->id]);
+        }
 
         $session->update([
             'mime_type' => $type->value,

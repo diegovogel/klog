@@ -125,7 +125,12 @@ class MediaStorageService
         $directory = sprintf('uploads/%s/%s', $now->format('Y'), $now->format('m'));
         $path = $directory.'/'.$filename;
 
-        Storage::disk(self::DISK)->putFileAs($directory, $file, $filename);
+        // As in storeScreenshotForClipping(): the failure is only the return value.
+        if (Storage::disk(self::DISK)->putFileAs($directory, $file, $filename) === false) {
+            Storage::disk(self::DISK)->delete($path);
+
+            throw new UploadStorageException('Could not write the uploaded file', ['path' => $path]);
+        }
         // memories.store holds a transaction: if it rolls back, no media row
         // will point at this file, so remove it. A no-op outside a transaction.
         DB::afterRollBack(fn () => Storage::disk(self::DISK)->delete($path));
