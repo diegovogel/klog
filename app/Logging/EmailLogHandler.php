@@ -23,6 +23,14 @@ class EmailLogHandler extends AbstractProcessingHandler
 
     private const THROTTLE_SECONDS = 900; // 15 minutes
 
+    /**
+     * An address in a mail server's reply, also one with a quoted name or an
+     * IP domain. The words around it can hold quotes too, so a match can end
+     * inside a quoted name; the last part then goes on to that name's end.
+     */
+    private const ADDRESS = '/(?:[^\s<>"(),:;@]*+"(?:[^"\\\\]++|\\\\.)*+"|[^\s<>"(),:;@]++)'
+        .'@(?<domain>\[[^\]]*+\]|[^\s<>"(),:;]++)(?:.{0,2000}"@(?&domain))?/s';
+
     public function __construct(
         Level $level = Level::Error,
         bool $bubble = true,
@@ -139,7 +147,7 @@ class EmailLogHandler extends AbstractProcessingHandler
             // The mailer quotes an address it cannot use.
             $e instanceof RfcComplianceException => preg_replace('/".*"/s', '"[address]"', $e->getMessage()) ?? $e::class,
             // A mail server's reply names the address it refused.
-            $e instanceof TransportExceptionInterface => preg_replace('/(?:"[^"]*"|[^\s<>"(),:;@]++)@[^\s<>"(),:;]+/', '[address]', $e->getMessage()) ?? $e::class,
+            $e instanceof TransportExceptionInterface => preg_replace(self::ADDRESS, '[address]', $e->getMessage()) ?? $e::class,
             default => null,
         };
     }

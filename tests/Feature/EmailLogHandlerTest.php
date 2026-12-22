@@ -299,6 +299,22 @@ describe('EmailLogHandler', function () {
                 ),
                 'Invite failed: 550 [address] refused',
             ],
+            'a quoted name that holds a quote' => [
+                fn () => new TransportException('Got "550", with message "550 <"private\"x"@example.test>: refused"'),
+                'Got "550", with message "550 <[address]>: refused"',
+            ],
+            'an IPv6 domain' => [
+                fn () => new TransportException('550 <private@[IPv6:2001:db8::7]>: refused'),
+                '550 <[address]>: refused',
+            ],
+            'a quoted name that starts like a domain' => [
+                fn () => new TransportException('Got "550", with message "550 <"@private one"@example.test>: refused"'),
+                'Got "550", with message [address]>: refused"',
+            ],
+            'two addresses' => [
+                fn () => new TransportException('550 <one@example.test>, then <two@example.test>: refused'),
+                '550 <[address]>, then <[address]>: refused',
+            ],
             'an address the mailer cannot use' => [
                 function () {
                     try {
