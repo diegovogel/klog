@@ -91,6 +91,16 @@ func DeleteInvite(ctx context.Context, tx *Tx, id int64) error {
 	return nil
 }
 
+const deletePendingInvitesSQL = `DELETE FROM user_invites WHERE user_id = ? AND accepted_at IS NULL`
+
+// DeletePendingInvites removes the user's unaccepted invite, if any.
+func DeletePendingInvites(ctx context.Context, tx *Tx, userID int64) error {
+	if _, err := tx.ExecContext(ctx, deletePendingInvitesSQL, userID); err != nil {
+		return fmt.Errorf("store: delete the pending invite of user %d: %w", userID, err)
+	}
+	return nil
+}
+
 // InviteSequences reads the AUTOINCREMENT sequences of users and
 // user_invites; 0 means the table has no sequence row yet.
 func InviteSequences(ctx context.Context, q Querier) (users, invites int64, err error) {

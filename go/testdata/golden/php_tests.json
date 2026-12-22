@@ -33,7 +33,7 @@
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
-      "tests/Feature/EmailLogHandlerTest.php": "022337e12a256f79195b0248b8fede355815dad1fbb284bd843841d0ccad64aa",
+      "tests/Feature/EmailLogHandlerTest.php": "9f926f4e5976951e0e6c90a86ff8db964b01fd5e89d5c4afb1a63f6cf5fa9aae",
       "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
@@ -42,7 +42,7 @@
       "tests/Feature/LoginTimingTest.php": "2c9c19687c24c9a1c833ea1a6774b4f314282ef60c041d4620ce911a99c2b8bc",
       "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
-      "tests/Feature/MaintainerResolverPriorityTest.php": "ba5b9ebbde40d328c5cfbc482421bc3d784b984cc4a7a242ca3fb037e6baa9f1",
+      "tests/Feature/MaintainerResolverPriorityTest.php": "8d692a7e4ccc5ee856601efecb328bffd8c22d4022ee6c72dab9f7c1911e529b",
       "tests/Feature/MaintainerResolverServiceTest.php": "4da39966fd41fc538c54960a0c4a67ae3b592640116283f054a35e75cd6594f0",
       "tests/Feature/MediaControllerTest.php": "f02c1a5c6fe5c18781507ab580fc942977b70b588965b9170e3ef673dd4c7e67",
       "tests/Feature/MediaOptimizationServiceTest.php": "dd4fb2c5ca841ebfc9b05e0ffa112fefecc3ccab5963d724b41dfe3a3d91f078",
@@ -102,6 +102,7 @@
       "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
       "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
       "tests/Feature/Settings/SettingsErrorRenderingTest.php": "4269fe7062725d70a58cb27724ad5cae46e32f025cafbafb12aff960f22eed63",
+      "tests/Feature/Settings/SettingsHardeningTest.php": "907373f7e974d1ebd26533574af0944d7ec1be91666554be37904482c18c73e3",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
@@ -111,15 +112,15 @@
       "tests/Feature/StripWebClippingAttributesMigrationTest.php": "45452e96a852ff40409bbfbb29f91b09f088cb94b12a283f6b063c4f43463549",
       "tests/Feature/TagModelTest.php": "e4bbb26e428ee01d82a21fe7323f849ebbe98953c391b4109127211b23c3b1ce",
       "tests/Feature/TagRestoreReindexTest.php": "5de8721b5d55fc36b98f4b1dab697ef1b0d37af88d713d754c170b10b17f288d",
-      "tests/Feature/TwoFactorChallengeTest.php": "6f16ad2942f7c03a3f12cf7bf0fb61e9cb8ac404cbe7ab9024b0b35b35592fed",
+      "tests/Feature/TwoFactorChallengeTest.php": "70c400e5865a134f72b86cb5785f546496c380c257d57699c3c32cfd66b54803",
       "tests/Feature/TwoFactorServiceTest.php": "e3cd7c5f52a277cddb1ad0bbdb55a28de155d85972769447d70fce16bce4b4e2",
-      "tests/Feature/TwoFactorSettingsTest.php": "cf9bedb4206c12bab074ecef5e29a9a80d1986ef739f25805bffd10b89bb53d9",
+      "tests/Feature/TwoFactorSettingsTest.php": "2a9924275e8badf3cf453776a24ed4335f8eda2b16931ae815720635357e9bfe",
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "6d0798112cb2ccc7888284294eb74a04c4c16c8122ff3f93e6f49156e3e0058f",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
       "tests/Feature/WebClippingContentServiceTest.php": "86340e9e95058bd0fd37f43fb1b399a2b1b704ab3aec0a50a7ca77a77352b3b4",
       "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
-      "tests/Pest.php": "3bb2320d37e4e46d872c12fee57270ee79e19e6f6bcb22023d1af386056a26ec",
+      "tests/Pest.php": "720a24df653629dd86d1c348a3480660f8be8b5addb3d8c639ba648a0561ded3",
       "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
       "tests/Unit/ExampleTest.php": "d86e67e8dbb5e66fa3f63b8eaaf98529bf11786e3345e76dc2e1e1635e20ea56",
       "tests/Unit/HostValidatorTest.php": "db2faf8ba809a8db8d86677fabb8201ce96071f8a857743cbd193f232fb74676",
@@ -1566,6 +1567,11 @@
       "file": "tests/Feature/EmailLogHandlerTest.php",
       "describe": "EmailLogHandler → rate limiting",
       "it": "it sends separate emails for different error messages"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → a mailer that cannot be used",
+      "it": "it does not fail the request whose error it was sending"
     },
     {
       "file": "tests/Feature/EmailLogHandlerTest.php",
@@ -3749,6 +3755,126 @@
       "it": "it shows the last admin demotion error"
     },
     {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "authenticator setup",
+      "it": "it asks for the password before showing or confirming a secret"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "authenticator setup",
+      "it": "it stays open for ten minutes after the password"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "authenticator setup",
+      "it": "it asks for the password again once confirmed"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "turning on two factor",
+      "it": "it shows the recovery codes after enabling email codes"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "turning on two factor",
+      "it": "it shows the recovery codes after confirming an authenticator"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows a password change"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows logging out other devices"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows the password step of authenticator setup"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows regenerating the recovery codes"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "a new session id",
+      "it": "it follows turning on two factor"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it answers an array where a password belongs with a validation message",
+      "datasets": [
+        "account",
+        "password",
+        "log out others",
+        "enable",
+        "disable",
+        "recovery codes"
+      ]
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it renders the settings page when old input is an array",
+      "datasets": [
+        "account name",
+        "account email",
+        "invite name",
+        "invite email",
+        "maintainer email",
+        "remember days"
+      ]
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it reports a failed role change or deactivation and shows a fixed text",
+      "datasets": [
+        "role",
+        "deactivate"
+      ]
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it ends a pending invite when the password is reset by hand"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it refuses a resend when the invite was accepted after the user was loaded"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it refuses a resend when the user was deactivated after being loaded"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it does not send error mail to a discovered address that no longer has a user",
+      "datasets": [
+        "('deactivated')",
+        "('changed their email')",
+        "('has a pending invite')"
+      ]
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it does not print a database error as a role refusal"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
+      "it": "it keeps the recovery code form when the code cannot be mailed"
+    },
+    {
       "file": "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php",
       "describe": "",
       "it": "it uses the admin configured remember duration for the cookie and DB token"
@@ -4138,6 +4264,11 @@
       "file": "tests/Feature/TwoFactorChallengeTest.php",
       "describe": "two factor challenge → verify code",
       "it": "it verifies a valid recovery code"
+    },
+    {
+      "file": "tests/Feature/TwoFactorChallengeTest.php",
+      "describe": "two factor challenge → verify code",
+      "it": "it stays in recovery mode after a refused recovery code"
     },
     {
       "file": "tests/Feature/TwoFactorChallengeTest.php",

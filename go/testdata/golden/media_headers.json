@@ -23,7 +23,7 @@
       "app/Http/Middleware/ValidateCsrfToken.php": "77166ec9321fc15a29c8fc84052b38393ab1ddb788072abcefa9e48a6218ce63",
       "app/Models/Media.php": "7f511ae3b698519235dee0f626fe4ae5a40a2f3611fb59046da75921064f7225",
       "app/Models/Memory.php": "92f52f7e47d9bdd5fb16e96ecd429f437be84ba3c239bee5214295d2d885cf36",
-      "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
+      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
       "app/Providers/AppServiceProvider.php": "f80a5bf138e993e9e4cd093cfd4ec45185ceeb05a27b2ed005d034cbe5481569",
       "bootstrap/app.php": "88d737eec7af372d81e253abd4951e690f6142b230261e8bfc1b50001531cc92",
       "config/app.php": "78dcd36b226fd7b24057cb95f567cb6e96561c2406653892d8aef6dcea8461e4",

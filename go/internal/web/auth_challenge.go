@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
@@ -18,28 +19,44 @@ const (
 	msgTooManyChallenges = "Too many attempts. Please wait before trying again."
 	msgInvalidCode       = "The provided code is invalid."
 	msgCodeResent        = "A new code has been sent to your email."
+	msgCodeNotResent     = "The code could not be sent. Use a recovery code, or try again later."
 )
 
 // showChallenge is TwoFactorChallengeController::show: home when there is
 // nothing to challenge; for the email method a new code is issued and
-// mailed on every load (a send failure is a 500, the code staying issued);
-// then the page.
+// mailed on every load; then the page, which says so when the mail failed.
 func (s *Server) showChallenge(w http.ResponseWriter, rq *Request) error {
 	u := *rq.User
 	if !auth.TwoFactorEnabled(u) || rq.Session.TwoFactorOK {
 		return s.redirect(w, rq, "/")
 	}
 	email := auth.UsesTwoFactorMethod(u, store.TwoFactorEmail)
+	sendFailed := false
 	if email {
-		if err := s.d.Auth.SendEmailCode(rq.R.Context(), u); err != nil {
+		sent, err := s.mailCode(rq, u)
+		if err != nil {
 			return err
 		}
+		sendFailed = !sent
 	}
 	return s.render(w, rq, http.StatusOK, "auth/two-factor-challenge", ChallengePage{
 		Page:         s.page(rq, ""),
 		Email:        email,
+		SendFailed:   sendFailed,
 		RememberDays: s.d.Auth.RememberDays(rq.R.Context()),
 	})
+}
+
+// mailCode is TwoFactorChallengeController::sendEmailCode: a code that
+// cannot be mailed is logged (report()) and answers false. A code that
+// cannot be issued is still a 500.
+func (s *Server) mailCode(rq *Request, u store.User) (sent bool, err error) {
+	err = s.d.Auth.SendEmailCode(rq.R.Context(), u)
+	if errors.Is(err, auth.ErrCodeNotSent) {
+		s.logError(rq, err)
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // challengeForm is TwoFactorChallengeRequest's validated input.
@@ -82,7 +99,7 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	if !allowed {
-		return s.backWithCodeError(w, rq, msgTooManyChallenges)
+		return s.refuseCode(w, rq, msgTooManyChallenges, f.Recovery)
 	}
 	var verified bool
 	if f.Recovery {
@@ -94,7 +111,7 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 		return err
 	}
 	if !verified {
-		return s.backWithCodeError(w, rq, msgInvalidCode)
+		return s.refuseCode(w, rq, msgInvalidCode, f.Recovery)
 	}
 	if err := s.d.Auth.ClearChallenge(ctx, u.ID); err != nil {
 		return err
@@ -111,6 +128,16 @@ func (s *Server) verifyChallenge(w http.ResponseWriter, rq *Request) error {
 	return s.redirectIntended(w, rq, "/")
 }
 
+// refuseCode is TwoFactorChallengeController::refuse: back to the form in the
+// mode it was sent in. In the other mode the next recovery code would be
+// refused as a verification code.
+func (s *Server) refuseCode(w http.ResponseWriter, rq *Request, message string, recovery bool) error {
+	var old validate.Input
+	old.Set("recovery", validate.Value{Kind: validate.KindBool, Bool: recovery})
+	rq.Session.FlashInput(old)
+	return s.backWithCodeError(w, rq, message)
+}
+
 // backWithCodeError is back()->withErrors(['code' => $message]): no old
 // input is flashed.
 func (s *Server) backWithCodeError(w http.ResponseWriter, rq *Request, message string) error {
@@ -120,12 +147,16 @@ func (s *Server) backWithCodeError(w http.ResponseWriter, rq *Request, message s
 
 // resendCode is TwoFactorChallengeController::resend: a new code is mailed
 // only to a user with two-factor enabled by email, and every request goes
-// back with the same status.
+// back with the same status, except one whose mail failed.
 func (s *Server) resendCode(w http.ResponseWriter, rq *Request) error {
 	u := *rq.User
 	if auth.TwoFactorEnabled(u) && auth.UsesTwoFactorMethod(u, store.TwoFactorEmail) {
-		if err := s.d.Auth.SendEmailCode(rq.R.Context(), u); err != nil {
+		sent, err := s.mailCode(rq, u)
+		if err != nil {
 			return err
+		}
+		if !sent {
+			return s.backWithCodeError(w, rq, msgCodeNotResent)
 		}
 	}
 	if err := rq.Session.Flash("status", msgCodeResent); err != nil {

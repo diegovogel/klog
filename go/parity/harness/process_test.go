@@ -126,6 +126,10 @@ func TestInstance_EachTestTalksToItsOwnServer(t *testing.T) {
 	if inst := a; inst.Target == TargetPHP {
 		pa := strings.TrimPrefix(a.BaseURL, "http://127.0.0.1:")
 		pb := strings.TrimPrefix(b.BaseURL, "http://127.0.0.1:")
+		// php -S answers before its log line is in the file.
+		for deadline := time.Now().Add(5 * time.Second); !strings.Contains(a.ServerLog(), "from="+pa) && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+		}
 		if !strings.Contains(a.ServerLog(), "from="+pa) || strings.Contains(a.ServerLog(), "from="+pb) {
 			t.Errorf("server log of %s:\n%s", a.BaseURL, a.ServerLog())
 		}

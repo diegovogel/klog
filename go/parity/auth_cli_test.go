@@ -95,6 +95,27 @@ func TestAuth_UserResetPasswordEndsSessions(t *testing.T) {
 	wantRedirect(t, c.Get(signedInProbe), "/")
 }
 
+// A password set by hand ends a pending invite: its link is dead and its row
+// gone, so the daily purge cannot delete the user with it.
+func TestAuth_UserResetPasswordEndsAPendingInvite(t *testing.T) {
+	harness.GoFrom(t, 4)
+	t.Parallel()
+	app := harness.New(t, harness.Options{})
+	id := app.CreateUser(harness.User{Email: "new@example.test"})
+	token := strings.Repeat("a", 64)
+	app.SQL(fmt.Sprintf(`INSERT INTO user_invites (user_id, token, expires_at, created_at, updated_at)
+VALUES (%d, '%s', datetime('now', '+1 day'), datetime('now'), datetime('now'))`, id, token))
+	c := app.NewClient(t)
+	wantStatus(t, c.Get("/invites/"+token), 200)
+
+	out, errOut, code := app.CommandInput(answerLines("new@example.test", "new-secret-1234", "new-secret-1234"), "user:reset-password")
+	wantCommand(t, "reset", out, errOut, code, 0, "Password updated for new@example.test.")
+	wantStatus(t, c.Get("/invites/"+token), 404)
+	if got := app.SQL(fmt.Sprintf("SELECT count(*) FROM user_invites WHERE user_id = %d", id)); got != "0" {
+		t.Errorf("%s invites left after the reset", got)
+	}
+}
+
 func TestAuth_ChangeRoleLastAdmin(t *testing.T) {
 	harness.GoFrom(t, 4)
 	t.Parallel()

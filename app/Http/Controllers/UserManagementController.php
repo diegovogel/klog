@@ -7,6 +7,7 @@ use App\Http\Requests\Settings\InviteUserRequest;
 use App\Http\Requests\Settings\UpdateUserRoleRequest;
 use App\Models\User;
 use App\Services\InviteRefusedException;
+use App\Services\LastAdminException;
 use App\Services\UserInviteService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,13 +62,17 @@ class UserManagementController extends Controller
 
                 if ($locked->isAdmin() && $locked->isActive() && $newRole !== UserRole::ADMIN
                     && $this->adminCountForUpdate() <= 1) {
-                    throw new \RuntimeException('At least one admin must remain.');
+                    throw new LastAdminException('At least one admin must remain.');
                 }
 
                 $locked->forceFill(['role' => $newRole])->save();
             });
-        } catch (\RuntimeException $e) {
+        } catch (LastAdminException $e) {
             return redirect()->route('settings')->withErrors(['role' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->route('settings')->withErrors(['role' => 'Could not change the role. Try again.']);
         }
 
         return redirect()->route('settings')->with('success', 'Role updated.');
@@ -84,13 +89,17 @@ class UserManagementController extends Controller
                 $locked = User::query()->lockForUpdate()->findOrFail($user->id);
 
                 if ($locked->isAdmin() && $locked->isActive() && $this->adminCountForUpdate() <= 1) {
-                    throw new \RuntimeException('At least one active admin must remain.');
+                    throw new LastAdminException('At least one active admin must remain.');
                 }
 
                 $locked->deactivate();
             });
-        } catch (\RuntimeException $e) {
+        } catch (LastAdminException $e) {
             return redirect()->route('settings')->withErrors(['deactivate' => $e->getMessage()]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return redirect()->route('settings')->withErrors(['deactivate' => 'Could not deactivate the user. Try again.']);
         }
 
         return redirect()->route('settings')->with('success', 'User deactivated.');

@@ -269,6 +269,7 @@ tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it 
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends only one email per error within the throttle window	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends separate emails for different error messages	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a mailer that cannot be used	it does not fail the request whose error it was sending	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → infinite loop prevention	it does not recurse when sending email triggers logging	pending		10
 tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders with all fields	pending		10
 tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders without stack trace	pending		10
@@ -682,6 +683,25 @@ tests/Feature/Settings/SessionEpochInvalidationTest.php		it logs out a session w
 tests/Feature/Settings/SessionEpochInvalidationTest.php		it keeps a session whose timestamp is fresher than session_invalidated_at	dropped		auth.created_at fallback, D40 and architecture 14
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user management errors on the settings page	pending		9
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows the last admin demotion error	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password before showing or confirming a secret	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it stays open for ten minutes after the password	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password again once confirmed	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after enabling email codes	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after confirming an authenticator	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows a password change	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows logging out other devices	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows the password step of authenticator setup	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows regenerating the recovery codes	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows turning on two factor	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it answers an array where a password belongs with a validation message	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it renders the settings page when old input is an array	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it reports a failed role change or deactivation and shows a fixed text	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it ends a pending invite when the password is reset by hand	go	internal/cli.TestSettingsHardening_EndsAPendingInviteWhenThePasswordIsResetByHand	
+tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the invite was accepted after the user was loaded	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the user was deactivated after being loaded	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it does not send error mail to a discovered address that no longer has a user	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it does not print a database error as a role refusal	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it keeps the recovery code form when the code cannot be mailed	go	internal/web.TestSettingsHardening_KeepsTheRecoveryCodeFormWhenTheCodeCannotBeMailed	
 tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it uses the admin configured remember duration for the cookie and DB token	go	internal/web.TestTwoFactorChallengeRespectsConfiguredExpiration_UsesTheAdminConfiguredRememberDurationForTheCookieAndDBToken	
 tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php		it renders the configured remember duration on the challenge page	go	internal/web.TestTwoFactorChallengeRespectsConfiguredExpiration_RendersTheConfiguredRememberDurationOnTheChallengePage	
 tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php		it disables the screenshots feature flag after a successful uninstall	dropped		planned difference 2
@@ -742,6 +762,7 @@ tests/Feature/TwoFactorChallengeTest.php	two factor challenge → show challenge
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid email code and redirects to home	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidEmailCodeAndRedirectsToHome	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rejects an invalid code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_RejectsAnInvalidCode	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it verifies a valid recovery code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_VerifiesAValidRecoveryCode	
+tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it stays in recovery mode after a refused recovery code	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_StaysInRecoveryModeAfterARefusedRecoveryCode	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it sets a remember cookie when requested	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_SetsARememberCookieWhenRequested	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it does not set a remember cookie when not requested	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_DoesNotSetARememberCookieWhenNotRequested	
 tests/Feature/TwoFactorChallengeTest.php	two factor challenge → verify code	it rate limits after too many failed attempts	go	internal/web.TestTwoFactorChallenge_TwoFactorChallenge_VerifyCode_RateLimitsAfterTooManyFailedAttempts	

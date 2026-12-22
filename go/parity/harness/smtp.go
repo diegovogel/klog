@@ -13,6 +13,7 @@ import (
 	"net/mail"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -22,6 +23,7 @@ type Sink struct {
 	Port int
 
 	ln      net.Listener
+	refuse  atomic.Bool
 	mu      sync.Mutex
 	msgs    []Message
 	changed chan struct{} // closed and replaced on every new message, so every waiter wakes
@@ -53,6 +55,10 @@ func StartSink() (*Sink, error) {
 
 // Close stops listening. Messages already received stay readable.
 func (s *Sink) Close() { s.ln.Close() }
+
+// Refuse makes every later session fail at its greeting, as a mail server
+// that is down does. The port stays held, so no other sink can take it.
+func (s *Sink) Refuse() { s.refuse.Store(true) }
 
 // WaitFor returns the newest message addressed to rcpt, waiting up to timeout.
 // PHP sends mail inside the request, so it is already there; an app that sends
@@ -100,6 +106,10 @@ func (s *Sink) session(conn net.Conn) {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
 	say := func(line string) { fmt.Fprintf(conn, "%s\r\n", line) }
+	if s.refuse.Load() {
+		say("554 klog-parity-sink is refusing mail")
+		return
+	}
 	say("220 klog-parity-sink ESMTP")
 	var msg Message
 	for {

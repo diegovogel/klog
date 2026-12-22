@@ -44,27 +44,30 @@ class UserInviteService
      */
     public function resend(User $user): UserInvite
     {
-        if ($user->isDeactivated()) {
-            throw new InviteRefusedException('Reactivate the user before resending their invite.');
-        }
+        // The guards read inside the transaction that swaps the invite, so an
+        // accept or a deactivation cannot land between them. A mail failure
+        // rolls the delete back and the user keeps their existing valid link.
+        return DB::transaction(function () use ($user) {
+            $user->refresh();
 
-        $existing = $user->invite;
+            if ($user->isDeactivated()) {
+                throw new InviteRefusedException('Reactivate the user before resending their invite.');
+            }
 
-        // Resend only applies to users in an invited-but-not-accepted state.
-        // Users created outside the invite system (e.g., via `user:create`)
-        // must not get a setup link via this endpoint — that would be a
-        // de-facto password reset.
-        if ($existing === null) {
-            throw new InviteRefusedException('This user was not invited; cannot resend an invite.');
-        }
+            $existing = $user->invite()->first();
 
-        if ($existing->isAccepted()) {
-            throw new InviteRefusedException('User has already accepted their invite.');
-        }
+            // Resend only applies to users in an invited-but-not-accepted state.
+            // Users created outside the invite system (e.g., via `user:create`)
+            // must not get a setup link via this endpoint, which would be a
+            // de-facto password reset.
+            if ($existing === null) {
+                throw new InviteRefusedException('This user was not invited; cannot resend an invite.');
+            }
 
-        // Wrap the swap-and-send in a transaction so a mail failure rolls
-        // the delete back and the user keeps their existing valid link.
-        return DB::transaction(function () use ($existing, $user) {
+            if ($existing->isAccepted()) {
+                throw new InviteRefusedException('User has already accepted their invite.');
+            }
+
             $existing->delete();
 
             return $this->createInviteFor($user);

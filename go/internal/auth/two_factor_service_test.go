@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"regexp"
 	"strconv"
@@ -803,8 +804,8 @@ func TestSendEmailCode_MailsTheIssuedCode(t *testing.T) {
 	}
 
 	a.Mail().FailNext(io.ErrUnexpectedEOF)
-	if err := svc.SendEmailCode(ctx, u); err == nil {
-		t.Fatal("a failed send was not an error")
+	if err := svc.SendEmailCode(ctx, u); !errors.Is(err, auth.ErrCodeNotSent) {
+		t.Fatalf("a failed send: %v, want ErrCodeNotSent", err)
 	}
 	if _, ok := kv(t, a, "two_factor_code:"+strconv.FormatInt(u.ID, 10)); !ok {
 		t.Error("the code issued before the failed send is gone")

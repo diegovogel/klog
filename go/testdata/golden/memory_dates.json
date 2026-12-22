@@ -14,7 +14,7 @@
       "app/Console/Commands/DeleteMemoriesCommand.php": "4b761da015d883e2e332140bb8e6b3c840dea62c86e1088e0e1d67db2073e008",
       "app/Http/Requests/StoreMemoryRequest.php": "f211205773bdcadb3efc1f5da96553dce1af0834dd7e57657eed9f92d15ea2ae",
       "app/Models/Memory.php": "92f52f7e47d9bdd5fb16e96ecd429f437be84ba3c239bee5214295d2d885cf36",
-      "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
+      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
       "app/Observers/MemoryObserver.php": "577d648f8901f3d7aa91be135c7b84ef99a0245426130c36e2862e116d3636fb",
       "app/Services/SearchIndexer.php": "7a159db5eda5a4a47c11d882d4930467d83bf953a6ace1a1c3969d939e80efa8",
       "bootstrap/app.php": "88d737eec7af372d81e253abd4951e690f6142b230261e8bfc1b50001531cc92",
@@ -50,7 +50,7 @@
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/memory_dates.php": "15aa61515b9c463df69458b7b23f1df4b8da5b26068fab293daaa69f56194ec2",
-      "go/tools/golden/php/validation.php": "d6a131135d9a367277de46c08a84b8b58e615fc50ccee33b7ebc5c7506eb78de"
+      "go/tools/golden/php/validation.php": "7b4f4dc9c6942d4faf881965934de91507e47503cb635006b3f6c91c3b0bfc9d"
     }
   },
   "data": {

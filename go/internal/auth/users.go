@@ -67,13 +67,18 @@ func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error
 
 // ResetPassword is User::changePassword with no session to keep
 // (`klog user reset-password`): a new hash, a new remember_token, every
-// remembered device forgotten and every session stale, in one Write.
+// remembered device forgotten, every session stale and a pending invite
+// gone, in one Write. An invite left in place could set the password again,
+// and the purge would delete the user.
 func (s *Service) ResetPassword(ctx context.Context, userID int64, pw string) error {
 	hash, err := s.castHashed(ctx, pw)
 	if err != nil {
 		return err
 	}
 	return s.o.DB.Write(ctx, func(tx *store.Tx) error {
+		if err := store.DeletePendingInvites(tx.Context(), tx, userID); err != nil {
+			return err
+		}
 		_, err := s.Revoke(tx.Context(), tx, userID, Revocation{Password: store.NewText(hash), CycleToken: true, DeleteDevices: true}, Keep{})
 		return err
 	})

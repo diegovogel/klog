@@ -21,7 +21,7 @@
       "app/Enums/ProcessingStatus.php": "1cb38729317a0807c3bec665af00346af2c4c5a77f1d59c3825dca2f5561f9c9",
       "app/Enums/TwoFactorMethod.php": "c08b666a9c31116ada1391baddf7420e76ba80ce9431f493a1043cd6006be9cd",
       "app/Enums/UserRole.php": "0b3a8cbd838b275a78edd0ca60b3102ec7b2b1333edafc2f69a6b118f97532fb",
-      "app/Http/Controllers/TwoFactorSettingsController.php": "81aa361da320eb933401092ed4df668635851b0f23f0b934166b0fb21ef28b02",
+      "app/Http/Controllers/TwoFactorSettingsController.php": "a80e7c289d03fad281273f6b46fe82f8d84411a6bfc57eb296c1e363e28d0913",
       "app/Http/Requests/Auth/AcceptInviteRequest.php": "9efdd23543858a2ddbe131266042ce3dd6e75870ee2ee8192d3b95d370536dd9",
       "app/Http/Requests/Auth/LoginRequest.php": "083a1e3f2f07769472a34da1a6b60728832be81a71060d7920e5a6a6f0f1227f",
       "app/Http/Requests/Auth/TwoFactorChallengeRequest.php": "3fe57f92edadd9b5bfde8305d676e893f2ced4e91b537e7d2084deda64195309",
@@ -30,10 +30,10 @@
       "app/Http/Requests/InitUploadRequest.php": "f6e9d01c2a182408d266a8a910d1dd4e0c3068681a07c23e0f299d596cc41040",
       "app/Http/Requests/SearchRequest.php": "9abc18a0b2050f1e98786a4499f2d68b60674580a1b80008ff840e8df99d4e34",
       "app/Http/Requests/Settings/InviteUserRequest.php": "5288c929f2ccde86a15803fb78964bc5b0789943f15ffa522766a53160a3054f",
-      "app/Http/Requests/Settings/LogOutOtherDevicesRequest.php": "03da990830a07105c1f85952b875b930689eb2a2970e3b9a81626e96ee0631e4",
-      "app/Http/Requests/Settings/UpdateAccountRequest.php": "946ce5b390720f6908d61fb630e3f940726e19b07552c90f11d8e8f5a9570946",
+      "app/Http/Requests/Settings/LogOutOtherDevicesRequest.php": "a8d91f1793fae7558eb6c7b61ac77609abdd8911f9747551386168891840b7c1",
+      "app/Http/Requests/Settings/UpdateAccountRequest.php": "1adfcf00408e82092a094aa1bc8fc133c58dc48c84cf6c025d3306e0020acd05",
       "app/Http/Requests/Settings/UpdateMaintainerEmailRequest.php": "e4abea3dcbe43bb87f833a0e8598bd19a47e76cbee5777fd920035672603335f",
-      "app/Http/Requests/Settings/UpdatePasswordRequest.php": "cb7fff71b2b74e06e0d4cfe155266f2e666958ae765bef937b4bd41c2dc62382",
+      "app/Http/Requests/Settings/UpdatePasswordRequest.php": "9ae948ea98e18b38522195930472b36c01f392c42fde153fe678f09ea21eb2ba",
       "app/Http/Requests/Settings/UpdateTwoFactorExpirationRequest.php": "c28690986bc27c31972cb3758c7df05bbd4f0aa992c99634f2f361bddaf87eae",
       "app/Http/Requests/Settings/UpdateUserRoleRequest.php": "dd35aa5696fa4d914efe6b8a92f6b9fffc6ec0b32ece1cfaedc501a5c811dfac",
       "app/Http/Requests/StoreChunkRequest.php": "753df6ad585340c66b187ca80fc7ef826f36c4006d7360eb5a6e2bd8c55e25d4",
@@ -70,7 +70,7 @@
       "database/migrations/2026_12_16_110115_add_session_epoch_to_users_table.php": "c7a9c8c17a0ac8de9e5fd2963373ffa75b58566cda29082bbcf7c8773cb9ea64",
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "go/tools/golden/php/validation.php": "d6a131135d9a367277de46c08a84b8b58e615fc50ccee33b7ebc5c7506eb78de"
+      "go/tools/golden/php/validation.php": "7b4f4dc9c6942d4faf881965934de91507e47503cb635006b3f6c91c3b0bfc9d"
     }
   },
   "data": {
@@ -1188,7 +1188,9 @@
           {"name":"bad email","raw":[["name","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],["email","not-an-email"],["current_password"," correct-horse "]],"json":false,"method":"POST","input":[["name","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],["email","not-an-email"],["current_password"," correct-horse "]],"errors":[["name",["The name field must not be greater than 255 characters."]],["email",["The email field must be a valid email address."]],["current_password",["That is not your current password."]]]},
           {"name":"long email","raw":[["name","A"],["email","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@e.co"]],"json":false,"method":"POST","input":[["name","A"],["email","aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@e.co"]],"errors":[["email",["The email field must be a valid email address."]],["current_password",["Your current password is required to change your email address."]]]},
           {"name":"same email wrong password","raw":[["name","A"],["email","alice@example.com"],["current_password","nope"]],"json":false,"method":"POST","input":[["name","A"],["email","alice@example.com"],["current_password","nope"]],"errors":[["current_password",["That is not your current password."]]]},
-          {"name":"array name","raw":[["name",[["0","A"]]],["email",[["0","alice@example.com"]]]],"json":false,"method":"POST","input":[["name",[["0","A"]]],["email",[["0","alice@example.com"]]]],"errors":[["name",["The name field must be a string."]],["email",["The email field must be a valid email address."]],["current_password",["Your current password is required to change your email address."]]]}
+          {"name":"array name","raw":[["name",[["0","A"]]],["email",[["0","alice@example.com"]]]],"json":false,"method":"POST","input":[["name",[["0","A"]]],["email",[["0","alice@example.com"]]]],"errors":[["name",["The name field must be a string."]],["email",["The email field must be a valid email address."]],["current_password",["Your current password is required to change your email address."]]]},
+          {"name":"array current password","raw":[["name","Alice"],["email","new@example.com"],["current_password",[["0","x"]]]],"json":false,"method":"POST","input":[["name","Alice"],["email","new@example.com"],["current_password",[["0","x"]]]],"errors":[["current_password",["The current password field must be a string."]]]},
+          {"name":"array current password, same email","raw":[["name","Alice"],["email","alice@example.com"],["current_password",[["0","x"]]]],"json":false,"method":"POST","input":[["name","Alice"],["email","alice@example.com"],["current_password",[["0","x"]]]],"errors":[["current_password",["The current password field must be a string."]]]}
         ]
       },
       "settings.password.update": {
@@ -1199,7 +1201,8 @@
           {"name":"ok","raw":[["current_password","correct-horse"],["password","new-password"],["password_confirmation","new-password"]],"json":false,"method":"POST","input":[["current_password","correct-horse"],["password","new-password"],["password_confirmation","new-password"]],"errors":[]},
           {"name":"wrong current","raw":[["current_password","nope"],["password","short"],["password_confirmation","short"]],"json":false,"method":"POST","input":[["current_password","nope"],["password","short"],["password_confirmation","short"]],"errors":[["current_password",["That is not your current password."]],["password",["The password field must be at least 8 characters."]]]},
           {"name":"mismatch","raw":[["current_password","correct-horse"],["password","new-password"],["password_confirmation","new-passwore"]],"json":false,"method":"POST","input":[["current_password","correct-horse"],["password","new-password"],["password_confirmation","new-passwore"]],"errors":[["password",["The password field confirmation does not match."]]]},
-          {"name":"array new","raw":[["current_password","correct-horse"],["password",[["0","x"]]],["password_confirmation",[["0","x"]]]],"json":false,"method":"POST","input":[["current_password","correct-horse"],["password",[["0","x"]]],["password_confirmation",[["0","x"]]]],"errors":[["password",["The password field must be a string.","The password field must be at least 8 characters."]]]}
+          {"name":"array new","raw":[["current_password","correct-horse"],["password",[["0","x"]]],["password_confirmation",[["0","x"]]]],"json":false,"method":"POST","input":[["current_password","correct-horse"],["password",[["0","x"]]],["password_confirmation",[["0","x"]]]],"errors":[["password",["The password field must be a string.","The password field must be at least 8 characters."]]]},
+          {"name":"array current","raw":[["current_password",[["0","x"]]],["password","new-password"],["password_confirmation","new-password"]],"json":false,"method":"POST","input":[["current_password",[["0","x"]]],["password","new-password"],["password_confirmation","new-password"]],"errors":[["current_password",["The current password field must be a string."]]]}
         ]
       },
       "settings.log-out-other-devices": {
@@ -1208,7 +1211,8 @@
         "cases": [
           {"name":"empty","raw":[],"json":false,"method":"POST","input":[],"errors":[["password",["The password field is required."]]]},
           {"name":"wrong","raw":[["password","nope"]],"json":false,"method":"POST","input":[["password","nope"]],"errors":[["password",["That is not your current password."]]]},
-          {"name":"right","raw":[["password","correct-horse"]],"json":false,"method":"POST","input":[["password","correct-horse"]],"errors":[]}
+          {"name":"right","raw":[["password","correct-horse"]],"json":false,"method":"POST","input":[["password","correct-horse"]],"errors":[]},
+          {"name":"array","raw":[["password",[["0","x"]]]],"json":false,"method":"POST","input":[["password",[["0","x"]]]],"errors":[["password",["The password field must be a string."]]]}
         ]
       },
       "two-factor.enable": {
@@ -1219,7 +1223,8 @@
           {"name":"ok","raw":[["method","email"],["password","correct-horse"]],"json":false,"method":"POST","input":[["method","email"],["password","correct-horse"]],"errors":[]},
           {"name":"bad","raw":[["method","sms"],["password","nope"]],"json":false,"method":"POST","input":[["method","sms"],["password","nope"]],"errors":[["method",["The selected method is invalid."]],["password",["The password is incorrect."]]]},
           {"name":"array method","raw":[["method",[["0","email"]]],["password","correct-horse"]],"json":false,"method":"POST","input":[["method",[["0","email"]]],["password","correct-horse"]],"errors":[["method",["The selected method is invalid."]]]},
-          {"name":"upper","raw":[["method","EMAIL"],["password","correct-horse"]],"json":false,"method":"POST","input":[["method","EMAIL"],["password","correct-horse"]],"errors":[["method",["The selected method is invalid."]]]}
+          {"name":"upper","raw":[["method","EMAIL"],["password","correct-horse"]],"json":false,"method":"POST","input":[["method","EMAIL"],["password","correct-horse"]],"errors":[["method",["The selected method is invalid."]]]},
+          {"name":"array password","raw":[["method","email"],["password",[["0","x"]]]],"json":false,"method":"POST","input":[["method","email"],["password",[["0","x"]]]],"errors":[["password",["The password field must be a string."]]]}
         ]
       },
       "two-factor.disable": {
@@ -1228,7 +1233,8 @@
         "cases": [
           {"name":"empty","raw":[],"json":false,"method":"POST","input":[],"errors":[["password",["The password field is required."]]]},
           {"name":"wrong","raw":[["password","nope"]],"json":false,"method":"POST","input":[["password","nope"]],"errors":[["password",["The password is incorrect."]]]},
-          {"name":"right","raw":[["password","correct-horse"]],"json":false,"method":"POST","input":[["password","correct-horse"]],"errors":[]}
+          {"name":"right","raw":[["password","correct-horse"]],"json":false,"method":"POST","input":[["password","correct-horse"]],"errors":[]},
+          {"name":"array","raw":[["password",[["0","x"]]]],"json":false,"method":"POST","input":[["password",[["0","x"]]]],"errors":[["password",["The password field must be a string."]]]}
         ]
       },
       "two-factor.recovery-codes": {
@@ -1237,7 +1243,8 @@
         "cases": [
           {"name":"empty","raw":[],"json":false,"method":"POST","input":[],"errors":[["password",["The password field is required."]]]},
           {"name":"wrong","raw":[["password","nope"]],"json":false,"method":"POST","input":[["password","nope"]],"errors":[["password",["The password is incorrect."]]]},
-          {"name":"right","raw":[["password","correct-horse"]],"json":false,"method":"POST","input":[["password","correct-horse"]],"errors":[]}
+          {"name":"right","raw":[["password","correct-horse"]],"json":false,"method":"POST","input":[["password","correct-horse"]],"errors":[]},
+          {"name":"array","raw":[["password",[["0","x"]]]],"json":false,"method":"POST","input":[["password",[["0","x"]]]],"errors":[["password",["The password field must be a string."]]]}
         ]
       },
       "two-factor.authenticator.confirm": {

@@ -168,16 +168,17 @@ describe('authenticator setup', function () {
 
 describe('authenticator confirmation', function () {
     it('rejects confirmation without a session secret', function () {
-        $this->post(route('two-factor.authenticator.confirm'), [
-            'code' => '123456',
-        ])->assertSessionHasErrors('code');
+        $this->withSession(['two_factor_setup_authorized_at' => time()])
+            ->post(route('two-factor.authenticator.confirm'), [
+                'code' => '123456',
+            ])->assertSessionHasErrors('code');
     });
 
     it('rejects confirmation with wrong code', function () {
         $mock = $this->mock(AuthenticatorService::class);
         $mock->shouldReceive('verify')->andReturn(false);
 
-        $this->withSession(['two_factor_setup_secret' => 'TESTSECRET'])
+        $this->withSession(['two_factor_setup_secret' => 'TESTSECRET', 'two_factor_setup_authorized_at' => time()])
             ->post(route('two-factor.authenticator.confirm'), [
                 'code' => '000000',
             ])->assertSessionHasErrors('code');
@@ -189,7 +190,7 @@ describe('authenticator confirmation', function () {
             ->with('TESTSECRET', '123456')
             ->andReturn(true);
 
-        $this->withSession(['two_factor_setup_secret' => 'TESTSECRET'])
+        $this->withSession(['two_factor_setup_secret' => 'TESTSECRET', 'two_factor_setup_authorized_at' => time()])
             ->post(route('two-factor.authenticator.confirm'), [
                 'code' => '123456',
             ])->assertRedirect(route('settings'))

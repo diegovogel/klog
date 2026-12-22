@@ -9,7 +9,7 @@
         <div class="form-group">
             <label for="maintainer-email" class="form-label">Email</label>
             <input id="maintainer-email" name="maintainer_email" type="email" class="form-input"
-                   value="{{ old('maintainer_email', $maintainerEmail) }}"
+                   value="{{ is_array(old('maintainer_email')) ? '' : old('maintainer_email', $maintainerEmail) }}"
                    placeholder="someone@example.com">
             @error('maintainer_email')
             <p class="form-error">{{ $message }}</p>

@@ -10,7 +10,7 @@
         <div class="form-group">
             <label for="account-name" class="form-label">Name</label>
             <input id="account-name" name="name" type="text" class="form-input"
-                   value="{{ $accountFailed ? old('name') : $user->name }}" required>
+                   value="{{ $accountFailed ? (is_array(old('name')) ? '' : old('name')) : $user->name }}" required>
             @error('name', 'account')
             <p class="form-error">{{ $message }}</p>
             @enderror
@@ -19,7 +19,7 @@
         <div class="form-group">
             <label for="account-email" class="form-label">Email</label>
             <input id="account-email" name="email" type="email" class="form-input"
-                   value="{{ $accountFailed ? old('email') : $user->email }}" required>
+                   value="{{ $accountFailed ? (is_array(old('email')) ? '' : old('email')) : $user->email }}" required>
             @error('email', 'account')
             <p class="form-error">{{ $message }}</p>
             @enderror

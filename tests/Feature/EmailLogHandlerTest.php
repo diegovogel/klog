@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\TwoFactorMethod;
 use App\Logging\EmailLogHandler;
 use App\Mail\ErrorOccurred;
 use App\Models\AppSetting;
 use App\Models\User;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Monolog\Level;
@@ -12,7 +14,7 @@ use Monolog\LogRecord;
 function makeLogRecord(Level $level = Level::Error, string $message = 'Test error', array $context = []): LogRecord
 {
     return new LogRecord(
-        datetime: new \DateTimeImmutable,
+        datetime: new DateTimeImmutable,
         channel: 'test',
         level: $level,
         message: $message,
@@ -79,7 +81,7 @@ describe('EmailLogHandler', function () {
 
         it('includes stack trace when exception is in context', function () {
             config()->set('klog.maintainer_email', 'admin@example.com');
-            $exception = new \RuntimeException('Boom');
+            $exception = new RuntimeException('Boom');
 
             $handler = new EmailLogHandler;
             $handler->handle(makeLogRecord(message: 'Error with trace', context: ['exception' => $exception]));
@@ -174,6 +176,28 @@ describe('EmailLogHandler', function () {
             $handler->handle(makeLogRecord(message: 'Error B'));
 
             Mail::assertSentCount(2);
+        });
+    });
+
+    describe('a mailer that cannot be used', function () {
+        it('does not fail the request whose error it was sending', function () {
+            // The real mailer and log channel: a bad setting fails the code
+            // mail and then the error mail about it, with no transport error.
+            Mail::swap(new MailManager(app()));
+            config()->set('mail.from.address', 'not-an-address');
+            config()->set('logging.default', 'email');
+            $user = User::factory()->create(['two_factor_method' => TwoFactorMethod::EMAIL, 'two_factor_confirmed_at' => now()]);
+            $phpLog = tempnam(sys_get_temp_dir(), 'klog-test-');
+            $before = ini_set('error_log', $phpLog);
+
+            try {
+                $this->actingAs($user)->get(route('two-factor.challenge'))->assertOk()
+                    ->assertSee('The code could not be sent.');
+                expect(file_get_contents($phpLog))->toContain('Klog could not send an error email: ', 'not-an-address');
+            } finally {
+                ini_set('error_log', $before);
+                unlink($phpLog);
+            }
         });
     });
 

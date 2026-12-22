@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -65,20 +66,27 @@ func (s *Service) IssueEmailCode(ctx context.Context, u store.User) (string, err
 	return code, nil
 }
 
+// ErrCodeNotSent marks a code that was issued but could not be mailed. The
+// challenge must survive it: its recovery code form is the way in while mail
+// is down.
+var ErrCodeNotSent = errors.New("auth: the two-factor code was not mailed")
+
 // SendEmailCode is TwoFactorChallengeController::sendEmailCode: issue a code,
 // then mail it to the user's name and address, after the Write that stored
-// it. A send error is returned (a 500, as PHP's); the code stays issued.
+// it. When the mail fails the code stays issued and the error is
+// ErrCodeNotSent; any other error is the issuing's own.
 func (s *Service) SendEmailCode(ctx context.Context, u store.User) error {
 	code, err := s.IssueEmailCode(ctx, u)
 	if err != nil {
 		return err
 	}
+	// PHP catches whatever send() throws, the rendering of the mail included.
 	msg, err := mail.TwoFactorCode(s.o.Site, mail.Address{Name: u.Name, Email: u.Email}, code, int(s.o.CodeTTL/time.Minute))
-	if err != nil {
-		return err
+	if err == nil {
+		err = s.o.Mail.Send(ctx, msg)
 	}
-	if err := s.o.Mail.Send(ctx, msg); err != nil {
-		return fmt.Errorf("auth: sending the two-factor code to user %d: %w", u.ID, err)
+	if err != nil {
+		return fmt.Errorf("%w to user %d: %w", ErrCodeNotSent, u.ID, err)
 	}
 	return nil
 }

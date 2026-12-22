@@ -76,7 +76,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   duration defaults to `TWO_FACTOR_REMEMBER_DAYS` (env, default 30) but is overridden at runtime by the
   admin-configured `app_settings.two_factor_remember_days`, resolved through `TwoFactorConfigService`. Recovery
   codes (8 per user, bcrypt-hashed) work with both methods; the settings page shows unused-code count and lets
-  the user regenerate (re-display is impossible by design).
+  the user regenerate (re-display is impossible by design). Turning 2FA on passes the challenge for that session.
+  Authenticator setup needs the password within 10 minutes. Whatever a password step puts in the session goes in
+  after `session()->migrate(true)`, so a copied cookie can't use it. `User::changePassword` also ends a pending invite.
 - **Request hardening (CSRF, method override, `back()`):** CSRF is `App\Http\Middleware\ValidateCsrfToken` in the
   `web` group: Laravel's token check (`_token` or `X-CSRF-TOKEN` only, no `XSRF-TOKEN` cookie) after Go's
   `CrossOriginProtection` header check: an unsafe request is 419 even with a valid token when `Sec-Fetch-Site` is

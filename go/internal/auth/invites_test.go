@@ -434,9 +434,8 @@ func TestInvite_CompensationSparesConcurrentResend(t *testing.T) {
 }
 
 // TestInvite_CompensationSparesChangedStub: a password reset of the stub
-// during the failing send keeps both the user and its invite (PHP's
-// transaction would block the reset until its rollback removed both; the
-// compensation never removes only one of them).
+// during the failing send keeps the user, whose invite the reset ended
+// (PHP's transaction would block the reset until its rollback removed both).
 func TestInvite_CompensationSparesChangedStub(t *testing.T) {
 	a, svc := setup(t)
 	var resetErr error
@@ -459,8 +458,8 @@ func TestInvite_CompensationSparesChangedStub(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("the reset user was deleted: %v", err)
 	}
-	if _, ok := inviteOf(t, a, u.ID); !ok {
-		t.Fatal("the invite was deleted while its user stayed")
+	if _, ok := inviteOf(t, a, u.ID); ok {
+		t.Fatal("the invite outlived the reset")
 	}
 }
 

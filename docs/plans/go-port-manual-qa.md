@@ -77,11 +77,12 @@ changed by then. Part of the [port plan](go-port.md).
 6. Tick "remember this device", verify, log out and in. No challenge. In a second browser, the challenge appears.
 7. Use a recovery code. It works once, the unused count in settings drops by one, and reuse fails.
 8. Regenerate recovery codes. Old ones stop working.
-9. Switch to an authenticator app: the QR code scans in a real app, manual key entry also works, a wrong
-   confirmation code is rejected, and a correct one confirms.
+9. Disable two-factor, then enable it with an authenticator app: the QR code scans in a real app, manual key entry
+   also works, a wrong confirmation code is rejected, and a correct one confirms.
 10. Log in with a code from the app. A code from the previous 30-second window behaves as PHP does.
 11. Disable 2FA with the password. A wrong password refuses.
-12. As admin, change "Two-factor remember duration". A device remembered before the change follows the new value.
+12. As admin, change "Two-factor remember duration". A device remembered before the change keeps its expiry; one
+    remembered after it gets the new duration.
 
 ## D. Users, invites and roles (admin)
 

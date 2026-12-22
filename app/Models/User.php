@@ -108,7 +108,13 @@ class User extends Authenticatable
      */
     public function changePassword(string $password): int
     {
-        return $this->revokeSessions(['password' => $password]);
+        return DB::transaction(function () use ($password): int {
+            // A password set by hand ends a pending invite. Left in place, its
+            // link could set another one, and the purge would delete the user.
+            $this->invite()->whereNull('accepted_at')->delete();
+
+            return $this->revokeSessions(['password' => $password]);
+        });
     }
 
     /**

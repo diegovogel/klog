@@ -96,11 +96,13 @@ type LoginPage struct {
 
 // ChallengePage is auth/two-factor-challenge. Email is the email method
 // (the code was mailed, and the page offers a resend); otherwise the code
-// comes from an authenticator app. RememberDays is the remembered-device
-// duration the checkbox names.
+// comes from an authenticator app. SendFailed is an email code that could not
+// be mailed. RememberDays is the remembered-device duration the checkbox
+// names.
 type ChallengePage struct {
 	Page
 	Email        bool
+	SendFailed   bool
 	RememberDays int
 }
 

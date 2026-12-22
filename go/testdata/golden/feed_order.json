@@ -19,7 +19,7 @@
       "app/Models/Media.php": "7f511ae3b698519235dee0f626fe4ae5a40a2f3611fb59046da75921064f7225",
       "app/Models/Memory.php": "92f52f7e47d9bdd5fb16e96ecd429f437be84ba3c239bee5214295d2d885cf36",
       "app/Models/Tag.php": "07619270779f29c66eb6d0d815633264116bd3d839f74f3e540b28f8355d03db",
-      "app/Models/User.php": "1ea6c98137abf1d0f665fb3487650614c5495d8fb37629a7b900d40dde80296f",
+      "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
       "app/Models/WebClipping.php": "8d9c9a2f7054fd92758c14cd8bd2a6e9e6d8d8ec762d906bb2387d047070d242",
       "app/Observers/MemoryObserver.php": "577d648f8901f3d7aa91be135c7b84ef99a0245426130c36e2862e116d3636fb",
       "app/Providers/AppServiceProvider.php": "f80a5bf138e993e9e4cd093cfd4ec45185ceeb05a27b2ed005d034cbe5481569",

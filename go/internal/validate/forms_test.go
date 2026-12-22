@@ -48,7 +48,7 @@ var (
 	mimeValues    = []string{"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/avif", "video/quicktime", "video/mp4", "video/webm", "audio/mpeg", "audio/wav", "audio/mp4", "audio/webm"}
 	mimeAccepted  = append(append([]string{}, mimeValues...), "audio/x-m4a", "audio/m4a", "audio/x-wav", "audio/wave", "audio/vnd.wave", "audio/mp3", "image/jpg")
 	goldenClock   = time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	passwordRules = func(v *Validator) { v.Field("password", Required, CurrentPassword(alicePassword)) }
+	passwordRules = func(v *Validator) { v.Field("password", Bail, Required, String, CurrentPassword(alicePassword)) }
 )
 
 type form struct {
@@ -147,14 +147,14 @@ var forms = map[string]form{
 		email, ok := in.Get("email")
 		v.Field("name", Required, String, Max(255))
 		v.Field("email", Required, Email, Max(255), Unique(emailFree("bob@example.com")))
-		v.Field("current_password", RequiredIf(!(ok && email.Kind == KindString && email.Str == "alice@example.com")), Nullable, CurrentPassword(alicePassword))
+		v.Field("current_password", Bail, RequiredIf(!(ok && email.Kind == KindString && email.Str == "alice@example.com")), Nullable, String, CurrentPassword(alicePassword))
 		v.Messages(map[string]string{
 			"current_password.required":         "Your current password is required to change your email address.",
 			"current_password.current_password": "That is not your current password.",
 		})
 	}},
 	"settings.password.update": {build: func(v *Validator, _ Input) {
-		v.Field("current_password", Required, CurrentPassword(alicePassword))
+		v.Field("current_password", Bail, Required, String, CurrentPassword(alicePassword))
 		v.Field("password", Required, Confirmed, Password(8))
 		v.Messages(map[string]string{"current_password.current_password": "That is not your current password."})
 	}},

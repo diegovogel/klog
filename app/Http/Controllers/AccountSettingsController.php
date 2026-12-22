@@ -27,6 +27,8 @@ class AccountSettingsController extends Controller
         // is revoked; this session keeps the new epoch and stays signed in.
         $epoch = $request->user()->changePassword($request->validated('password'));
         $request->session()->put('auth.epoch', $epoch);
+        // A new id, so a copy of this browser's cookie dies with the rest.
+        $request->session()->migrate(true);
 
         return redirect()->route('settings')
             ->with('success', 'Password updated.')
@@ -54,6 +56,9 @@ class AccountSettingsController extends Controller
         }
 
         $query->delete();
+
+        // A new id, so a copy of this browser's cookie dies with the rest.
+        $request->session()->migrate(true);
 
         return redirect()->route('settings')
             ->with('success', 'Other devices have been logged out.');

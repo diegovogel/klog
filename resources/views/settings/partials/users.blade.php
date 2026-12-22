@@ -9,7 +9,7 @@
         <div class="form-group">
             <label for="invite-name" class="form-label">Name</label>
             <input id="invite-name" name="name" type="text" class="form-input"
-                   value="{{ $inviteFailed ? old('name') : '' }}" required>
+                   value="{{ $inviteFailed && ! is_array(old('name')) ? old('name') : '' }}" required>
             @error('name', 'invite')
             <p class="form-error">{{ $message }}</p>
             @enderror
@@ -18,7 +18,7 @@
         <div class="form-group">
             <label for="invite-email" class="form-label">Email</label>
             <input id="invite-email" name="email" type="email" class="form-input"
-                   value="{{ $inviteFailed ? old('email') : '' }}" required>
+                   value="{{ $inviteFailed && ! is_array(old('email')) ? old('email') : '' }}" required>
             @error('email', 'invite')
             <p class="form-error">{{ $message }}</p>
             @enderror

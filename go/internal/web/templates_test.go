@@ -219,7 +219,6 @@ func TestTemplates_ChallengePageFollowsTheMethod(t *testing.T) {
 		for _, want := range []string{
 			"<title>Two-Factor Authentication - Klog</title>",
 			"\n                        " + sentence + "\n",
-			"instructions.textContent = \n                    '" + sentence + "';",
 			"Remember this device for 14 days",
 			`<form method="POST"` + "\n" + `                  action="/two-factor/challenge"`,
 			`<form method="POST" action="/logout" style="display: inline;">`,

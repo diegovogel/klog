@@ -450,3 +450,27 @@ func TestUserCommands_MessagesGoThroughTheFormatter(t *testing.T) {
 	code, out, errOut = userRun(t, a, answers("Max", "max@example.com", "secret123", "secret123", ""), "create")
 	wantRun(t, code, out, errOut, 0, "User max@example.com created.")
 }
+
+func TestSettingsHardening_EndsAPendingInviteWhenThePasswordIsResetByHand(t *testing.T) {
+	a := testkit.New(t)
+	ctx := context.Background()
+	inv, err := a.Auth().Invite(ctx, auth.NewInvite{Name: "N", Email: "n@example.com", Role: store.RoleMember},
+		func(token string) string { return "http://klog.test/invites/" + token })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Sensitive(inv.Token)
+	code, out, errOut := userRun(t, a, answers("n@example.com", "new-password", "new-password"), "reset-password")
+	wantRun(t, code, out, errOut, 0, "Password updated for n@example.com.")
+	if _, ok, err := store.InviteByUser(ctx, a.Store.Read(), inv.UserID); err != nil || ok {
+		t.Errorf("the invite is still pending (%v, %v)", ok, err)
+	}
+	// Three days on, the purge leaves the user alone.
+	a.Clock().Advance(72 * time.Hour)
+	if _, err := a.Auth().PurgeExpiredInvites(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := userByEmail(t, a, "n@example.com"); !ok {
+		t.Error("the purge deleted the user whose password was set")
+	}
+}

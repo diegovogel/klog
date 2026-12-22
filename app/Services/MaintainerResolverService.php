@@ -40,7 +40,9 @@ class MaintainerResolverService
 
         try {
             $autodiscovered = AppSetting::getValue(self::AUTODISCOVERY_KEY);
-            if ($autodiscovered !== null && $autodiscovered !== '') {
+            // Still a user who may get error mail: not one deactivated, or
+            // given another address, since it was saved.
+            if (in_array($autodiscovered, $this->getUserEmailsInOrder(), true)) {
                 return $autodiscovered;
             }
         } catch (\Throwable) {
