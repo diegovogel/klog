@@ -92,11 +92,13 @@ func (r *Removals) Remove(root *os.Root, name string) error {
 	return removeName(root, name)
 }
 
-// Empty removes everything under the data folder's media/ and chunks/,
-// which stay, for a demo reset. The caller holds the release of Lock, so a
+// Folders are the data folder's folders that Empty empties.
+var Folders = []string{"media", "chunks"}
+
+// Empty removes everything under Folders, which stay, for a demo reset. The caller holds the release of Lock, so a
 // `klog backup --media` under way has finished before the files go.
 func (r *Removals) Empty(root *os.Root) error {
-	for _, dir := range []string{"media", "chunks"} {
+	for _, dir := range Folders {
 		entries, err := fs.ReadDir(root.FS(), dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

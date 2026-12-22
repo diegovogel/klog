@@ -49,3 +49,12 @@ func guard(ctx context.Context, a *app.App, command string, fn func() error) (er
 	}
 	return err
 }
+
+// guarded runs fn under guard, then closes a, and keeps the first error.
+func guarded(ctx context.Context, a *app.App, command string, closeApp, fn func() error) error {
+	err := guard(ctx, a, command, fn)
+	if closeErr := closeApp(); err == nil {
+		err = closeErr
+	}
+	return err
+}

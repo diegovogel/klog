@@ -147,7 +147,7 @@ func TestWorker_AnOutcomeThatCannotBeWrittenIsNotTriedAgain(t *testing.T) {
 		},
 		Timeout: time.Minute,
 	}}
-	w.SettleRetry = time.Hour
+	w.SetSettleRetry(time.Hour)
 	enqueue(t, w.DB, "probe", "{}", 2)
 	done := make(chan error, 1)
 	go func() {
@@ -214,7 +214,7 @@ func TestWorker_WritesAnOutcomeAgainWhileTheDatabaseIsBusy(t *testing.T) {
 				Run:     func(context.Context, jobs.Job) error { release <- c.lock(t, w.DB); return nil },
 				Timeout: time.Minute,
 			}}
-			w.SettleRetry = time.Millisecond
+			w.SetSettleRetry(time.Millisecond)
 			w.SetSettleTimeout(c.timeout)
 			id := enqueue(t, w.DB, "probe", "{}", 2)
 			done := make(chan error, 1)
@@ -250,7 +250,7 @@ func TestWorker_AStopMakesOneLastTryAtAnOutcome(t *testing.T) {
 		Run:     func(context.Context, jobs.Job) error { release <- holdWrite(t, w.DB); return nil },
 		Timeout: time.Minute,
 	}}
-	w.SettleRetry = time.Hour
+	w.SetSettleRetry(time.Hour)
 	w.SetSettleTimeout(20 * time.Millisecond)
 	id := enqueue(t, w.DB, "probe", "{}", 2)
 	ctx, cancel := context.WithCancel(context.Background())

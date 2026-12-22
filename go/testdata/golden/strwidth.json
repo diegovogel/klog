@@ -9,7 +9,7 @@
     "sources": {
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "go/tools/golden/php/str_width.php": "f128477d4539fb969fc236dabd63424fb42ecf595d5290e22febe607d842021f"
+      "go/tools/golden/php/str_width.php": "961bdd039db45ab29258462051ea095640d1fc61e7f1c77cdefe993c2a0e749e"
     }
   },
   "data": {

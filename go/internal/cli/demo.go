@@ -40,7 +40,9 @@ func runDemo(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = guard(ctx, a, env.name, func() error {
+	// The drain of the error mail is in the close, so it runs on a stopped command too.
+	closeApp := func() error { return a.Close(context.WithoutCancel(ctx)) }
+	return guarded(ctx, a, env.name, closeApp, func() error {
 		err := a.ResetDemo(ctx, app.ResetOptions{Step: func(line string) { fmt.Fprintln(env.io.Out, line) }})
 		if err != nil {
 			// PHP's reset dies on an exception, which is mailed.
@@ -49,9 +51,4 @@ func runDemo(ctx context.Context, env *environment, args []string) error {
 		_, err = fmt.Fprintln(env.io.Out, "Demo reset complete.")
 		return err
 	})
-	// The drain of the error mail is here, so it runs on a stopped command too.
-	if closeErr := a.Close(context.WithoutCancel(ctx)); err == nil {
-		err = closeErr
-	}
-	return err
 }

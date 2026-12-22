@@ -5,14 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-
-	"github.com/diegovogel/klog/internal/config"
 )
-
-func (s *Server) inMaintenance() bool {
-	_, err := s.d.Data.Stat(config.MaintenanceMarker)
-	return err == nil
-}
 
 // maintenanceExempt is PreventRequestsDuringMaintenance's except list,
 // matched as Request::is() matches it, against decodedPath() (the trimmed

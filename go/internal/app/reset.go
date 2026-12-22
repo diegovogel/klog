@@ -12,6 +12,7 @@ import (
 
 	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/demo"
+	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/seed"
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -23,15 +24,23 @@ const DemoResetMsg = "Demo reset complete"
 // An automatic reset refusing data the demo did not make (D138). PHP's
 // schedule and deploy script wipe it.
 const (
-	demoResetSkipped = "Demo reset skipped: the database has an account the demo did not make, a deactivated one " +
-		"or no demo account. Run klog demo reset to wipe it."
-	demoResetSkippedFiles = "Demo reset skipped: the database has no accounts, but media/ or chunks/ holds files. " +
-		"Run klog demo reset to wipe them."
+	demoResetSkipped = "Demo reset skipped, nothing was changed: the database has an account the demo did not make, " +
+		"a deactivated one or no demo account. If this is not a public demo, remove KLOG_DEMO=true and restart. " +
+		"On a demo server only, klog demo reset deletes everything and writes the demo again."
+	demoResetSkippedFiles = "Demo reset skipped, nothing was changed: the database has no accounts, but media/ or " +
+		"chunks/ holds files, which may be the only copies. If this is not a public demo, remove KLOG_DEMO=true and " +
+		"restart. On a demo server only, klog demo reset deletes them and writes the demo again."
 )
 
 // resetMarker is what a reset writes into the maintenance marker, which says
 // after one that did not finish that the files without accounts are its own.
 const resetMarker = "demo reset"
+
+// writeResetMarker puts resetMarker into the marker. Tests replace it, to
+// stand for a full disk.
+var writeResetMarker = func(data *os.Root) error {
+	return data.WriteFile(config.MaintenanceMarker, []byte(resetMarker), 0o600)
+}
 
 var (
 	// ErrNotDemo is a reset outside demo mode, where it would delete a
@@ -72,8 +81,8 @@ func (a *App) SeedDeps() seed.Deps {
 //
 // Writes are held off while it runs: the pipeline's gate and the worker.
 // PHP's reset lets what is running finish against the new database (D135).
-// A failure after the maintenance marker is written leaves it, as PHP's does
-// (D24); one before it changes nothing.
+// A failure after maintenance mode is on leaves it on, as PHP's does (D24);
+// one before that changes nothing.
 func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 	if !a.Demo.On() {
 		return ErrNotDemo
@@ -134,14 +143,19 @@ func (a *App) ResetDemo(ctx context.Context, o ResetOptions) (err error) {
 		return err
 	}
 
-	if err := a.Data.WriteFile(config.MaintenanceMarker, []byte(resetMarker), 0o600); err != nil {
+	if err := config.SetMaintenance(a.Data, true); err != nil {
 		return fmt.Errorf("demo reset: %w", err)
+	}
+	// The text only matters to D138. A full disk refuses it, and the files
+	// removed next are what frees the disk, so the reset goes on.
+	if err := writeResetMarker(a.Data); err != nil {
+		a.Logger.Warn("The maintenance marker's text could not be written; the demo reset goes on", "error", err.Error())
 	}
 	step("Application is now in maintenance mode.")
 	if at, err := a.replaceDemo(ctx, d, email, hashes, release, step); err != nil {
 		return fmt.Errorf("demo reset aborted at: %s %w. Leaving the app in maintenance mode.", at, err)
 	}
-	if err := SetMaintenance(a.Data, false); err != nil {
+	if err := config.SetMaintenance(a.Data, false); err != nil {
 		return fmt.Errorf("demo reset: %w", err)
 	}
 	step("Application is now live.")
@@ -207,7 +221,7 @@ func (a *App) resetRefusal(ctx context.Context, email string) (string, error) {
 		if raw, err := a.Data.ReadFile(config.MaintenanceMarker); err == nil && string(raw) == resetMarker {
 			return "", nil
 		}
-		files, err := holdsFiles(a.Data, "media", "chunks")
+		files, err := holdsFiles(a.Data, media.Folders...)
 		if err != nil || !files {
 			return "", err
 		}

@@ -28,11 +28,7 @@ func runSeed(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	err = guard(ctx, a, env.name, func() error { return seedData(ctx, a, env.io, *force) })
-	if closeErr := a.CloseRunning(); err == nil {
-		err = closeErr
-	}
-	return err
+	return guarded(ctx, a, env.name, a.CloseRunning, func() error { return seedData(ctx, a, env.io, *force) })
 }
 
 func seedData(ctx context.Context, a *app.App, stdio IO, force bool) error {

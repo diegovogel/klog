@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/validate"
 )
@@ -60,7 +61,7 @@ func (s *Server) serve(w http.ResponseWriter, rq *Request) {
 	if s.d.Gate != nil {
 		st.generation = s.d.Gate.Generation()
 	}
-	if !st.publicHit && !s.maintenanceExempt(st.rawPath) && s.inMaintenance() {
+	if !st.publicHit && !s.maintenanceExempt(st.rawPath) && config.InMaintenance(s.d.Data) {
 		s.respondError(w, rq, http.StatusServiceUnavailable, "Service Unavailable", http.Header{"Retry-After": {"5"}})
 		return
 	}

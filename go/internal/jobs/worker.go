@@ -80,9 +80,9 @@ type Worker struct {
 	// Paused, when set, is asked before each claim: no job is taken while
 	// it says so, as `queue:work` takes none in maintenance mode.
 	Paused func() bool
-	// SettleRetry is the first wait before an outcome the database was too
+	// settleRetry is the first wait before an outcome the database was too
 	// busy to take is written again: 1 s when 0. Each wait doubles, to 30 s.
-	SettleRetry time.Duration
+	settleRetry time.Duration
 
 	// settleTimeout replaces SettleTimeout (tests).
 	settleTimeout time.Duration
@@ -282,28 +282,25 @@ func (w *Worker) settle(ctx, jobCtx context.Context, h Handler, j Job, runErr er
 	var record func(context.Context) error
 	// hookErr is returned once the job is marked failed without its hook.
 	var hookErr error
+	outcome := func(what string, fn func(tx *store.Tx) (bool, error)) func(context.Context) error {
+		return func(ctx context.Context) error { return w.write(ctx, j, what, fn) }
+	}
 	switch {
 	case runErr == nil:
-		record = func(ctx context.Context) error {
-			return w.write(ctx, j, "finish", func(tx *store.Tx) (bool, error) { return store.FinishJob(tx.Context(), tx, j.ID, now) })
-		}
+		record = outcome("finish", func(tx *store.Tx) (bool, error) { return store.FinishJob(tx.Context(), tx, j.ID, now) })
 	case ctx.Err() != nil || context.Cause(jobCtx) == errPaused:
 		msg := "A job stopped by the shutdown was queued again"
 		if ctx.Err() == nil {
 			msg = "A job stopped by a pause was queued again"
 		}
 		w.Logger.LogAttrs(bg, slog.LevelInfo, msg, slog.String("job", j.Kind), slog.Int64("job_id", j.ID))
-		record = func(ctx context.Context) error {
-			return w.write(ctx, j, "requeue", func(tx *store.Tx) (bool, error) { return store.RequeueJob(tx.Context(), tx, j.ID, true) })
-		}
+		record = outcome("requeue", func(tx *store.Tx) (bool, error) { return store.RequeueJob(tx.Context(), tx, j.ID, true) })
 	default:
 		w.report(bg, j, runErr)
 		if !isPermanent(runErr) && j.Attempts < j.MaxAttempts {
-			record = func(ctx context.Context) error {
-				return w.write(ctx, j, "retry", func(tx *store.Tx) (bool, error) {
-					return store.RetryJob(tx.Context(), tx, j.ID, runErr.Error(), now)
-				})
-			}
+			record = outcome("retry", func(tx *store.Tx) (bool, error) {
+				return store.RetryJob(tx.Context(), tx, j.ID, runErr.Error(), now)
+			})
 			break
 		}
 		record = func(ctx context.Context) error {
@@ -324,7 +321,7 @@ func (w *Worker) settle(ctx, jobCtx context.Context, h Handler, j Job, runErr er
 // it (`klog search reindex` can hold the write lock longer than that): a job
 // left running stays so until the next start. A stop makes one last try.
 func (w *Worker) persist(ctx context.Context, record func(context.Context) error) error {
-	timeout, wait := w.settleTimeout, w.SettleRetry
+	timeout, wait := w.settleTimeout, w.settleRetry
 	if timeout <= 0 {
 		timeout = SettleTimeout
 	}

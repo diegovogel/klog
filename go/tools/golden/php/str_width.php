@@ -1,8 +1,8 @@
 <?php
 
 // strwidth.json: the code points mb_strwidth() counts as two columns, which
-// Str::limit cuts an error mail's subject by (go/internal/mail/gen_width.go
-// makes width_table.go from it). Every other code point is one column.
+// Str::limit cuts an error mail's subject by (go/tools/widthtable makes
+// go/internal/mail/width_table.go from it). Every other code point is one column.
 // Surrogates are not characters and are skipped.
 
 declare(strict_types=1);

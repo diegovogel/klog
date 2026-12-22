@@ -558,7 +558,7 @@ func TestServe_WorkerTakesNoJobInMaintenance(t *testing.T) {
 	enqueueJob(t, a, "probe", 1)
 	w := a.Worker()
 	for _, down := range []bool{true, false} {
-		if err := SetMaintenance(a.Data, down); err != nil {
+		if err := config.SetMaintenance(a.Data, down); err != nil {
 			t.Fatal(err)
 		}
 		if ran, err := w.RunOnce(context.Background()); ran == down || err != nil {

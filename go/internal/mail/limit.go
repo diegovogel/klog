@@ -1,9 +1,10 @@
 package mail
 
 import (
-	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/diegovogel/klog/internal/sanitize"
 )
 
 //go:generate go run ../../tools/widthtable -in ../../testdata/golden/strwidth.json -out width_table.go
@@ -29,16 +30,7 @@ func limit(s string, n int) string {
 
 // width is mb_strwidth of one code point.
 func width(r rune) int {
-	_, wide := slices.BinarySearchFunc(wideRanges, r, func(span [2]rune, r rune) int {
-		switch {
-		case span[1] < r:
-			return -1
-		case span[0] > r:
-			return 1
-		}
-		return 0
-	})
-	if wide {
+	if sanitize.InRanges(r, wideRanges) {
 		return 2
 	}
 	return 1

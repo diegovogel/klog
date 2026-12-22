@@ -51,8 +51,8 @@ func sigmaIsFinal(s string, i int) bool {
 	for j := i; j > 0; {
 		r, n := utf8.DecodeLastRuneInString(s[:j])
 		j -= n
-		if !inRanges(r, ignorableRanges) {
-			before = inRanges(r, casedRanges)
+		if !InRanges(r, ignorableRanges) {
+			before = InRanges(r, casedRanges)
 			break
 		}
 	}
@@ -60,14 +60,16 @@ func sigmaIsFinal(s string, i int) bool {
 		return false
 	}
 	for _, r := range s[i+len("Σ"):] {
-		if !inRanges(r, ignorableRanges) {
-			return !inRanges(r, casedRanges)
+		if !InRanges(r, ignorableRanges) {
+			return !InRanges(r, casedRanges)
 		}
 	}
 	return true
 }
 
-func inRanges(r rune, ranges [][2]rune) bool {
+// InRanges reports whether r is in one of ranges, which are sorted, do not
+// overlap and include both ends.
+func InRanges(r rune, ranges [][2]rune) bool {
 	k := sort.Search(len(ranges), func(k int) bool { return ranges[k][1] >= r })
 	return k < len(ranges) && ranges[k][0] <= r
 }

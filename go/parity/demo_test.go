@@ -22,7 +22,7 @@ const (
 // The demo account of config/klog.php's defaults.
 const (
 	demoEmail    = "demo@example.com"
-	demoPassword = "password"
+	demoPassword = "demo1234"
 )
 
 func demoSignIn(t *testing.T, app *harness.Instance) *harness.Client {

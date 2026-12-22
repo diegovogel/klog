@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/diegovogel/klog/internal/cron"
@@ -49,14 +50,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 	}
 	// A task is queued or running at most once, so a send never blocks.
 	queue := make(chan int, len(s.Tasks))
-	var mu sync.Mutex
-	held := make([]bool, len(s.Tasks))
-	setHeld := func(i int, v bool) (was bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		was, held[i] = held[i], v
-		return was
-	}
+	held := make([]atomic.Bool, len(s.Tasks))
 
 	runCtx, stop := context.WithCancel(ctx)
 	var runner sync.WaitGroup
@@ -72,7 +66,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 					return
 				}
 				func() {
-					defer setHeld(i, false)
+					defer held[i].Store(false)
 					s.run(runCtx, s.Tasks[i])
 				}()
 			}
@@ -91,7 +85,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 				case !t.Schedule.Match(minute):
 				case s.paused():
 					s.skipped(ctx, t)
-				case setHeld(i, true):
+				case !held[i].CompareAndSwap(false, true):
 					s.Logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelError,
 						fmt.Sprintf("Scheduled task %s has not finished its last run; this one is skipped", t.Name),
 						slog.String("task", t.Name))

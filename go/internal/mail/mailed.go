@@ -58,21 +58,10 @@ func (e *SendError) Mailed() string {
 }
 
 // rootCause is the last error err wraps, following the last of a joined one.
-func rootCause(err error) error {
-	for range maxChain {
-		switch x := err.(type) {
-		case interface{ Unwrap() error }:
-			if next := x.Unwrap(); next != nil {
-				err = next
-				continue
-			}
-		case interface{ Unwrap() []error }:
-			if all := x.Unwrap(); len(all) > 0 {
-				err = all[len(all)-1]
-				continue
-			}
-		}
-		break
-	}
-	return err
+func rootCause(err error) (last error) {
+	walk(err, func(e error) bool {
+		last = e
+		return true
+	})
+	return last
 }

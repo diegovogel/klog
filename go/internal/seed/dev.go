@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"io/fs"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"time"
 
@@ -195,11 +196,11 @@ func (s *devSeeder) media(ctx context.Context) error {
 		var mimes []string
 		switch between(s.r, 1, 4) {
 		case 1:
-			mimes = repeat("image/jpeg", between(s.r, 1, 10))
+			mimes = slices.Repeat([]string{"image/jpeg"}, between(s.r, 1, 10))
 		case 2:
-			mimes = repeat("video/quicktime", between(s.r, 1, 3))
+			mimes = slices.Repeat([]string{"video/quicktime"}, between(s.r, 1, 3))
 		case 3:
-			mimes = repeat("audio/mp4", between(s.r, 1, 2))
+			mimes = slices.Repeat([]string{"audio/mp4"}, between(s.r, 1, 2))
 		default:
 			mimes = make([]string, between(s.r, 1, 5))
 			for i := range mimes {
@@ -220,14 +221,6 @@ func (s *devSeeder) media(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-func repeat(v string, n int) []string {
-	out := make([]string, n)
-	for i := range out {
-		out[i] = v
-	}
-	return out
 }
 
 // addMedia writes one row for each MIME type, all on one owner.

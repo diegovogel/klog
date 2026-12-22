@@ -26,7 +26,7 @@ func (e *environment) withWorkFolder(ctx context.Context, fn func(a *app.App) er
 	if err != nil {
 		return err
 	}
-	err = guard(ctx, a, e.name, func() error {
+	return guarded(ctx, a, e.name, a.CloseCommand, func() error {
 		err := fn(a)
 		// A removal a media backup deferred waits for it here.
 		if drainErr := a.Removals.Drain(ctx); err == nil {
@@ -34,10 +34,6 @@ func (e *environment) withWorkFolder(ctx context.Context, fn func(a *app.App) er
 		}
 		return err
 	})
-	if closeErr := a.CloseCommand(); err == nil {
-		err = closeErr
-	}
-	return err
 }
 
 // screenshotClippings is `klog clippings screenshot`, printing what

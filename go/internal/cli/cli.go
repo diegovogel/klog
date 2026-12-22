@@ -107,11 +107,7 @@ func (e *environment) withApp(ctx context.Context, fn func(a *app.App) error) er
 	if err != nil {
 		return err
 	}
-	err = guard(ctx, a, e.name, func() error { return fn(a) })
-	if closeErr := a.CloseRunning(); err == nil {
-		err = closeErr
-	}
-	return err
+	return guarded(ctx, a, e.name, a.CloseRunning, func() error { return fn(a) })
 }
 
 // Main runs one command and returns its exit code.

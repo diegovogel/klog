@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -327,6 +329,36 @@ func TestDemo_ResetStopsTheRunningJobAndLetsTheWorkerGoOn(t *testing.T) {
 	}
 }
 
+// A full disk refuses the marker's text, and the reset is what frees the disk.
+func TestDemo_ResetGoesOnWhenTheMarkerTextCannotBeWritten(t *testing.T) {
+	a, log := demoApp(t)
+	resetNow(t, a)
+	upload := writeMedia(t, a, "media/uploads/2020/01/visitor.jpg")
+	write := writeResetMarker
+	t.Cleanup(func() { writeResetMarker = write })
+	writeResetMarker = func(*os.Root) error { return syscall.ENOSPC }
+	if err := a.ResetDemo(context.Background(), ResetOptions{Automatic: true}); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if upload() || a.InMaintenance() {
+		t.Errorf("file %v, maintenance %v", upload(), a.InMaintenance())
+	}
+	if !strings.Contains(log.String(), "marker's text could not be written") {
+		t.Errorf("not logged: %s", log.String())
+	}
+}
+
+// The refusal of a family's folder in demo mode by mistake is mailed to one of
+// them: it must not lead with the command that deletes everything.
+func TestDemo_RefusalSaysWhatToCheckBeforeWiping(t *testing.T) {
+	for _, msg := range []string{demoResetSkipped, demoResetSkippedFiles} {
+		check, wipe := strings.Index(msg, "remove KLOG_DEMO=true"), strings.Index(msg, "klog demo reset")
+		if !strings.Contains(msg, "nothing was changed") || check < 0 || wipe < check {
+			t.Errorf("%q", msg)
+		}
+	}
+}
+
 // D138: a reset nobody typed leaves a database it did not make.
 func TestDemo_AutomaticResetRefusesADatabaseWithoutTheDemoAccount(t *testing.T) {
 	a, log := demoApp(t)
@@ -393,7 +425,7 @@ func TestDemo_AutomaticResetRefusesFilesWithoutAccounts(t *testing.T) {
 			a, log := demoApp(t)
 			there := writeMedia(t, a, name)
 			// Maintenance somebody else turned on excuses nothing.
-			if err := SetMaintenance(a.Data, true); err != nil {
+			if err := config.SetMaintenance(a.Data, true); err != nil {
 				t.Fatal(err)
 			}
 			if err := a.ResetDemo(context.Background(), ResetOptions{Automatic: true}); err != nil {

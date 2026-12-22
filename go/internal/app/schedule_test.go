@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/diegovogel/klog/internal/app"
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/cron"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
@@ -259,7 +259,7 @@ func TestScheduler_DoesNothingInMaintenance(t *testing.T) {
 	a.CreateUploadSession(t, testkit.UploadOpts{UserID: user.ID, CreatedAt: a.Clock().Now().Add(-100 * 24 * time.Hour)})
 	a.CreateClipping(t, a.CreateMemory(t).ID, "http://example.com/")
 	start(t, a)
-	if err := app.SetMaintenance(a.Data, true); err != nil {
+	if err := config.SetMaintenance(a.Data, true); err != nil {
 		t.Fatal(err)
 	}
 	if !a.InMaintenance() {
@@ -274,7 +274,7 @@ func TestScheduler_DoesNothingInMaintenance(t *testing.T) {
 	}
 	// Turned off twice: the second one finds nothing to remove.
 	for range 2 {
-		if err := app.SetMaintenance(a.Data, false); err != nil {
+		if err := config.SetMaintenance(a.Data, false); err != nil {
 			t.Fatal(err)
 		}
 	}

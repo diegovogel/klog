@@ -179,14 +179,13 @@ func runMaintenance(_ context.Context, env *environment, args []string) error {
 		return err
 	}
 	defer root.Close()
-	_, statErr := root.Stat(config.MaintenanceMarker)
-	wasDown := statErr == nil
+	wasDown := config.InMaintenance(root)
 	on := rest[0] == "on"
 	if !on && !wasDown {
 		fmt.Fprintln(env.io.Out, "Application is already up.")
 		return nil
 	}
-	if err := app.SetMaintenance(root, on); err != nil {
+	if err := config.SetMaintenance(root, on); err != nil {
 		return err
 	}
 	if on {
