@@ -34,6 +34,7 @@ func holderConfig(t *testing.T, data string) *config.Config {
 	cfg, err := config.Load([]string{
 		"KLOG_URL=http://127.0.0.1", "KLOG_DATA_DIR=" + data, "KLOG_MAIL_TRANSPORT=log",
 		"KLOG_SECRET=" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)),
+		"KLOG_CHROMIUM_PATH=" + os.Getenv("CHROMIUM_TEST_PATH"),
 	}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +79,8 @@ func naming(dir string) []string {
 // TestBrowser_AKilledKlogsBrowserIsStoppedByTheNextSweep: a real browser,
 // found as the app finds it. Without one the test is skipped, except in CI.
 func TestBrowser_AKilledKlogsBrowserIsStoppedByTheNextSweep(t *testing.T) {
-	if _, err := (&clippings.Chrome{SearchPath: os.Getenv("PATH")}).Path(); err != nil {
+	browser := &clippings.Chrome{Configured: os.Getenv("CHROMIUM_TEST_PATH"), SearchPath: os.Getenv("PATH")}
+	if _, err := browser.Path(); err != nil {
 		if ci := os.Getenv("CI"); ci != "" && ci != "0" {
 			t.Fatalf("CI needs a browser: %v", err)
 		}

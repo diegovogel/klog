@@ -9,6 +9,7 @@ import (
 
 	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/jobs"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/store"
 )
 
@@ -49,7 +50,14 @@ func (a *App) StartScreenshots(ctx context.Context) error {
 	if a.Tmp == "" {
 		return errors.New("app: screenshots need the app's work folder (Options.Tmp)")
 	}
-	a.JobHandlers[checkJobKind] = jobs.Handler{Run: a.checkChromium, Timeout: checkJobTimeout}
+	a.JobHandlers[checkJobKind] = jobs.Handler{
+		Run: a.checkChromium, Timeout: checkJobTimeout,
+		// Given up, after a server that was killed twice during it: nothing
+		// is left that says a check is running.
+		Failed: func(ctx context.Context, tx *store.Tx, _ jobs.Job, _ error) error {
+			return a.Screenshots().Clear(ctx, tx)
+		},
+	}
 
 	f := a.Screenshots()
 	if !a.Demo.ScreenshotsAllowed(f.Enabled(ctx)) {
@@ -66,7 +74,8 @@ func (a *App) StartScreenshots(ctx context.Context) error {
 		if ok, err := f.Reserve(tx.Context(), tx); err != nil || !ok {
 			return err
 		}
-		return store.EnqueueJob(tx.Context(), tx, checkJobKind, `{"auto_enable":false}`, 1, a.Clock.Now())
+		// Two attempts, so a server killed during the check runs it again.
+		return store.EnqueueJob(tx.Context(), tx, checkJobKind, `{"auto_enable":false}`, 2, a.Clock.Now())
 	})
 }
 
@@ -95,6 +104,15 @@ func (a *App) checkChromium(ctx context.Context, j jobs.Job) error {
 	// A stopping worker queues the job again.
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return ctx.Err()
+	}
+	// The browser never started, because a converter or another command kept
+	// the heavy gate for the whole job: that says nothing about the browser,
+	// so no result is recorded and the next start checks again.
+	if errors.Is(checkErr, proc.ErrHeavyWait) {
+		a.Logger.Warn("The Chromium check could not start", "error", checkErr.Error())
+		return a.Store.Write(context.WithoutCancel(ctx), func(tx *store.Tx) error {
+			return f.Mark(tx.Context(), tx, clippings.StateFailed, "The check could not start while another program was running. It runs again when klog serve restarts.")
+		})
 	}
 	state, message := clippings.StateSuccess, "Chromium works."
 	if checkErr != nil {

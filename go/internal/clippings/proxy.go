@@ -54,6 +54,7 @@ type captureProxy struct {
 	ctx    context.Context // ends with Close
 	cancel context.CancelFunc
 	wg     sync.WaitGroup // the handlers
+	idle   time.Duration  // proxyIdle; tests shorten it
 
 	mu       sync.Mutex
 	closed   bool
@@ -67,7 +68,7 @@ func startProxy(n dialer) (*captureProxy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("starting the screenshot proxy: %w", err)
 	}
-	p := &captureProxy{net: n, listener: listener, served: make(chan struct{}), conns: map[net.Conn]bool{}}
+	p := &captureProxy{net: n, listener: listener, served: make(chan struct{}), conns: map[net.Conn]bool{}, idle: proxyIdle}
 	p.ctx, p.cancel = context.WithCancel(context.Background())
 	p.server = &http.Server{
 		Handler:                      p,
@@ -128,10 +129,6 @@ func (p *captureProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *captureProxy) refuse(host string, document bool) {
-	// The browser's own calls are not the page's doing.
-	if name, _, _ := strings.Cut(host, ":"); name == accountsSink {
-		return
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.refusals = append(p.refusals, refusal{Host: host, Document: document})
@@ -158,7 +155,7 @@ func (p *captureProxy) drop(c net.Conn) {
 
 // dial connects to one of addrs, giving up after proxyIdle or with Close.
 func (p *captureProxy) dial(addrs []netip.Addr, port uint16) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(p.ctx, proxyIdle)
+	ctx, cancel := context.WithTimeout(p.ctx, p.idle)
 	defer cancel()
 	return p.net.DialAddrs(ctx, addrs, port)
 }
@@ -201,7 +198,7 @@ func (p *captureProxy) forward(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancel(p.ctx)
 	defer cancel()
-	idle := time.AfterFunc(proxyIdle, cancel)
+	idle := time.AfterFunc(p.idle, cancel)
 	defer idle.Stop()
 
 	out := r.Clone(ctx)
@@ -216,7 +213,7 @@ func (p *captureProxy) forward(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength == 0 {
 		out.Body = nil
 	} else {
-		out.Body = io.NopCloser(&busy{r.Body, idle})
+		out.Body = io.NopCloser(&busy{r.Body, idle, p.idle})
 	}
 	transport := &http.Transport{
 		DisableCompression: true,
@@ -248,7 +245,7 @@ func (p *captureProxy) forward(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(res.StatusCode)
 	flusher := http.NewResponseController(w)
 	_ = flusher.Flush()
-	if _, err := io.Copy(&flushed{w, flusher}, &busy{res.Body, idle}); err != nil {
+	if _, err := io.Copy(&flushed{w, flusher}, &busy{res.Body, idle, p.idle}); err != nil {
 		// The browser must not take a part for the whole.
 		panic(http.ErrAbortHandler)
 	}
@@ -258,11 +255,12 @@ func (p *captureProxy) forward(w http.ResponseWriter, r *http.Request) {
 type busy struct {
 	r    io.Reader
 	idle *time.Timer
+	d    time.Duration
 }
 
 func (b *busy) Read(p []byte) (int, error) {
 	n, err := b.r.Read(p)
-	b.idle.Reset(proxyIdle)
+	b.idle.Reset(b.d)
 	return n, err
 }
 
@@ -303,7 +301,11 @@ func (p *captureProxy) tunnel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer p.drop(conn)
 	if err != nil {
-		p.refuse(r.RequestURI, false)
+		// The browser's own calls are not the page's doing. They are https: a
+		// plain request for that name is a page's, and is reported.
+		if r.RequestURI != accountsSink+":443" {
+			p.refuse(r.RequestURI, false)
+		}
 		_, _ = io.WriteString(conn, "HTTP/1.1 403 Forbidden\r\n\r\n")
 		return
 	}

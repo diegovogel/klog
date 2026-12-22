@@ -20,6 +20,7 @@ import (
 
 	"github.com/diegovogel/klog/internal/media"
 	"github.com/diegovogel/klog/internal/netguard"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/sanitize"
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/store"
@@ -135,7 +136,9 @@ func (s *Screenshotter) Capture(ctx context.Context, url string, refuseErrorPage
 	refusals, err := s.shoot(ctx, Shot{
 		URL: target, Dir: filepath.Join(s.DataDir, folder, "browser"), RefuseErrorPage: refuseErrorPage,
 	}, file)
-	if err != nil {
+	// A picture over the limit was still taken: PHP's browser saves it, so
+	// only a refused page or frame makes that clipping a skip.
+	if err != nil && !errors.Is(err, ErrTooLarge) {
 		// A navigation the proxy refused can fail the capture outright.
 		if np := refused(refusals, func(refusal) bool { return true }); np != nil {
 			return "", nil, np
@@ -148,12 +151,15 @@ func (s *Screenshotter) Capture(ctx context.Context, url string, refuseErrorPage
 	if np := refused(refusals, func(r refusal) bool { return r.Document }); np != nil {
 		return "", nil, np
 	}
+	if err != nil {
+		return "", nil, err
+	}
 	info, err := s.Data.Stat(file)
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the screenshot: %w", err)
 	}
 	if info.Size() > MaxScreenshotBytes {
-		return "", nil, fmt.Errorf("The screenshot is %d bytes, more than the %d byte limit", info.Size(), MaxScreenshotBytes)
+		return "", nil, &oversizeError{info.Size(), MaxScreenshotBytes}
 	}
 	return file, remove, nil
 }
@@ -185,18 +191,12 @@ func (s *Screenshotter) shoot(ctx context.Context, shot Shot, file string) (_ []
 	return proxy.Refusals(), nil
 }
 
-// removeFolder removes a capture's folder. A helper of the browser that is
-// still ending can add a file, so it tries a few times; what stays is removed
-// with the process's work folder.
+// removeFolder removes a capture's folder; what stays is removed with the
+// process's work folder.
 func (s *Screenshotter) removeFolder(folder string) {
-	var err error
-	for range 5 {
-		if err = s.Data.RemoveAll(folder); err == nil {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
+	if err := proc.RemoveFolder(s.Data, folder); err != nil {
+		s.Log.Warn("A screenshot's work folder could not be removed", "path", folder, "error", err.Error())
 	}
-	s.Log.Warn("A screenshot's work folder could not be removed", "path", folder, "error", err.Error())
 }
 
 // ShotOutcome is what became of one clipping.

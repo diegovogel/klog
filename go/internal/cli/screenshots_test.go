@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/internal/app"
 	"github.com/diegovogel/klog/internal/clippings"
@@ -387,6 +388,27 @@ func TestScreenshotClippings_Interrupted(t *testing.T) {
 	wantNoCaptureLeftovers(t, a.App)
 }
 
+// A check cut off by a signal says nothing about the browser.
+func TestScreenshotsCheck_Interrupted(t *testing.T) {
+	a := newShotApp(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.browser.Capture = func(context.Context, clippings.Shot) error {
+		cancel()
+		return ctx.Err()
+	}
+	var out bytes.Buffer
+	if err := screenshotsCheck(ctx, a.App.App, IO{Out: &out, Err: io.Discard}); !errors.Is(err, context.Canceled) {
+		t.Errorf("err %v", err)
+	}
+	if r, ok, err := a.Screenshots().LastCheck(context.Background()); ok || err != nil {
+		t.Errorf("recorded %+v, %v", r, err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("reported %q", out.String())
+	}
+}
+
 // check runs `klog screenshots check` on a's app.
 func (a *shotApp) check(t *testing.T) (code int, out string) {
 	t.Helper()
@@ -496,5 +518,55 @@ func TestCLI_ScreenshotCommands(t *testing.T) {
 		if code, _, errOut := run(t, env, args...); code != 2 || !strings.Contains(errOut, "screenshots check") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}
+	}
+}
+
+// A removal that a media backup defers is done before a command that runs the
+// browser ends, as before `klog memories delete` does.
+func TestScreenshotCommands_WaitForAMediaBackup(t *testing.T) {
+	env, dir := testEnv(t)
+	file := filepath.Join(dir, "media", "old.png")
+	held := make(chan struct{})
+	cfg, err := config.Load(env, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := app.New(context.Background(), cfg, app.Options{Migrate: true, LogOut: io.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrated.CloseRunning(); err != nil {
+		t.Fatal(err)
+	}
+	e := &environment{io: IO{Out: io.Discard, Err: io.Discard, Env: env}}
+	err = e.withWorkFolder(context.Background(), func(a *app.App) error {
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			return err
+		}
+		release, ok, err := config.TryFlock(a.Data, config.FileRemovalsLock, false)
+		if err != nil || !ok {
+			return errors.New("the backup's lock is taken")
+		}
+		go func() {
+			time.Sleep(200 * time.Millisecond)
+			release()
+			close(held)
+		}()
+		return a.Removals.Remove(a.Data, "media/old.png")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-held:
+	default:
+		t.Error("the command ended while the backup held the lock")
+		<-held
+	}
+	if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file: %v", err)
 	}
 }

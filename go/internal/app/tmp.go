@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"syscall"
@@ -71,6 +72,7 @@ func takeTmp(root *os.Root, pid int, r io.Reader, left *leftovers) (dir string, 
 		return "", nil, fmt.Errorf("opening %s: %w", name, err)
 	}
 	left.stop(root, dir)
+	proc.RemoveShortTemps(pid)
 	if err := emptyExcept(root, dir, ownerLock); err != nil {
 		_ = f.Close()
 		return "", nil, err
@@ -263,7 +265,7 @@ func sweepOne(root *os.Root, dir string, now time.Time, left *leftovers) (bool, 
 			return false, nil
 		}
 		left.stop(root, dir)
-		if err := removeFolder(root, dir); err != nil {
+		if err := removeDead(root, dir); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -278,27 +280,18 @@ func sweepOne(root *os.Root, dir string, now time.Time, left *leftovers) (bool, 
 		return false, fmt.Errorf("locking %s: %w", name, err)
 	}
 	left.stop(root, dir)
-	if err := removeFolder(root, dir); err != nil {
+	if err := removeDead(root, dir); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// removeFolder removes dir, trying again while it fails: a program killed
-// a moment ago may still be finishing a file in it.
-func removeFolder(root *os.Root, dir string) error {
-	err := root.RemoveAll(dir)
-	for range 3 {
-		if err == nil {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-		err = root.RemoveAll(dir)
+// removeDead removes a gone process's work folder, and what it left in /tmp.
+func removeDead(root *os.Root, dir string) error {
+	if pid, err := strconv.Atoi(path.Base(dir)); err == nil {
+		proc.RemoveShortTemps(pid)
 	}
-	if err != nil {
-		return fmt.Errorf("removing %s: %w", dir, err)
-	}
-	return nil
+	return proc.RemoveFolder(root, dir)
 }
 
 // isPid is a folder name a process id gives: decimal digits, no leading

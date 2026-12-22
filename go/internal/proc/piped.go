@@ -34,9 +34,11 @@ type Piped struct {
 // PID is the program's process id, which is also its process group.
 func (p *Piped) PID() int { return p.pid }
 
-// Kill SIGKILLs the program's process group. It is safe to repeat and to
-// call after the program has ended.
+// Kill SIGKILLs the program's process group and closes In, so that a write
+// blocked on it returns even while a child that left the group holds the
+// other end. It is safe to repeat and to call after the program has ended.
 func (p *Piped) Kill() {
+	defer func() { _ = p.In.Close() }()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.reaped {

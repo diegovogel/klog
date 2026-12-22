@@ -3,11 +3,14 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/jobs"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 )
@@ -184,5 +187,109 @@ func TestCheckChromiumJob(t *testing.T) {
 	}
 	if _, ok, _ := f.LastCheck(context.Background()); ok {
 		t.Error("an interrupted check was recorded")
+	}
+}
+
+func TestCheckChromiumJob_WhatItRecords(t *testing.T) {
+	browser := testkit.NewBrowser()
+	run := func(t *testing.T, ctx context.Context, a *testkit.App, payload string) error {
+		t.Helper()
+		return a.JobHandlers["chromium_check"].Run(ctx, jobs.Job{Payload: payload})
+	}
+	checked := func(a *testkit.App) (clippings.CheckRecord, bool) {
+		r, ok, _ := a.Screenshots().LastCheck(context.Background())
+		return r, ok
+	}
+
+	t.Run("nothing when the worker stops during it", func(t *testing.T) {
+		a := started(t, false, testkit.WithBrowser(browser))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		browser.Capture = func(context.Context, clippings.Shot) error {
+			cancel()
+			return context.Canceled
+		}
+		if err := run(t, ctx, a, `{}`); !errors.Is(err, context.Canceled) {
+			t.Errorf("err %v", err)
+		}
+		if r, ok := checked(a); ok {
+			t.Errorf("recorded %+v", r)
+		}
+	})
+	t.Run("nothing when the browser never got its turn", func(t *testing.T) {
+		a := started(t, true, testkit.WithBrowser(browser))
+		browser.Capture = func(context.Context, clippings.Shot) error {
+			return fmt.Errorf("%w for chrome: %w", proc.ErrHeavyWait, context.DeadlineExceeded)
+		}
+		if n := a.DrainJobs(t); n != 1 {
+			t.Fatalf("%d jobs ran", n)
+		}
+		if r, ok := checked(a); ok {
+			t.Errorf("recorded %+v", r)
+		}
+		if state, message := status(t, a); state != "failed" || !strings.Contains(message, "could not start") {
+			t.Errorf("status %q %q", state, message)
+		}
+		start(t, a)
+		if state, _ := status(t, a); state != "queued" {
+			t.Errorf("the next start left it %q", state)
+		}
+	})
+	t.Run("a failure past the job's time", func(t *testing.T) {
+		a := started(t, false, testkit.WithBrowser(browser))
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		browser.Capture = func(context.Context, clippings.Shot) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		if err := run(t, ctx, a, `{}`); err != nil {
+			t.Errorf("err %v", err)
+		}
+		if r, ok := checked(a); !ok || r.OK {
+			t.Errorf("recorded %+v, %v", r, ok)
+		}
+	})
+	t.Run("an asked-for check while switched off", func(t *testing.T) {
+		a := started(t, false, testkit.WithBrowser(testkit.NewBrowser()))
+		write(t, a, func(ctx context.Context, tx *store.Tx) error { return a.Screenshots().SetEnabled(ctx, tx, false) })
+		if err := run(t, context.Background(), a, `{"auto_enable":false}`); err != nil {
+			t.Fatal(err)
+		}
+		if r, ok := checked(a); !ok || !r.OK {
+			t.Errorf("recorded %+v, %v", r, ok)
+		}
+	})
+}
+
+// A server killed during the check runs it again when it starts, and one
+// killed twice leaves nothing that says a check is running.
+func TestServe_ACheckCutOffByAKillRunsAgain(t *testing.T) {
+	for _, attempts := range []int{1, 2} {
+		a := started(t, true, testkit.WithBrowser(testkit.NewBrowser()))
+		write(t, a, func(ctx context.Context, tx *store.Tx) error {
+			if err := a.Screenshots().Mark(ctx, tx, clippings.StateRunning, "Checking"); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `UPDATE jobs SET state = 'running', attempts = ?`, attempts)
+			return err
+		})
+		// serve's order.
+		start(t, a)
+		requeued, failed, err := jobs.Recover(context.Background(), a.Store, a.Clock().Now(), a.JobHandlers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state, _ := status(t, a)
+		if attempts == 1 {
+			if requeued != 1 || a.DrainJobs(t) != 1 {
+				t.Errorf("requeued %d, failed %d", requeued, failed)
+			}
+			if state, _ := status(t, a); state != "success" {
+				t.Errorf("status %q after the second run", state)
+			}
+		} else if failed != 1 || state != "idle" {
+			t.Errorf("requeued %d, failed %d, status %q", requeued, failed, state)
+		}
 	}
 }

@@ -217,7 +217,7 @@ func New(ctx context.Context, cfg *config.Config, o Options) (_ *App, err error)
 	if a.Browser == nil {
 		a.Browser = &clippings.Chrome{
 			Configured: cfg.Media.ChromiumPath, SearchPath: o.SearchPath, NoSandbox: cfg.Media.ChromiumNoSandbox,
-			Exec: &proc.Exec{Heavy: a.heavyGate},
+			Exec: &proc.Exec{Heavy: a.heavyGate}, Log: a.Logger,
 		}
 	}
 

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -19,6 +21,15 @@ const MaxScreenshotBytes = 50 << 20
 
 // ErrTooLarge is a screenshot, or a message from the browser, over its limit.
 var ErrTooLarge = errors.New("the screenshot is over the size limit")
+
+// oversizeError is a picture over the limit, in PHP's words.
+type oversizeError struct{ size, limit int64 }
+
+func (e *oversizeError) Error() string {
+	return fmt.Sprintf("The screenshot is %d bytes, more than the %d byte limit", e.size, e.limit)
+}
+
+func (e *oversizeError) Is(target error) bool { return target == ErrTooLarge }
 
 // Shot is one capture asked of a browser.
 type Shot struct {
@@ -57,8 +68,11 @@ type Chrome struct {
 	Exec       *proc.Exec // its heavy gate is held for each capture
 	ExtraArgs  []string   // switches added to every run
 	MaxPNG     int        // 0 is MaxScreenshotBytes
+	Log        *slog.Logger
 
 	limits limits // zero values are the defaults; tests shorten them
+	// leftovers stops what the group kill missed; nil is proc.KillUsing.
+	leftovers func(dir string, programs ...string) (int, error)
 }
 
 type limits struct {
@@ -181,12 +195,33 @@ func (c *Chrome) args(s Shot) []string {
 	return append(append(args, c.ExtraArgs...), "about:blank")
 }
 
+// preferences are settings of the profile that no switch gives. Full Chrome
+// would show a PDF in its viewer, where PHP's headless shell downloads it and
+// so fails, and it would call Google about a certificate it does not trust.
+const preferences = `{"plugins":{"always_open_pdf_externally":true},"alternate_error_pages":{"enabled":false}}`
+
+// writePreferences puts preferences into the new profile under dir.
+func writePreferences(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.MkdirAll("profile/Default", 0o700); err != nil {
+		return err
+	}
+	return root.WriteFile("profile/Default/Preferences", []byte(preferences), 0o600)
+}
+
 // Screenshot starts the browser, takes s and stops it. Nothing of the
 // browser is left when it returns, however it went.
 func (c *Chrome) Screenshot(ctx context.Context, s Shot) (err error) {
 	path, err := c.Path()
 	if err != nil {
 		return err
+	}
+	if err := writePreferences(s.Dir); err != nil {
+		return fmt.Errorf("preparing the browser's profile: %w", err)
 	}
 	l := c.timeouts()
 	p, err := c.Exec.StartPiped(ctx, proc.Cmd{
@@ -199,21 +234,28 @@ func (c *Chrome) Screenshot(ctx context.Context, s Shot) (err error) {
 	captureCtx, cancel := context.WithTimeout(ctx, l.capture)
 	defer cancel()
 	// The kill is what unblocks a write to a browser that stopped reading.
+	// It also closes the browser's input, for a helper that left the group
+	// and still holds the other end.
 	stop := context.AfterFunc(captureCtx, p.Kill)
 	defer stop()
 	defer func() {
 		p.Kill()
 		// The group kill misses a helper that started its own session, and
 		// this runs before Wait lets the next heavy program start.
-		_, leftErr := proc.KillUsing(s.Dir, filepath.Base(path))
+		kill := c.leftovers
+		if kill == nil {
+			kill = proc.KillUsing
+		}
+		_, leftErr := kill(s.Dir, filepath.Base(path))
 		res, _ := p.Wait()
 		if err != nil {
 			if ctxErr := captureCtx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
 				err = fmt.Errorf("%w: %w", ctxErr, err)
 			}
 			err = &BrowserError{Err: errors.Join(err, leftErr), Stderr: res.Stderr}
-		} else {
-			err = leftErr
+		} else if leftErr != nil && c.Log != nil {
+			// The picture is taken and good; the next sweep stops what stayed.
+			c.Log.Warn("A program the browser left running could not be stopped", "error", leftErr.Error())
 		}
 	}()
 
@@ -224,7 +266,7 @@ func (c *Chrome) Screenshot(ctx context.Context, s Shot) (err error) {
 		return err
 	}
 	if len(png) > c.maxPNG() {
-		return fmt.Errorf("%w: it is %d bytes, more than the %d byte limit", ErrTooLarge, len(png), c.maxPNG())
+		return &oversizeError{int64(len(png)), int64(c.maxPNG())}
 	}
 	if _, err := s.Out.Write(png); err != nil {
 		return fmt.Errorf("writing the screenshot: %w", err)

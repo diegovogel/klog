@@ -7,13 +7,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -581,5 +584,137 @@ func TestScreenshot_RenderersAreKilledFirstWhenMemoryRunsOut(t *testing.T) {
 		if s < 300 {
 			t.Errorf("a renderer's oom_score_adj is %d", s)
 		}
+	}
+}
+
+// TestScreenshot_AnOverlayButtonThatLeavesThePageFailsTheCapture: as PHP's
+// does, so the next page or an error page is never the clipping's picture. A
+// click that stays on the page does not. Each outcome is what PHP gave.
+func TestScreenshot_AnOverlayButtonThatLeavesThePageFailsTheCapture(t *testing.T) {
+	w := newWeb(t)
+	button := func(js string) string { return `<button class=btn-accept onclick="` + js + `">Accept all</button>` }
+	w.page("public.example/next", "<p>next")
+	w.handle("public.example/slow", func(rw http.ResponseWriter, _ *http.Request) {
+		time.Sleep(3 * time.Second)
+		_, _ = io.WriteString(rw, "<p>late")
+	})
+	w.handle("public.example/nothing", func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(http.StatusNoContent) })
+	for name, c := range map[string]struct {
+		page  string
+		fails bool
+	}{
+		"reload":       {button("location.reload()"), true},
+		"another-page": {button("location.href='/next'"), true},
+		"form":         {`<form action=/next><button class=btn-accept>Accept all</button></form>`, true},
+		"slow-page":    {button("location.href='/slow'"), true},
+		"hash":         {button("location.hash='x'"), false},
+		"history":      {button("history.pushState(null,'','/elsewhere')"), false},
+		"no-content":   {button("location.href='/nothing'"), false},
+		"javascript":   {`<a class=btn-accept href="javascript:void(0)">Accept all</a>`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w.page("public.example/"+name, c.page)
+			r := w.capture(t, clippings.Shot{URL: "http://public.example/" + name})
+			if (r.err != nil) != c.fails {
+				t.Errorf("error %v", r.err)
+			}
+		})
+	}
+}
+
+// TestScreenshot_APDFIsNotCapturedAndAPasswordPageIs: what PHP's headless
+// shell does, which full Chrome does otherwise of its own.
+func TestScreenshot_APDFIsNotCapturedAndAPasswordPageIs(t *testing.T) {
+	w := newWeb(t)
+	w.handle("public.example/file.pdf", func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("Content-Type", "application/pdf")
+		_, _ = io.WriteString(rw, onePagePDF())
+	})
+	w.handle("public.example/private", func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set("WWW-Authenticate", `Basic realm="x"`)
+		rw.Header().Set("Content-Type", "text/html")
+		rw.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(rw, `<body style="margin:0;background:#f00">`)
+	})
+	r := w.capture(t, clippings.Shot{URL: "http://public.example/file.pdf"})
+	if r.err == nil || !strings.Contains(r.err.Error(), "net::ERR_ABORTED") {
+		t.Errorf("a PDF: %v", r.err)
+	}
+	r = w.capture(t, clippings.Shot{URL: "http://public.example/private"})
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	wantPixel(t, r.picture, 640, 500, red)
+}
+
+// onePagePDF is a small PDF that a viewer opens.
+func onePagePDF() string {
+	b := "%PDF-1.4\n"
+	var offsets []int
+	for i, o := range []string{
+		"<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+		"<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>",
+	} {
+		offsets = append(offsets, len(b))
+		b += fmt.Sprintf("%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	table := len(b)
+	b += "xref\n0 4\n0000000000 65535 f \n"
+	for _, o := range offsets {
+		b += fmt.Sprintf("%010d 00000 n \n", o)
+	}
+	return b + fmt.Sprintf("trailer\n<</Size 4/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n", table)
+}
+
+// TestScreenshot_APageThatGoesToTheBrowsersOwnSinkIsRefused: the name the
+// browser's account calls go to is no way to have the refusal kept as a
+// page's picture.
+func TestScreenshot_APageThatGoesToTheBrowsersOwnSinkIsRefused(t *testing.T) {
+	w := newWeb(t)
+	w.page("public.example/", `<meta http-equiv=refresh content="0;url=http://klog.invalid/">`)
+	r := w.capture(t, clippings.Shot{URL: "http://public.example/"})
+	if !slices.ContainsFunc(r.refusals, func(f clippings.Refusal) bool { return f.Document && f.Host == "klog.invalid" }) {
+		t.Errorf("refusals %+v (%v)", r.refusals, r.err)
+	}
+}
+
+// tlsNet is a network of one https server with a certificate nobody trusts,
+// which knows one name.
+type tlsNet struct{ server string }
+
+func (tlsNet) Resolve(_ context.Context, host string) ([]netip.Addr, error) {
+	if host != "public.example" {
+		return nil, errors.New("no such host")
+	}
+	return []netip.Addr{netip.MustParseAddr(publicAddr)}, nil
+}
+
+func (n tlsNet) DialAddrs(ctx context.Context, _ []netip.Addr, _ uint16) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", n.server)
+}
+
+// TestScreenshot_ABadCertificateMakesNoCallOfTheBrowsersOwn: full Chrome
+// would ask Google whether this network has a captive portal.
+func TestScreenshot_ABadCertificateMakesNoCallOfTheBrowsersOwn(t *testing.T) {
+	w := newWeb(t)
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	proxy, err := clippings.StartProxy(tlsNet{server.Listener.Addr().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proxy.Close()
+	err = w.chrome.Screenshot(context.Background(), clippings.Shot{
+		URL: "https://public.example/", Proxy: proxy.URL(), Dir: t.TempDir(), Out: io.Discard,
+	})
+	if err == nil {
+		t.Error("the certificate was taken")
+	}
+	// The browser may ask a moment after it shows its error.
+	time.Sleep(time.Second)
+	if r := proxy.Refusals(); len(r) != 0 {
+		t.Errorf("refused %+v", r)
 	}
 }

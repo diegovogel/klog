@@ -18,26 +18,27 @@ var (
 
 // The overlay CSS and script are added the way Puppeteer's addStyleTag and
 // addScriptTag do it: a style the page's policy blocks fails the capture,
-// and a blocked script only does not run.
+// and a blocked script only does not run. Both give back their element,
+// which insert then hands to the page's own world.
 const (
 	addStyle = `async function(content) {
-	const element = document.createElement('style');
-	element.appendChild(document.createTextNode(content));
-	const loaded = new Promise((resolve, reject) => {
-		element.addEventListener('load', resolve, {once: true});
+	return await new Promise((resolve, reject) => {
+		const element = document.createElement('style');
+		element.appendChild(document.createTextNode(content));
+		element.addEventListener('load', () => resolve(element), {once: true});
 		element.addEventListener('error', event => reject(new Error(event.message ?? 'Could not load style')), {once: true});
+		document.head.appendChild(element);
 	});
-	document.head.appendChild(element);
-	await loaded;
 }`
 	addScript = `async function(content) {
-	const element = document.createElement('script');
-	element.type = 'text/javascript';
-	element.text = content;
-	let error = null;
-	element.onerror = event => { error = event; };
-	document.head.appendChild(element);
-	if (error) throw error;
+	return await new Promise((resolve, reject) => {
+		const element = document.createElement('script');
+		element.type = 'text/javascript';
+		element.text = content;
+		element.addEventListener('error', event => reject(new Error(event.message ?? 'Could not load script')), {once: true});
+		document.head.appendChild(element);
+		resolve(element);
+	});
 }`
 )
 
@@ -166,6 +167,8 @@ func (p *capture) open(ctx context.Context) (initial string, err error) {
 		}},
 		{"Emulation.setTouchEmulationEnabled", object{"enabled": false}},
 		{"Network.enable", object{}},
+		// Documents only, to answer a request for a password: see event.
+		{"Fetch.enable", object{"handleAuthRequests": true, "patterns": []object{{"resourceType": "Document"}}}},
 	} {
 		if err := p.conn.call(ctx, p.session, c.method, c.params, nil); err != nil {
 			return "", err
@@ -207,27 +210,56 @@ func (p *capture) dismissOverlays(ctx context.Context) error {
 		return err
 	}
 	for _, step := range []struct{ function, content string }{{addStyle, overlayCSS}, {addScript, overlayScript}} {
-		var reply struct {
-			ExceptionDetails *struct {
-				Text      string `json:"text"`
-				Exception struct {
-					Description string `json:"description"`
-				} `json:"exception"`
-			} `json:"exceptionDetails"`
-		}
-		err := p.conn.call(ctx, p.session, "Runtime.callFunctionOn", object{
-			"functionDeclaration": step.function, "executionContextId": world.ExecutionContextID,
-			"arguments":    []object{{"value": step.content}},
-			"awaitPromise": true, "userGesture": true, "returnByValue": true,
-		}, &reply)
-		if err != nil {
+		if err := p.insert(ctx, world.ExecutionContextID, step.function, step.content); err != nil {
 			return err
-		}
-		if e := reply.ExceptionDetails; e != nil {
-			return fmt.Errorf("adding to the page: %s %s", e.Text, e.Exception.Description)
 		}
 	}
 	return nil
+}
+
+// insert adds one element and hands it to the page's own world, as Puppeteer
+// does (transferHandle). PHP fails a capture whose script clicked a button
+// that left the page, and this hand-over is where: the browser holds these
+// commands back while it navigates, and the element is then gone. Without it
+// the next page, or an error page, would be kept as the clipping's picture.
+func (p *capture) insert(ctx context.Context, world int, function, content string) error {
+	var reply struct {
+		Result struct {
+			ObjectID string `json:"objectId"`
+		} `json:"result"`
+		ExceptionDetails *struct {
+			Text      string `json:"text"`
+			Exception struct {
+				Description string `json:"description"`
+			} `json:"exception"`
+		} `json:"exceptionDetails"`
+	}
+	err := p.conn.call(ctx, p.session, "Runtime.callFunctionOn", object{
+		"functionDeclaration": function, "executionContextId": world,
+		"arguments":    []object{{"value": content}},
+		"awaitPromise": true, "userGesture": true, "returnByValue": false,
+	}, &reply)
+	if err != nil {
+		return err
+	}
+	if e := reply.ExceptionDetails; e != nil {
+		return fmt.Errorf("adding to the page: %s %s", e.Text, e.Exception.Description)
+	}
+	element := object{"objectId": reply.Result.ObjectID}
+	var described struct {
+		Node struct {
+			BackendNodeID int `json:"backendNodeId"`
+		} `json:"node"`
+	}
+	if err := p.conn.call(ctx, p.session, "DOM.describeNode", element, &described); err != nil {
+		return err
+	}
+	// Without a context the node is resolved in the page's own world.
+	resolve := object{"backendNodeId": described.Node.BackendNodeID}
+	if err := p.conn.call(ctx, p.session, "DOM.resolveNode", resolve, nil); err != nil {
+		return err
+	}
+	return p.conn.call(ctx, p.session, "Runtime.releaseObject", element, nil)
 }
 
 // event follows the frames, the page's navigation requests and the processes
@@ -239,6 +271,22 @@ func (p *capture) event(session, method string, params json.RawMessage) error {
 		if session == p.session {
 			return errCrashed
 		}
+	case "Fetch.requestPaused", "Fetch.authRequired":
+		var paused struct {
+			RequestID string `json:"requestId"`
+		}
+		if err := json.Unmarshal(params, &paused); err != nil {
+			return fmt.Errorf("%s: %w", method, err)
+		}
+		command, answer := "Fetch.continueRequest", object{"requestId": paused.RequestID}
+		// Full Chrome fails a page that asks for a password. PHP's headless
+		// shell shows what the server sent with the question.
+		if method == "Fetch.authRequired" {
+			command = "Fetch.continueWithAuth"
+			answer["authChallengeResponse"] = object{"response": "CancelAuth"}
+		}
+		_, err := p.conn.post(session, command, answer)
+		return err
 	case "Page.javascriptDialogOpening":
 		// It blocks the page, and nothing here answers it.
 		return errDialog

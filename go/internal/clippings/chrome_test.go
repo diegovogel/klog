@@ -8,7 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -33,6 +38,9 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		case "--remote-debugging-pipe":
 			fakeChrome()
+			os.Exit(0)
+		case "--klog-sleep":
+			time.Sleep(time.Minute)
 			os.Exit(0)
 		}
 	}
@@ -145,11 +153,23 @@ func (f *fake) answer(id int64, session, method string) {
 	case "Page.createIsolatedWorld":
 		result = object{"executionContextId": 3}
 	case "Runtime.callFunctionOn":
-		result = object{"result": object{"type": "undefined"}}
+		result = object{"result": object{"type": "object", "subtype": "node", "objectId": "E"}}
 		if f.scenario == "blocked-style" {
 			result = object{"exceptionDetails": object{"text": "Uncaught", "exception": object{"description": "Error: Could not load style"}}}
 		}
+	case "DOM.describeNode":
+		result = object{"node": object{"backendNodeId": 7}}
+	case "DOM.resolveNode":
+		if f.scenario == "left" {
+			f.write(object{"id": id, "sessionId": session, "error": object{"code": -32000, "message": "Node with given id does not belong to the document"}})
+			return
+		}
 	case "Page.captureScreenshot":
+		if f.scenario == "refused-image" {
+			fetchRefused()
+			f.zeros(id, session, "200")
+			return
+		}
 		switch f.scenario {
 		case "hang-capture":
 			return
@@ -183,6 +203,9 @@ func (f *fake) navigate() {
 	if f.scenario == "404" || f.scenario == "empty-404" {
 		status = 404
 	}
+	if code, ok := strings.CutPrefix(f.scenario, "status-"); ok {
+		status, _ = strconv.Atoi(code)
+	}
 	request := object{"requestId": "L1", "loaderId": "L1", "frameId": "T", "type": "Document"}
 	f.event("S", "Network.requestWillBeSent", request)
 	// A frame's own document is not the page's status.
@@ -199,6 +222,11 @@ func (f *fake) navigate() {
 		return
 	case "hang":
 		return
+	case "password":
+		f.event("S", "Fetch.requestPaused", object{"requestId": "R1"})
+		f.event("S", "Fetch.authRequired", object{"requestId": "R1"})
+	case "deaf":
+		f.goDeaf()
 	case "frames":
 		// A frame of another site: its process joins, waiting, and reports
 		// on its own session.
@@ -211,6 +239,48 @@ func (f *fake) navigate() {
 		f.event("F", "Inspector.targetCrashed", object{}) // only the frame's
 	}
 	f.idle("S", "T", "L1")
+}
+
+// goDeaf stops reading, with a helper in a session of its own that keeps the
+// pipes open, and asks for so much that klog's commands fill the pipe.
+func (f *fake) goDeaf() {
+	self, err := os.Executable()
+	if err != nil {
+		panic(err)
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		panic(err)
+	}
+	helper := exec.Command(self, "--klog-sleep", dir+"/helper")
+	helper.ExtraFiles = []*os.File{os.NewFile(3, "in"), f.out}
+	helper.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := helper.Start(); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile("helper", []byte(strconv.Itoa(helper.Process.Pid)), 0o600); err != nil {
+		panic(err)
+	}
+	for i := range 2000 {
+		f.event("S", "Target.attachedToTarget", object{"sessionId": "F" + strconv.Itoa(i), "targetInfo": object{"type": "iframe"}})
+	}
+	time.Sleep(time.Minute)
+}
+
+// fetchRefused asks the proxy for a private picture, as a page's <img> would.
+func fetchRefused() {
+	for _, a := range os.Args {
+		proxy, ok := strings.CutPrefix(a, "--proxy-server=")
+		if !ok {
+			continue
+		}
+		client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: proxy})}}
+		res, err := client.Get("http://10.0.0.1/pixel.png")
+		if err != nil || res.StatusCode != http.StatusForbidden {
+			panic(fmt.Sprint("the picture was not refused: ", err))
+		}
+		_ = res.Body.Close()
+	}
 }
 
 // fakeRun is one capture by the fake.
@@ -306,8 +376,11 @@ func TestChrome_CaptureSendsTheCommandsInOrder(t *testing.T) {
 		"Browser.setDownloadBehavior", "Target.createTarget", "Target.attachToTarget",
 		"S Page.getFrameTree", "S Target.setAutoAttach", "S Page.enable", "S Page.setLifecycleEventsEnabled",
 		"S Inspector.enable", "S Emulation.setUserAgentOverride", "S Emulation.setDeviceMetricsOverride",
-		"S Emulation.setTouchEmulationEnabled", "S Network.enable", "S Page.navigate",
-		"S Page.createIsolatedWorld", "S Runtime.callFunctionOn", "S Runtime.callFunctionOn",
+		"S Emulation.setTouchEmulationEnabled", "S Network.enable", "S Fetch.enable", "S Page.navigate",
+		"S Page.createIsolatedWorld",
+		// Each element is handed to the page's world, as Puppeteer does.
+		"S Runtime.callFunctionOn", "S DOM.describeNode", "S DOM.resolveNode", "S Runtime.releaseObject",
+		"S Runtime.callFunctionOn", "S DOM.describeNode", "S DOM.resolveNode", "S Runtime.releaseObject",
 		"S Page.captureScreenshot",
 	}
 	if got := methods(calls); !slices.Equal(got, want) {
@@ -322,6 +395,10 @@ func TestChrome_CaptureSendsTheCommandsInOrder(t *testing.T) {
 		"Target.setAutoAttach":               `{"autoAttach":true,"flatten":true,"waitForDebuggerOnStart":true}`,
 		"Page.setLifecycleEventsEnabled":     `{"enabled":true}`,
 		"Emulation.setTouchEmulationEnabled": `{"enabled":false}`,
+		"Fetch.enable":                       `{"handleAuthRequests":true,"patterns":[{"resourceType":"Document"}]}`,
+		"DOM.describeNode":                   `{"objectId":"E"}`,
+		"DOM.resolveNode":                    `{"backendNodeId":7}`,
+		"Runtime.releaseObject":              `{"objectId":"E"}`,
 	} {
 		if got := string(find(t, calls, method).Params); got != params {
 			t.Errorf("%s got %s, want %s", method, got, params)
@@ -335,6 +412,16 @@ func TestChrome_CaptureSendsTheCommandsInOrder(t *testing.T) {
 		if err := json.Unmarshal(added[i].Params, into); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, c := range added {
+		if params := string(c.Params); !strings.Contains(params, `"userGesture":true`) || !strings.Contains(params, `"returnByValue":false`) {
+			t.Errorf("callFunctionOn got %s", params)
+		}
+	}
+	// What no switch gives.
+	want2 := `{"plugins":{"always_open_pdf_externally":true},"alternate_error_pages":{"enabled":false}}`
+	if b, err := os.ReadFile(filepath.Join(r.dir, "profile/Default/Preferences")); err != nil || string(b) != want2 {
+		t.Errorf("preferences %q, %v", b, err)
 	}
 	if style.Arguments[0].Value != overlayCSS || script.Arguments[0].Value != overlayScript {
 		t.Error("the page did not get the overlay style, then the script")
@@ -408,7 +495,8 @@ func TestChrome_FailedCaptures(t *testing.T) {
 		{scenario: "empty-404", set: func(r *fakeRun) { r.shot.RefuseErrorPage = true },
 			want: "responds with code 404"},
 		{scenario: "ok", set: func(r *fakeRun) { r.chrome.MaxPNG = len("the picture") - 1 },
-			want: "it is 11 bytes, more than the 10 byte limit", is: ErrTooLarge},
+			want: "The screenshot is 11 bytes, more than the 10 byte limit", is: ErrTooLarge},
+		{scenario: "left", want: "DOM.resolveNode: Node with given id does not belong to the document"},
 		{scenario: "huge-message", set: func(r *fakeRun) { r.chrome.MaxPNG = 64 },
 			want: "a message from the browser is over", is: ErrTooLarge},
 	} {
@@ -417,7 +505,12 @@ func TestChrome_FailedCaptures(t *testing.T) {
 			if c.set != nil {
 				c.set(r)
 			}
+			start := time.Now()
 			err := r.take()
+			// Well inside the capture's own minute.
+			if took := time.Since(start); took > 20*time.Second {
+				t.Errorf("took %s", took)
+			}
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("error %v, want %q in it", err, c.want)
 			}
@@ -574,5 +667,125 @@ func TestScreenshot_OversizedPNGFails(t *testing.T) {
 		} else if !errors.Is(err, ErrTooLarge) || r.out.Len() != 0 {
 			t.Errorf("%d bytes: %v, wrote %d", size, err, r.out.Len())
 		}
+	}
+}
+
+// TestChrome_APasswordPageIsNotAFailure: the request goes on, and a question
+// for a password is turned down, so the page shows.
+func TestChrome_APasswordPageIsNotAFailure(t *testing.T) {
+	r := newFakeRun(t, "password")
+	r.shot.Plain = true
+	if err := r.take(); err != nil {
+		t.Fatal(err)
+	}
+	calls := r.calls(t)
+	for method, params := range map[string]string{
+		"Fetch.continueRequest":  `{"requestId":"R1"}`,
+		"Fetch.continueWithAuth": `{"authChallengeResponse":{"response":"CancelAuth"},"requestId":"R1"}`,
+	} {
+		if got := string(find(t, calls, method).Params); got != params {
+			t.Errorf("%s got %s, want %s", method, got, params)
+		}
+	}
+}
+
+// TestChrome_TheErrorPageRange: 400 to 599.
+func TestChrome_TheErrorPageRange(t *testing.T) {
+	for status, refused := range map[string]bool{"399": false, "400": true, "599": true, "600": false} {
+		r := newFakeRun(t, "status-"+status)
+		r.shot.Plain, r.shot.RefuseErrorPage = true, true
+		if err := r.take(); (err != nil) != refused {
+			t.Errorf("%s: %v", status, err)
+		}
+	}
+}
+
+// TestChrome_ABrowserThatStopsReadingIsStillStopped: a helper that left the
+// group keeps the pipes open, so only closing our end frees the write. On
+// Linux the helper is then found by the folder it names and stopped.
+func TestChrome_ABrowserThatStopsReadingIsStillStopped(t *testing.T) {
+	r := newFakeRun(t, "deaf")
+	r.chrome.limits.capture = 2 * time.Second
+	helper := func() int {
+		b, err := os.ReadFile(filepath.Join(r.dir, "helper"))
+		if err != nil {
+			return 0
+		}
+		pid, _ := strconv.Atoi(string(b))
+		return pid
+	}
+	t.Cleanup(func() {
+		if pid := helper(); pid > 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+	done := make(chan error, 1)
+	go func() { done <- r.take() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("error %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the capture never returned")
+	}
+	r.stopped(t)
+	if runtime.GOOS != "linux" {
+		return
+	}
+	pid := helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+		if err != nil || len(b) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the helper %d still runs", pid)
+		}
+	}
+}
+
+// TestChrome_APictureSurvivesAHelperThatCouldNotBeStopped: it is logged, and
+// the next sweep has it.
+func TestChrome_APictureSurvivesAHelperThatCouldNotBeStopped(t *testing.T) {
+	r := newFakeRun(t, "ok")
+	var logs bytes.Buffer
+	r.chrome.Log = slog.New(slog.NewTextHandler(&logs, nil))
+	r.chrome.leftovers = func(string, ...string) (int, error) { return 1, errors.New("process 7 did not end") }
+	if err := r.take(); err != nil || r.out.String() != "the picture" {
+		t.Errorf("%v, %q", err, r.out.String())
+	}
+	if !strings.Contains(logs.String(), "process 7 did not end") {
+		t.Errorf("logs %q", logs.String())
+	}
+}
+
+// TestCDP_AFloodOfMessagesEndsTheConnection: what nobody takes is bounded.
+func TestCDP_AFloodOfMessagesEndsTheConnection(t *testing.T) {
+	out, in := io.Pipe()
+	c := newCDP(out, io.Discard, 1<<10, time.Second)
+	c.maxQueued = 4 << 10
+	message := append([]byte(`{"method":"Page.loadEventFired","params":{}}`), 0)
+	// The reader stops at the limit, so the writes are not waited for.
+	t.Cleanup(func() { _ = out.Close() })
+	go func() {
+		for range 200 {
+			if _, err := in.Write(message); err != nil {
+				return
+			}
+		}
+		_ = in.Close()
+	}()
+	// Nothing is taken until the reader is done.
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		c.mu.Lock()
+		err := c.err
+		c.mu.Unlock()
+		if err != nil {
+			break
+		}
+	}
+	if _, err := c.next(context.Background()); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("error %v", err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -502,5 +503,37 @@ func TestTmp_CloseRunningLeavesTheFolder(t *testing.T) {
 	b := newTmpApp(t, cfg, true)
 	if names := entries(t, root, b.Tmp); b.Tmp != dir || !slices.Equal(names, []string{"owner.lock"}) {
 		t.Errorf("the next start: %s holds %v", b.Tmp, names)
+	}
+}
+
+// What a killed klog's browser used under /tmp goes with its work folder.
+func TestSweepTmp_RemovesAGoneProcesssShortTemps(t *testing.T) {
+	gone := exec.Command("/usr/bin/true")
+	if err := gone.Run(); err != nil {
+		t.Fatal(err)
+	}
+	pid := strconv.Itoa(gone.Process.Pid)
+	a := newTmpApp(t, testConfig(t), false)
+	for _, lock := range []bool{true, false} {
+		temp, err := os.MkdirTemp("/tmp", "klog-"+pid+"-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(temp) })
+		dir := filepath.Join(a.Config.DataDir, "tmp", pid)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if lock {
+			if err := os.WriteFile(filepath.Join(dir, "owner.lock"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if rep := a.sweepTmp(time.Now().Add(time.Hour)); len(rep.Errors) != 0 || len(rep.Removed) != 1 {
+			t.Fatalf("sweep: %+v", rep)
+		}
+		if _, err := os.Stat(temp); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("with a lock file %v: %v", lock, err)
+		}
 	}
 }

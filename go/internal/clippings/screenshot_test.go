@@ -18,6 +18,7 @@ import (
 
 	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/netguard"
+	"github.com/diegovogel/klog/internal/proc"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/testkit"
 )
@@ -343,6 +344,49 @@ func TestScreenshotter_CheckWithoutABrowser(t *testing.T) {
 	r, err := s.app.Screenshotter().Check(context.Background())
 	if !errors.Is(err, clippings.ErrChromiumNotFound) || r.OK || r.Path != "" || r.Message != err.Error() ||
 		r.CheckedAt != s.app.Clock().Now().Unix() {
+		t.Errorf("record %+v, %v", r, err)
+	}
+}
+
+// TestScreenshotter_APictureOverTheLimitFromAPageWithARefusedPieceFails: the
+// browser says so itself, and PHP, whose browser saves it, skips a clipping
+// only for a refused page or frame.
+func TestScreenshotter_APictureOverTheLimitFromAPageWithARefusedPieceFails(t *testing.T) {
+	s := newShots(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.app.Browser = &clippings.Chrome{
+		Configured: self, ExtraArgs: []string{"--klog-fake=refused-image"}, MaxPNG: 100,
+		Exec: &proc.Exec{Heavy: func(context.Context) (func(), error) { return func() {}, nil }},
+	}
+	s.app.CreateClipping(t, s.app.CreateMemory(t).ID, "http://example.com/")
+	var outcome clippings.ShotOutcome
+	var failure error
+	_, err = s.app.Screenshotter().Run(context.Background(), 0, false, clippings.ShotProgress{
+		Found: func(int) {},
+		Item: func(_ string, o clippings.ShotOutcome, err error) error {
+			outcome, failure = o, err
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The screenshot is 200 bytes, more than the 100 byte limit"
+	if outcome != clippings.ShotFailed || failure == nil || failure.Error() != want {
+		t.Errorf("outcome %d, %v", outcome, failure)
+	}
+	if !strings.Contains(s.app.Logs(), "Screenshot failed for WebClipping #") {
+		t.Errorf("not logged:\n%s", s.app.Logs())
+	}
+}
+
+func TestScreenshotter_CheckRefusesWhatIsNoPNG(t *testing.T) {
+	s := newShots(t)
+	s.saves([]byte("not a picture"))
+	if r, err := s.app.Screenshotter().Check(context.Background()); err == nil || r.OK || !strings.Contains(r.Message, "not a PNG") {
 		t.Errorf("record %+v, %v", r, err)
 	}
 }

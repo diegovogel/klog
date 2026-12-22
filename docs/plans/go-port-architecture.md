@@ -19,7 +19,7 @@ when it is one of the plan's planned differences, when a PHP fix lands first (a 
 with a phase, after which nothing differs), or when PHP leaves the outcome undefined: races between parallel
 requests (D18 to D20, D35, D56 to D58), where parity asserts the invariant only. Every other defect is either copied, or
 fixed in PHP first (with a PHP test, deployed) and then ported. "If declined" says what Go does when the owner says
-no to a PHP fix, and it is always "Copy" (D36, D41 and D67, whose PHP behavior Go could not copy, are settled). D68 to D73, D77 to D79, D81, D83, D88, D92 and D93 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. D75 is one the owner accepted (2026-12-17). Rows marked "plan"
+no to a PHP fix, and it is always "Copy" (D36, D41 and D67, whose PHP behavior Go could not copy, are settled). D68 to D73, D77 to D79, D81, D83, D88, D92, D93 and D94 are Go-only differences that wait on the owner (section 19); once decided, they join these exceptions or are ported. D75 is one the owner accepted (2026-12-17). Rows marked "plan"
 are already decided by the plan's "Found in PHP, copied as it is".
 
 This document cannot list every framework detail. The parity suite is the final judge: a difference it finds that
@@ -121,6 +121,7 @@ added then.
 | D91 | A clipping on a non-ASCII host name can be saved but never fetched: Guzzle refuses the host, so each fetch fails with an error log, 14 times, and the URL check says `unreachable`. A screenshot is refused too (D85) | `PublicHttpClient` | Owner to decide (section 19). Recommended: copy, and convert such names to punycode after cutover | 8 | Copy |
 | D92 | A file sent with the form itself (no JavaScript) whose write fails, on a full disk, still gets its media row, because `putFileAs` answers false and nothing checks it: the memory is saved and the file is lost. A chunk's failed write is not checked either, but the assembled file's size is | `MediaStorageService::storeFile`, `UploadController::chunk` | Owner to decide (section 19). Recommended: fix in PHP as D86 was. Go returns the write error and saves nothing | 11 | Go differs: it fails the request |
 | D93 | Go only: the text after `Failed:` and in the logged `error` of the content fetch and the screenshot run (and so in the error mail) is Go's, where PHP prints libcurl's, Guzzle's or Puppeteer's message. The log messages `Content fetch failed for WebClipping #ID` and `Screenshot failed for WebClipping #ID` are the same, so mail is still limited per clipping | `FetchClippingContent.php`, `ScreenshotClippings.php`; `go/internal/clippings/{fetch,screenshot}.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8 | 8 | n/a |
+| D94 | Go only: the capture proxy reads a server's response with Go's reader, PHP's Node proxy with its own. Go passes a page on where Node answers 502: two equal `Content-Length` lines, `Content-Length` with chunked, a space in a header name, a folded header, bare LF line ends, a head over 16 KiB. So such a page is pictured by Go, and by PHP as its error text (a `--force` run fails instead). A 101 is a 502 in Go and no answer in PHP, and Go drops a 304's `Content-Length`. A status below 100 ends PHP's proxy process (a PHP defect, not fixed here), where Go answers 502. None of this changes which address is reached | `resources/node/screenshot-proxy.cjs`; `go/internal/clippings/proxy.go` | Owner to decide (section 19). Recommended: accept, as built in phase 8. Copying PHP needs a response head parser of our own | 8 | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -1507,7 +1508,7 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
 | Kind | Replaces | Attempts, timeout | On final failure |
 |---|---|---|---|
 | `optimize_media {media_id}` | `Jobs/OptimizeMedia.php` (tries 2, timeout 1200 s) | 2, 1200 s; each ffmpeg run 600 s | `processing_status = failed`, as `OptimizeMedia::failed` |
-| `chromium_check` | `InstallScreenshotsJob`, `UninstallScreenshotsJob` (planned difference 2) | 1, 120 s | Status `failed` with the message |
+| `chromium_check` | `InstallScreenshotsJob`, `UninstallScreenshotsJob` (planned difference 2) | 2, 120 s (the second only after a kill) | Status cleared |
 
 - `store.EnqueueJob(ctx, tx, kind, payload, maxAttempts, now)` takes the caller's transaction, so a media row and
   its job commit together. It lives in `store` (not `jobs`) because `memories` enqueues inside its own `Write` and
@@ -1533,7 +1534,10 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
 - The check job's payload is `{"auto_enable":bool}`. With `auto_enable` and screenshots switched off again it
   clears the status and does nothing (`InstallScreenshotsJob`). A browser that is missing or broken is the job's
   answer, not its failure: status `failed` with the reason, a warning (no error mail), and the job done. A check
-  cut off by a shutdown records nothing and the job is queued again. Success reads "Chromium works.", and a job
+  cut off by a shutdown records nothing and the job is queued again. One that never got the heavy-program gate
+  records nothing either: the status is `failed` with the reason, and the next `serve` start checks again. A server
+  killed during the check runs it once more, and clears the status after a second kill, so the settings page is
+  never left saying it runs. Success reads "Chromium works.", and a job
   not picked up in 300 s reads as stuck: "The check hasn't been picked up. Make sure klog serve is running and try
   again." (PHP's text names its queue worker). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
   bool, "enabled": bool}` as PHP, where `installed` now means "that record says ok" (planned difference 2) and
@@ -1569,7 +1573,8 @@ an in-process semaphore, so those CLI runs share it. Database writes are seriali
 `http.Server.Shutdown` returns when its context expires even though handlers are still running, and it cancels no
 request context; `Server.Close` does not wait for handlers either. Long handlers are normal here (media streams,
 64 MiB uploads, no write timeout). So `serve` builds the server with a `BaseContext` derived from a cancellable
-root context, and `web.Server` counts in-flight requests in a `sync.WaitGroup` (2.2). On SIGTERM or SIGINT
+root context, and `web.Server` counts in-flight requests in a `sync.WaitGroup` (2.2). On SIGTERM, SIGINT or
+SIGHUP (unless it is ignored, as under `nohup`)
 (`signal.NotifyContext`), in this order:
 
 1. Call the `stop` function `NotifyContext` returned, so a second signal kills the process at once.
@@ -1989,8 +1994,11 @@ without blending as ImageMagick does.
   `--user-data-dir=data/tmp/<pid>/chromium/<id>/browser/profile` per capture, removed after, the switches that keep
   it from calling out (`--disable-background-networking` and the rest, `chrome.go`) and `--no-sandbox` only when
   `KLOG_CHROMIUM_NO_SANDBOX=true`. Google Chrome asks Google about accounts whatever is disabled, so `--gaia-url`
-  points it at `klog.invalid`, which the capture proxy refuses without recording it. Downloads are denied through
-  CDP.
+  points it at `klog.invalid`, which the capture proxy refuses. Only a `CONNECT` to `klog.invalid:443` goes
+  unrecorded: any other request for that name is a page's. Downloads are denied through CDP.
+- Full Chrome is made to do what PHP's headless shell does: two profile preferences written before the start (a PDF
+  is a download, so the capture fails; no captive-portal lookup after a certificate error), and a password
+  question is turned down through CDP, so the server's 401 page is pictured.
 - Capture, as Browsershot's `browser.cjs` with `ScreenshotService`'s options: viewport 1280 x 960, PHP's user agent
   string, then network almost idle in the page and in every frame that started loading (`networkidle2`, frames of
   other sites included, which run in processes of their own), the overlay CSS and the three-phase dismissal script
@@ -1998,7 +2006,9 @@ without blending as ImageMagick does.
   added the way Puppeteer's `addStyleTag` and `addScriptTag` add them: a `<style>` and a `<script>` element with the
   content inline. So a page whose CSP blocks inline styles **fails the capture** ("Could not load style"), as in
   PHP, and one that blocks only inline scripts is captured with the banner CSS applied. A dialog or a crash of the
-  page fails the capture at once, where PHP times out.
+  page fails the capture at once, where PHP times out. Each element is then handed to the page's own world, as
+  Puppeteer hands it to its caller. Chrome refuses that while the page is loading another, so an overlay button
+  that leaves the page fails the capture, as in PHP, and the next page is never stored as the clipping's.
 - Limits: navigation 30 s, capture 60 s, process 75 s. A PNG over 50 MiB is not kept and the attempt counts as
   failed, as in PHP (D39). The DevTools reader also refuses a message that could only hold a longer one, so memory
   is bounded before the file is written. A failed media write is an error that removes what was written and makes
@@ -2018,7 +2028,10 @@ without blending as ImageMagick does.
   the snap. Puppeteer's and Playwright's caches are not searched: on the server that could pick the PHP add-on's
   old, never-updated browser to open untrusted pages. On macOS the user's own Google Chrome is never picked up.
 - Kill: the browser's process group when the capture ends, however it ends (`Piped.Kill`), then the leftover scan
-  on its folder while the heavy-program gate is still held, for a helper that left the group. No `Browser.close`.
+  on its folder while the heavy-program gate is still held, for a helper that left the group. Closing the pipes
+  frees a write that such a helper would block. A picture is kept if only this scan fails. No `Browser.close`.
+  What the browser is given under `/tmp` is named for `klog`'s pid (`/tmp/klog-<pid>-*`), and the sweep removes it
+  once that process is gone.
   Leftovers after a SIGKILL of `klog` (their groups are not klog's, so supervisor does not reach them): the same
   scan, on Linux, kills the same user's processes that run one of the programs klog starts and name a path inside
   the folder. The orphan sweep of 9.2 runs it on each owner folder whose owner is gone, before removing the folder,
@@ -2032,7 +2045,8 @@ without blending as ImageMagick does.
   `--proxy-server=http://127.0.0.1:<port>`, `--proxy-bypass-list=<-loopback>` and both spellings of the WebRTC
   switch that stops UDP going around the proxy (`disable_non_proxied_udp`). The URL is checked before launch. A
   capture that failed after any refusal, or with a refused page or frame, is skipped as "not a public address" (not
-  an error, no mail); other refusals leave that piece blank.
+  an error, no mail); other refusals leave that piece blank. A picture over the size limit is not a failed browser:
+  as in PHP, where the browser saves it, only a refused page or frame makes it a skip.
 
 ### 9.8 Mail
 
@@ -2743,6 +2757,7 @@ Riskiest three, in order:
 | D82: copy PHP's unbounded search (a 500 past about 995 repeated types, tens of seconds from a few hundred, seconds for 100 short terms; in Go four slow ones stall the signed-in pages), or bound it in PHP first | Copy, as built in phase 7 | Cutover |
 | D83: accept that pages wait, and past 5 s answer 500, while `klog search reindex` runs, or rebuild in batches | Accept, as built in phase 7 | Cutover |
 | D88 and D93: accept that Go and libcurl read some responses differently (Go fails a `br` or `zstd` body sent unasked, a few odd response heads and framings and a DHE-only server), or add what it lacks; and that the `Failed:` and log error texts of the fetch and the screenshot run are Go's | Accept, as built in phase 8 | Cutover |
+| D94: accept that the screenshot proxy passes on some malformed responses that PHP's answers with 502, or make Go as strict | Accept, as built in phase 8 | Cutover |
 | The server's browser: Google Chrome from Google's apt repository (its sandbox works with Ubuntu's AppArmor profile, apt updates it, about twice the memory), or `chrome-headless-shell` as PHP's Puppeteer uses (quiet and light, but updated by hand and with no profile) | Recommended, not decided: Google Chrome from apt, plus `fonts-noto-color-emoji` (`go/deploy/README.md`). klog finds either | Cutover |
 | D90 to D92: clipping addresses lost after a validation error, clippings on non-ASCII hosts never fetched, and a form upload whose write failed still saved as if it had worked | D90 and D92: fix in PHP first. D91: copy | Phase 11 (D91: phase 8) |
 | Fix-first answers for D5, D22, D30, D33, D38, D48 (D4, D39, D41 and D84 to D87: fixed on `fix/clipping-limits`; D7, D31, D34, D40 and D42: fixed in phase 4a; D10, D21, D26, D32 and the phase 5 rows: fixed in PR 61; D2, D6, D9, D29, D74 and D76: fixed before phase 6) | Each row's "Decision" column; the "If declined" column applies on a no | The phase in the row |

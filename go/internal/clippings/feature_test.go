@@ -238,3 +238,24 @@ func TestFeature_Installed(t *testing.T) {
 		}
 	}
 }
+
+// The settings the PHP app wrote hold "1" for on, and a status is kept for an
+// hour.
+func TestFeature_StoredValues(t *testing.T) {
+	f := newFeature(t)
+	f.write(t, func(tx *store.Tx) error {
+		return store.SetSetting(tx.Context(), tx, "screenshots_enabled", store.NewText("1"), f.app.Clock().Now())
+	})
+	if !f.Enabled(context.Background()) {
+		t.Error(`"1" reads as off`)
+	}
+	f.mark(t, clippings.StateSuccess, "done")
+	f.later(59 * time.Minute)
+	if state, _, _ := f.status(t); state != clippings.StateSuccess {
+		t.Errorf("state %q within the hour", state)
+	}
+	f.later(2 * time.Minute)
+	if state, _, _ := f.status(t); state != clippings.StateIdle {
+		t.Errorf("state %q after the hour", state)
+	}
+}

@@ -217,13 +217,21 @@ func TestProxy_RefusesANameWithOneAddressThatIsNotPublic(t *testing.T) {
 	// The browser's calls to the account server it was given are refused
 	// without a report, which would blame them on the page.
 	before := len(p.Refusals())
-	for _, request := range []string{connect(accountsSink + ":443"), get("http://" + accountsSink + "/ListAccounts")} {
-		if reply := throughProxy(t, p, request); !strings.HasPrefix(reply, "HTTP/1.1 403") {
-			t.Errorf("%q got %q", request, reply)
-		}
+	if reply := throughProxy(t, p, connect(accountsSink+":443")); !strings.HasPrefix(reply, "HTTP/1.1 403") {
+		t.Errorf("the browser's own call got %q", reply)
 	}
 	if got := p.Refusals()[before:]; len(got) != 0 {
 		t.Errorf("reported %+v", got)
+	}
+	// It calls over https only, so a plain request or another port for that
+	// name is a page's.
+	for _, request := range []string{get("http://"+accountsSink+"/x", "Accept: text/html\r\n"), connect(accountsSink + ":80")} {
+		before := len(p.Refusals())
+		throughProxy(t, p, request)
+		if got := p.Refusals()[before:]; len(got) != 1 || !strings.HasPrefix(got[0].Host, accountsSink) ||
+			got[0].Document != strings.HasPrefix(request, "GET") {
+			t.Errorf("%q reported %+v", request, got)
+		}
 	}
 	if d := w.dials(); len(d) != 0 {
 		t.Errorf("connected to %q", d)
@@ -422,5 +430,55 @@ func TestProxy_AResponseCutShortIsNotHandedOnAsWhole(t *testing.T) {
 	}
 	if _, err := io.ReadAll(res.Body); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("reading %q gave %v", reply, err)
+	}
+}
+
+// TestProxy_GivesUpOnASilentServer: one that does not answer a connect, never
+// answers a request, or stops part way.
+func TestProxy_GivesUpOnASilentServer(t *testing.T) {
+	release := make(chan struct{})
+	w := newWire(t, func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/part" {
+			_, _ = io.WriteString(rw, "part")
+			_ = http.NewResponseController(rw).Flush()
+		}
+		<-release
+	})
+	t.Cleanup(func() { close(release) })
+	p := newProxy(t, w)
+	p.idle = 300 * time.Millisecond
+	if reply := throughProxy(t, p, get("http://example.com/part")); !strings.Contains(reply, "part") || strings.HasSuffix(reply, "0\r\n\r\n") {
+		t.Errorf("a response that stops: %q", reply)
+	}
+	if reply := throughProxy(t, p, get("http://example.com/none")); !strings.HasPrefix(reply, "HTTP/1.1 502") {
+		t.Errorf("a request never answered: %q", reply)
+	}
+
+	p, err := startProxy(silent{w})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	p.idle = 300 * time.Millisecond
+	if reply := throughProxy(t, p, connect("example.com:443")); reply != "" {
+		t.Errorf("a connect that never ends: %q", reply)
+	}
+}
+
+// silent is a network whose connects wait until they are given up.
+type silent struct{ *wire }
+
+func (silent) DialAddrs(ctx context.Context, _ []netip.Addr, _ uint16) (net.Conn, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestProxy_PassesNoConnectionHeaderOn(t *testing.T) {
+	var got []string
+	w := newWire(t, func(_ http.ResponseWriter, r *http.Request) { got = r.Header.Values("Connection") })
+	p := newProxy(t, w)
+	throughProxy(t, p, get("http://example.com/", "Connection: keep-alive, X-Hop\r\n"))
+	if strings.Contains(strings.Join(got, ","), "X-Hop") {
+		t.Errorf("the server got %q", got)
 	}
 }

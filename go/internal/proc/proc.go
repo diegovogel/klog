@@ -78,6 +78,10 @@ const DefaultPath = "/usr/local/bin:/usr/bin:/bin"
 // converters side by side on a 2 GB machine.
 var ErrNoHeavyGate = errors.New("proc: heavy command but no heavy gate")
 
+// ErrHeavyWait is a Heavy command that never started, because its wait for
+// the gate ended first.
+var ErrHeavyWait = errors.New("proc: waiting for the heavy gate")
+
 // waitDelay is how long Wait waits for the output pipes after the program
 // ended (killed or not), for a child that left them open in a process that
 // escaped the group (architecture 9.1). A variable so a test can shorten it.
@@ -165,7 +169,7 @@ func (e *Exec) acquire(ctx context.Context, c Cmd) (release func(), err error) {
 	}
 	release, err = e.Heavy(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("proc: waiting for the heavy gate for %s: %w", c.Path, err)
+		return nil, fmt.Errorf("%w for %s: %w", ErrHeavyWait, c.Path, err)
 	}
 	if release == nil {
 		return nil, fmt.Errorf("proc: the heavy gate for %s returned no release", c.Path)
@@ -179,11 +183,42 @@ func tempFor(c Cmd) (dir string, remove func(), err error) {
 	if !c.ShortTemp {
 		return c.Dir, func() {}, nil
 	}
-	if dir, err = os.MkdirTemp("/tmp", "klog-"); err != nil {
+	// The name says whose it is, for RemoveShortTemps.
+	if dir, err = os.MkdirTemp(shortTempRoot, shortTempPrefix(os.Getpid())); err != nil {
 		return "", nil, fmt.Errorf("proc: a temporary folder for %s: %w", c.Path, err)
 	}
 	// What cannot be removed is left to the system's cleaning of /tmp.
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
+}
+
+const shortTempRoot = "/tmp"
+
+func shortTempPrefix(pid int) string { return "klog-" + strconv.Itoa(pid) + "-" }
+
+// RemoveShortTemps removes the ShortTemp folders of process pid, which a
+// killed klog leaves behind. It does nothing while another process has that
+// id. Another user's folders cannot be removed, and are left.
+func RemoveShortTemps(pid int) {
+	if pid != os.Getpid() && !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return
+	}
+	// The pattern is digits between fixed text, so it cannot be malformed.
+	dirs, _ := filepath.Glob(filepath.Join(shortTempRoot, shortTempPrefix(pid)+"*"))
+	for _, dir := range dirs {
+		_ = os.RemoveAll(dir)
+	}
+}
+
+// RemoveFolder removes dir from root, trying again while it fails: a program
+// killed a moment ago may still be finishing a file in it.
+func RemoveFolder(root *os.Root, dir string) (err error) {
+	for range 5 {
+		if err = root.RemoveAll(dir); err == nil {
+			return nil
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return fmt.Errorf("removing %s: %w", dir, err)
 }
 
 // command is c ready to start, without its output: in its own process group,
