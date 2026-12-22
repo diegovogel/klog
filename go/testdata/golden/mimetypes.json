@@ -7,8 +7,8 @@
     "lc_ctype": "C",
     "packages": {
       "laravel/framework": "v12.77.0",
-      "symfony/http-foundation": "v7.4.25",
-      "symfony/mime": "v7.4.24"
+      "symfony/http-foundation": "v7.4.27",
+      "symfony/mime": "v7.4.27"
     },
     "sources": {
       "app/Enums/MediaType.php": "f22d2ce6c971c2cf19511c20ad6c099d2dcd2946b93f5e05363a7047b065f6b3",

@@ -100,11 +100,9 @@ func mediaTypeOf(mime string) string {
 }
 
 // sendRaw sends a request with c's cookies over its own connection and
-// reads the answer by hand. net/http's client refuses both things these
-// cases need: a body shorter than its Content-Length (a 416 sends the
-// file's length with no body, as PHP does, D43) and a header value with a
-// control byte (Content-Disposition carries a filename's tab and \x01 as
-// they are, on both apps).
+// reads the answer by hand. net/http's client refuses a header value with a
+// control byte, which these cases need (Content-Disposition carries a
+// filename's tab and \x01 as they are, on both apps).
 func sendRaw(t *testing.T, app *harness.Instance, c *harness.Client, method, path string, header map[string]string) *harness.Response {
 	t.Helper()
 	host := strings.TrimPrefix(app.BaseURL, "http://")

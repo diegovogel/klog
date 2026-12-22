@@ -6,8 +6,8 @@
     "pcre_version": "10.44 2024-06-07",
     "lc_ctype": "C",
     "packages": {
-      "guzzlehttp/guzzle": "7.18.0",
-      "guzzlehttp/psr7": "2.13.7",
+      "guzzlehttp/guzzle": "7.19.1",
+      "guzzlehttp/psr7": "2.13.8",
       "laravel/framework": "v12.77.0"
     },
     "sources": {

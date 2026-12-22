@@ -68,7 +68,8 @@ var rangeRE = regexp.MustCompile(`(?i)^bytes=([0-9]*)-([0-9]*)$`)
 //   - never 304: nothing compares If-Modified-Since;
 //   - Range is read only on GET, only when If-Range is absent or equals the
 //     Last-Modified value, and only as one bytes=a-b, bytes=a- or bytes=-n;
-//     a list, another unit or a malformed value is the full 200;
+//     a list, another unit or a malformed value is the full 200, and so is
+//     any range of an empty file;
 //   - HEAD sends the GET headers and no body, never a 206.
 //
 // size is the length of content.
@@ -104,7 +105,7 @@ func ServeContent(w http.ResponseWriter, r *http.Request, content io.ReadSeeker,
 
 	status := http.StatusOK
 	offset, length := int64(0), size
-	if rng := r.Header.Get("Range"); rng != "" && r.Method == http.MethodGet {
+	if rng := r.Header.Get("Range"); rng != "" && r.Method == http.MethodGet && size > 0 {
 		ifRange, hasIfRange := r.Header["If-Range"]
 		// hasValidIfRangeHeader: no ETag is set, so only the Last-Modified
 		// value matches.
@@ -123,13 +124,12 @@ func ServeContent(w http.ResponseWriter, r *http.Request, content io.ReadSeeker,
 				} else {
 					start = phpInt(m[1])
 				}
-				if start <= end {
+				// Only an explicit end before the start makes the range invalid.
+				if m[1] == "" || m[2] == "" || start <= end {
 					end = min(end, size-1)
 					if start < 0 || start > end {
-						// Content-Length stays the file size and no body
-						// follows, as PHP sends it (sendContent sends
-						// nothing for a status that is not 2xx).
 						status = http.StatusRequestedRangeNotSatisfiable
+						h.Set("Content-Length", "0")
 						h.Set("Content-Range", "bytes */"+strconv.FormatInt(size, 10))
 					} else {
 						status = http.StatusPartialContent

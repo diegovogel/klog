@@ -178,7 +178,7 @@ func TestServeContent_DefaultsAndOptions(t *testing.T) {
 		t.Fatalf("Content-Type %q", ct)
 	}
 
-	// An empty file: bytes=0- leaves start after end, so the full 200.
+	// An empty file ignores the range: the full 200.
 	r = httptest.NewRequest(http.MethodGet, "/x", nil)
 	r.Header.Set("Range", "bytes=0-")
 	w = httptest.NewRecorder()
@@ -191,8 +191,8 @@ func TestServeContent_DefaultsAndOptions(t *testing.T) {
 	r.Header.Set("Range", "bytes=99999999999999999999999-")
 	w = httptest.NewRecorder()
 	ServeContent(w, r, strings.NewReader("hello"), 5, FileOptions{})
-	if w.Code != http.StatusOK {
-		t.Fatalf("huge start: %d", w.Code)
+	if w.Code != http.StatusRequestedRangeNotSatisfiable || w.Header().Get("Content-Range") != "bytes */5" {
+		t.Fatalf("huge start: %d %v", w.Code, w.Header())
 	}
 	r.Header.Set("Range", "bytes=-99999999999999999999999")
 	w = httptest.NewRecorder()
