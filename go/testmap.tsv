@@ -269,6 +269,7 @@ tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it 
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends only one email per error within the throttle window	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends separate emails for different error messages	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a mailer that cannot be used	it does not fail the request whose error it was sending	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → infinite loop prevention	it does not recurse when sending email triggers logging	pending		10
 tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders with all fields	pending		10
 tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders without stack trace	pending		10
@@ -684,6 +685,7 @@ tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows admin user manag
 tests/Feature/Settings/SettingsErrorRenderingTest.php		it shows the last admin demotion error	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password before showing or confirming a secret	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it stays open for ten minutes after the password	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php	authenticator setup	it asks for the password again once confirmed	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after enabling email codes	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	turning on two factor	it shows the recovery codes after confirming an authenticator	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php	a new session id	it follows a password change	pending		9
@@ -694,6 +696,7 @@ tests/Feature/Settings/SettingsHardeningTest.php		it renders the settings page w
 tests/Feature/Settings/SettingsHardeningTest.php		it reports a failed role change or deactivation and shows a fixed text	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php		it ends a pending invite when the password is reset by hand	go	internal/cli.TestSettingsHardening_EndsAPendingInviteWhenThePasswordIsResetByHand	
 tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the invite was accepted after the user was loaded	pending		9
+tests/Feature/Settings/SettingsHardeningTest.php		it refuses a resend when the user was deactivated after being loaded	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php		it does not send error mail to a discovered address that no longer has a user	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php		it does not print a database error as a role refusal	pending		9
 tests/Feature/Settings/SettingsHardeningTest.php		it keeps the recovery code form when the code cannot be mailed	go	internal/web.TestSettingsHardening_KeepsTheRecoveryCodeFormWhenTheCodeCannotBeMailed	

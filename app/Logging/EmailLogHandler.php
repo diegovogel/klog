@@ -54,6 +54,9 @@ class EmailLogHandler extends AbstractProcessingHandler
             } catch (\Throwable) {
                 // Cache may not be available
             }
+        } catch (\Throwable) {
+            // A mailer that cannot be built must not turn a logged error into
+            // a failed request. The other log channels have the error.
         } finally {
             self::$sending = false;
         }

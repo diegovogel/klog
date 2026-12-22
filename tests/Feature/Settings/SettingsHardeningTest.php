@@ -59,6 +59,16 @@ describe('authenticator setup', function () {
         $this->travel(1)->seconds();
         $this->get(route('two-factor.authenticator.setup'))->assertRedirect(route('settings'));
     });
+
+    it('asks for the password again once confirmed', function () {
+        $this->post(route('two-factor.enable'), ['method' => 'authenticator', 'password' => 'password']);
+        $this->get(route('two-factor.authenticator.setup'));
+        $this->post(route('two-factor.authenticator.confirm'), ['code' => '123456'])->assertSessionHas('success');
+
+        $this->get(route('two-factor.authenticator.setup'))
+            ->assertRedirect(route('settings'))
+            ->assertSessionHas('error');
+    });
 });
 
 describe('turning on two-factor', function () {
@@ -185,6 +195,15 @@ it('refuses a resend when the invite was accepted after the user was loaded', fu
     expect(fn () => $service->resend($user))->toThrow(InviteRefusedException::class, 'User has already accepted their invite.');
 });
 
+it('refuses a resend when the user was deactivated after being loaded', function () {
+    Mail::fake();
+    $service = app(UserInviteService::class);
+    $user = $service->invite(['name' => 'N', 'email' => 'n@example.com', 'role' => UserRole::MEMBER])->user;
+    User::find($user->id)->deactivate();
+
+    expect(fn () => $service->resend($user))->toThrow(InviteRefusedException::class, 'Reactivate the user before resending their invite.');
+});
+
 it('does not send error mail to a discovered address that no longer has a user', function (string $change) {
     config()->set('klog.maintainer_email', null);
     $user = User::factory()->create(['email' => 'found@example.com']);
@@ -192,10 +211,14 @@ it('does not send error mail to a discovered address that no longer has a user',
     $service->saveDiscoveredEmail('found@example.com');
     expect($service->resolve())->toBe('found@example.com');
 
-    $change === 'deactivated' ? $user->deactivate() : $user->update(['email' => 'moved@example.com']);
+    match ($change) {
+        'deactivated' => $user->deactivate(),
+        'changed their email' => $user->update(['email' => 'moved@example.com']),
+        'has a pending invite' => UserInvite::factory()->create(['user_id' => $user->id]),
+    };
 
     expect($service->resolve())->toBeNull();
-})->with(['deactivated', 'changed their email']);
+})->with(['deactivated', 'changed their email', 'has a pending invite']);
 
 it('does not print a database error as a role refusal', function () {
     User::factory()->create(['email' => 'm@example.com']);
@@ -217,8 +240,8 @@ it('keeps the recovery code form when the code cannot be mailed', function () {
 
     $this->get(route('two-factor.challenge'))->assertOk()
         ->assertSee($text)
-        // The script puts the same sentence back after "Use verification code".
-        ->assertSee("'{$text}';", false)
+        ->assertSee('id="toggle-recovery"', false)
+        ->assertSee('action="'.route('two-factor.resend').'"', false)
         ->assertDontSee('A verification code has been sent');
     $this->post(route('two-factor.resend'))
         ->assertSessionHasErrors(['code' => 'The code could not be sent. Use a recovery code, or try again later.']);

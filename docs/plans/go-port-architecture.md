@@ -130,7 +130,7 @@ added then.
 | D100 | Password change and "log out other devices" kept the session id, so a copy of the cookie survived them | `AccountSettingsController` | Fixed in PHP (phase 9a): both give the session a new id and keep its CSRF token. Go ports it in phase 9 (5.2) | done | n/a |
 | D101 | The auto-discovered maintainer was still used after that user was deactivated or changed address | `MaintainerResolverService::resolve` | Fixed in PHP (phase 9a): the discovered address counts only when it is, byte for byte, the email of a user who is not deactivated and has no unaccepted invite. The stored and env values are not checked. Go ports it in phase 9 in `mail.Maintainer`; phase 10 only sends with it | done | n/a |
 | D102 | The `current_password` checks have no rate limit, so a signed-in session can try passwords without end | The six settings forms that ask for the password | Copy: it takes a signed-in session first, and a limit is a design choice. A later fix is `throttle:` on those routes | n/a | n/a |
-| D103 | A failed code mail made the challenge page a 500, so recovery codes could not be typed | `TwoFactorChallengeController` | Fixed in PHP (phase 9a): the failure is reported and the page renders and says so; resend goes back with a `code` error. Go's `showChallenge` and `resendCode` do the same since that PR | done | n/a |
+| D103 | A failed code mail made the challenge page a 500, so recovery codes could not be typed | `TwoFactorChallengeController` | Fixed in PHP (phase 9a): the failure is reported and the page renders and says so; resend goes back with a `code` error. Sending the error mail for a report cannot fail the request either (`EmailLogHandler`), which the phase 10 port keeps. Go's `showChallenge` and `resendCode` do the same since that PR | done | n/a |
 | D104 | A failed invite mail loses the name, email and role typed, and the role select returns to member | `UserManagementController::invite` | Copy: retyping only | n/a | n/a |
 | D105 | `user:change-role` counts pending invitees as admins, so it can leave an invitee as the only admin, and the purge then leaves none | `ChangeUserRoleCommand`, `UserInviteService::purgeExpired` | Copy: it takes shell access, and the same command repairs it. The web cannot do it, since the acting admin always remains | n/a | n/a |
 | D106 | Recovery codes can be regenerated with two-factor off | `TwoFactorSettingsController::regenerateRecoveryCodes` | Copy: nothing reads them until two-factor is on, which replaces them | n/a | n/a |
@@ -1167,8 +1167,8 @@ the session, and the id was already regenerated at login.
 Settings actions do rotate it, keeping the CSRF token, the data and the signed-in user: turning two-factor on (enable
 with email, authenticator confirm), which also marks the new session passed (D97), and password change and "log out
 other devices" (D100). Phase 9 adds `Store.Migrate` for them; `Login` will not do, since it replaces the token and
-clears the pass. `Migrate` deletes the old row and inserts the new one itself, with `user_id`, `auth_epoch` and
-`two_factor_ok`, which `Commit` never writes. Anything sealed to the session id hash is sealed after `Migrate`
+clears the pass. `Migrate` deletes the old row and inserts the new one itself, with `user_id` and `auth_epoch`
+(which `Commit` never writes) and `two_factor_ok`. Anything sealed to the session id hash is sealed after `Migrate`
 (flashed recovery codes), and a `pending_totp` present before it is opened first and sealed again.
 
 - `Store.Login` is the only function that attaches a user. Password login, demo login, invite accept and the

@@ -33,7 +33,7 @@
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
-      "tests/Feature/EmailLogHandlerTest.php": "022337e12a256f79195b0248b8fede355815dad1fbb284bd843841d0ccad64aa",
+      "tests/Feature/EmailLogHandlerTest.php": "4f220b20ed86b32eeb0399e1233bc368d652b0ba3db7492d7b5ac3fa63f36b5d",
       "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
@@ -102,7 +102,7 @@
       "tests/Feature/Settings/ScreenshotsErrorRenderingTest.php": "267716a7a978dae6769d0d57720821a0d5c5186a23e5011cfb7c06f82adcb440",
       "tests/Feature/Settings/SessionEpochInvalidationTest.php": "6b08c2c875dfd6490592369b4279e4018ea1898ff0367dcb4716b872977a757a",
       "tests/Feature/Settings/SettingsErrorRenderingTest.php": "4269fe7062725d70a58cb27724ad5cae46e32f025cafbafb12aff960f22eed63",
-      "tests/Feature/Settings/SettingsHardeningTest.php": "8a7355155b9c6cb81646136883f830f30b49d198ced46fd01d0335503ae27825",
+      "tests/Feature/Settings/SettingsHardeningTest.php": "5b9cbf06e95296ea559893a1f24efd5cab6316fcdcad4e0028181e1bfcc3072c",
       "tests/Feature/Settings/TwoFactorChallengeRespectsConfiguredExpirationTest.php": "fd197ec9db225b1644dc45fb5bafcdfff5dd2b1084f768a19e80c433db8d2c8e",
       "tests/Feature/Settings/UninstallClearsScreenshotFlagTest.php": "a88621b432cd424ec780f5220a4ac974d58da291b38b23851fd4c981cfb586a0",
       "tests/Feature/Settings/UserManagementTest.php": "d9807524b64ed6a6fb64061fde32f175fb220928244ce55dd64854cd126e380c",
@@ -1567,6 +1567,11 @@
       "file": "tests/Feature/EmailLogHandlerTest.php",
       "describe": "EmailLogHandler → rate limiting",
       "it": "it sends separate emails for different error messages"
+    },
+    {
+      "file": "tests/Feature/EmailLogHandlerTest.php",
+      "describe": "EmailLogHandler → a mailer that cannot be used",
+      "it": "it does not fail the request whose error it was sending"
     },
     {
       "file": "tests/Feature/EmailLogHandlerTest.php",
@@ -3761,6 +3766,11 @@
     },
     {
       "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "authenticator setup",
+      "it": "it asks for the password again once confirmed"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
       "describe": "turning on two factor",
       "it": "it shows the recovery codes after enabling email codes"
     },
@@ -3832,10 +3842,16 @@
     {
       "file": "tests/Feature/Settings/SettingsHardeningTest.php",
       "describe": "",
+      "it": "it refuses a resend when the user was deactivated after being loaded"
+    },
+    {
+      "file": "tests/Feature/Settings/SettingsHardeningTest.php",
+      "describe": "",
       "it": "it does not send error mail to a discovered address that no longer has a user",
       "datasets": [
         "('deactivated')",
-        "('changed their email')"
+        "('changed their email')",
+        "('has a pending invite')"
       ]
     },
     {

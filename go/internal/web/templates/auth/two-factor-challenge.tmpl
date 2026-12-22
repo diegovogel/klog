@@ -74,12 +74,14 @@
     </div>
 
     <script>
+        const instructions = document.getElementById('instructions');
+        const firstInstructions = instructions.textContent;
+
         document.getElementById('toggle-recovery').addEventListener('click', function (e) {
             e.preventDefault();
             const recoveryInput = document.getElementById('recovery-input');
             const codeLabel = document.getElementById('code-label');
             const codeInput = document.getElementById('code');
-            const instructions = document.getElementById('instructions');
 
             if (recoveryInput.value === '0') {
                 recoveryInput.value = '1';
@@ -95,14 +97,7 @@
                 codeInput.placeholder = '';
                 codeInput.inputMode = 'numeric';
                 codeInput.autocomplete = 'one-time-code';
-                {{- /* The sentence is literal script text in each branch, never a value printed into the script. */}}
-                instructions.textContent = {{if .SendFailed}}
-                    'The code could not be sent. Use a recovery code, or try Resend code.';
-                {{else if .Email}}
-                    'A verification code has been sent to your email.';
-                {{else}}
-                    'Enter the code from your authenticator app.';
-                {{end}}
+                instructions.textContent = firstInstructions;
                 this.textContent = 'Use a recovery code';
             }
 

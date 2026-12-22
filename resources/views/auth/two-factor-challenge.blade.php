@@ -75,12 +75,14 @@
     </div>
 
     <script>
+        const instructions = document.getElementById('instructions');
+        const firstInstructions = instructions.textContent;
+
         document.getElementById('toggle-recovery').addEventListener('click', function (e) {
             e.preventDefault();
             const recoveryInput = document.getElementById('recovery-input');
             const codeLabel = document.getElementById('code-label');
             const codeInput = document.getElementById('code');
-            const instructions = document.getElementById('instructions');
 
             if (recoveryInput.value === '0') {
                 recoveryInput.value = '1';
@@ -96,13 +98,7 @@
                 codeInput.placeholder = '';
                 codeInput.inputMode = 'numeric';
                 codeInput.autocomplete = 'one-time-code';
-                instructions.textContent = @if($sendFailed)
-                    'The code could not be sent. Use a recovery code, or try Resend code.';
-                @elseif($method === \App\Enums\TwoFactorMethod::EMAIL)
-                    'A verification code has been sent to your email.';
-                @else
-                    'Enter the code from your authenticator app.';
-                @endif
+                instructions.textContent = firstInstructions;
                 this.textContent = 'Use a recovery code';
             }
 

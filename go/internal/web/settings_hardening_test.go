@@ -22,11 +22,7 @@ func TestSettingsHardening_KeepsTheRecoveryCodeFormWhenTheCodeCannotBeMailed(t *
 	cl := tfaPending(t, a, u)
 
 	const text = "The code could not be sent. Use a recovery code, or try Resend code."
-	page := cl.Get(tfaChallenge).Status(200).Contains(text).Contains("Use a recovery code").Contains("Resend code")
-	// The script puts the same sentence back after "Use verification code".
-	if !strings.Contains(string(page.Body), "'"+text+"';") {
-		t.Error("the script does not restore the sentence")
-	}
+	page := cl.Get(tfaChallenge).Status(200).Contains(text).Contains(`id="toggle-recovery"`).Contains(`action="/two-factor/resend"`)
 	if strings.Contains(page.Text(), "A verification code has been sent") {
 		t.Error("the page also says a code was sent")
 	}
