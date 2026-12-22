@@ -266,6 +266,14 @@ tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it 
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it uses stored setting on subsequent errors	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not crash when no recipients are available	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a refused address	it is not carried into the next send	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a database error without its SQL and bound values	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails an error as it was logged when its text looks like a log placeholder	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it lets no log channel rewrite a message	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a mail error without the address it names	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it still mails an error whose chain loops back on itself	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it sends one mail for a failing query whatever its values	pending		10
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails the stack trace without arguments	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends only one email per error within the throttle window	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends separate emails for different error messages	pending		10
 tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a mailer that cannot be used	it does not fail the request whose error it was sending	pending		10

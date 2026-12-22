@@ -17,7 +17,7 @@
       "config/database.php": "7c3fddf10dbe07601dbfedb0f9df9058924dd05c880885f839c674018f1ff684",
       "config/filesystems.php": "a1226a95e8b1359b6ddd3eecf3b1591701a5ce946310a72dadb8df10abc7c923",
       "config/klog.php": "6fc0bc7a3f57310f77566c2cef1a8e375dac6c747d7be34b0ff31fb61bbfd790",
-      "config/logging.php": "1277b2288c29d9ed2ab2c323740d083459a71a20cca09e685f8f66e82713abee",
+      "config/logging.php": "a75a14274d18f4db82007ea0ba0d923df37cc15d5caf67f242875fb614d9946a",
       "config/mail.php": "825c4b149f2fe412a2e37199794e7c05df7ed86fb51811777faf80238f748aae",
       "config/queue.php": "537816e28ae64c164e506031ebe8a295ff93f5aa4efaf20a3685e30bfa4bde6e",
       "config/services.php": "8258c4487eb1d73a97e569eb0e411e3f25368044812df4cba807860432be1d92",
