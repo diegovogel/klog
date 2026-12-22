@@ -18,7 +18,7 @@
       "tests/Feature/AuthTest.php": "488be2e065e5ab5219fc7ab2cf63efa2e117e010fef48450e74ca1fd4fe03a3e",
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "aeb8b5151f03eddb3dffd13f3c58e61de8e06460f88f21f2391a590a8aa93d25",
-      "tests/Feature/Commands/DeleteMemoriesTest.php": "8333acdf97fc7f7f3a28b44ca49f5237e07fa9e97415630b7e8a617a3ca84c06",
+      "tests/Feature/Commands/DeleteMemoriesTest.php": "60c2979bad98d6cdb3ae8f66209752561d7ecf08ccbdf120550cd3e6cbbd0095",
       "tests/Feature/Commands/FetchClippingContentTest.php": "b130fb46cec298e6de22a6db669bb5a4d0112d6ece3334e8ee5e71b131508d36",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
@@ -38,7 +38,7 @@
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
       "tests/Feature/HealthCheckTest.php": "fca43c77ed5fbef17776c9644a2f557b53abe30cedad0eaf1743f8581eec16d0",
-      "tests/Feature/HttpHelperTest.php": "46482b263bdd86df6eb45f97d80c88b9d56834269ed06dff0719d182e0a9e2f4",
+      "tests/Feature/HttpHelperTest.php": "78fd3d3baae6652f4ad2653f00c86435188c547bea418935ae7bc92f79dcea19",
       "tests/Feature/LoginTimingTest.php": "2c9c19687c24c9a1c833ea1a6774b4f314282ef60c041d4620ce911a99c2b8bc",
       "tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php": "98cfae18cc0d77613bfe190329076fccfe3f648861d30b5a599d583286c9eab6",
       "tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php": "9a112b35a26b77fd9f0efcc01036bd5e2cb4ec581bf8937db956cb9dcc4da4c4",
@@ -711,6 +711,11 @@
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
       "describe": "memory delete",
       "it": "it removes a screenshot stored just before its clipping is deleted"
+    },
+    {
+      "file": "tests/Feature/Commands/DeleteMemoriesTest.php",
+      "describe": "memory delete",
+      "it": "it keeps a clipping with its screenshot when deleting the screenshot fails"
     },
     {
       "file": "tests/Feature/Commands/DeleteMemoriesTest.php",

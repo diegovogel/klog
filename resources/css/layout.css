@@ -227,9 +227,8 @@ textarea.form-input {
     border: 1px solid #bfdbfe;
     color: #1e40af;
 
-    /* Pico colors these itself. */
-    & p,
-    & strong {
+    /* Pico colors paragraphs itself. */
+    & p {
         color: inherit;
     }
 }

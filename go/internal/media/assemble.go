@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
+	"strconv"
 
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/store"
@@ -120,28 +120,27 @@ func (u *Uploads) join(s store.UploadSession, name string) (int64, error) {
 	if err != nil {
 		return 0, sessionError("assembling an upload", err, s.ID)
 	}
-	size, part, err := u.appendParts(s, out)
+	size, err := u.appendParts(s, out)
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		u.remove(name)
-		return 0, sessionError("assembling an upload", err, s.ID, slog.Int64("chunk_index", part))
+		return 0, sessionError("assembling an upload", err, s.ID)
 	}
 	return size, nil
 }
 
-// appendParts writes the parts to out in order. part is the index it failed
-// at, -1 without a failure.
-func (u *Uploads) appendParts(s store.UploadSession, out io.Writer) (size, part int64, err error) {
+func (u *Uploads) appendParts(s store.UploadSession, out io.Writer) (int64, error) {
+	var size int64
 	for i := int64(0); i < s.TotalChunks; i++ {
 		n, err := u.appendPart(partName(s.ID, i), out)
 		size += n
 		if err != nil {
-			return size, i, err
+			return size, fmt.Errorf("part %s: %w", strconv.FormatInt(i, 10), err)
 		}
 	}
-	return size, -1, nil
+	return size, nil
 }
 
 func (u *Uploads) appendPart(name string, out io.Writer) (int64, error) {

@@ -360,20 +360,19 @@ func TestUploads_CancelFailures(t *testing.T) {
 	})
 }
 
-// A failed statement on a session leaves its id and the chunk out of the
-// message, so that one cause is one error mail, and gives them to the log
-// (D143).
-func TestUploads_DatabaseErrorsNameNoSession(t *testing.T) {
+// A failed statement on a session names it and the chunk for the log, and
+// leaves both out of the mail, so that one cause is one error mail (D143).
+func TestUploads_DatabaseErrorsMailNoSession(t *testing.T) {
 	refuse := func(t *testing.T, a *testkit.App, statement string) {
 		execSQL(t, a, `CREATE TRIGGER refused BEFORE `+statement+` ON upload_sessions BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	}
-	check := func(t *testing.T, err error, id string) {
+	check := func(t *testing.T, a *testkit.App, err error, id string) {
 		t.Helper()
-		if err == nil || !strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), id) {
+		if err == nil || !strings.Contains(err.Error(), "refused") || !strings.Contains(err.Error(), "upload session "+id) {
 			t.Fatalf("error: %v", err)
 		}
-		if got := logAttr(err, "upload_id"); got != id {
-			t.Errorf("upload_id %q", got)
+		if m := errorMail(t, a, err); !strings.Contains(m, "refused") || strings.Contains(m, id) {
+			t.Errorf("mail: %s", m)
 		}
 	}
 	t.Run("record a chunk", func(t *testing.T) {
@@ -381,9 +380,9 @@ func TestUploads_DatabaseErrorsNameNoSession(t *testing.T) {
 		s := jpegSession(t, a, u)
 		refuse(t, a, "UPDATE")
 		_, err := chunk(t, a, s, 0, []byte("abcd"))
-		check(t, err, s.ID)
-		if got := logAttr(err, "chunk_index"); got != "0" {
-			t.Errorf("chunk_index %q", got)
+		check(t, a, err, s.ID)
+		if !strings.Contains(err.Error(), ", chunk 0)") {
+			t.Errorf("error without the chunk: %v", err)
 		}
 	})
 	t.Run("complete", func(t *testing.T) {
@@ -391,7 +390,7 @@ func TestUploads_DatabaseErrorsNameNoSession(t *testing.T) {
 		s := jpegSession(t, a, u)
 		refuse(t, a, "UPDATE OF completed_at")
 		_, err := chunk(t, a, s, 0, []byte("abcd"))
-		check(t, err, s.ID)
+		check(t, a, err, s.ID)
 	})
 	t.Run("unsupported", func(t *testing.T) {
 		a, u := upApp(t)
@@ -399,13 +398,13 @@ func TestUploads_DatabaseErrorsNameNoSession(t *testing.T) {
 		a.App.Uploads.SetSniff(func(io.ReaderAt, int64) (string, error) { return "text/plain", nil })
 		refuse(t, a, "DELETE")
 		_, err := chunk(t, a, s, 0, []byte("abcd"))
-		check(t, err, s.ID)
+		check(t, a, err, s.ID)
 	})
 	t.Run("cancel", func(t *testing.T) {
 		a, u := upApp(t)
 		s := jpegSession(t, a, u)
 		refuse(t, a, "DELETE")
-		check(t, a.App.Uploads.Cancel(context.Background(), s), s.ID)
+		check(t, a, a.App.Uploads.Cancel(context.Background(), s), s.ID)
 	})
 	t.Run("cleanup", func(t *testing.T) {
 		a, u := upApp(t)
@@ -413,6 +412,6 @@ func TestUploads_DatabaseErrorsNameNoSession(t *testing.T) {
 		refuse(t, a, "DELETE")
 		a.Clock().Advance(a.Config.Uploads.SessionTTL + time.Hour)
 		_, err := a.App.Uploads.Cleanup(context.Background(), a.Config.Uploads.SessionTTL)
-		check(t, err, s.ID)
+		check(t, a, err, s.ID)
 	})
 }

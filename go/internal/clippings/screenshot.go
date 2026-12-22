@@ -361,7 +361,7 @@ func (s *Screenshotter) keep(ctx context.Context, clippingID int64, file string,
 		err = s.DB.Write(ctx, func(tx *store.Tx) error {
 			// A delete for good has committed, or waits for this Write and
 			// then finds the screenshot's row.
-			if ok, err := store.ClippingExists(tx.Context(), tx, clippingID); err != nil || !ok {
+			if _, ok, err := store.WebClippingByIDWithTrashed(tx.Context(), tx, clippingID); err != nil || !ok {
 				return cmp.Or(err, errClippingGone)
 			}
 			if _, err := store.AddMedia(tx.Context(), tx, store.NewMedia{

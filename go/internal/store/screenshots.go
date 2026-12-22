@@ -78,15 +78,6 @@ func SoftDeleteScreenshot(ctx context.Context, tx *Tx, mediaID int64, now time.T
 	return nil
 }
 
-const clippingExistsWithTrashedSQL = `SELECT EXISTS (SELECT 1 FROM web_clippings WHERE id = ?1)`
-
-// ClippingExists reports whether the row is there, trashed included: false
-// once it was deleted for good.
-func ClippingExists(ctx context.Context, q Querier, id int64) (ok bool, err error) {
-	err = q.QueryRowContext(ctx, clippingExistsWithTrashedSQL, id).Scan(&ok)
-	return ok, err
-}
-
 // AnyLiveClipping reports whether there is a clipping to screenshot at all.
 func AnyLiveClipping(ctx context.Context, q Querier) (ok bool, err error) {
 	err = q.QueryRowContext(ctx, anyLiveClippingSQL).Scan(&ok)

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log/slog"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -602,8 +601,12 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 		if _, err := chunk(t, a, s, 0, []byte("ab")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := chunk(t, a, s, 1, []byte("cd")); err == nil || logAttr(err, "chunk_index") != "0" {
+		_, err := chunk(t, a, s, 1, []byte("cd"))
+		if err == nil || !strings.Contains(err.Error(), s.ID) || !strings.Contains(err.Error(), "part 0: ") {
 			t.Fatalf("assembly: %v", err)
+		}
+		if m := errorMail(t, a, err); strings.Contains(m, s.ID) || !strings.Contains(m, "media: assembling an upload: openat: no such file") {
+			t.Errorf("mail: %s", m)
 		}
 		if f := files(t, a); !slices.Equal(f, []string{"chunks/" + s.ID + "/1.part"}) {
 			t.Errorf("files %q", f)
@@ -622,15 +625,13 @@ func TestUploads_AssemblyFailures(t *testing.T) {
 	})
 }
 
-// logAttr is what err tells the log under key, "" without it.
-func logAttr(err error, key string) string {
-	var detailed interface{ LogAttrs() []slog.Attr }
-	if errors.As(err, &detailed) {
-		for _, a := range detailed.LogAttrs() {
-			if a.Key == key {
-				return a.Value.String()
-			}
-		}
+// errorMail is the mail that logging err makes.
+func errorMail(t testing.TB, a *testkit.App, err error) string {
+	t.Helper()
+	a.App.Logger.Error(err.Error(), "err", err)
+	mails := a.ErrorMails(t)
+	if len(mails) != 1 {
+		t.Fatalf("%d error mails", len(mails))
 	}
-	return ""
+	return mails[0].HTML
 }

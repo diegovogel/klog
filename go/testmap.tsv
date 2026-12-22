@@ -109,6 +109,7 @@ tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it soft deletes all 
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it filters memories by_ before date	go	internal/cli.TestDeleteMemories_MemoryDelete_FiltersMemoriesByBeforeDate	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it permanently deletes with_ force and removes files from disk	go	internal/cli.TestDeleteMemories_MemoryDelete_PermanentlyDeletesWithForceAndRemovesFilesFromDisk	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it removes a screenshot stored just before its clipping is deleted	go	internal/cli.TestDeleteMemories_MemoryDelete_RemovesAScreenshotStoredJustBeforeItsClippingIsDeleted	
+tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it keeps a clipping with its screenshot when deleting the screenshot fails	go	internal/cli.TestDeleteMemories_MemoryDelete_KeepsAClippingWithItsScreenshotWhenDeletingTheScreenshotFails	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it shows message when no memories match	go	internal/cli.TestDeleteMemories_MemoryDelete_ShowsMessageWhenNoMemoriesMatch	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it asks for confirmation in interactive mode	go	internal/cli.TestDeleteMemories_MemoryDelete_AsksForConfirmationInInteractiveMode	
 tests/Feature/Commands/DeleteMemoriesTest.php	memory delete	it proceeds when confirmation is accepted	go	internal/cli.TestDeleteMemories_MemoryDelete_ProceedsWhenConfirmationIsAccepted	

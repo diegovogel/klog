@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 	"time"
 
@@ -52,25 +51,27 @@ RETURNING path`
 // cancel or an attach deleted it). It wraps sql.ErrNoRows.
 var ErrNoUploadSession = fmt.Errorf("store: no such upload session: %w", sql.ErrNoRows)
 
-// uploadError is a failed statement on one upload session. Its text leaves
-// out the session's id and the chunk's index, so that one cause is one error
-// mail (D143); LogAttrs gives the log those.
+// uploadError is a failed statement on one upload session. Its text names the
+// session, and the chunk when there is one, for the log. The mail leaves them
+// out, so that one cause is one error mail (D143).
 type uploadError struct {
-	error
-	attrs []slog.Attr
+	err     error
+	session string
 }
 
-func (e *uploadError) Unwrap() error { return e.error }
+func (e *uploadError) Error() string { return e.err.Error() + " (upload session " + e.session + ")" }
 
-// LogAttrs are what the log says beside the message.
-func (e *uploadError) LogAttrs() []slog.Attr { return e.attrs }
+func (e *uploadError) Unwrap() error { return e.err }
 
-// forSession is err as an uploadError of session id, and nil for nil.
-func forSession(err error, id string, attrs ...slog.Attr) error {
+// Mailed is the form mail.ErrorHandler mails.
+func (e *uploadError) Mailed() string { return e.err.Error() }
+
+// forSession is err as an uploadError of session, and nil for nil.
+func forSession(err error, session string) error {
 	if err == nil {
 		return nil
 	}
-	return &uploadError{err, append([]slog.Attr{slog.String("upload_id", id)}, attrs...)}
+	return &uploadError{err, session}
 }
 
 // NewUploadSession is what UploadController::init writes.
@@ -139,7 +140,7 @@ func AddChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time
 		s.ReceivedChunkIndices = string(list)
 		s.UpdatedAt = NewText(FormatTime(now))
 		if _, err := tx.ExecContext(ctx, recordChunkSQL, s.ReceivedChunks, s.ReceivedChunkIndices, s.UpdatedAt, id); err != nil {
-			return ChunkAdded{}, forSession(fmt.Errorf("store: record an upload chunk: %w", err), id, slog.Int64("chunk_index", index))
+			return ChunkAdded{}, forSession(fmt.Errorf("store: record an upload chunk: %w", err), fmt.Sprintf("%s, chunk %d", id, index))
 		}
 		out.Added = true
 	}

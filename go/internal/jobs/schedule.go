@@ -2,7 +2,6 @@ package jobs
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"runtime/debug"
@@ -147,13 +146,7 @@ func (s *Scheduler) run(ctx context.Context, t Task) {
 		return t.Run(taskCtx)
 	}()
 	if err != nil && ctx.Err() == nil {
-		attrs := []slog.Attr{name, slog.Any("err", err)}
-		// What an error keeps out of its text, as web.Server.logError adds it.
-		var detailed interface{ LogAttrs() []slog.Attr }
-		if errors.As(err, &detailed) {
-			attrs = append(attrs, detailed.LogAttrs()...)
-		}
-		s.Logger.LogAttrs(logCtx, slog.LevelError, err.Error(), attrs...)
+		s.Logger.LogAttrs(logCtx, slog.LevelError, err.Error(), name, slog.Any("err", err))
 	}
 }
 

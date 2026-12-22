@@ -177,9 +177,9 @@ func TestSyncFolders_OncePerFolder(t *testing.T) {
 	}
 }
 
-// TestPlace_NamesNoFileInAnError: a destination that cannot be looked at is
-// the same error for every upload, so that one cause is one error mail.
-func TestPlace_NamesNoFileInAnError(t *testing.T) {
+// TestPlace_MailsNoFileName: a destination that cannot be looked at is the
+// same error mail for every upload, so that one cause is one mail.
+func TestPlace_MailsNoFileName(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("permissions do not stop root")
 	}
@@ -195,7 +195,11 @@ func TestPlace_NamesNoFileInAnError(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = root.Chmod("media/uploads/2026/02", 0o700) })
 	_, err := Place(root, "tmp/1/http/req/0.part", time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC), testUUID, "jpg")
-	if err == nil || strings.Contains(err.Error(), testUUID) || !errors.Is(err, fs.ErrPermission) {
-		t.Errorf("error: %v", err)
+	var mailed interface{ Mailed() string }
+	if !errors.As(err, &mailed) || !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("error: %v", err)
+	}
+	if !strings.Contains(err.Error(), testUUID) || strings.Contains(mailed.Mailed(), testUUID) {
+		t.Errorf("error %v, mailed %q", err, mailed.Mailed())
 	}
 }

@@ -71,7 +71,7 @@ func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 	case errors.Is(err, auth.ErrEmailTaken):
 		// The unique rule's answer, as when the rule itself finds the user.
 		var taken validate.Errors
-		taken.Add("email", "The email has already been taken.")
+		taken.Add("email", validate.Message("unique", "email", nil))
 		return &ValidationError{Bag: "invite", Errors: taken}
 	case err != nil:
 		return s.actionFailed(w, rq, "invite", inviteFailed, "Sending an invitation failed", err)

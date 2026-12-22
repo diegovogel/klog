@@ -98,13 +98,8 @@ func (s *Server) tooLarge(w http.ResponseWriter, rq *Request, msg string) {
 }
 
 func (s *Server) logError(rq *Request, err error) {
-	attrs := []slog.Attr{slog.String("route", routeLabel(rq)), slog.Any("err", err)}
-	// What an error keeps out of its text, so that one cause is one mail.
-	var detailed interface{ LogAttrs() []slog.Attr }
-	if errors.As(err, &detailed) {
-		attrs = append(attrs, detailed.LogAttrs()...)
-	}
-	s.d.Logger.LogAttrs(rq.R.Context(), s.errorLevel(rq, err), err.Error(), attrs...)
+	s.d.Logger.LogAttrs(rq.R.Context(), s.errorLevel(rq, err), err.Error(),
+		slog.String("route", routeLabel(rq)), slog.Any("err", err))
 }
 
 // errorLevel is error, which is mailed, except for a failure the client

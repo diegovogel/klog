@@ -166,6 +166,37 @@ func TestDeleteMemories_MemoryDelete_RemovesAScreenshotStoredJustBeforeItsClippi
 	}
 }
 
+func TestDeleteMemories_MemoryDelete_KeepsAClippingWithItsScreenshotWhenDeletingTheScreenshotFails(t *testing.T) {
+	a := testkit.New(t)
+	m := a.CreateMemory(t)
+	c := a.CreateClipping(t, m.ID, "https://example.com/")
+	withMediaFile(t, a, a.CreateMedia(t, store.MediableWebClipping, c.ID, testkit.MediaImage()))
+	refuse := func(statement string) {
+		if err := a.Store.Write(context.Background(), func(tx *store.Tx) error {
+			_, err := tx.ExecContext(tx.Context(), statement)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse(`CREATE TRIGGER refused BEFORE DELETE ON media BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END`)
+
+	if code, _, _ := memoriesRun(t, a, "", "--force", "--no-interaction"); code == 0 {
+		t.Fatal("the failed delete exited 0")
+	}
+	if n := countOf(t, a, `SELECT count(*) FROM web_clippings`); n != 1 {
+		t.Errorf("%d clippings, want 1", n)
+	}
+
+	// So it can be run again, and nothing is left behind.
+	refuse(`DROP TRIGGER refused`)
+	code, out, errOut := memoriesRun(t, a, "", "--force", "--no-interaction")
+	wantRun(t, code, out, errOut, 0, "Done. 1 memories deleted.")
+	if n := countOf(t, a, `SELECT (SELECT count(*) FROM web_clippings) + (SELECT count(*) FROM media)`); n != 0 {
+		t.Errorf("%d rows left", n)
+	}
+}
+
 func TestDeleteMemories_MemoryDelete_ShowsMessageWhenNoMemoriesMatch(t *testing.T) {
 	a := testkit.New(t)
 	code, out, errOut := memoriesRun(t, a, "", "--before=2020-01-01", "--no-interaction")

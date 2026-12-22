@@ -71,6 +71,33 @@ describe('memory:delete', function () {
             ->and(Storage::disk('local')->allFiles())->toBe([]);
     });
 
+    it('keeps a clipping with its screenshot when deleting the screenshot fails', function () {
+        Storage::fake('local');
+
+        $clipping = WebClipping::factory()->create();
+        Media::factory()->image()->create([
+            'mediable_type' => WebClipping::class,
+            'mediable_id' => $clipping->id,
+        ]);
+        $fail = true;
+        Media::deleting(function () use (&$fail): void {
+            if ($fail) {
+                $fail = false;
+
+                throw new RuntimeException('disk I/O error');
+            }
+        });
+
+        expect(fn () => $clipping->memory->forceDeleteWithRelations())->toThrow(RuntimeException::class)
+            ->and(WebClipping::count())->toBe(1);
+
+        // So it can be run again, and nothing is left behind.
+        Memory::find($clipping->memory_id)->forceDeleteWithRelations();
+
+        expect(WebClipping::withTrashed()->count())->toBe(0)
+            ->and(Media::withTrashed()->count())->toBe(0);
+    });
+
     it('shows message when no memories match', function () {
         $this->artisan('memory:delete --before=2020-01-01 --no-interaction')
             ->expectsOutputToContain('No memories found')

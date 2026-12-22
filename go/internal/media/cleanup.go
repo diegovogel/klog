@@ -101,7 +101,7 @@ func (u *Uploads) cleanupOne(ctx context.Context, id string, expiry store.Upload
 		return err
 	})
 	if err != nil {
-		return sessionError("cleaning up upload session", err, id)
+		return sessionError("cleaning up an expired upload", err, id)
 	}
 	if assembling {
 		report.Skipped++

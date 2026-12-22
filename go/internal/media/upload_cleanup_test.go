@@ -413,7 +413,7 @@ func TestCleanup_DatabaseErrorStops(t *testing.T) {
 		a.CreateUploadSession(t, testkit.UploadOpts{UserID: user.ID, CreatedAt: a.Clock().Now().Add(-48 * time.Hour)})
 		execSQL(t, a, `ALTER TABLE kv RENAME TO kv_broken`)
 		_, err := a.App.Uploads.Cleanup(context.Background(), time.Hour)
-		if err == nil || !strings.Contains(err.Error(), "cleaning up upload session") {
+		if err == nil || !strings.Contains(err.Error(), "cleaning up an expired upload") {
 			t.Errorf("err %v", err)
 		}
 	})

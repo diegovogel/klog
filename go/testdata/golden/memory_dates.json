@@ -13,7 +13,7 @@
     "sources": {
       "app/Console/Commands/DeleteMemoriesCommand.php": "4b761da015d883e2e332140bb8e6b3c840dea62c86e1088e0e1d67db2073e008",
       "app/Http/Requests/StoreMemoryRequest.php": "f211205773bdcadb3efc1f5da96553dce1af0834dd7e57657eed9f92d15ea2ae",
-      "app/Models/Memory.php": "57f927acdd0c033db29d8d6e7f270d673165d1e2ecd04cc3d09c3ea380e0d2b3",
+      "app/Models/Memory.php": "cf391213001366eb745b8bf569df8d783a86bbde5caa188b36caf56835364198",
       "app/Models/User.php": "a0129025d9912a7a300a247b9777570edd49dbc89ff8fc715b9e37baaddaaacd",
       "app/Observers/MemoryObserver.php": "577d648f8901f3d7aa91be135c7b84ef99a0245426130c36e2862e116d3636fb",
       "app/Services/SearchIndexer.php": "7a159db5eda5a4a47c11d882d4930467d83bf953a6ace1a1c3969d939e80efa8",

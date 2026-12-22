@@ -198,7 +198,7 @@ func (u *Uploads) storeLocked(ctx context.Context, in ChunkInput) (store.ChunkAd
 		return store.ChunkAdded{}, sessionError("an upload's chunk folder", err, id)
 	}
 	if err := u.Data.Rename(in.Spooled, partName(id, in.Index)); err != nil {
-		return store.ChunkAdded{}, sessionError("storing an upload chunk", err, id, slog.Int64("chunk_index", in.Index))
+		return store.ChunkAdded{}, sessionError("storing an upload chunk", err, id)
 	}
 	if h := u.hooks.afterPartStored; h != nil {
 		h(id, in.Index)
@@ -246,7 +246,7 @@ func (u *Uploads) storedBytes(id string, index int64) (int64, error) {
 			continue // assembly or a cancel removed it meanwhile
 		}
 		if err != nil {
-			return 0, sessionError("an upload's chunk part", err, id, slog.String("part", e.Name()))
+			return 0, sessionError("an upload's chunk part", err, id)
 		}
 		total += info.Size()
 	}

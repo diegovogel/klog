@@ -261,7 +261,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   apt packages, backups) are in `go/deploy/README.md`.
 - A record logged at error is mailed to the maintainer (`mail.ErrorHandler`, behind `app.App.Logger`), with the
   text of its `err` attribute: log at error only what PHP would report, and put no secret, bound value, token or
-  per-request name in an error or panic text. Log expected failures at warn. A test counting mail leaves error mails
+  per-request name in an error or panic text, unless the error has a `Mailed() string` method, which gives the mail a
+  form without it (`internal/mail/mailed.go`). Log expected failures at warn. A test counting mail leaves error mails
   out with `mail.IsErrorOccurred`, or reads them with `testkit`'s `ErrorMails`.
 - Send every request to a user-supplied address through `internal/netguard` (`app.App.Net`). A testkit app has no
   network unless given one (`testkit.NewInternet`, `WithInternet`).
