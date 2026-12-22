@@ -501,6 +501,7 @@ tests/Feature/ScreenshotServiceTest.php		it sends every browser request through 
 tests/Feature/ScreenshotServiceTest.php		it percent encodes what the browser library would refuse	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it returns it when the proxy refused no page	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture → when the browser saves a screenshot	it discards it when the page navigated to a non public address	pending		8
+tests/Feature/ScreenshotServiceTest.php	capture	it refuses an error page when asked to	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it keeps a screenshot of exactly 50 MiB	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture → the size limit	it deletes a longer one and fails	pending		8
 tests/Feature/ScreenshotServiceTest.php	capture	it deletes what a failed capture left behind	pending		8

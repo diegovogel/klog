@@ -65,6 +65,15 @@ describe('capture', function () {
         });
     });
 
+    it('refuses an error page when asked to', function () {
+        $this->browser->shouldReceive('preventUnsuccessfulResponse')->once()->andReturnSelf();
+        $this->browser->shouldReceive('save')->once()->andThrow(new RuntimeException('The given url responds with code 404'));
+        $this->proxy->shouldReceive('refusals')->andReturn([]);
+
+        expect(fn () => $this->service->capture('https://example.com/', refuseErrorPage: true))
+            ->toThrow(RuntimeException::class, 'code 404');
+    });
+
     describe('the size limit', function () {
         beforeEach(function () {
             $this->proxy->shouldReceive('refusedDocuments')->andReturn([]);

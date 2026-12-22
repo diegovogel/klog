@@ -4,6 +4,7 @@ use App\Services\HostValidator;
 use App\Services\WebClippingContentService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
     $this->mock(HostValidator::class)
@@ -249,19 +250,23 @@ describe('WebClippingContentService', function () {
         ]);
 
         it('strips a tag followed by a long whitespace run without backtracking over it', function () {
-            // PCRE's JIT, PHP's default, is where the backtracking shows: without
-            // it a second quantifier here would still pass.
-            ini_set('pcre.jit', '1');
-            Http::fake(['*' => Http::response('<body><p>before</p><script'.str_repeat(' ', 600_000))]);
-            $start = microtime(true);
-
-            $result = $this->service->extractText('https://example.com');
+            // The backtracking shows only with PCRE's JIT, PHP's default. A
+            // pattern compiled without it stays so for the whole process, so
+            // this needs a process of its own.
+            $script = <<<'PHP'
+                require 'vendor/autoload.php';
+                $class = new ReflectionClass(App\Services\WebClippingContentService::class);
+                echo $class->getMethod('extractContent')->invoke(
+                    $class->newInstanceWithoutConstructor(),
+                    '<body><p>before</p><script'.str_repeat(' ', 600_000),
+                );
+                PHP;
 
             // Quadratic backtracking takes tens of seconds here.
-            expect($result['content'])->toBe('<p>before</p>')
-                ->and(microtime(true) - $start)->toBeLessThan(5.0);
+            $result = Process::path(base_path())->timeout(10)
+                ->run([PHP_BINARY, '-d', 'pcre.jit=1', '-d', 'pcre.backtrack_limit=1000000000', '-r', $script]);
 
-            ini_restore('pcre.jit');
+            expect($result->output())->toBe('<p>before</p>');
         });
 
         it('puts the backtrack limit back when extraction throws', function () {

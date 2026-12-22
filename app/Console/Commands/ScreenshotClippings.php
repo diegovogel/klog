@@ -63,12 +63,13 @@ class ScreenshotClippings extends Command
             try {
                 $old = $force ? $clipping->screenshot : null;
 
-                $tempPath = $screenshotService->capture($clipping->url);
+                // An error page must not replace a screenshot of the real one.
+                $tempPath = $screenshotService->capture($clipping->url, refuseErrorPage: $old !== null);
                 $mediaStorageService->storeScreenshotForClipping($clipping, $tempPath);
                 @unlink($tempPath);
 
-                // Only once the new one is stored: a page that is gone, or a
-                // refused capture, keeps the screenshot the clipping had.
+                // Only once the new one is stored: a failed or refused capture
+                // keeps the screenshot the clipping had.
                 // The row first: if that delete fails, the live row keeps its file.
                 if ($old) {
                     $old->delete();

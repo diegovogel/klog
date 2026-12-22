@@ -230,7 +230,9 @@ describe('clippings:screenshot', function () {
 
         $mock = Mockery::mock(ScreenshotService::class);
         $mock->shouldReceive('isAvailable')->once()->andReturn(true);
-        $mock->shouldReceive('capture')->twice()->andReturnUsing(function () {
+        $refusesErrorPage = [];
+        $mock->shouldReceive('capture')->twice()->andReturnUsing(function (string $url, bool $refuseErrorPage) use (&$refusesErrorPage) {
+            $refusesErrorPage[$url] = $refuseErrorPage;
             $path = tempnam(sys_get_temp_dir(), 'klog_test_');
             file_put_contents($path, str_repeat('x', 512));
 
@@ -245,7 +247,7 @@ describe('clippings:screenshot', function () {
             'mediable_id' => $withScreenshot->id,
         ]);
         Storage::disk('local')->put($oldMedia->path, 'old-screenshot');
-        WebClipping::factory()->create();
+        $without = WebClipping::factory()->create();
 
         $this->artisan('clippings:screenshot --force --limit=0')
             ->expectsOutput('Found 2 web clipping(s) to screenshot.')
@@ -256,6 +258,9 @@ describe('clippings:screenshot', function () {
         expect(Media::find($oldMedia->id))->toBeNull();
         expect(Media::where('mediable_type', WebClipping::class)->count())->toBe(2);
         expect(Storage::disk('local')->exists($oldMedia->path))->toBeFalse();
+
+        // An error page may be a first screenshot, but never replaces one
+        expect($refusesErrorPage)->toEqual([$withScreenshot->url => true, $without->url => false]);
     });
 
     it('keeps the old screenshot when a forced capture fails', function () {

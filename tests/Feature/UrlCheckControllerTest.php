@@ -285,9 +285,14 @@ describe('url check (GET after a refused HEAD)', function () {
 
                 return;
             }
-            // Promises more than it sends: reading the body would fail.
+            // A body that doesn't end: reading it would take the whole timeout.
             header('Content-Length: 100');
             echo 'x';
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+            flush();
+            sleep(30);
             PHP);
         $this->url = "http://public.invalid:{$port}/";
 
@@ -300,9 +305,13 @@ describe('url check (GET after a refused HEAD)', function () {
     });
 
     it('connects to the checked address and reads only the status', function () {
+        $start = microtime(true);
+
         $this->getJson(route('url-check', ['url' => $this->url]))
             ->assertOk()
             ->assertExactJson(['ok' => true, 'status' => 200, 'reason' => null]);
+
+        expect(microtime(true) - $start)->toBeLessThan(3.0);
     });
 
     it('gives up on a redirect body past the size limit', function () {

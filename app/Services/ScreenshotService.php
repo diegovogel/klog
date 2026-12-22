@@ -26,19 +26,26 @@ class ScreenshotService
     /**
      * Capture a screenshot of a URL and save it to a temporary file.
      *
+     * With $refuseErrorPage, a page that answers 400 to 599 fails instead of
+     * being captured. The proxy answers 502 for a plain-http site that is down.
+     *
      * @return string Path to the temporary PNG file.
      *
      * @throws NonPublicUrlException If the URL is not http(s) on a public host, or the page reached one that isn't.
      * @throws \Throwable If screenshot capture fails, or the screenshot is over MAX_BYTES.
      */
-    public function capture(string $url): string
+    public function capture(string $url, bool $refuseErrorPage = false): string
     {
         $this->publicHttp->assertPublic($url);
 
         $tempPath = sys_get_temp_dir().'/'.uniqid('klog_screenshot_').'.png';
 
         try {
-            $this->browsershot($url, $this->proxy->start())->save($tempPath);
+            $browser = $this->browsershot($url, $this->proxy->start());
+            if ($refuseErrorPage) {
+                $browser->preventUnsuccessfulResponse();
+            }
+            $browser->save($tempPath);
             $refusedDocuments = $this->proxy->refusedDocuments();
         } catch (\Throwable $e) {
             // A browser stopped part way (a timeout) can leave a partial file.
