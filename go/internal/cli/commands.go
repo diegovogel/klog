@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/app"
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/importer"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
@@ -153,9 +154,6 @@ func binaryModTime(fallback time.Time) time.Time {
 	return info.ModTime().UTC()
 }
 
-// maintenanceMarker is the file web checks on every request (8.4).
-const maintenanceMarker = "maintenance"
-
 // runMaintenance is `klog maintenance on|off` (architecture 8.4), in
 // place of artisan down and up, with their messages (DownCommand.php,
 // UpCommand.php). It needs no database, so it works while one is being
@@ -174,29 +172,23 @@ func runMaintenance(_ context.Context, env *environment, args []string) error {
 		return err
 	}
 	defer root.Close()
-	_, statErr := root.Stat(maintenanceMarker)
+	_, statErr := root.Stat(config.MaintenanceMarker)
 	wasDown := statErr == nil
-	if rest[0] == "on" {
-		f, err := root.OpenFile(maintenanceMarker, os.O_WRONLY|os.O_CREATE, 0o600)
-		if err != nil {
-			return err
-		}
-		if err := f.Close(); err != nil {
-			return err
-		}
+	on := rest[0] == "on"
+	if !on && !wasDown {
+		fmt.Fprintln(env.io.Out, "Application is already up.")
+		return nil
+	}
+	if err := app.SetMaintenance(root, on); err != nil {
+		return err
+	}
+	if on {
 		if wasDown {
 			fmt.Fprintln(env.io.Out, "Maintenance mode options updated.")
 		} else {
 			fmt.Fprintln(env.io.Out, "Application is now in maintenance mode.")
 		}
 		return nil
-	}
-	if !wasDown {
-		fmt.Fprintln(env.io.Out, "Application is already up.")
-		return nil
-	}
-	if err := root.Remove(maintenanceMarker); err != nil {
-		return err
 	}
 	fmt.Fprintln(env.io.Out, "Application is now live.")
 	return nil

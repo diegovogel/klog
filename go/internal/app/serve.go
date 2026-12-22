@@ -51,8 +51,12 @@ const (
 )
 
 // serveStep, when set, is called as Serve reaches each start step:
-// "sweep", "recover", "worker", "http" (tests).
+// "sweep", "recover", "worker", "scheduler", "http" (tests).
 var serveStep func(step string)
+
+// tuneScheduler, when set, changes the scheduler before Serve starts it
+// (tests).
+var tuneScheduler func(*jobs.Scheduler)
 
 func (o *ServeOptions) defaults() {
 	for _, d := range []struct {
@@ -70,19 +74,27 @@ func (o *ServeOptions) defaults() {
 // with its locks (klog.lock and tmp/<pid>/) and bound the listener.
 //
 // Start: sweep the work folders of gone processes (9.2), settle the jobs a
-// dead server left running (8.1), start the job worker and the deferred
-// removals, then HTTP. Stop, in 8.3's order: HTTP (no new connections,
-// Grace for running requests, then their connections and contexts cut and
-// Cut more), then the worker (its running job is stopped and queued again
-// with the attempt refunded; WorkerStop at most), then the deferred
-// removals (RemovalsDrain at most), and last the database and the locks:
-// checkpointed and closed when nothing runs, else closed without the
+// dead server left running (8.1), start the job worker, the scheduler and
+// the deferred removals, then HTTP. Stop, in 8.3's order: HTTP (no new
+// connections, Grace for running requests, then their connections and
+// contexts cut and Cut more), then the scheduler and the worker together
+// (the running task is cancelled; the running job is stopped and queued
+// again with the attempt refunded; WorkerStop at most for both), then the
+// deferred removals (RemovalsDrain at most), and last the database and the
+// locks: checkpointed and closed when nothing runs, else closed without the
 // checkpoint (CloseRunning).
 func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	if o.Listener == nil || o.Handler == nil {
 		return errors.Join(errors.New("app: Serve needs a Listener and a Handler"), a.Close(context.Background()))
 	}
 	o.defaults()
+	scheduler, err := a.Scheduler()
+	if err != nil {
+		return errors.Join(err, o.Listener.Close(), a.Close(context.Background()))
+	}
+	if tuneScheduler != nil {
+		tuneScheduler(scheduler)
+	}
 	step := func(name string) {
 		if serveStep != nil {
 			serveStep(name)
@@ -91,13 +103,7 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	bg := context.WithoutCancel(ctx)
 
 	step("sweep")
-	swept := a.SweepTmp()
-	for _, err := range swept.Errors {
-		a.Logger.Warn("A work folder under tmp/ could not be swept", "error", err.Error())
-	}
-	if swept.Killed > 0 {
-		a.Logger.Warn("Programs a stopped process left running were stopped", "count", swept.Killed)
-	}
+	a.sweep()
 
 	step("recover")
 	requeued, failed, err := jobs.Recover(bg, a.Store, a.Clock.Now(), a.JobHandlers)
@@ -115,6 +121,16 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	go func() {
 		defer close(workerDone)
 		a.Worker().Run(workerCtx)
+	}()
+	step("scheduler")
+	schedulerCtx, stopScheduler := context.WithCancel(bg)
+	defer stopScheduler()
+	schedulerDone := make(chan struct{})
+	go func() {
+		defer close(schedulerDone)
+		if schedulerOn {
+			scheduler.Run(schedulerCtx)
+		}
 	}()
 	removalsCtx, stopRemovals := context.WithCancel(bg)
 	defer stopRemovals()
@@ -134,7 +150,7 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- hs.Serve(o.Listener) }()
-	running, workerRunning := false, false
+	running, left := false, false
 	select {
 	case err = <-done:
 	case <-ctx.Done():
@@ -148,13 +164,20 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 		a.Logger.LogAttrs(bg, slog.LevelError, err.Error(), slog.String("task", "serve"), slog.Any("err", err))
 	}
 
+	// Both are cancelled before either is waited on, and share one wait, so
+	// the stop stays inside the supervisor's time.
+	stopScheduler()
 	stopWorker()
-	select {
-	case <-workerDone:
-	case <-time.After(o.WorkerStop):
+	wait, cancelWait := context.WithTimeout(bg, o.WorkerStop)
+	defer cancelWait()
+	if !ended(wait, schedulerDone) {
+		a.Logger.Warn("A scheduled task did not stop in time", "waited", o.WorkerStop.String())
+		left = true
+	}
+	if !ended(wait, workerDone) {
 		a.Logger.Warn("The job worker did not stop in time; its job is settled at the next start",
 			"waited", o.WorkerStop.String())
-		workerRunning = true
+		left = true
 	}
 	stopRemovals()
 	<-removalsDone
@@ -165,7 +188,7 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 		a.Logger.Info("Sending the remaining error mail", "records", n)
 	}
 	var closeErr error
-	if running || workerRunning {
+	if running || left {
 		if running {
 			a.Logger.Warn("requests were still running at shutdown; the WAL is left for the next open")
 		}
@@ -177,6 +200,33 @@ func (a *App) Serve(ctx context.Context, o ServeOptions) error {
 		err = closeErr
 	}
 	return err
+}
+
+// sweep removes the work folders of gone processes, and logs what did not
+// go well.
+func (a *App) sweep() {
+	swept := a.SweepTmp()
+	for _, err := range swept.Errors {
+		a.Logger.Warn("A work folder under tmp/ could not be swept", "error", err.Error())
+	}
+	if swept.Killed > 0 {
+		a.Logger.Warn("Programs a stopped process left running were stopped", "count", swept.Killed)
+	}
+}
+
+// ended reports whether done is closed before ctx ends.
+func ended(ctx context.Context, done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+	}
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // shutdownHTTP stops the HTTP server in the order of architecture 8.3 step
@@ -211,10 +261,12 @@ func (a *App) drainRemovals(d time.Duration) {
 
 // Worker is the job worker over the app's database, clock, logger and
 // JobHandlers, woken by WakeJobs when a commit queued a job (else it looks
-// again after the worker's default poll).
+// again after the worker's default poll). It takes no job in maintenance
+// mode.
 func (a *App) Worker() *jobs.Worker {
 	return &jobs.Worker{
 		DB: a.Store, Now: a.Clock.Now, Logger: a.Logger, Handlers: a.JobHandlers, Wake: a.wake,
+		Paused: a.InMaintenance,
 	}
 }
 

@@ -3,8 +3,8 @@
 // random source, so a test never depends on the wall clock or on luck.
 // Mail goes to a MailRecorder, the login timebox to a SleepRecorder, and
 // bcrypt runs at cost 4. At the end of each test the captured logs are
-// scanned for the test's secrets. DrainJobs runs queued jobs; Seed and
-// Tick come with the phases that build what they drive.
+// scanned for the test's secrets. DrainJobs runs queued jobs and Tick the
+// scheduled tasks; Seed comes with what it drives.
 package testkit
 
 import (

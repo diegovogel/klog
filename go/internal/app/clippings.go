@@ -16,6 +16,11 @@ import (
 // The browser check's time (clippings.CheckJobKind).
 const checkJobTimeout = 120 * time.Second
 
+// Fetcher fetches the text of web clippings.
+func (a *App) Fetcher() *clippings.Fetcher {
+	return &clippings.Fetcher{DB: a.Store, Net: a.Net, Now: a.Clock.Now, Log: a.Logger}
+}
+
 // Screenshotter captures the screenshots of web clippings. It needs the
 // app's work folder (Options.Tmp): captures run under tmp/<pid>/chromium/.
 func (a *App) Screenshotter() *clippings.Screenshotter {

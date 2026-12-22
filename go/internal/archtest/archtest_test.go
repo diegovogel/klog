@@ -117,7 +117,8 @@ type rule struct {
 }
 
 var table = map[string]rule{
-	"config":    {only: []string{"secret"}},
+	"config":    {only: []string{"secret", "cron"}},
+	"cron":      {only: []string{}},
 	"secret":    {only: []string{}},
 	"sqlite":    {only: []string{}},
 	"store":     {only: []string{"sqlite", "sanitize"}},
@@ -132,7 +133,7 @@ var table = map[string]rule{
 	"media":     {not: []string{"web", "cli", "app", "auth", "memories", "clippings", "seed", "importer"}},
 	"memories":  {not: []string{"web", "cli", "app", "auth", "seed", "importer"}},
 	"clippings": {not: []string{"web", "cli", "app", "auth", "memories", "seed", "importer"}},
-	"jobs":      {only: []string{"store"}},
+	"jobs":      {only: []string{"store", "cron"}},
 	"app":       {not: []string{"web", "cli", "importer", "testkit"}},
 	"web":       {not: []string{"cli", "importer", "seed"}},
 	// Only web's embedded trees, in its tests: Go refuses the cycle web

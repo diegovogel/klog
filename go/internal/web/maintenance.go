@@ -5,14 +5,12 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/diegovogel/klog/internal/config"
 )
 
-// maintenanceMarker is the file `klog maintenance on` writes in the data
-// folder (8.4).
-const maintenanceMarker = "maintenance"
-
 func (s *Server) inMaintenance() bool {
-	_, err := s.d.Data.Stat(maintenanceMarker)
+	_, err := s.d.Data.Stat(config.MaintenanceMarker)
 	return err == nil
 }
 

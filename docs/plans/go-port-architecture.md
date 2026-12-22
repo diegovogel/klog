@@ -160,6 +160,7 @@ added then.
 | D130 | PHP does not notice a client that leaves | php-fpm | Accept: a failure the client's leaving or the shutdown cut caused is a warning, not mailed | 10 | n/a |
 | D131 | artisan mails usage errors and unknown commands | `bootstrap/app.php` | Accept: `klog` does not; a typo should not mail a family member | 10 | n/a |
 | D132 | When the 15-minute key cannot be stored, every occurrence is mailed | `EmailLogHandler::write` | Accept: Go remembers it in memory, and without a database in `data/locks/errormail-*` | 10 | n/a |
+| D133 | `KLOG_DEMO_RESET_CRON` takes a smaller grammar than `dragonmantank/cron-expression` | `config/klog.php`, `routes/console.php` | Accept: Go refuses names, `?`, `L`, `W`, `#`, signs, numbers over two digits, steps past the field and the weekday ranges the library turns into others, and does not start rather than run at other times (`cron.json`) | 10 | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -207,7 +208,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 
 | Package | Owns | Must not import (internal) |
 |---|---|---|
-| `config` | Reading `KLOG_*` from the environment and an explicit env file, validation, the `Config` struct, the data folder's checks and its lock (`klog.lock`, taken by `app` and `importer`) | anything except `secret` |
+| `config` | Reading `KLOG_*` from the environment and an explicit env file, validation, the `Config` struct, the data folder's checks and its lock (`klog.lock`, taken by `app` and `importer`) | anything except `secret`, `cron` |
 | `secret` | `secret.Value` (redacting string type), AES-256-GCM `k1:` box with HKDF subkeys and row-bound AAD, HMAC helpers, random tokens, digits and UUIDs from an `io.Reader` | everything |
 | `sqlite` | The only driver-specific code: DSN, FTS5 registration, write connection and read pool, error mapping (`IsUnique`, `IsBusy`) | everything |
 | `store` | Schema files, migrations, every SQL statement, row structs, enums, transactions, the `kv` table and the rate limiter, `CheckSearchIndex` | everything except `sqlite`, `sanitize` |
@@ -222,7 +223,8 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 | `media` | MIME table and sniffing, upload sessions and chunk assembly, file moves through the data root (`os.Root`, 9.2), storing files, the ffmpeg conversion job, upload cleanup | `web`, `cli`, `app`, `auth`, `memories`, `clippings`, `seed`, `importer` |
 | `memories` | Create and delete memories with media, clippings, tags and children; tag slugs (`Str::slug` port) and find-or-restore of tags and children; card loading; feed; search (MATCH builder and filters) | `web`, `cli`, `app`, `auth`, `seed`, `importer` |
 | `clippings` | Content fetch through `netguard`, the Chromium pipe client, the capture proxy (forward proxy and CONNECT tunnels dialed through `netguard`'s dialer, refusal records), screenshot capture and the Chromium check | `web`, `cli`, `app`, `auth`, `memories`, `seed`, `importer` |
-| `jobs` | The jobs table worker, the scheduler loop, the cron parser | everything except `store` |
+| `cron` | The five-field cron parser | everything |
+| `jobs` | The jobs table worker and the scheduler loop | everything except `store`, `cron` |
 | `app` | Composition root: `app.App` builds every service from `config`, owns the clock, random source, logger, maintenance flag, the server's hold on the data-folder lock, and the task table | `web`, `cli`, `importer`, `testkit` |
 | `web` | Route table, pipeline, request parsing and forms, handlers, templates, view models, pagination, dates, assets and public files (embedded), error pages, client IP | `cli`, `importer`, `seed` |
 | `web/static` | The asset manifest and the `BinaryFileResponse` port (conditional and range responses) | everything (its tests may read `web`'s embedded trees) |
@@ -1574,6 +1576,12 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
 - One worker goroutine. Claim in a `Write`: oldest `queued` row with `run_after <= now` becomes `running`,
   `attempts + 1`. Run with the kind's deadline. Then `done`, or `queued` again immediately (Laravel's database queue
   retries without backoff), or `failed` plus the kind's failure hook. A panic is recovered and counts as a failure.
+- No job is claimed in maintenance mode (8.4), as `queue:work` claims none. `Worker.Pause` (the demo reset) stops
+  claims, cancels the running job, which goes back to `queued` with its attempt refunded, and waits until that is
+  written; `Resume` ends it.
+- An outcome the database is too busy to take (`klog search reindex` can hold the write lock past the 5 s of one
+  try) is written again, after 1 s, then doubling to 30 s, so the job is not left `running`. A stop makes one last
+  try.
 - The screenshot status keeps PHP's key, shape and lifetime. PHP keeps it in the cache, never in `app_settings`
   (`ScreenshotFeatureService.php` lines 12, 69, 122 to 130; the project CLAUDE.md lists it under `AppSetting`,
   which is wrong): Go stores `kv["screenshots.install.status"]` = JSON `{state, message, action,
@@ -1609,9 +1617,14 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
 
 ### 8.2 Scheduler
 
-A 5-field cron parser (numbers, `*`, lists, ranges, steps; fuzzed) and one goroutine that wakes at each minute
-boundary of the app clock and runs the due tasks one after another, each with `recover` and a log line. The
-scheduler never runs two tasks at once and never overlaps itself; a missed minute is not replayed. Times are UTC.
+A 5-field cron parser (package `cron`: numbers, `*`, ranges, lists, steps after `*` or a range, the `@` aliases;
+D133; held to PHP's library by `cron.json`, fuzzed) and one goroutine that wakes at each minute boundary of the app
+clock and queues the due tasks for one runner, so they run one after another, never two at once, and a slow one
+does not make a later minute pass unseen. A task still queued or running at its next time is skipped with an error;
+each run has a one-hour deadline, a `recover` and, on failure, one error line. A missed minute is not replayed,
+and the minute under way at the start is not run. In maintenance mode a due task is dropped, as `schedule:run`
+does. Times are UTC. The parity harness builds with the `klogparity` tag, which starts no scheduler: its cases
+write the times of the rows they read, and PHP under test runs no schedule.
 
 | When | Task | Condition | PHP source |
 |---|---|---|---|
@@ -1641,19 +1654,20 @@ SIGHUP (unless it is ignored, as under `nohup`)
 2. `http.Server.Shutdown` with a 20 s deadline (no new connections, so no new jobs). If it times out: `Close` (drops
    the connections), cancel the base context (handlers see `r.Context()` done), and wait on the in-flight group
    for up to 5 s more.
-3. Cancel the scheduler and the worker together and wait up to 5 s: a running child process group is killed; the
-   running job goes back to `queued` without spending its attempt, written with `context.WithoutCancel` plus a
-   5 s timeout (a cancelled context would make `BeginTx` fail at once); a running task stops at its next context
-   check.
+3. Cancel the scheduler and the worker together and wait up to 5 s for both: a running child process group is
+   killed; the running job goes back to `queued` without spending its attempt, written with
+   `context.WithoutCancel` plus a 5 s timeout (a cancelled context would make `BeginTx` fail at once); a running
+   task stops at its next context check, and what it then returns is not logged as an error.
 4. Send the queued error mail for up to 15 s, then drop the rest with a warning (section 10).
-5. If the in-flight group is empty: `PRAGMA wal_checkpoint(TRUNCATE)`. Then close the database (`sql.DB.Close`
+5. If the in-flight group is empty and the worker and the scheduler have ended: `PRAGMA wal_checkpoint(TRUNCATE)`. Then close the database (`sql.DB.Close`
    waits for queries already running). With handlers still running, the checkpoint is skipped and a warning
    logged; the `-wal` file stays and SQLite recovers it at the next open.
 6. Release `data/klog.lock`.
 
 `TestServe_ShutdownWithLongRequest` keeps a media stream open across SIGTERM and asserts the sequence: the
 request is cut after the deadlines, the job is requeued with its attempt refunded, and the database closes without
-a panic. The fixed deadlines add up to about 45 s, the mail drain included. The Forge daemon must therefore wait longer before SIGKILL than supervisor's default `stopwaitsecs` (10 s):
+a panic. The fixed deadlines add up to about 56 s: HTTP 25, the worker and scheduler 5, the removals 5, the mail 16
+and the checkpoint's busy wait 5. The Forge daemon must therefore wait longer before SIGKILL than supervisor's default `stopwaitsecs` (10 s):
 `go/deploy/` documents the daemon entry with `stopwaitsecs=60`.
 Children run in their own process groups, which supervisor's `stopasgroup` and `killasgroup` do not reach; after a
 SIGKILL the startup scan of 9.7 removes them.
@@ -2400,7 +2414,7 @@ func (a *App) Seed() *seed.Builder
 func (c *Client) PostChunk(path, index string, chunk []byte, header ...string) *Response // as chunked-upload.js
 func (c *Client) DeleteJSON(path string, header ...string) *Response // DELETE with http.js's headers
 func (a *App) DrainJobs(t testing.TB) int // runs queued jobs to completion, like the sync queue; returns the attempts run
-func (a *App) Tick(t *testing.T, at time.Time) // runs the scheduler's tasks due at that minute
+func (a *App) Tick(t testing.TB, at time.Time) // runs the scheduler's tasks due at that minute
 func AllowStaleIndex(t *testing.T)
 ```
 

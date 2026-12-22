@@ -5,8 +5,8 @@
 // substitute fixed ones. It builds the data layer, the data folder's root
 // and its media/ sub-root, the process's tmp/<pid>/ work folder, the file
 // removals, the session store, the mail sender and the auth service; cli
-// serve hands them to web, and Serve runs the job worker beside it. There
-// is no scheduler yet.
+// serve hands them to web, and Serve runs the job worker and the scheduler
+// beside it.
 package app
 
 import (

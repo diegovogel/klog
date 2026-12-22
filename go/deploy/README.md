@@ -25,9 +25,9 @@ stopwaitsecs=60
 redirect_stderr=true
 ```
 
-`stopwaitsecs=60` matters: a clean stop waits up to about 50 s (requests 20 s, then 5 s, the job worker 5 s,
-deferred file removals 5 s, the queued error mail 15 s) before it checkpoints the database. Supervisor's default of
-10 s would SIGKILL it first, leaving the `-wal` file (SQLite recovers it) and any running converter (killed with the
+`stopwaitsecs=60` matters: a clean stop can take up to about 56 s (requests 20 s, then 5 s, the job worker and
+the scheduled task together 5 s, deferred file removals 5 s, the queued error mail 16 s, then up to 5 s to
+checkpoint the database). Supervisor's default of 10 s would SIGKILL it first, leaving the `-wal` file (SQLite recovers it) and any running converter (killed with the
 server on Linux, `Pdeathsig`).
 
 The server holds `data/klog.lock`, so a second `serve` on the same data folder (an overlapping restart) refuses to
@@ -36,6 +36,14 @@ start.
 
 `startsecs=60` ends a restart loop: a server that keeps failing to start within a minute is left stopped after
 supervisor's `startretries`, until someone acts (see "Error mail").
+
+## Scheduled tasks
+
+`serve` runs them itself: no cron entry is needed, and PHP's `schedule:run` entry goes at cutover. Times are UTC:
+01:00 clipping text (not in the demo), 02:00 screenshots (when switched on and Chromium works), 03:00 expired
+uploads, 03:30 expired remembered devices, 04:00 expired invites, 04:30 old sessions, cached values and finished
+jobs. A time that passes while the server is down is not made up, as with cron. In maintenance mode no task starts
+and no job is taken; one already running finishes.
 
 ## Error mail
 

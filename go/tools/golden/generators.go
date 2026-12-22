@@ -246,6 +246,12 @@ var generators = []generator{
 		packages: []string{"laravel/framework"},
 	},
 	{
+		file:     "cron.json",
+		script:   "cron.php",
+		sources:  globs("routes/console.php", "config/klog.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "dragonmantank/cron-expression", "spatie/browsershot"},
+	},
+	{
 		file:   "mail.json",
 		script: "mail.php",
 		// The two mailables, their views, the code that sends them (who the

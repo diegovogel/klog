@@ -24,6 +24,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/diegovogel/klog/internal/cron"
 	"github.com/diegovogel/klog/internal/secret"
 )
 
@@ -359,7 +360,7 @@ func (r *reader) parse() *Config {
 	if utf8.RuneCountInString(c.Demo.Password) < 8 {
 		r.fail("KLOG_DEMO_PASSWORD", "want at least 8 characters")
 	}
-	if err := checkCron(c.Demo.ResetCron); err != nil {
+	if _, err := cron.Parse(c.Demo.ResetCron); err != nil {
 		r.fail("KLOG_DEMO_RESET_CRON", "%v", err)
 	}
 	return c
@@ -531,40 +532,6 @@ func readEnvFile(path string) (map[string]string, error) {
 		return nil, fmt.Errorf("--env-file: %w", err)
 	}
 	return vars, nil
-}
-
-// checkCron accepts five fields of numbers, *, ranges, lists and steps
-// within each field's bounds. The scheduler's parser (jobs, section 8.2)
-// is the full check; config cannot import it.
-func checkCron(v string) error {
-	fields := strings.Fields(v)
-	if len(fields) != 5 {
-		return fmt.Errorf("want five fields, got %q", v)
-	}
-	bounds := [5][2]int{{0, 59}, {0, 23}, {1, 31}, {1, 12}, {0, 7}}
-	for i, f := range fields {
-		for part := range strings.SplitSeq(f, ",") {
-			rng, step, hasStep := strings.Cut(part, "/")
-			if hasStep {
-				if n, err := strconv.Atoi(step); err != nil || n < 1 {
-					return fmt.Errorf("field %d: bad step in %q", i+1, part)
-				}
-			}
-			if rng == "*" {
-				continue
-			}
-			lo, hi, isRange := strings.Cut(rng, "-")
-			if !isRange {
-				hi = lo
-			}
-			a, errA := strconv.Atoi(lo)
-			b, errB := strconv.Atoi(hi)
-			if errA != nil || errB != nil || a > b || a < bounds[i][0] || b > bounds[i][1] {
-				return fmt.Errorf("field %d: %q is outside %d-%d", i+1, part, bounds[i][0], bounds[i][1])
-			}
-		}
-	}
-	return nil
 }
 
 // redacted is a secret's config check value: empty when unset, so an
