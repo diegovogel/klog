@@ -29,6 +29,14 @@ import (
 // may take.
 const proxyIdle = 30 * time.Second
 
+// A page can make the browser send refused requests for as long as the capture
+// runs, so only the first maxRefusals of each kind are kept, and only the start
+// of a host longer than any real one.
+const (
+	maxRefusals    = 100
+	maxRefusedHost = 300
+)
+
 // dialer is the part of netguard.Client the proxy reaches the network with.
 type dialer interface {
 	// Resolve returns host's addresses, all public, or an error.
@@ -60,6 +68,7 @@ type captureProxy struct {
 	closed   bool
 	conns    map[net.Conn]bool // tunnels, both ends
 	refusals []refusal
+	kept     map[bool]int // refusals by Document
 }
 
 // startProxy listens on a loopback port. Close it when the capture is over.
@@ -68,7 +77,7 @@ func startProxy(n dialer) (*captureProxy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("starting the screenshot proxy: %w", err)
 	}
-	p := &captureProxy{net: n, listener: listener, served: make(chan struct{}), conns: map[net.Conn]bool{}, idle: proxyIdle}
+	p := &captureProxy{net: n, listener: listener, served: make(chan struct{}), conns: map[net.Conn]bool{}, kept: map[bool]int{}, idle: proxyIdle}
 	p.ctx, p.cancel = context.WithCancel(context.Background())
 	p.server = &http.Server{
 		Handler:                      p,
@@ -89,7 +98,8 @@ func startProxy(n dialer) (*captureProxy, error) {
 // URL is the proxy's host:port.
 func (p *captureProxy) URL() string { return p.listener.Addr().String() }
 
-// Refusals are the requests refused so far, in order.
+// Refusals are the first requests refused, in order: maxRefusals documents and
+// as many others.
 func (p *captureProxy) Refusals() []refusal {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -130,6 +140,14 @@ func (p *captureProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *captureProxy) refuse(host string, document bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	// Counted apart, so that refused images cannot crowd out a refused page.
+	if p.kept[document] == maxRefusals {
+		return
+	}
+	p.kept[document]++
+	if len(host) > maxRefusedHost {
+		host = strings.Clone(host[:maxRefusedHost])
+	}
 	p.refusals = append(p.refusals, refusal{Host: host, Document: document})
 }
 

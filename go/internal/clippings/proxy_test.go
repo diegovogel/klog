@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -291,6 +292,27 @@ func TestScreenshotProxy_ScreenshotProxy_ReportsARefusedPageOrFrameAsADocumentAn
 	want := []refusal{{"127.0.0.1:1", true}, {"127.0.0.1:2", false}, {"127.0.0.1:3", false}}
 	if got := p.Refusals(); !slices.Equal(got, want) {
 		t.Errorf("refusals %+v", got)
+	}
+}
+
+// A page that floods the proxy with refused requests cannot fill the memory, nor
+// hide a page or frame that is refused after them.
+func TestProxy_KeepsABoundedListOfRefusals(t *testing.T) {
+	p := newProxy(t, newWire(t, internalPage))
+	throughProxy(t, p, connect("127.0.0.1"+strings.Repeat("9", 5000)+":1"))
+	for i := range maxRefusals + 50 {
+		throughProxy(t, p, connect(fmt.Sprintf("127.0.0.1:%d", i+1)))
+	}
+	throughProxy(t, p, get("http://127.0.0.1:1/frame", "Accept: text/html\r\n"))
+	got := p.Refusals()
+	if len(got) != maxRefusals+1 {
+		t.Fatalf("%d refusals kept", len(got))
+	}
+	if len(got[0].Host) != maxRefusedHost {
+		t.Errorf("a host of %d bytes kept", len(got[0].Host))
+	}
+	if last := got[maxRefusals]; last != (refusal{"127.0.0.1:1", true}) {
+		t.Errorf("the last is %+v", last)
 	}
 }
 
