@@ -536,5 +536,5 @@ Not worth a PHP fix now. Each is a candidate for after cutover.
 - The clipping bugs: no size limit on a fetched page or a screenshot, an extractor that gave up on very large
   pages, a URL check that could be led to an internal address, URLs with non-ASCII characters never captured, a
   failed screenshot write that still made its row, and `--force` deleting a screenshot before its replacement
-  existed: fixed before phase 8 on the branch `fix/clipping-limits` (register D4, D39, D41 and D84 to D87).
+  existed: fixed before phase 8 on the branch `fix/clipping-limits` (register D4, D39, D41, D84 to D87 and D89).
 - Still to fix before their phase: the rows of the architecture's defects register marked "Fix in PHP".

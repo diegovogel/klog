@@ -14,6 +14,9 @@ use Psr\Http\Message\StreamInterface;
  */
 class PublicHttpClient
 {
+    /** The longest response body read */
+    public const MAX_BODY_BYTES = 5 * 1024 * 1024;
+
     public function __construct(private HostValidator $hostValidator) {}
 
     /**
@@ -24,26 +27,26 @@ class PublicHttpClient
      * middleware inside Guzzle's redirect handling, so it sees every hop, and
      * after the caller's options, so a caller can't switch it off. Any proxy,
      * including one from the environment, is turned off: a proxy would
-     * resolve the host itself.
+     * resolve the host itself. So is 'stream': Guzzle would use PHP's stream
+     * handler, which ignores both the pinned addresses and the cap.
      *
-     * With $maxBodyBytes, a response body longer than that, counted as it is
-     * read (after decompression, whatever Content-Length says), throws
+     * A response body longer than $maxBodyBytes, counted as it is read (after
+     * decompression, whatever Content-Length says), throws
      * ResponseTooLargeException. Every hop is counted on its own.
      */
-    public function request(?int $maxBodyBytes = null): PendingRequest
+    public function request(int $maxBodyBytes = self::MAX_BODY_BYTES): PendingRequest
     {
         return Http::withMiddleware(fn (callable $handler): callable => function (RequestInterface $request, array $options) use ($handler, $maxBodyBytes) {
             [$host, $port, $ips] = $this->assertPublic((string) $request->getUri());
 
+            unset($options['stream']);
             $options['proxy'] = '';
             $options['curl'][CURLOPT_PROXY] = '';
             if (HostValidator::shouldPinDns($host)) {
                 $options['curl'][CURLOPT_RESOLVE] = [HostValidator::curlResolveEntry($host, $port, $ips)];
             }
 
-            if ($maxBodyBytes !== null) {
-                $options['sink'] = $this->cappedBody($maxBodyBytes);
-            }
+            $options['sink'] = $this->cappedBody($maxBodyBytes);
 
             return $handler($request, $options);
         });
@@ -55,7 +58,7 @@ class PublicHttpClient
      */
     private function cappedBody(int $limit): StreamInterface
     {
-        $body = Utils::streamFor(Utils::tryFopen('php://temp', 'w+'));
+        $body = Utils::streamFor();
         $length = 0;
 
         return FnStream::decorate($body, [
@@ -86,6 +89,12 @@ class PublicHttpClient
 
         if (! is_string($host) || ! in_array($scheme, ['http', 'https'], true)) {
             throw new NonPublicUrlException('Not an http(s) URL with a host');
+        }
+
+        // cURL reads a leading "-" or "+" in a CURLOPT_RESOLVE entry as an
+        // instruction, not as part of the name, so such a host is never pinned.
+        if (str_starts_with($host, '-') || str_starts_with($host, '+')) {
+            throw new NonPublicUrlException("{$host} cannot be pinned");
         }
 
         $ips = $this->hostValidator->resolvePublic($host);

@@ -11,8 +11,10 @@ class HostValidator
      * reserved flags miss shared address space (100.64.0.0/10, which Tailscale
      * uses), benchmarking and documentation ranges, and IPv4 embedded in
      * NAT64, 6to4 or mapped addresses, and what they refuse depends on how an
-     * address is written. Symfony's list covers those; multicast, the IPv6
-     * discard prefix and IPv4-translated addresses are added. This list alone
+     * address is written. Symfony's list covers those. Added:
+     * multicast, the IPv6 discard prefix, IPv4-translated addresses, IETF
+     * protocol assignments (where one cloud serves its metadata), the second
+     * documentation prefix and segment routing identifiers. This list alone
      * decides, so the screenshot proxy, which is given it, applies the same rule.
      *
      * @var array<int, string>
@@ -23,6 +25,9 @@ class HostValidator
         'ff00::/8',
         '100::/64',
         '::ffff:0:0:0/96',
+        '192.0.0.0/24',
+        '3fff::/20',
+        '5f00::/16',
     ];
 
     /**

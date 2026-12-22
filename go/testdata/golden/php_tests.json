@@ -8,7 +8,7 @@
     "sources": {
       "app/Enums/MimeType.php": "f634249ec1cbd4e90707fbf80fdaa299dfd416ce32503f199ddfca5b585ebd49",
       "phpunit.xml": "cdb113783fdf6b0e54d8b762b6ad8ad1d9fd1b335851353d41ee1eecb5eeb413",
-      "tests/Datasets/NonPublicHosts.php": "89d717f68ae74644ff4255b62c535d084843874153895c8cd167252931c673e9",
+      "tests/Datasets/NonPublicHosts.php": "1191754b8a13785c7ec75f03a2fdc352e57632e98c048c0a591833607cd36143",
       "tests/Feature/AppSettingModelTest.php": "92eae8fa55d6d503ff29d95c38d3bb2277c5c44d800c4612262085385d49de85",
       "tests/Feature/AssetManifestTest.php": "e74c10bd526a530e9da7924911de07476b7fab0a42dc38a82d169c86d63531bb",
       "tests/Feature/AssetRouteTest.php": "bed5464610fcd799016902f951339ed30eb9df2b3f229c922b2895e6f99ac2ae",
@@ -19,11 +19,11 @@
       "tests/Feature/ChildModelTest.php": "4eabdb5777759ca0a0eac4efc448ae457cf8f6d6e581ff3fa518f7824d35734c",
       "tests/Feature/ChunkedUploadTest.php": "49a729f5cbda176f107f7bf2fe323b4ff3ad00cc32a8c678e567702b9d463f42",
       "tests/Feature/Commands/DeleteMemoriesTest.php": "41993036c646aaebba890b23e956eea3c23cba3cff39d15d48c731e9ac332cd4",
-      "tests/Feature/Commands/FetchClippingContentTest.php": "761b14cfe436129e0336b4363113b64caff0e2453e775627ae999e611107c364",
+      "tests/Feature/Commands/FetchClippingContentTest.php": "b130fb46cec298e6de22a6db669bb5a4d0112d6ece3334e8ee5e71b131508d36",
       "tests/Feature/Commands/InstallAuthenticatorTest.php": "8260a8627b2724bd9bf51480047c48e7630fba951c778b1b42a6ed90aabd1497",
       "tests/Feature/Commands/InstallClippingScreenshotsTest.php": "3b68ba0d8f314ae25260898c92f604e25f13acb762db80e6885264cc2d02c967",
       "tests/Feature/Commands/ReindexSearchCommandTest.php": "a9a859550a0788169e7d64569df8bc1d5da8e4f85e2983e3dc307351e05c8e2e",
-      "tests/Feature/Commands/ScreenshotClippingsTest.php": "b1f87ab44842d00f0541294d59a877e4fb4c04e76da32f037dbaad1b4d74016f",
+      "tests/Feature/Commands/ScreenshotClippingsTest.php": "4fc6f9d873e770401de41093298ef67a6ee5ef6f08e98c3356f643ae6cb64702",
       "tests/Feature/Commands/UninstallAuthenticatorTest.php": "ad15d53317effddbfa1f5fac99e229f3a7619cad6420ddab7018d26e47de717e",
       "tests/Feature/Commands/UninstallClippingScreenshotsTest.php": "2dc00a8e4a75b170f62a7829c1af5665a7b89e762133d81d674d07d3f0077627",
       "tests/Feature/Commands/UserCommandsTest.php": "d48b1a469d0bf15fad96d25fe39542a09695d8048b862a085baac9bd5568d36d",
@@ -57,7 +57,7 @@
       "tests/Feature/MemoryTaggingTest.php": "07590f34581fb9f81550abae6cfa659a62eab0d3bbb58b7a133d143c07d3430a",
       "tests/Feature/MethodOverrideTest.php": "8d525fe84eed281dee74e1fab3bc515eb5fb795d9b07ece6cef01347622815e9",
       "tests/Feature/OptimizeMediaJobTest.php": "fd194eb9f4fd5795d96eabe9e266f1ac0ffe993f575302a4c681a686ed464311",
-      "tests/Feature/PublicHttpClientTest.php": "c7fd8a40d80c6188defd7dd45f493de5bf5124bf6b6bca88d04337cf3979c517",
+      "tests/Feature/PublicHttpClientTest.php": "3ad92ca24d87b4af4869a80a5cd1c7f354028ce47d80e1e648ec2895ad026cb8",
       "tests/Feature/PwaTest.php": "d33f51e9ffcc1275d57b4d91ea24758919e16a4a01faa422cad1c6d1d9690503",
       "tests/Feature/RedirectBackTest.php": "5a05875f55626f9d66e6aa76c4a212b49867845c2a20e69b933b9e4bc209e03f",
       "tests/Feature/ResendInviteFailureTest.php": "8aeac7ef8e9b468a329029ea27239f67d878149bea9cfcb3c6b350d9cf33ff66",
@@ -117,7 +117,7 @@
       "tests/Feature/UploadCleanupTest.php": "f43e946c190927776166cd5c87c24aadfabec01f51cec9b004f8b681b4b05b81",
       "tests/Feature/UrlCheckControllerTest.php": "48df33bf9aa6145152cca452b9071d2a2bb4c4e40dd8ba0a3aae6427102f2f10",
       "tests/Feature/UserRoleTest.php": "cfe9d83e72bf839c9fdd77fb95a61b5f9708d5afc57b6c9ee00ce56cedce1fa0",
-      "tests/Feature/WebClippingContentServiceTest.php": "486bbcccaf633cf6f00a1d8057a1892d7862935f747259536bc4db69390421c8",
+      "tests/Feature/WebClippingContentServiceTest.php": "115b688d4e467d1ff6a3f68d49fd3134e712f1ca8c96fdc20e90befa3efdaba9",
       "tests/Feature/WebClippingModelTest.php": "ed45359827cfe10a50060b9d7528e3daa05f180ad4433d4407f06975b73d0ac9",
       "tests/Pest.php": "3bb2320d37e4e46d872c12fee57270ee79e19e6f6bcb22023d1af386056a26ec",
       "tests/TestCase.php": "c7c209f5579c42647c1f7b2a79ac828e8b54ac62a98442045a6e94fa2c0d0ebc",
@@ -890,6 +890,16 @@
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
       "describe": "clippings screenshot",
       "it": "it keeps the old screenshot when a forced capture fails"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it keeps the old screenshot when storing a forced capture fails"
+    },
+    {
+      "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
+      "describe": "clippings screenshot",
+      "it": "it keeps the old file when the old row cannot be deleted"
     },
     {
       "file": "tests/Feature/Commands/ScreenshotClippingsTest.php",
@@ -2612,6 +2622,20 @@
     },
     {
       "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it removes a caller s stream option_which would drop the pin and the cap"
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
+      "describe": "",
+      "it": "it refuses a host cURL cannot pin",
+      "datasets": [
+        "('-a.localhost')",
+        "('+a.localhost')"
+      ]
+    },
+    {
+      "file": "tests/Feature/PublicHttpClientTest.php",
       "describe": "a body size limit",
       "it": "it reads a body of exactly the limit"
     },
@@ -2773,7 +2797,10 @@
         "6to4 loopback",
         "IPv6 documentation",
         "IPv6 discard",
-        "IPv6 multicast"
+        "IPv6 multicast",
+        "IETF protocol assignments, used for cloud metadata",
+        "IPv6 documentation, the second prefix",
+        "IPv6 segment routing"
       ]
     },
     {
@@ -4684,6 +4711,11 @@
     {
       "file": "tests/Feature/WebClippingContentServiceTest.php",
       "describe": "WebClippingContentService → content extraction",
+      "it": "it strips a tag followed by a long whitespace run without backtracking over it"
+    },
+    {
+      "file": "tests/Feature/WebClippingContentServiceTest.php",
+      "describe": "WebClippingContentService → content extraction",
       "it": "it puts the backtrack limit back when extraction throws"
     },
     {
@@ -4787,7 +4819,10 @@
         "6to4 loopback",
         "IPv6 documentation",
         "IPv6 discard",
-        "IPv6 multicast"
+        "IPv6 multicast",
+        "IETF protocol assignments, used for cloud metadata",
+        "IPv6 documentation, the second prefix",
+        "IPv6 segment routing"
       ]
     },
     {

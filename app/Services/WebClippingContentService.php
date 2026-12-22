@@ -17,13 +17,6 @@ class WebClippingContentService
     public const ALLOWED_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'ul', 'ol', 'li', 'br', 'blockquote'];
 
     /**
-     * The longest page read. A longer one is refused, not cut: a cut page
-     * loses its closing tags, and the text of a script or of the head would
-     * be kept as content.
-     */
-    public const MAX_BODY_BYTES = 5 * 1024 * 1024;
-
-    /**
      * PCRE's default of 1,000,000 is too low for a large page: preg_replace()
      * then returns null and the clipping keeps no text.
      */
@@ -38,8 +31,11 @@ class WebClippingContentService
      */
     public function extractText(string $url): array
     {
+        // A page over the client's size limit is refused, not cut: a cut page
+        // loses its closing tags, and the text of a script or of the head
+        // would be kept as content.
         try {
-            $response = $this->client->request(self::MAX_BODY_BYTES)
+            $response = $this->client->request()
                 ->timeout(15)
                 ->connectTimeout(10)
                 ->withUserAgent('Klog/1.0 (personal archiver)')
@@ -107,9 +103,11 @@ class WebClippingContentService
                 '',
                 $html
             );
-            // Handle self-closing variants
+            // Handle self-closing variants. Nothing may follow [^>]* but ">":
+            // a second pattern over the same characters backtracks
+            // quadratically on a long run of whitespace.
             $html = preg_replace(
-                '/<'.$tag.'\b[^>]*\/?\s*>/si',
+                '/<'.$tag.'\b[^>]*>/si',
                 '',
                 $html
             );

@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\CheckUrlRequest;
 use App\Services\PublicHttpClient;
-use App\Services\WebClippingContentService;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\JsonResponse;
 use Psr\Http\Message\ResponseInterface;
@@ -53,8 +52,7 @@ class UrlCheckController extends Controller
 
     private function probe(string $url): int
     {
-        // The GET below reads a redirect's body: cap it, as the content fetch does.
-        $client = $this->client->request(WebClippingContentService::MAX_BODY_BYTES)
+        $client = $this->client->request()
             ->timeout(self::TIMEOUT)
             ->connectTimeout(self::CONNECT_TIMEOUT)
             ->withUserAgent('Klog/1.0 (URL check)');
@@ -69,8 +67,8 @@ class UrlCheckController extends Controller
 
     /**
      * The status of a GET, taken from the response headers, so the final body
-     * is never downloaded. Not 'stream' => true: that sends the request through
-     * PHP's stream handler, which ignores the address PublicHttpClient pins.
+     * is never downloaded. Not 'stream' => true: PublicHttpClient removes it,
+     * as PHP's stream handler ignores the address it pins.
      */
     private function getStatus(PendingRequest $client, string $url): int
     {

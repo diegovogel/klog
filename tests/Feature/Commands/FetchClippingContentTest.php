@@ -2,6 +2,7 @@
 
 use App\Models\WebClipping;
 use App\Services\HostValidator;
+use App\Services\PublicHttpClient;
 use App\Services\WebClippingContentService;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -164,7 +165,7 @@ describe('clippings:fetch-content size limit', function () {
     });
 
     it('archives a page of exactly 5 MiB', function () {
-        $clipping = WebClipping::factory()->create(['url' => $this->base.'/'.WebClippingContentService::MAX_BODY_BYTES, 'content' => null]);
+        $clipping = WebClipping::factory()->create(['url' => $this->base.'/'.PublicHttpClient::MAX_BODY_BYTES, 'content' => null]);
 
         $this->artisan('clippings:fetch-content')->assertSuccessful();
 
@@ -174,7 +175,7 @@ describe('clippings:fetch-content size limit', function () {
 
     it('refuses a longer page, counting the attempt without logging an error', function () {
         Log::spy();
-        $clipping = WebClipping::factory()->create(['url' => $this->base.'/'.(WebClippingContentService::MAX_BODY_BYTES + 1), 'content' => null, 'title' => null]);
+        $clipping = WebClipping::factory()->create(['url' => $this->base.'/'.(PublicHttpClient::MAX_BODY_BYTES + 1), 'content' => null, 'title' => null]);
 
         $this->artisan('clippings:fetch-content')
             ->expectsOutputToContain('No content: '.$clipping->url)

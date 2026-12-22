@@ -69,7 +69,7 @@ class ScreenshotClippings extends Command
 
                 // Only once the new one is stored: a page that is gone, or a
                 // refused capture, keeps the screenshot the clipping had.
-                // The row first: a file is removed only once no row names it.
+                // The row first: if that delete fails, the live row keeps its file.
                 if ($old) {
                     $old->delete();
                     Storage::disk('local')->delete($old->path);

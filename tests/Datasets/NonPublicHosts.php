@@ -24,4 +24,7 @@ dataset('non-public hosts', [
     'IPv6 documentation' => '[2001:db8::1]',
     'IPv6 discard' => '[100::1]',
     'IPv6 multicast' => '[ff02::1]',
+    'IETF protocol assignments, used for cloud metadata' => '192.0.0.192',
+    'IPv6 documentation, the second prefix' => '[3fff::1]',
+    'IPv6 segment routing' => '[5f00::1]',
 ]);

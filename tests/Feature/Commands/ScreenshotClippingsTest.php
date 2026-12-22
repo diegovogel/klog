@@ -3,6 +3,7 @@
 use App\Models\Media;
 use App\Models\WebClipping;
 use App\Services\HostValidator;
+use App\Services\MediaStorageService;
 use App\Services\PublicHttpClient;
 use App\Services\ScreenshotProxy;
 use App\Services\ScreenshotService;
@@ -271,6 +272,57 @@ describe('clippings:screenshot', function () {
             'mediable_id' => $clipping->id,
         ]);
         Storage::disk('local')->put($old->path, 'old-screenshot');
+
+        $this->artisan('clippings:screenshot --force')->assertSuccessful();
+
+        expect(Media::find($old->id))->not->toBeNull()
+            ->and(Storage::disk('local')->exists($old->path))->toBeTrue();
+    });
+
+    it('keeps the old screenshot when storing a forced capture fails', function () {
+        Storage::fake('local');
+
+        $mock = Mockery::mock(ScreenshotService::class);
+        $mock->shouldReceive('isAvailable')->once()->andReturn(true);
+        $mock->shouldReceive('capture')->once()->andReturnUsing(fn () => tempnam(sys_get_temp_dir(), 'klog_test_'));
+        $this->app->instance(ScreenshotService::class, $mock);
+        $this->mock(MediaStorageService::class)->shouldReceive('storeScreenshotForClipping')
+            ->once()
+            ->andThrow(new RuntimeException('disk full'));
+
+        $clipping = WebClipping::factory()->create();
+        $old = Media::factory()->image()->create([
+            'mediable_type' => WebClipping::class,
+            'mediable_id' => $clipping->id,
+        ]);
+        Storage::disk('local')->put($old->path, 'old-screenshot');
+
+        $this->artisan('clippings:screenshot --force')->assertSuccessful();
+
+        expect(Media::find($old->id))->not->toBeNull()
+            ->and(Storage::disk('local')->exists($old->path))->toBeTrue();
+    });
+
+    it('keeps the old file when the old row cannot be deleted', function () {
+        Storage::fake('local');
+
+        $mock = Mockery::mock(ScreenshotService::class);
+        $mock->shouldReceive('isAvailable')->once()->andReturn(true);
+        $mock->shouldReceive('capture')->once()->andReturnUsing(function () {
+            $path = tempnam(sys_get_temp_dir(), 'klog_test_');
+            file_put_contents($path, str_repeat('x', 512));
+
+            return $path;
+        });
+        $this->app->instance(ScreenshotService::class, $mock);
+
+        $clipping = WebClipping::factory()->create();
+        $old = Media::factory()->image()->create([
+            'mediable_type' => WebClipping::class,
+            'mediable_id' => $clipping->id,
+        ]);
+        Storage::disk('local')->put($old->path, 'old-screenshot');
+        Media::deleting(fn () => throw new RuntimeException('database is locked'));
 
         $this->artisan('clippings:screenshot --force')->assertSuccessful();
 

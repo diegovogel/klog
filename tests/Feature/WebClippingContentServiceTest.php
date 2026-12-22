@@ -248,6 +248,22 @@ describe('WebClippingContentService', function () {
             'a long title' => fn () => '<title>'.str_repeat('a', 1_100_000).'</title><body><p>before</p><p>after</p></body>',
         ]);
 
+        it('strips a tag followed by a long whitespace run without backtracking over it', function () {
+            // PCRE's JIT, PHP's default, is where the backtracking shows: without
+            // it a second quantifier here would still pass.
+            ini_set('pcre.jit', '1');
+            Http::fake(['*' => Http::response('<body><p>before</p><script'.str_repeat(' ', 600_000))]);
+            $start = microtime(true);
+
+            $result = $this->service->extractText('https://example.com');
+
+            // Quadratic backtracking takes tens of seconds here.
+            expect($result['content'])->toBe('<p>before</p>')
+                ->and(microtime(true) - $start)->toBeLessThan(5.0);
+
+            ini_restore('pcre.jit');
+        });
+
         it('puts the backtrack limit back when extraction throws', function () {
             ini_set('pcre.backtrack_limit', '1000000');
             $run = new ReflectionMethod($this->service, 'withRaisedBacktrackLimit');
