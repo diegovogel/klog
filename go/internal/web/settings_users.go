@@ -57,15 +57,9 @@ func parseInvite(in validate.Input, taken func(string) bool) (auth.NewInvite, er
 // inviteUser is UserManagementController::invite.
 func (s *Server) inviteUser(w http.ResponseWriter, rq *Request) error {
 	ctx := rq.R.Context()
-	var lookupErr error
-	invite, err := parseInvite(rq.Input, func(email string) bool {
-		var found bool
-		found, lookupErr = store.EmailTaken(ctx, s.d.DB.Read(), email, 0)
-		return found
+	invite, err := withEmailLookup(ctx, s.d.DB, 0, func(taken func(string) bool) (auth.NewInvite, error) {
+		return parseInvite(rq.Input, taken)
 	})
-	if lookupErr != nil {
-		return lookupErr
-	}
 	if err != nil {
 		return err
 	}

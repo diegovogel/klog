@@ -1,7 +1,6 @@
 package session
 
 import (
-	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"time"
@@ -36,9 +35,10 @@ type Session struct {
 // directly.
 func (s *Session) ID() string { return s.id }
 
-// Binding names the session's row, to tie a sealed value to it. It changes
-// with the ID.
-func (s *Session) Binding() string { return hex.EncodeToString(s.hash) }
+// Binding names the session, to tie a sealed value to it: the CSRF token.
+// Migrate keeps it, so the value opens under the new ID too; Login and
+// Invalidate, which start another session, replace it.
+func (s *Session) Binding() string { return s.token }
 
 // Token is the CSRF token: 40 characters from [A-Za-z0-9].
 func (s *Session) Token() string { return s.token }
@@ -166,7 +166,8 @@ func (s *Session) OldInput() validate.Input {
 	return in
 }
 
-func (s *Session) str(key string) string {
+// Str is an attribute that is a string, "" when there is none.
+func (s *Session) Str(key string) string {
 	var v string
 	if raw, ok := s.data.Attrs[key]; ok {
 		_ = json.Unmarshal(raw, &v)
@@ -185,13 +186,13 @@ func must(err error) {
 }
 
 // PreviousURL is Store::previousUrl, "" when unset.
-func (s *Session) PreviousURL() string { return s.str(keyPreviousURL) }
+func (s *Session) PreviousURL() string { return s.Str(keyPreviousURL) }
 
 // SetPreviousURL is Store::setPreviousUrl.
 func (s *Session) SetPreviousURL(u string) { s.putStr(keyPreviousURL, u) }
 
 // IntendedURL is the URL a guest asked for before the login redirect.
-func (s *Session) IntendedURL() string { return s.str(keyIntendedURL) }
+func (s *Session) IntendedURL() string { return s.Str(keyIntendedURL) }
 
 // SetIntendedURL is Redirector::setIntendedUrl.
 func (s *Session) SetIntendedURL(u string) { s.putStr(keyIntendedURL, u) }
@@ -199,7 +200,7 @@ func (s *Session) SetIntendedURL(u string) { s.putStr(keyIntendedURL, u) }
 // PullIntendedURL reads and forgets the intended URL, as
 // Redirector::intended pulls it.
 func (s *Session) PullIntendedURL() string {
-	u := s.str(keyIntendedURL)
+	u := s.Str(keyIntendedURL)
 	s.Forget(keyIntendedURL)
 	return u
 }

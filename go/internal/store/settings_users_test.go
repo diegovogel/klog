@@ -102,7 +102,7 @@ func TestUpdateUserProfile_WritesOnlyAChange(t *testing.T) {
 	ctx := context.Background()
 	db := storetest.Open(t, sqlite.Default)
 	u := insertUser(t, db, "a@example.com", store.RoleMember, writeNow)
-	save := func(name, email string) store.User {
+	save := func(name, email store.Text) store.User {
 		if err := db.Write(ctx, func(tx *store.Tx) error {
 			return store.UpdateUserProfile(ctx, tx, u.ID, name, email, writeNow.Add(time.Hour))
 		}); err != nil {
@@ -110,11 +110,14 @@ func TestUpdateUserProfile_WritesOnlyAChange(t *testing.T) {
 		}
 		return readUser(t, db, u.ID)
 	}
-	if got := save(u.Name, u.Email); got != u {
+	if got := save(store.Text{}, store.Text{}); got != u {
 		t.Errorf("an unchanged profile was written: %+v", got)
 	}
-	got := save("Ana", u.Email)
-	if got.Name != "Ana" || got.UpdatedAt == u.UpdatedAt || got.Password != u.Password || got.SessionEpoch != u.SessionEpoch {
+	got := save(store.NewText("Ana"), store.Text{})
+	if got.Name != "Ana" || got.Email != u.Email || got.UpdatedAt == u.UpdatedAt || got.Password != u.Password || got.SessionEpoch != u.SessionEpoch {
 		t.Errorf("after a new name: %+v", got)
+	}
+	if got = save(store.Text{}, store.NewText("b@example.com")); got.Name != "Ana" || got.Email != "b@example.com" {
+		t.Errorf("after a new address: %+v", got)
 	}
 }

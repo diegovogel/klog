@@ -433,8 +433,16 @@ func TestSettings_AFailedCommitKeepsTheSession(t *testing.T) {
 			a := testkit.New(t)
 			u, cl := settingsClient(t, a)
 			old, _ := cl.Cookie(session.CookieName)
+			writeStore(t, a, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.ExecContext(ctx, `UPDATE sessions SET two_factor_ok = 0`)
+				return err
+			})
 			failCommits(t, a)
 			send(t, a, cl).Status(500)
+			var passed int
+			if err := a.Store.Read().QueryRowContext(context.Background(), `SELECT max(two_factor_ok) FROM sessions`).Scan(&passed); err != nil || passed != 0 {
+				t.Errorf("the session is stored as past the challenge: %d, %v", passed, err)
+			}
 			if got, _ := cl.Cookie(session.CookieName); got != old {
 				t.Error("the cookie changed")
 			}

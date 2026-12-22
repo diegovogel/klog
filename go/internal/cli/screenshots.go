@@ -88,7 +88,9 @@ func runScreenshots(ctx context.Context, env *environment, args []string) error 
 }
 
 // screenshotsCheck takes a picture of a small page and says how it went. The
-// result is kept: the daily run starts only after a check that passed.
+// result is kept: the daily run starts only after a check that passed. One
+// that passed also forgets what the settings page still says of the last check
+// it queued, unless that one is still to run or running.
 func screenshotsCheck(ctx context.Context, a *app.App, stdio IO) error {
 	record, checkErr := a.Screenshotter().Check(ctx)
 	if ctx.Err() != nil {
@@ -107,7 +109,16 @@ func screenshotsCheck(ctx context.Context, a *app.App, stdio IO) error {
 	fmt.Fprintf(stdio.Out, "Sandbox: %s\n", sandbox)
 
 	f := a.Screenshots()
-	if err := a.Store.Write(ctx, func(tx *store.Tx) error { return f.SaveCheck(tx.Context(), tx, record) }); err != nil {
+	if err := a.Store.Write(ctx, func(tx *store.Tx) error {
+		if err := f.SaveCheck(tx.Context(), tx, record); err != nil || checkErr != nil {
+			return err
+		}
+		open, err := store.JobOpen(tx.Context(), tx, clippings.CheckJobKind)
+		if err != nil || open {
+			return err
+		}
+		return f.Clear(tx.Context(), tx)
+	}); err != nil {
 		return err
 	}
 	if checkErr == nil {

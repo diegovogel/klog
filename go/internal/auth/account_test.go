@@ -14,24 +14,40 @@ import (
 )
 
 // TestAccount_UpdateProfile: the name and email are written only when one
-// differs, and nothing about the user's sessions changes.
+// differs from the user the request loaded, and nothing about the user's
+// sessions changes.
 func TestAccount_UpdateProfile(t *testing.T) {
 	a, svc := setup(t)
 	u := a.CreateUser(t, "u@example.test", store.RoleMember)
 	a.Clock().Advance(time.Second)
 	ctx := context.Background()
-	if err := svc.UpdateProfile(ctx, u.ID, u.Name, u.Email); err != nil {
+	if err := svc.UpdateProfile(ctx, u, u.Name, u.Email); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.User(t, u.ID); got.UpdatedAt != u.UpdatedAt {
 		t.Error("an unchanged profile was written")
 	}
-	if err := svc.UpdateProfile(ctx, u.ID, u.Name, "U@example.test"); err != nil {
+	if err := svc.UpdateProfile(ctx, u, u.Name, "U@example.test"); err != nil {
 		t.Fatal(err)
 	}
 	got := a.User(t, u.ID)
 	if got.Email != "U@example.test" || got.UpdatedAt == u.UpdatedAt || got.SessionEpoch != u.SessionEpoch || got.RememberToken != u.RememberToken {
 		t.Errorf("after the change: %q, epoch %d", got.Email, got.SessionEpoch)
+	}
+
+	// A save of one field by a request that loaded the user before another
+	// request changed the other one leaves that change in place.
+	if err := svc.UpdateProfile(ctx, u, "Renamed", u.Email); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.User(t, u.ID); got.Name != "Renamed" || got.Email != "U@example.test" {
+		t.Errorf("a stale save of the name left %q, %q", got.Name, got.Email)
+	}
+	if err := svc.UpdateProfile(ctx, u, u.Name, "new@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.User(t, u.ID); got.Name != "Renamed" || got.Email != "new@example.test" {
+		t.Errorf("a stale save of the address left %q, %q", got.Name, got.Email)
 	}
 }
 
@@ -162,7 +178,7 @@ func TestAccount_RecoveryCodes(t *testing.T) {
 	if n, err := svc.RecoveryCodesLeft(u); n != 0 || err != nil || svc.RecoveryCodeTotal() != 8 {
 		t.Fatalf("a user without codes: %d, %v", n, err)
 	}
-	codes, err := svc.RegenerateRecoveryCodes(ctx, u.ID)
+	codes, err := svc.RegenerateRecoveryCodes(ctx, u.ID, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

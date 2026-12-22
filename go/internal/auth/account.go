@@ -10,10 +10,20 @@ import (
 // The settings page's account actions (AccountSettingsController and
 // User::changePassword, architecture 5.2).
 
-// UpdateProfile is the account form's save: the name and the email.
-func (s *Service) UpdateProfile(ctx context.Context, userID int64, name, email string) error {
+// UpdateProfile is the account form's save, as Eloquent saves the model the
+// request loaded (u): only a value that differs from u's is written, so
+// saving a name does not put back an address another request has changed
+// since.
+func (s *Service) UpdateProfile(ctx context.Context, u store.User, name, email string) error {
+	var newName, newEmail store.Text
+	if name != u.Name {
+		newName = store.NewText(name)
+	}
+	if email != u.Email {
+		newEmail = store.NewText(email)
+	}
 	return s.o.DB.Write(ctx, func(tx *store.Tx) error {
-		return store.UpdateUserProfile(tx.Context(), tx, userID, name, email, s.o.Now())
+		return store.UpdateUserProfile(tx.Context(), tx, u.ID, newName, newEmail, s.o.Now())
 	})
 }
 

@@ -27,11 +27,7 @@ const (
 // pendingSecret is the authenticator secret being set up, "" when the session
 // holds none that opens.
 func (s *Server) pendingSecret(rq *Request) string {
-	sealed, ok := sessionString(rq, keyPendingSecret)
-	if !ok {
-		return ""
-	}
-	plain, ok := s.d.Auth.OpenForSession(labelPendingSecret, rq.Session.Binding(), sealed)
+	plain, ok := s.d.Auth.OpenForSession(labelPendingSecret, rq.Session.Binding(), rq.Session.Str(keyPendingSecret))
 	if !ok {
 		return ""
 	}
@@ -46,19 +42,6 @@ func (s *Server) putPendingSecret(rq *Request, secret string) error {
 	return rq.Session.Put(keyPendingSecret, sealed)
 }
 
-// carryPendingSecret reads the pending secret before a step that gives the
-// session a new id, and returns what seals it for that id: PHP's session
-// data survives the change.
-func (s *Server) carryPendingSecret(rq *Request) func() error {
-	secret := s.pendingSecret(rq)
-	return func() error {
-		if secret == "" {
-			return nil
-		}
-		return s.putPendingSecret(rq, secret)
-	}
-}
-
 // renewSession is session()->migrate(true) on its own.
 func (s *Server) renewSession(rq *Request) error {
 	return s.d.DB.Write(rq.R.Context(), func(tx *store.Tx) error {
@@ -70,15 +53,12 @@ func (s *Server) renewSession(rq *Request) error {
 // Write, gives the session a new id that has passed the challenge, so the
 // next page does not ask for a code and the recovery codes get shown.
 func (s *Server) turnOn(rq *Request, m store.TwoFactorMethod, secret string) ([]string, error) {
-	passed := rq.Session.TwoFactorOK
-	codes, err := s.d.Auth.EnableTwoFactor(rq.R.Context(), rq.User.ID, m, secret, func(tx *store.Tx) error {
+	return s.d.Auth.EnableTwoFactor(rq.R.Context(), rq.User.ID, m, secret, func(tx *store.Tx) error {
+		passed := rq.Session.TwoFactorOK
+		tx.OnRollback(func() { rq.Session.TwoFactorOK = passed })
 		rq.Session.TwoFactorOK = true
 		return s.d.Sessions.Migrate(tx, rq.Session)
 	})
-	if err != nil {
-		rq.Session.TwoFactorOK = passed
-	}
-	return codes, err
 }
 
 // parseEnable is the rules of TwoFactorSettingsController::enable.
@@ -113,12 +93,11 @@ func (s *Server) enableTwoFactor(w http.ResponseWriter, rq *Request) error {
 		}
 		return s.redirect(w, rq, setupPath)
 	case store.TwoFactorEmail:
-		reseal := s.carryPendingSecret(rq)
 		codes, err := s.turnOn(rq, method, "")
 		if err != nil {
 			return s.renewError(w, rq, err, "/settings")
 		}
-		if err := errors.Join(reseal(), s.flashCodes(rq, codes)); err != nil {
+		if err := s.flashCodes(rq, codes); err != nil {
 			return err
 		}
 		return s.settingsDone(w, rq, "Two-factor authentication has been enabled.")
@@ -148,14 +127,13 @@ func (s *Server) regenerateRecoveryCodes(w http.ResponseWriter, rq *Request) err
 	if _, err := parsePasswordOnly(rq.Input, "default", "", s.currentPassword(ctx, u)); err != nil {
 		return err
 	}
-	reseal := s.carryPendingSecret(rq)
 	codes, err := s.d.Auth.RegenerateRecoveryCodes(ctx, u.ID, func(tx *store.Tx) error {
 		return s.d.Sessions.Migrate(tx, rq.Session)
 	})
 	if err != nil {
 		return s.renewError(w, rq, err, "/settings")
 	}
-	if err := errors.Join(reseal(), s.flashCodes(rq, codes)); err != nil {
+	if err := s.flashCodes(rq, codes); err != nil {
 		return err
 	}
 	return s.settingsDone(w, rq, "Recovery codes have been regenerated.")

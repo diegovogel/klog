@@ -52,10 +52,9 @@ deactivated_at = COALESCE(?4, deactivated_at) WHERE id = ?5 RETURNING session_ep
 two_factor_recovery_codes = ?3, two_factor_confirmed_at = ?4, updated_at = ?4 WHERE id = ?5`
 	disableTwoFactorSQL = `UPDATE users SET two_factor_method = NULL, two_factor_secret = NULL, two_factor_recovery_codes = NULL,
 two_factor_confirmed_at = NULL, updated_at = ?1 WHERE id = ?2`
-	// The account form's forceFill()->save(): nothing is written when both
-	// already hold these values.
-	updateUserProfileSQL = `UPDATE users SET name = ?1, email = ?2, updated_at = ?3
-WHERE id = ?4 AND (name IS NOT ?1 OR email IS NOT ?2)`
+	// The account form's forceFill()->save(): a NULL value keeps its column.
+	updateUserProfileSQL = `UPDATE users SET name = COALESCE(?1, name), email = COALESCE(?2, email), updated_at = ?3
+WHERE id = ?4`
 	deleteUserSQL = `DELETE FROM users WHERE id = ?`
 	// Every memory, trashed ones included: memories.user_id is ON DELETE
 	// RESTRICT, so only a count of every row says whether a delete can
@@ -81,8 +80,13 @@ func InsertUser(ctx context.Context, tx *Tx, u NewUserRow, now time.Time) (int64
 	return res.LastInsertId()
 }
 
-// UpdateUserProfile saves a user's name and email.
-func UpdateUserProfile(ctx context.Context, tx *Tx, id int64, name, email string, now time.Time) error {
+// UpdateUserProfile saves what a request changed of a user's name and email:
+// a Text that is not Valid leaves its column, and with neither nothing is
+// written, updated_at included.
+func UpdateUserProfile(ctx context.Context, tx *Tx, id int64, name, email Text, now time.Time) error {
+	if !name.Valid && !email.Valid {
+		return nil
+	}
 	if _, err := tx.ExecContext(ctx, updateUserProfileSQL, name, email, FormatTime(now), id); err != nil {
 		return fmt.Errorf("store: update profile of user %d: %w", id, err)
 	}

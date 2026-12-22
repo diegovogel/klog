@@ -3,7 +3,6 @@ package session_test
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
@@ -657,16 +656,16 @@ func TestSession_Migrate(t *testing.T) {
 	_ = loaded.Put("kept", "value")
 	oldID, token, binding := loaded.ID(), loaded.Token(), loaded.Binding()
 	before, _ := f.row(oldID)
-	if binding != hex.EncodeToString(hash(oldID)) {
-		t.Fatalf("binding %q does not name the row", binding)
+	if binding != token {
+		t.Fatalf("binding %q, want the token", binding)
 	}
 
 	if err := f.db.Write(ctx, func(tx *store.Tx) error { return f.st.Migrate(tx, loaded) }); err != nil {
 		t.Fatal(err)
 	}
-	if loaded.ID() == oldID || loaded.Token() != token || loaded.Binding() != hex.EncodeToString(hash(loaded.ID())) {
-		t.Fatalf("after Migrate: id changed %v, token kept %v, binding %q",
-			loaded.ID() != oldID, loaded.Token() == token, loaded.Binding())
+	if loaded.ID() == oldID || loaded.Token() != token || loaded.Binding() != binding {
+		t.Fatalf("after Migrate: id changed %v, token kept %v, binding kept %v",
+			loaded.ID() != oldID, loaded.Token() == token, loaded.Binding() == binding)
 	}
 	if _, ok := f.row(oldID); ok {
 		t.Fatal("the old row is still there")

@@ -183,7 +183,7 @@ func TestScreenshotStuckQueued_RendersTheStuckAlertOnTheSettingsPageWhenAnOperat
 	_, cl := adminClient(t, a)
 	mark(t, a, clippings.StateQueued, "Waiting for worker\u2026")
 	a.Clock().Advance(301 * time.Second)
-	page := cl.Get(settingsPage).Status(200).Contains("Chromium check stuck.").Contains("Make sure klog serve is running").Text()
+	page := cl.Get(settingsPage).Status(200).Contains("Chromium check stuck.").Contains("Klog may still be busy, for example converting media.").Text()
 	if strings.Contains(page, "Waiting for worker") {
 		t.Error("the queued message is still on the page")
 	}
@@ -215,7 +215,7 @@ func TestSettings_ScreenshotsSection(t *testing.T) {
 		off     = "Disabled </span>"
 		warning = "Screenshots are enabled but Chromium has not passed its check. Run the check below."
 		failed  = "<strong>Last check failed.</strong>"
-		stuck   = "<strong>Chromium check stuck.</strong> <p>The check hasn't been picked up. Make sure klog serve is running and try again.</p>"
+		stuck   = "<strong>Chromium check stuck.</strong> <p>The check hasn&#39;t finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve.</p>"
 		working = "data-screenshot-status"
 		script  = "<script>"
 	)

@@ -464,7 +464,7 @@ func TestTwoFactorService_RememberToken_PrunesExpiredRememberedDevices(t *testin
 func TestTwoFactorService_EnableAndDisable_EnablesTwoFactorAndReturnsRecoveryCodes(t *testing.T) {
 	a, svc := setup(t)
 	u := a.CreateUser(t, "u@example.test", store.RoleMember)
-	codes, err := svc.EnableTwoFactor(context.Background(), u.ID, store.TwoFactorEmail, "")
+	codes, err := svc.EnableTwoFactor(context.Background(), u.ID, store.TwoFactorEmail, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -488,7 +488,7 @@ func TestTwoFactorService_EnableAndDisable_EnablesTwoFactorAndReturnsRecoveryCod
 	secretValue := "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 	a.Sensitive(secretValue)
 	v := a.CreateUser(t, "v@example.test", store.RoleMember)
-	if _, err := svc.EnableTwoFactor(context.Background(), v.ID, store.TwoFactorAuthenticator, secretValue); err != nil {
+	if _, err := svc.EnableTwoFactor(context.Background(), v.ID, store.TwoFactorAuthenticator, secretValue, nil); err != nil {
 		t.Fatal(err)
 	}
 	vrow := a.User(t, v.ID)
@@ -502,7 +502,7 @@ func TestTwoFactorService_EnableAndDisable_EnablesTwoFactorAndReturnsRecoveryCod
 	if ok, err := svc.Verify(context.Background(), vrow, code); err != nil || !ok {
 		t.Errorf("verify = %v, %v", ok, err)
 	}
-	if _, err := svc.EnableTwoFactor(context.Background(), v.ID, "sms", ""); err == nil {
+	if _, err := svc.EnableTwoFactor(context.Background(), v.ID, "sms", "", nil); err == nil {
 		t.Error("an unknown method was accepted")
 	}
 }
@@ -847,7 +847,7 @@ func TestDisableTwoFactor_UpdatedAtOnlyWhenSomethingChanges(t *testing.T) {
 func TestRecovery_SealedAsJSONEncodeWritesIt(t *testing.T) {
 	a, svc := setup(t)
 	u := a.CreateUser(t, "u@example.test", store.RoleMember)
-	codes, err := svc.EnableTwoFactor(context.Background(), u.ID, store.TwoFactorEmail, "")
+	codes, err := svc.EnableTwoFactor(context.Background(), u.ID, store.TwoFactorEmail, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

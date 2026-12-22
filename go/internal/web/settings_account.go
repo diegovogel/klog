@@ -44,23 +44,33 @@ func parseAccount(in validate.Input, email string, taken func(string) bool, curr
 	return accountForm{Name: name, Email: given.Str}, nil
 }
 
+// withEmailLookup runs a form's rules with the unique rule's lookup of
+// users.email, exceptID's own row aside. A lookup that failed is the answer,
+// whatever the rules said.
+func withEmailLookup[T any](ctx context.Context, db *store.DB, exceptID int64, parse func(taken func(string) bool) (T, error)) (T, error) {
+	var lookupErr error
+	v, err := parse(func(email string) bool {
+		var found bool
+		found, lookupErr = store.EmailTaken(ctx, db.Read(), email, exceptID)
+		return found
+	})
+	if lookupErr != nil {
+		var none T
+		return none, lookupErr
+	}
+	return v, err
+}
+
 // updateAccount is AccountSettingsController::update.
 func (s *Server) updateAccount(w http.ResponseWriter, rq *Request) error {
 	ctx, u := rq.R.Context(), *rq.User
-	var lookupErr error
-	taken := func(email string) bool {
-		var found bool
-		found, lookupErr = store.EmailTaken(ctx, s.d.DB.Read(), email, u.ID)
-		return found
-	}
-	f, err := parseAccount(rq.Input, u.Email, taken, s.currentPassword(ctx, u))
-	if lookupErr != nil {
-		return lookupErr
-	}
+	f, err := withEmailLookup(ctx, s.d.DB, u.ID, func(taken func(string) bool) (accountForm, error) {
+		return parseAccount(rq.Input, u.Email, taken, s.currentPassword(ctx, u))
+	})
 	if err != nil {
 		return err
 	}
-	if err := s.d.Auth.UpdateProfile(ctx, u.ID, f.Name, f.Email); err != nil {
+	if err := s.d.Auth.UpdateProfile(ctx, u, f.Name, f.Email); err != nil {
 		return err
 	}
 	return s.settingsDone(w, rq, "Account updated.")
@@ -91,12 +101,8 @@ func (s *Server) updatePassword(w http.ResponseWriter, rq *Request) error {
 	if err != nil {
 		return err
 	}
-	reseal := s.carryPendingSecret(rq)
 	if err := s.d.Auth.ChangePassword(ctx, rq.Session, u, f.Password); err != nil {
 		return s.renewError(w, rq, err, "/settings")
-	}
-	if err := reseal(); err != nil {
-		return err
 	}
 	http.SetCookie(w, s.d.Sessions.ForgetCookie(auth.DeviceCookie, rq.HTTPS))
 	return s.settingsDone(w, rq, "Password updated.")
@@ -130,13 +136,9 @@ func (s *Server) logOutOtherDevices(w http.ResponseWriter, rq *Request) error {
 	if c, err := rq.R.Cookie(auth.DeviceCookie); err == nil {
 		device = c.Value
 	}
-	reseal := s.carryPendingSecret(rq)
 	row, err := s.d.Auth.LogOutOtherDevices(ctx, rq.Session, u, password, device)
 	if err != nil {
 		return s.renewError(w, rq, err, "/settings")
-	}
-	if err := reseal(); err != nil {
-		return err
 	}
 	if c, err := rq.R.Cookie(auth.RememberCookie); err == nil {
 		if _, _, ok := s.d.Auth.ParseRemember(c.Value); ok {

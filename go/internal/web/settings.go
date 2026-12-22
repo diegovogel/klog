@@ -177,16 +177,16 @@ func (s *Server) renewError(w http.ResponseWriter, rq *Request, err error, done 
 	return err
 }
 
-// The session keys and seal labels of what only this page may show. A sealed
-// value opens only in the session it was sealed for, so the session table
-// holds neither codes nor a secret in plain text.
+// The session keys and seal labels of what only this page may show. Both are
+// sealed, so the session table holds neither codes nor a secret in plain text,
+// and a sealed value opens only in the session it was sealed for.
 const (
 	keyRecoveryCodes   = "recovery_codes"
 	labelRecoveryCodes = "session-recovery-codes"
 )
 
 // flashCodes is ->with('recovery_codes', $codes): the next request shows
-// them once. Call it after the session has its final id.
+// them once.
 func (s *Server) flashCodes(rq *Request, codes []string) error {
 	b, err := json.Marshal(codes)
 	if err != nil {
@@ -200,8 +200,8 @@ func (s *Server) flashCodes(rq *Request, codes []string) error {
 }
 
 func (s *Server) flashedCodes(rq *Request) []string {
-	sealed, ok := sessionString(rq, keyRecoveryCodes)
-	if !ok {
+	sealed := rq.Session.Str(keyRecoveryCodes)
+	if sealed == "" {
 		return nil
 	}
 	var codes []string
@@ -211,14 +211,4 @@ func (s *Server) flashedCodes(rq *Request) []string {
 		return nil
 	}
 	return codes
-}
-
-// sessionString is a session value that is a string.
-func sessionString(rq *Request, key string) (string, bool) {
-	raw, ok := rq.Session.Get(key)
-	var v string
-	if !ok || json.Unmarshal(raw, &v) != nil {
-		return "", false
-	}
-	return v, true
 }

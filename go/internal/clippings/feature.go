@@ -52,8 +52,9 @@ const CheckJobKind = "chromium_check"
 const CheckAction = "install"
 
 // stuckMessage stands for PHP's, which names a queue worker Go has not got
-// (planned difference 2).
-const stuckMessage = "The check hasn't been picked up. Make sure klog serve is running and try again."
+// (planned difference 2). The job worker runs inside the server that shows it,
+// so the likely cause is a worker busy with a long job.
+const stuckMessage = "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve."
 
 // Feature is the screenshot feature's state.
 type Feature struct {

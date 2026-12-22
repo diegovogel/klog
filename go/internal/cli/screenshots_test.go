@@ -544,6 +544,45 @@ func TestVerifyScreenshotPipeline_ClippingsVerifyPipeline_AlsoSurfacesAPreviousE
 	}
 }
 
+// A check by hand that passes leaves the settings page nothing of an earlier
+// failure to show. One that fails, or one beside a queued check, leaves it.
+func TestScreenshotsCheck_ForgetsTheSettingsPagesOldFailure(t *testing.T) {
+	broken := func(context.Context, clippings.Shot) error { return nil }
+	for name, c := range map[string]struct {
+		capture func(context.Context, clippings.Shot) error
+		queued  bool
+		want    string
+	}{
+		"passed":                   {want: clippings.StateIdle},
+		"failed":                   {capture: broken, want: clippings.StateFailed},
+		"passed, one still queued": {queued: true, want: clippings.StateQueued},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newShotApp(t)
+			a.browser.Capture = c.capture
+			f, ctx := a.Screenshots(), context.Background()
+			state := clippings.StateFailed
+			if c.queued {
+				state = clippings.StateQueued
+			}
+			if err := a.Store.Write(ctx, func(tx *store.Tx) error {
+				if c.queued {
+					if err := f.QueueCheck(tx.Context(), tx, false); err != nil {
+						return err
+					}
+				}
+				return f.Mark(tx.Context(), tx, state, "from the settings page")
+			}); err != nil {
+				t.Fatal(err)
+			}
+			a.check(t)
+			if got, err := f.Status(ctx); err != nil || got.State != c.want {
+				t.Errorf("status %q, %v, want %q", got.State, err, c.want)
+			}
+		})
+	}
+}
+
 // The commands through Main, each with its own app and the real browser code.
 // The "browser" is a program that only fails, so nothing is started that
 // could reach a network.

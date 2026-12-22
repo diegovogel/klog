@@ -140,9 +140,9 @@ added then.
 | D110 | A mail server that accepts the connection and never answers holds the challenge page for one socket timeout, then one more for each address the error mail tries, so D103's page can come too late | `config/mail.php` (no SMTP timeout), `EmailLogHandler` | Copy: only with a hanging server, and Go gives up after 30 s. A later fix is a short SMTP timeout | n/a | n/a |
 | D111 | A request still in flight with the old cookie, when a settings step gives the session a new id (D100), finds no session, starts a guest one and sends its cookie; if that answer arrives last, the browser is signed out unless a remember cookie signs it back in. From source reading, not run | `session()->migrate(true)` in `AccountSettingsController` and `TwoFactorSettingsController`; Laravel's `StartSession` | Copy: it takes a second request at the same moment, and signing in again mends it | n/a | n/a |
 | D112 | A password step sent twice at the same moment (two tabs or two clients): PHP with several workers makes both changes, and each answer carries a working session of its own | `session()->migrate(true)` in `AccountSettingsController` and `TwoFactorSettingsController`; seen under `php -S` with four workers | Owner to decide. Go makes one change and answers the other with the same redirect and no cookie, so it never makes a second signed-in session; a browser that takes only that second answer is signed out, where PHP keeps it in. Recommended: accept | Cutover | A second session for the late request |
-| D113 | PHP mails some addresses the forms accept that Go refuses: folding space inside one (`a @b.c`), a quoted part inside a dotted local part, a backslash outside quotes, a space or nothing inside a domain literal. PHP also sends a non-ASCII domain as punycode; Go sends it as typed | `Symfony\Component\Mime\Address`, `IdnAddressEncoder`; `mail.Address.parse` | Owner to decide. Recommended: accept the first as Go-only (an invite shows the failure text, and such an account gets no code mail); the importer report lists addresses with a non-ASCII domain, to check against the production mail provider | Cutover | Port egulias' message-id parser into `mail` and add an IDNA encoder |
+| D113 | PHP mails some addresses the forms accept that Go refuses: folding space inside one (`a @b.c`), a quoted part inside a dotted local part, a comment in the domain (`a@(x)b.c`, where PHP also takes a backslash), a space or nothing inside a domain literal. PHP also sends a non-ASCII domain as punycode; Go sends it as typed | `Symfony\Component\Mime\Address`, `IdnAddressEncoder`; `mail.Address.parse` | Owner to decide. Recommended: accept the first as Go-only (an invite shows the failure text, and such an account gets no code mail); the importer report lists addresses with a non-ASCII domain, to check against the production mail provider | Cutover | Port egulias' message-id parser into `mail` and add an IDNA encoder |
 | D114 | The maintainer field's hint names `MAINTAINER_EMAIL`, which the Go app reads as `KLOG_MAINTAINER_EMAIL` | `settings/partials/maintainer-email.blade.php` | Owner to decide. Go copies PHP's text until then. Recommended: name `KLOG_MAINTAINER_EMAIL` in the Go template | Cutover | Keep the text |
-| D115 | The role select in each row of the users table shows its arrow and no role, so an admin cannot read a role without opening it | `settings/partials/users.blade.php`; seen in headless Chromium at 1280 and 375 px | Copy: a CSS fix in PHP, then `go run ./tools/syncassets` | n/a | n/a |
+| D115 | Where the users table is squeezed (a narrow screen, or a long name or email), the role select in each row shows its arrow and no role, so an admin cannot read a role without opening it | `settings/partials/users.blade.php`; seen in headless Chromium at 375 px, and at 1280 px with a long name and email | Copy: a CSS fix in PHP, then `go run ./tools/syncassets` | n/a | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -1126,8 +1126,8 @@ PHP's database uses the rollback journal, so the file alone was always complete.
 | 2FA passed in this session | | `two_factor_ok` (PHP `two_factor_confirmed`) |
 | CSRF token | `_token` fields, `<meta name="csrf-token">` | `csrf_token`: 40 alphanumeric characters (Laravel's length) |
 | Flash, old input, error bags, intended URL, previous URL | | `data`: JSON of `session.Data` |
-| Pending authenticator secret | | `data.pending_totp`, sealed (`k1:`, AAD `session-pending-totp:<id_hash hex>`); PHP `two_factor_setup_secret` |
-| Flashed recovery codes | Shown once on `/settings` | `data` flash `recovery_codes`, sealed (AAD `session-recovery-codes:<id_hash hex>`) |
+| Pending authenticator secret | | `data.pending_totp`, sealed (`k1:`, AAD `session-pending-totp:<csrf_token>`); PHP `two_factor_setup_secret` |
+| Flashed recovery codes | Shown once on `/settings` | `data` flash `recovery_codes`, sealed (AAD `session-recovery-codes:<csrf_token>`) |
 | Authenticator password step | | `data.totp_authorized_at`, its Unix time; PHP `two_factor_setup_authorized_at` (D5) |
 | Remember me | Cookie `klog_remember`: `<user id>\|<base64url HMAC-SHA256(k_remember, user id, remember_token, password hash)>`. Same attributes, `Max-Age` 400 days (Laravel's 576000 minutes) | `users.remember_token` (60 characters, as Laravel) |
 | 2FA remembered device | Cookie `two_factor_remember` (name kept; `TwoFactorChallengeTest.php` asserts it): 64 characters | `two_factor_remembered_devices`: SHA-256 hex, `expires_at`, `last_used_at` (unchanged) |
@@ -1176,8 +1176,9 @@ with email, authenticator confirm), which also marks the new session passed (D97
 before it stores its time (D5); and password change, "log out other devices" and regenerating the recovery codes
 (D100). `Store.Migrate` does that; `Login` will not do, since it replaces the token and
 clears the pass. `Migrate` deletes the old row and inserts the new one itself, with `user_id` and `auth_epoch`
-(which `Commit` never writes) and `two_factor_ok`. Anything sealed to the session id hash is sealed after `Migrate`
-(flashed recovery codes), and a `pending_totp` present before it is opened first and sealed again. A `Write` that
+(which `Commit` never writes) and `two_factor_ok`. What is sealed to a session (`pending_totp`, flashed recovery
+codes) is bound to its CSRF token, not its id, so it still opens after `Migrate`, and `Login` and `Invalidate`, which
+replace the token, leave it behind. A `Write` that
 does not commit leaves the session as it was (`Tx.OnRollback`, used by `Migrate` and `Login`), so a failed commit
 does not sign anyone out. Of two password steps at once, the second finds its row gone, writes nothing and answers
 the redirect without a cookie (D112).
@@ -1579,8 +1580,10 @@ CREATE INDEX jobs_ready ON jobs (state, run_after, id);
   `serve` start runs it by itself only when no check was ever recorded). A server
   killed during the check runs it once more, and clears the status after a second kill, so the settings page is
   never left saying it runs. Success reads "Chromium works.", and a job
-  not picked up in 300 s reads as stuck: "The check hasn't been picked up. Make sure klog serve is running and try
-  again." (PHP's text names its queue worker). `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
+  not picked up in 300 s reads as stuck: "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve." (PHP's text names its queue worker. Go's worker
+  runs inside the server that shows the text, so the likely cause is a long job ahead of the check, such as a video
+  conversion). A `klog screenshots check` that passes clears the status, unless a check job is queued or running,
+  so the settings page does not show an old failure beside "Chromium ready". `GET /settings/screenshots/status` answers `{"status": {...}, "installed":
   bool, "enabled": bool}` as PHP, where `installed` now means "that record says ok" (planned difference 2) and
   `enabled` follows `ScreenshotFeatureService::isEnabled`: a missing `screenshots_enabled` row means enabled.
 - Crash: `serve` first takes an exclusive `flock` on `data/klog.lock` (refusing while a server or an import holds
@@ -2818,7 +2821,7 @@ Riskiest three, in order:
 | Cloudflare ranges in `KLOG_TRUSTED_PROXIES` on the demo | Added on the demo only, listed in its env file | Phase 10 |
 | Who runs backups and how often | `klog backup` from a Forge scheduled job nightly (to a dated name, since it never overwrites), with `--media`, plus `KLOG_SECRET` and `KLOG_PREVIOUS_SECRETS` in the existing backup | Cutover |
 | Forge daemon stop timeout | `stopwaitsecs=60` (8.3), set when the daemon is created | Cutover rehearsal (demo) |
-| Screenshots settings design | Built in phase 9, for Diego to review: two badges (Chromium ready or not, Enabled or Disabled), the enable switch, "Check Chromium" and its report. Texts: "Screenshots enabled. Checking Chromium now.", "Checking Chromium now.", "Screenshots are enabled but Chromium has not passed its check. Run the check below.", "Last check failed.", and "Chromium check stuck." with "The check hasn't been picked up. Make sure klog serve is running and try again." | Before cutover |
+| Screenshots settings design | Built in phase 9, for Diego to review: two badges (Chromium ready or not, Enabled or Disabled), the enable switch, "Check Chromium" and its report. Texts: "Screenshots enabled. Checking Chromium now.", "Checking Chromium now.", "Screenshots are enabled but Chromium has not passed its check. Run the check below.", "Last check failed.", and "Chromium check stuck." with "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve." | Before cutover |
 | A demo visitor signs in as an admin and sees every admin section, as in PHP, the maintainer address included | Do not set `MAINTAINER_EMAIL` (`KLOG_MAINTAINER_EMAIL`) on the demo server | Cutover |
 | ffmpeg arguments, forced demuxer, limits | ffmpeg-media spike, with PHP's output (plan, "Spike results") | Phase 6 |
 | Durable home for the spike prototypes | Archived on Diego's machine outside the repository (sources, logs and results; no databases, samples or binaries). Not pushed: the repository is public and the spikes hold copies of a local database | Done |

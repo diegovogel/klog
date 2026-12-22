@@ -29,7 +29,7 @@
     {{if .Admin.Screenshots.Stuck}}
         <div class="alert alert--error">
             <strong>Chromium check stuck.</strong>
-            <p>The check hasn't been picked up. Make sure klog serve is running and try again.</p>
+            <p>{{.Admin.Screenshots.Message}}</p>
         </div>
     {{end}}
 

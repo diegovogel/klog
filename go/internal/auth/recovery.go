@@ -79,9 +79,9 @@ func (s *Service) sealRecoveryCodes(userID int64, hashes []string) (string, erro
 }
 
 // RegenerateRecoveryCodes replaces the user's codes (the settings form, with
-// two-factor on or off) and returns the new ones, shown once. inWrite runs
-// in the same Write (the session's new id).
-func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID int64, inWrite ...func(*store.Tx) error) ([]string, error) {
+// two-factor on or off) and returns the new ones, shown once. inWrite, unless
+// nil, runs in the same Write (the session's new id).
+func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID int64, inWrite func(*store.Tx) error) ([]string, error) {
 	codes, err := s.GenerateRecoveryCodes()
 	if err != nil {
 		return nil, err
@@ -98,7 +98,10 @@ func (s *Service) RegenerateRecoveryCodes(ctx context.Context, userID int64, inW
 		if err := store.SetRecoveryCodes(tx.Context(), tx, userID, sealed, s.o.Now()); err != nil {
 			return err
 		}
-		return runInWrite(tx, inWrite)
+		if inWrite == nil {
+			return nil
+		}
+		return inWrite(tx)
 	})
 	if err != nil {
 		return nil, err
