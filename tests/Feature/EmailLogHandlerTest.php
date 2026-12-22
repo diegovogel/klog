@@ -12,9 +12,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Monolog\Level;
 use Monolog\LogRecord;
+use Monolog\Processor\PsrLogMessageProcessor;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
+use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 
 function makeLogRecord(Level $level = Level::Error, string $message = 'Test error', array $context = []): LogRecord
 {
@@ -216,17 +219,17 @@ describe('EmailLogHandler', function () {
             config()->set('klog.maintainer_email', 'admin@example.com');
         });
 
-        it('mails a database error without its SQL and bound values', function (Closure $wrap, string $suffix) {
+        it('mails a database error without its SQL and bound values', function (Closure $wrap, string $suffix, string $words = '%s') {
             $query = failedQuery('bound-secret');
             $exception = $wrap($query);
 
             (new EmailLogHandler)->handle(makeLogRecord(
-                message: $exception->getMessage(),
+                message: sprintf($words, $exception->getMessage()),
                 context: ['exception' => $exception],
             ));
 
-            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($query, $suffix) {
-                return $mail->errorMessage === $query->getPrevious()->getMessage().$suffix
+            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($query, $suffix, $words) {
+                return $mail->errorMessage === sprintf($words, $query->getPrevious()->getMessage().$suffix)
                     && ! str_contains($mail->envelope()->subject, 'Connection')
                     && ! str_contains($mail->render(), 'bound-secret');
             });
@@ -239,7 +242,90 @@ describe('EmailLogHandler', function () {
                 ),
                 ' (View: page) (again)',
             ],
+            'named twice in words of its own' => [fn (QueryException $e) => $e, '', 'Save failed: %1$s / %1$s'],
         ]);
+
+        it('mails an error as it was logged when its text looks like a log placeholder', function () {
+            $log = tempnam(sys_get_temp_dir(), 'klog-test-');
+            config()->set('logging.default', 'stack');
+            config()->set('logging.channels.stack.channels', ['single', 'email']);
+            config()->set('logging.channels.single.path', $log);
+            $this->actingAs(User::factory()->create());
+
+            try {
+                $query = failedQuery('{exception} {userId} bound-secret');
+                report($query);
+                report(new RuntimeException('Bad input {exception}'));
+            } finally {
+                unlink($log);
+            }
+
+            $mails = Mail::sent(ErrorOccurred::class);
+
+            expect($mails->pluck('errorMessage')->all())
+                ->toBe([$query->getPrevious()->getMessage(), 'Bad input {exception}'])
+                ->and($mails[0]->render())->not->toContain('bound-secret');
+        });
+
+        it('lets no log channel rewrite a message', function () {
+            foreach (config('logging.channels') as $channel) {
+                expect($channel['replace_placeholders'] ?? false)->toBeFalse()
+                    ->and($channel['processors'] ?? [])->not->toContain(PsrLogMessageProcessor::class);
+            }
+        });
+
+        it('mails a mail error without the address it names', function (Closure $fail, string $expected) {
+            $exception = $fail();
+
+            (new EmailLogHandler)->handle(makeLogRecord(
+                message: $exception->getMessage(),
+                context: ['exception' => $exception],
+            ));
+
+            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($expected) {
+                expect($mail->errorMessage)->toBe($expected);
+
+                return true;
+            });
+        })->with([
+            'a refused recipient' => [
+                fn () => new TransportException('Got "550", with message "550 <o\'neil+x@example.test>: refused"'),
+                'Got "550", with message "550 <[address]>: refused"',
+            ],
+            'a quoted name, inside a wrapper' => [
+                fn () => new RuntimeException(
+                    'Invite failed: 550 "first last"@example.test refused',
+                    previous: new TransportException('550 "first last"@example.test refused'),
+                ),
+                'Invite failed: 550 [address] refused',
+            ],
+            'an address the mailer cannot use' => [
+                function () {
+                    try {
+                        new Address('name(note)@example.test');
+                    } catch (RfcComplianceException $e) {
+                        return $e;
+                    }
+                },
+                'Email "[address]" does not comply with addr-spec of RFC 2822.',
+            ],
+        ]);
+
+        it('still mails an error whose chain loops back on itself', function () {
+            $inner = new RuntimeException('Inner');
+            $outer = new RuntimeException('Outer', previous: $inner);
+            (new ReflectionProperty(Exception::class, 'previous'))->setValue($inner, $outer);
+            $limit = (int) ini_get('max_execution_time');
+            set_time_limit(10);
+
+            try {
+                (new EmailLogHandler)->handle(makeLogRecord(message: 'Outer', context: ['exception' => $outer]));
+            } finally {
+                set_time_limit($limit);
+            }
+
+            Mail::assertSent(ErrorOccurred::class);
+        });
 
         it('sends one mail for a failing query whatever its values', function () {
             $handler = new EmailLogHandler;
@@ -257,13 +343,21 @@ describe('EmailLogHandler', function () {
             // must read as PHP's own trace does without them.
             $before = ini_get('zend.exception_ignore_args');
             $thrown = [];
+            // A closure in an anonymous class, whose names hold null bytes.
+            $job = new class
+            {
+                public function run(): void
+                {
+                    array_map(fn (string $password) => throw new RuntimeException('Save failed'), ['pw-secret']);
+                }
+            };
 
             try {
                 foreach (['0', '1'] as $ignoreArgs) {
                     ini_set('zend.exception_ignore_args', $ignoreArgs);
 
                     try {
-                        array_map(fn (string $password) => throw new RuntimeException('Save failed'), ['pw-secret']);
+                        $job->run();
                     } catch (RuntimeException $e) {
                         $thrown[] = $e;
                     }
@@ -278,8 +372,12 @@ describe('EmailLogHandler', function () {
 
             (new EmailLogHandler)->handle(makeLogRecord(message: 'Save failed', context: ['exception' => $withArguments]));
 
-            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($without) {
-                expect($mail->stackTrace)->toBe($without->getTraceAsString());
+            // PHP prints an include's path even without arguments, as when
+            // vendor/bin/pest includes the test runner.
+            $expected = preg_replace("/\\b((?:include|require)(?:_once)?)\\('[^']*'\\)/", '$1()', $without->getTraceAsString());
+
+            Mail::assertSent(ErrorOccurred::class, function (ErrorOccurred $mail) use ($expected) {
+                expect($mail->stackTrace)->toBe($expected);
 
                 return true;
             });

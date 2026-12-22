@@ -11,6 +11,7 @@ use Monolog\Handler\AbstractProcessingHandler;
 use Monolog\Level;
 use Monolog\LogRecord;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
 
 class EmailLogHandler extends AbstractProcessingHandler
 {
@@ -107,21 +108,40 @@ class EmailLogHandler extends AbstractProcessingHandler
     }
 
     /**
-     * The record's message without the SQL and bound values of a database
-     * error: each QueryException in the chain gives way to the driver's own
-     * text, also inside a wrapper's message such as a view error's.
+     * The record's message without the values an error in its chain carries,
+     * also where a wrapper's message repeats it, as a view error's does.
      */
     private function mailedMessage(LogRecord $record): string
     {
         $message = $record->message;
+        $seen = [];
 
-        for ($e = $record->context['exception'] ?? null; $e instanceof \Throwable; $e = $e->getPrevious()) {
-            if ($e instanceof QueryException && $e->getPrevious() !== null) {
-                $message = str_replace($e->getMessage(), $e->getPrevious()->getMessage(), $message);
+        // A chain can loop back on itself.
+        for ($e = $record->context['exception'] ?? null; $e instanceof \Throwable && ! isset($seen[spl_object_id($e)]); $e = $e->getPrevious()) {
+            $seen[spl_object_id($e)] = true;
+            $clean = $this->messageWithoutValues($e);
+            if ($clean !== null) {
+                $message = str_replace($e->getMessage(), $clean, $message);
             }
         }
 
         return $message;
+    }
+
+    /**
+     * Null when the exception's own message can be mailed as it is.
+     */
+    private function messageWithoutValues(\Throwable $e): ?string
+    {
+        return match (true) {
+            // The driver's text, without the SQL and its bound values.
+            $e instanceof QueryException => $e->getPrevious()->getMessage(),
+            // The mailer quotes an address it cannot use.
+            $e instanceof RfcComplianceException => preg_replace('/".*"/s', '"[address]"', $e->getMessage()) ?? $e::class,
+            // A mail server's reply names the address it refused.
+            $e instanceof TransportExceptionInterface => preg_replace('/(?:"[^"]*"|[^\s<>"(),:;@]++)@[^\s<>"(),:;]+/', '[address]', $e->getMessage()) ?? $e::class,
+            default => null,
+        };
     }
 
     /**
@@ -138,11 +158,11 @@ class EmailLogHandler extends AbstractProcessingHandler
         $lines = [];
         foreach ($exception->getTrace() as $index => $frame) {
             $where = isset($frame['file']) ? "{$frame['file']}({$frame['line']})" : '[internal function]';
-            $class = $frame['class'] ?? '';
-            // An anonymous class's name goes on past a null byte.
-            $class = strstr($class, "\0", true) ?: $class;
+            // An anonymous class's name, also inside a closure's, goes on past a null byte.
+            $class = explode("\0", $frame['class'] ?? '')[0];
+            $function = explode("\0", $frame['function'])[0];
             $type = $frame['type'] ?? '';
-            $lines[] = "#{$index} {$where}: {$class}{$type}{$frame['function']}()";
+            $lines[] = "#{$index} {$where}: {$class}{$type}{$function}()";
         }
         $lines[] = '#'.count($lines).' {main}';
 
