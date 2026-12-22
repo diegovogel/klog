@@ -11,10 +11,13 @@ use App\Services\UploadStorageException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Ramsey\Uuid\Uuid;
 
 /**
  * Upload a whole file as the one chunk of a new session, as a signed-in user.
@@ -202,6 +205,9 @@ describe('chunked upload', function () {
     });
 
     describe('chunk', function () {
+        // A test that freezes the UUIDs and fails must not leave them frozen.
+        afterEach(fn () => Str::createUuidsNormally());
+
         it('accepts a chunk and stores it', function () {
             Storage::fake('local');
             $user = User::factory()->create();
@@ -425,6 +431,102 @@ describe('chunked upload', function () {
                 && ! str_contains($e->getMessage(), '0.part')
                 && $e->context()['upload_id'] === $session->id);
             expect(Storage::disk('local')->allFiles('uploads/'.now()->format('Y/m')))->toBe([]);
+        });
+
+        it('lets a retry of the last chunk finish an assembly that failed', function (string $failure) {
+            Storage::fake('local');
+            Exceptions::fake();
+            $disk = Storage::disk('local');
+            $user = User::factory()->create();
+            $jpeg = UploadedFile::fake()->image('photo.jpg', 40, 40)->getContent();
+            [$first, $second] = str_split($jpeg, (int) ceil(strlen($jpeg) / 2));
+            $session = createChunkSession($user, totalSize: strlen($jpeg), totalChunks: 2);
+            $send = fn (int $index, string $bytes): TestResponse => $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session->id), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $bytes),
+                    'chunk_index' => $index,
+                ]);
+
+            $send(0, $first)->assertSuccessful();
+
+            $last = $second;
+            if ($failure === 'a part that cannot be read') {
+                $disk->delete($session->chunksDirectory().'0.part');
+            } elseif ($failure === 'a wrong size') {
+                $last = substr($second, 1);
+            } elseif ($failure === 'a name that cannot be given') {
+                $this->freezeTime();
+                Str::createUuidsUsing(fn () => Uuid::fromString('0190a1b2-0000-4000-8000-000000000000'));
+                $disk->makeDirectory('uploads/'.now()->format('Y/m').'/0190a1b2-0000-4000-8000-000000000000.jpg/in-the-way');
+            } else {
+                DB::unprepared("CREATE TRIGGER refused BEFORE UPDATE OF completed_at ON upload_sessions BEGIN SELECT RAISE(ABORT, 'refused'); END");
+            }
+
+            $send(1, $last)->assertStatus(500);
+
+            // The chunk is not recorded, and nothing but parts is stored.
+            expect($session->refresh()->received_chunk_indices)->toBe([0])
+                ->and($session->received_chunks)->toBe(1)
+                ->and($session->completed_at)->toBeNull()
+                ->and($disk->allFiles())->each->toStartWith($session->chunksDirectory())
+                ->and($disk->exists($session->chunksDirectory().'1.part'))->toBeTrue();
+
+            if ($failure === 'a part that cannot be read') {
+                $disk->put($session->chunksDirectory().'0.part', $first);
+            } elseif ($failure === 'a name that cannot be given') {
+                Str::createUuidsNormally();
+            } elseif ($failure === 'a row that cannot be updated') {
+                DB::unprepared('DROP TRIGGER refused');
+            }
+
+            $send(1, $second)->assertSuccessful()->assertJson(['received' => 2, 'complete' => true]);
+
+            $session->refresh();
+            expect($disk->get($session->path))->toBe($jpeg)
+                ->and($disk->allFiles())->toBe([$session->path]);
+        })->with([
+            'a part that cannot be read',
+            'a wrong size',
+            'a name that cannot be given',
+            'a row that cannot be updated',
+        ]);
+
+        it('names no size in the error of an assembled file of the wrong size', function () {
+            Storage::fake('local');
+            Exceptions::fake();
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 10, totalChunks: 1);
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session->id), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'abcd'),
+                    'chunk_index' => 0,
+                ])
+                ->assertStatus(500);
+
+            Exceptions::assertReported(
+                fn (UploadStorageException $e) => $e->getMessage() === 'Assembled file size mismatch'
+                    && $e->context() === ['upload_id' => $session->id, 'expected' => 10, 'got' => 4],
+            );
+        });
+
+        it('reports the error of an assembly whose chunk cannot be taken back', function () {
+            Storage::fake('local');
+            Exceptions::fake();
+            $user = User::factory()->create();
+            $session = createChunkSession($user, totalSize: 10, totalChunks: 1);
+            DB::unprepared("CREATE TRIGGER refused BEFORE UPDATE ON upload_sessions WHEN NEW.received_chunks < OLD.received_chunks BEGIN SELECT RAISE(ABORT, 'refused'); END");
+
+            $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session->id), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'abcd'),
+                    'chunk_index' => 0,
+                ])
+                ->assertStatus(500);
+
+            Exceptions::assertReportedCount(1);
+            Exceptions::assertReported(fn (UploadStorageException $e) => $e->getMessage() === 'Assembled file size mismatch');
+            expect($session->refresh()->received_chunk_indices)->toBe([0]);
         });
 
         it('rejects chunks for another user session', function () {

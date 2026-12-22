@@ -67,6 +67,9 @@ WHERE children.deleted_at IS NULL AND child_memory.memory_id IN (?) ORDER BY chi
 	completedUploadSQL        = `SELECT id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks,
 received_chunk_indices, path, completed_at, created_at, updated_at
 FROM upload_sessions WHERE id = ? AND user_id = ? AND completed_at IS NOT NULL LIMIT 1`
+	completedUploadsSQL = `SELECT id, user_id, original_filename, mime_type, total_size, total_chunks, received_chunks,
+received_chunk_indices, path, completed_at, created_at, updated_at
+FROM upload_sessions WHERE user_id = ? AND completed_at IS NOT NULL`
 
 	memoriesForDeleteSQL = `SELECT id, title, content, created_at, updated_at, deleted_at, memory_date, user_id
 FROM memories WHERE deleted_at IS NULL ORDER BY id`
@@ -432,6 +435,25 @@ func CompletedUploadForUser(ctx context.Context, q Querier, id string, userID in
 		return UploadSession{}, false, fmt.Errorf("store: completed upload session: %w", err)
 	}
 	return u, true, nil
+}
+
+// CompletedUploadsForUser is every completed session userID owns, for the
+// create form to find its old upload ids in (D147).
+func CompletedUploadsForUser(ctx context.Context, q Querier, userID int64) ([]UploadSession, error) {
+	rows, err := q.QueryContext(ctx, completedUploadsSQL, userID)
+	if err != nil {
+		return nil, fmt.Errorf("store: completed upload sessions: %w", err)
+	}
+	defer rows.Close()
+	var out []UploadSession
+	for rows.Next() {
+		u, err := scanUploadSession(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: completed upload sessions: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 // MemoriesForDelete is memory:delete's query: every live memory, or with

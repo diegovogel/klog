@@ -62,7 +62,7 @@
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
       "go/tools/golden/php/media_headers.php": "7ad9d9e55309d950162b0d448e2adcfc462bc97a10ca3a7aeba0deb4440cf91c",
-      "routes/web.php": "d6005cefbe39c1dd48cd43d77ab751203b450833f751ddf32ef42413d4e7bf84"
+      "routes/web.php": "a3cf865f924a1e787f83ff0208d4ee313b467138b574f06ea30544fcef0fb4f4"
     }
   },
   "data": {

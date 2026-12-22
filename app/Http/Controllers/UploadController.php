@@ -17,6 +17,7 @@ use Illuminate\Http\File;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -63,6 +64,10 @@ class UploadController extends Controller
      * request whose index completed the set assembles, after the lock is
      * released. A request that waits more than LOCK_WAIT_SECONDS for the lock
      * fails with a 500, which the upload script retries.
+     *
+     * An assembly that fails for any reason but the file's type takes this
+     * chunk's index back, so that retry sends the chunk again and assembles
+     * again (register row D146).
      *
      * The index is cast to an integer (register row D74): the integer rule also
      * accepts "+1" and "-0", which would otherwise name a second part for the
@@ -114,7 +119,15 @@ class UploadController extends Controller
         );
 
         if ($completedNow) {
-            $this->onFiles(['upload_id' => $uploadSession->id], fn () => $this->assembleFile($uploadSession));
+            try {
+                $this->onFiles(['upload_id' => $uploadSession->id], fn () => $this->assembleFile($uploadSession));
+            } catch (ValidationException $e) {
+                throw $e;
+            } catch (\Throwable $e) {
+                $this->takeBackChunk($uploadSession, $chunkIndex);
+
+                throw $e;
+            }
         }
 
         return response()->json([
@@ -136,10 +149,10 @@ class UploadController extends Controller
      * assembled file is kept while a media row uses its path (deleteFiles).
      *
      * Assembly runs after the completing chunk releases the lock, so a cancel can
-     * land while it runs: assembly then fails on a removed part, leaving its
-     * .part file, or finishes and names its file in a row that is gone. Either
-     * file stays with no row naming it; the upload script never cancels a file
-     * still uploading, and the Go port removes such a file (register row D9).
+     * land while it runs: assembly then fails on a removed part, or finishes and
+     * names its file in a row that is gone. That file stays with no row naming
+     * it; the upload script never cancels a file still uploading, and the Go
+     * port removes such a file (register row D9).
      *
      * @throws ModelNotFoundException when the row is gone by the time the lock is held.
      * @throws LockTimeoutException when another request holds the session's lock too long.
@@ -199,6 +212,34 @@ class UploadController extends Controller
         }
     }
 
+    /**
+     * Unrecord the chunk that completed a set whose assembly failed, so that a
+     * retry of it is accepted. A failure here must not replace the assembly's
+     * error: the upload is then stuck until the cleanup removes it.
+     */
+    private function takeBackChunk(UploadSession $session, int $chunkIndex): void
+    {
+        try {
+            $this->uploadLock($session)->block(self::LOCK_WAIT_SECONDS, function () use ($session, $chunkIndex): void {
+                $current = UploadSession::find($session->id);
+
+                // A cancel took the row, or the file was stored after all.
+                if ($current === null || $current->completed_at !== null) {
+                    return;
+                }
+
+                $indices = array_values(array_diff(array_map('intval', $current->received_chunk_indices), [$chunkIndex]));
+                $current->update(['received_chunks' => count($indices), 'received_chunk_indices' => $indices]);
+            });
+        } catch (\Throwable $e) {
+            Log::warning('An upload could not be reopened after a failed assembly', [
+                'upload_id' => $session->id,
+                'chunk_index' => $chunkIndex,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
     private function alreadyComplete(): JsonResponse
     {
         return response()->json(['error' => 'Upload already complete.'], 409);
@@ -253,7 +294,12 @@ class UploadController extends Controller
      * pick a decoder from a file's contents: a text playlist sent as video/quicktime
      * would otherwise reach FFmpeg and make it read other files on the server.
      *
+     * The chunk folder goes only once the row names the finished file, or with
+     * the row of a refused one, so a failure leaves the parts for a retry and no
+     * file without a row (register row D146).
+     *
      * @throws ValidationException when the contents are not a supported format.
+     * @throws UploadStorageException when the disk fails or the size is wrong.
      */
     private function assembleFile(UploadSession $session): void
     {
@@ -266,9 +312,11 @@ class UploadController extends Controller
         $disk = Storage::disk(self::DISK);
         $disk->makeDirectory($directory);
 
-        $outputPath = $disk->path($assemblyPath);
+        // The new file under its current name, which no row names yet.
+        $unnamed = $assemblyPath;
 
         try {
+            $outputPath = $disk->path($assemblyPath);
             $outputStream = fopen($outputPath, 'wb');
 
             for ($i = 0; $i < $session->total_chunks; $i++) {
@@ -279,43 +327,46 @@ class UploadController extends Controller
             }
 
             fclose($outputStream);
-        } catch (\ErrorException $e) {
-            // No row will name a file cut short, and it would hold the disk full.
-            $disk->delete($assemblyPath);
+
+            $actualSize = filesize($outputPath);
+            if ($actualSize !== $session->total_size) {
+                // The sizes are the client's choice: they stay out of the message (D140).
+                throw new UploadStorageException('Assembled file size mismatch', [
+                    'upload_id' => $session->id,
+                    'expected' => $session->total_size,
+                    'got' => $actualSize,
+                ]);
+            }
+
+            $type = MimeType::resolve((string) (new File($outputPath))->getMimeType(), $session->mime_type);
+
+            if ($type === null) {
+                $session->delete();
+                $disk->delete($assemblyPath);
+                $disk->deleteDirectory($session->chunksDirectory());
+
+                throw ValidationException::withMessages([
+                    'chunk' => 'The file must be a supported image, video, or audio format.',
+                ]);
+            }
+
+            $finalPath = $directory.'/'.$uuid.'.'.$type->extension();
+            if (! $disk->move($assemblyPath, $finalPath)) {
+                throw new UploadStorageException('Could not name the assembled upload', ['upload_id' => $session->id]);
+            }
+            $unnamed = $finalPath;
+
+            $session->update([
+                'mime_type' => $type->value,
+                'path' => $finalPath,
+                'completed_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            $disk->delete($unnamed);
 
             throw $e;
         }
 
-        $actualSize = filesize($outputPath);
-        if ($actualSize !== $session->total_size) {
-            unlink($outputPath);
-            throw new \RuntimeException("Assembled file size mismatch: expected {$session->total_size}, got {$actualSize}");
-        }
-
         $disk->deleteDirectory($session->chunksDirectory());
-
-        $type = MimeType::resolve((string) (new File($outputPath))->getMimeType(), $session->mime_type);
-
-        if ($type === null) {
-            $disk->delete($assemblyPath);
-            $session->delete();
-
-            throw ValidationException::withMessages([
-                'chunk' => 'The file must be a supported image, video, or audio format.',
-            ]);
-        }
-
-        $finalPath = $directory.'/'.$uuid.'.'.$type->extension();
-        if (! $disk->move($assemblyPath, $finalPath)) {
-            $disk->delete($assemblyPath);
-
-            throw new UploadStorageException('Could not name the assembled upload', ['upload_id' => $session->id]);
-        }
-
-        $session->update([
-            'mime_type' => $type->value,
-            'path' => $finalPath,
-            'completed_at' => now(),
-        ]);
     }
 }

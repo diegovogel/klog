@@ -153,6 +153,33 @@ func AddChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time
 	return out, nil
 }
 
+// RemoveChunkIndex is takeBackChunk, for a chunk whose assembly failed
+// (D146): the index leaves the session's recorded ones and the assembling
+// marker goes, so the chunk is accepted again and assembles again. A row that
+// is gone or completed stays as it is.
+func RemoveChunkIndex(ctx context.Context, tx *Tx, id string, index int64, now time.Time) error {
+	if err := DeleteKV(ctx, tx, UploadAssemblingKey(id)); err != nil {
+		return err
+	}
+	s, ok, err := UploadSessionByRouteKey(ctx, tx, id)
+	if err != nil || !ok || s.CompletedAt.Valid {
+		return err
+	}
+	indices, err := ChunkIndices(s.ReceivedChunkIndices)
+	if err != nil {
+		return forSession(fmt.Errorf("store: upload session: %w", err), id)
+	}
+	indices = slices.DeleteFunc(indices, func(i int64) bool { return i == index })
+	list, err := json.Marshal(indices)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, recordChunkSQL, int64(len(indices)), string(list), NewText(FormatTime(now)), id); err != nil {
+		return forSession(fmt.Errorf("store: take back an upload chunk: %w", err), fmt.Sprintf("%s, chunk %d", id, index))
+	}
+	return nil
+}
+
 // ChunkIndices reads received_chunk_indices as
 // array_map('intval', $session->received_chunk_indices) does: Laravel's
 // json cast decodes the list, and each entry becomes PHP's (int) of it.

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -54,6 +55,10 @@ type UploadView struct {
 	InitURL, ChunkURL, CancelURL    string
 	URLCheckURL, Accept             string
 	Formats                         []FormatGroup
+	// Finished are the uploads of a failed store that media-upload.js lists
+	// again, and Gone says that an old id named none (D147).
+	Finished []store.UploadSession
+	Gone     bool
 }
 
 // FormatGroup is one media type of the "Accepted formats" hint:
@@ -141,6 +146,10 @@ func (s *Server) createMemory(w http.ResponseWriter, rq *Request) error {
 	if err != nil {
 		return err
 	}
+	page.Upload.Finished, page.Upload.Gone, err = finishedUploads(ctx, q, rq.User.ID, old)
+	if err != nil {
+		return err
+	}
 	return s.render(w, rq, http.StatusOK, "memories/create", page)
 }
 
@@ -171,6 +180,45 @@ func (s *Server) uploadView() (UploadView, error) {
 		return UploadView{}, err
 	}
 	return u, nil
+}
+
+// finishedUploads is UploadSession::finishedFor over old('uploads'): the
+// user's completed sessions the old ids name, each once and in the ids'
+// order. gone says that an id named none: an upload that is gone, unfinished
+// or another user's, which look the same.
+func finishedUploads(ctx context.Context, q store.Querier, userID int64, old validate.Input) (sessions []store.UploadSession, gone bool, err error) {
+	v, ok := old.Get("uploads")
+	if !ok || v.Kind != validate.KindMap {
+		return nil, false, nil
+	}
+	var ids []string
+	seen := map[string]bool{}
+	for _, e := range v.Map.Entries() {
+		if id := e.Value.Str; e.Value.Kind == validate.KindString && id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, false, nil
+	}
+	// Matched here, not in SQL, however many ids the request carried.
+	finished, err := store.CompletedUploadsForUser(ctx, q, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	byID := make(map[string]store.UploadSession, len(finished))
+	for _, u := range finished {
+		byID[u.ID] = u
+	}
+	for _, id := range ids {
+		if u, ok := byID[id]; ok {
+			sessions = append(sessions, u)
+		} else {
+			gone = true
+		}
+	}
+	return sessions, gone, nil
 }
 
 // oldScalars is the components' $scalars(old($key, [])): the old value

@@ -60,14 +60,14 @@
       "resources/views/components/layouts/assets.blade.php": "a928c665865acf19062729cc45e7a7a5ab1d8a9e7ca3aec05206062216e51575",
       "resources/views/components/layouts/public.blade.php": "1e31e09674b2d7c960885a8aa4ddc3cdf36f29fe71a59633bbbaf9c27374dbbc",
       "resources/views/components/media-capture.blade.php": "54135444249a4dc95cd5f7f4363a9a2fb5fe792310eb1646e01d29bd80437081",
-      "resources/views/components/media-upload.blade.php": "7e72184e9554bbaa27efa6c5aeea87e9243ac7e8e534384670c46c9310db397c",
+      "resources/views/components/media-upload.blade.php": "11f636a764ab962e7f13bd3dfa8af2732f97720dd558439e05df4e909e45d3f0",
       "resources/views/components/memory-card.blade.php": "993ee8aa08918ee8a1e6e6f818f4c6b4fbca80ee2b5200e808efa69fed190ead",
       "resources/views/components/rich-editor.blade.php": "cfed82d24ec88a4cad0f234bc78e24d48280f263abbe24dd66e15b478a4c74ff",
       "resources/views/components/tag-input.blade.php": "7be6b049afe15a37ac6e49f780f0e7dd8d54abf2601690517080db546bd1373e",
       "resources/views/components/web-clippings.blade.php": "6be35d9e48c0dbaac933b8828bd2b7c0b62313fcf80e1aaec3974d44270bc687",
       "resources/views/memory-feed.blade.php": "3a7121af52ce60c93a4cc2f6b201e175546f78e1fadf207cb3f8c986f86f870f",
       "resources/views/vendor/pagination/tailwind.blade.php": "dd5504010161926f59a9ad7dad59701fefc1b7814396764d3ebe274270b8508c",
-      "routes/web.php": "d6005cefbe39c1dd48cd43d77ab751203b450833f751ddf32ef42413d4e7bf84"
+      "routes/web.php": "a3cf865f924a1e787f83ff0208d4ee313b467138b574f06ea30544fcef0fb4f4"
     }
   },
   "data": {

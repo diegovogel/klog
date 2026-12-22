@@ -612,6 +612,73 @@ describe('create memory', function () {
             ->assertDontSee('There were problems');
     });
 
+    it('lists the finished uploads again after a validation error', function () {
+        $user = User::factory()->create();
+        [$photo, $memo] = array_map(fn (array $file): UploadSession => UploadSession::create([
+            'user_id' => $user->id,
+            'original_filename' => $file[0],
+            'mime_type' => $file[1],
+            'total_size' => $file[2],
+            'total_chunks' => 1,
+            'path' => 'uploads/2026/03/'.$file[2],
+            'completed_at' => now(),
+        ]), [['"beach" <1>.jpg', 'image/jpeg', 5000], ['memo.m4a', 'audio/mp4', 700]]);
+
+        $this->actingAs($user)
+            ->from(route('memories.create'))
+            ->post(route('memories.store'), [
+                'title' => str_repeat('a', 256),
+                'memory_date' => '2026-02-15',
+                'uploads' => [$memo->id, $photo->id],
+            ])
+            ->assertRedirect(route('memories.create'));
+
+        $this->actingAs($user)
+            ->get(route('memories.create'))
+            ->assertSeeInOrder([
+                '<data value="'.$memo->id.'" data-name="memo.m4a" data-type="audio/mp4" data-size="700" data-media-upload-old hidden></data>',
+                '<data value="'.$photo->id.'" data-name="&quot;beach&quot; &lt;1&gt;.jpg" data-type="image/jpeg" data-size="5000" data-media-upload-old hidden></data>',
+            ], false)
+            ->assertDontSee('no longer on the server');
+    });
+
+    it('says that files are gone for an old upload id that is no finished upload of yours', function (string $case) {
+        $user = User::factory()->create();
+        $session = UploadSession::create([
+            'user_id' => $case === 'another person\'s' ? User::factory()->create()->id : $user->id,
+            'original_filename' => 'private-name.jpg',
+            'mime_type' => 'image/jpeg',
+            'total_size' => 5000,
+            'total_chunks' => 1,
+            'completed_at' => $case === 'unfinished' ? null : now(),
+        ]);
+        $id = $case === 'unknown' ? '0190a1b2-0000-7000-8000-000000000000' : $session->id;
+
+        $this->actingAs($user)
+            ->from(route('memories.create'))
+            ->post(route('memories.store'), [
+                'title' => str_repeat('a', 256),
+                'memory_date' => '2026-02-15',
+                'uploads' => [$id],
+            ])
+            ->assertRedirect(route('memories.create'));
+
+        $this->actingAs($user)
+            ->get(route('memories.create'))
+            ->assertSee('Some files are no longer on the server. Add them again.')
+            ->assertDontSee('private-name')
+            ->assertDontSee('data-media-upload-old', false);
+    })->with(['unknown', 'unfinished', 'another person\'s']);
+
+    it('says nothing about uploads on a fresh create form', function () {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('memories.create'))
+            ->assertDontSee('no longer on the server')
+            ->assertDontSee('data-media-upload-old', false);
+    });
+
     it('stores a memory with clippings and media together', function () {
         Storage::fake('local');
         $user = User::factory()->create();
@@ -671,6 +738,8 @@ describe('create memory', function () {
         'new_tags string' => [['new_tags' => 'x'], ''],
         'new_tags empty' => [['new_tags' => ''], ''],
         'new_tags nested' => [['new_tags' => ['sun', ['x']]], 'value="sun"'],
+        'uploads string' => [['uploads' => 'x'], ''],
+        'uploads nested' => [['uploads' => [['x']]], ''],
     ]);
 
     it('numbers media from zero whatever the field keys', function () {

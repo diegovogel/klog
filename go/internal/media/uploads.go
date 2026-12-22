@@ -166,9 +166,14 @@ func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, e
 		if h := u.hooks.beforeAssemble; h != nil {
 			h(s.ID)
 		}
-		if s, err = u.assemble(ctx, s); err != nil {
+		done, err := u.assemble(ctx, s)
+		if err != nil {
+			if !errors.Is(err, ErrUnsupportedUpload) && !errors.Is(err, ErrUploadGone) {
+				u.reopen(ctx, s.ID, in.Index)
+			}
 			return ChunkResult{}, err
 		}
+		s = done
 	}
 	return ChunkResult{Received: s.ReceivedChunks, Total: s.TotalChunks, Complete: s.ReceivedChunks == s.TotalChunks, ID: s.ID}, nil
 }
@@ -320,6 +325,23 @@ func (u *Uploads) Lock(ctx context.Context, id string) (unlock func(), err error
 		return nil, sessionError("an upload stayed locked by another request", fmt.Errorf("waited %s", wait), id)
 	}
 	return unlock, nil
+}
+
+// reopen takes back the chunk whose request ran an assembly that failed, so
+// that a retry of it is accepted and assembles again (D146). A failure here
+// leaves the upload to the cleanup, and the assembly's error is the one
+// returned.
+func (u *Uploads) reopen(ctx context.Context, id string, index int64) {
+	unlock, err := u.Lock(ctx, id)
+	if err == nil {
+		defer unlock()
+		err = u.DB.Write(ctx, func(tx *store.Tx) error {
+			return store.RemoveChunkIndex(tx.Context(), tx, id, index, u.Now())
+		})
+	}
+	if err != nil {
+		u.logger().Warn("An upload could not be reopened after a failed assembly", "upload_id", id, "chunk_index", index, "error", err.Error())
+	}
 }
 
 // remove removes a name under the data folder through Removals, logging a

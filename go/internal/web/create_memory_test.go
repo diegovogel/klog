@@ -649,6 +649,8 @@ func TestCreateMemory_CreateMemory_RendersTheCreateFormWhenOldInputHasTheWrongSh
 		{"new_tags string", url.Values{"new_tags": {"x"}}, "", ""},
 		{"new_tags empty", url.Values{"new_tags": {""}}, "", ""},
 		{"new_tags nested", url.Values{"new_tags[0]": {"sun"}, "new_tags[1][]": {"x"}}, `name="new_tags[]"`, `value="sun"`},
+		{"uploads string", url.Values{"uploads": {"x"}}, "", ""},
+		{"uploads nested", url.Values{"uploads[0][]": {"x"}}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, cl, _ := storeApp(t)
@@ -792,5 +794,66 @@ func TestCreateMemory_CreateMemory_SavesNothingWhenAFileSentWithTheFormCannotBeW
 	// The new name is not in the message, so the two are one mail.
 	if mails := a.ErrorMails(t); len(mails) != 1 || !strings.Contains(mails[0].HTML, "media: placing the upload: renameat: permission denied") {
 		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+}
+
+const filesGone = `<p class="form-error">Some files are no longer on the server. Add them again.</p>`
+
+func TestCreateMemory_CreateMemory_ListsTheFinishedUploadsAgainAfterAValidationError(t *testing.T) {
+	a, cl, u := storeApp(t)
+	photo := a.CreateUploadSession(t, testkit.UploadOpts{UserID: u.ID, ID: "0d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f",
+		OriginalFilename: `"beach" <1>.jpg`, MimeType: "image/jpeg", TotalSize: 5000, TotalChunks: 1, CompletedAt: storeNow})
+	memo := a.CreateUploadSession(t, testkit.UploadOpts{UserID: u.ID, ID: "1d6f7b3e-1c2a-4b5d-8e9f-0a1b2c3d4e5f",
+		OriginalFilename: "memo.m4a", MimeType: "audio/mp4", TotalSize: 700, TotalChunks: 1, CompletedAt: storeNow})
+
+	// An id sent twice is one upload.
+	cl.Post("/memories", url.Values{"title": {strings.Repeat("a", 256)}, "memory_date": {storeDate},
+		"uploads[]": {memo.ID, photo.ID, memo.ID}}, fromCreate...).RedirectsTo("/memories/create")
+
+	body := cl.Get("/memories/create").Status(200).Text()
+	first := `<data value="` + memo.ID + `" data-name="memo.m4a" data-type="audio/mp4" data-size="700" data-media-upload-old hidden></data>`
+	second := `<data value="` + photo.ID + `" data-name="&#34;beach&#34; &lt;1&gt;.jpg" data-type="image/jpeg" data-size="5000" data-media-upload-old hidden></data>`
+	i, j := strings.Index(body, first), strings.Index(body, second)
+	if i < 0 || j < i || strings.Count(body, "data-media-upload-old") != 2 {
+		t.Errorf("the uploads are at %d and %d:\n%s", i, j, body)
+	}
+	if strings.Contains(body, "no longer on the server") {
+		t.Error("the form says files are gone")
+	}
+}
+
+func TestCreateMemory_CreateMemory_SaysThatFilesAreGoneForAnOldUploadIdThatIsNoFinishedUploadOfYours(t *testing.T) {
+	for _, name := range []string{"unknown", "unfinished", "another person's"} {
+		t.Run(name, func(t *testing.T) {
+			a, cl, u := storeApp(t)
+			opts := testkit.UploadOpts{UserID: u.ID, OriginalFilename: "private-name.jpg", MimeType: "image/jpeg",
+				TotalSize: 5000, TotalChunks: 1, CompletedAt: storeNow}
+			if name == "unfinished" {
+				opts.CompletedAt = time.Time{}
+			}
+			if name == "another person's" {
+				opts.UserID = a.CreateUser(t, "other@example.test", store.RoleMember).ID
+			}
+			id := a.CreateUploadSession(t, opts).ID
+			if name == "unknown" {
+				id = "0190a1b2-0000-7000-8000-000000000000"
+			}
+
+			cl.Post("/memories", url.Values{"title": {strings.Repeat("a", 256)}, "memory_date": {storeDate}, "uploads[]": {id}}, fromCreate...).
+				RedirectsTo("/memories/create")
+
+			body := cl.Get("/memories/create").Status(200).Contains(filesGone).Text()
+			if strings.Contains(body, "private-name") || strings.Contains(body, "data-media-upload-old") {
+				t.Errorf("the form shows the upload:\n%s", body)
+			}
+		})
+	}
+}
+
+func TestCreateMemory_CreateMemory_SaysNothingAboutUploadsOnAFreshCreateForm(t *testing.T) {
+	_, cl, _ := storeApp(t)
+	body := cl.Get("/memories/create").Status(200).Text()
+	if strings.Contains(body, "no longer on the server") || strings.Contains(body, "data-media-upload-old") {
+		t.Errorf("a fresh form speaks of uploads:\n%s", body)
 	}
 }

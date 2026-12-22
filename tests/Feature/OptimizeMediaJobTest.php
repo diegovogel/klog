@@ -6,8 +6,13 @@ use App\Jobs\OptimizeMedia;
 use App\Models\Media;
 use App\Models\Memory;
 use App\Models\User;
+use App\Services\MediaConversionException;
 use App\Services\MediaStorageService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -47,6 +52,34 @@ describe('OptimizeMedia job', function () {
 
         $media->refresh();
         expect($media->processing_status)->toBe(ProcessingStatus::Processing);
+    });
+
+    it('reports a failed attempt once, with a message that names no file', function () {
+        config()->set('queue.default', 'database');
+        Exceptions::fake();
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$logged) {
+            $logged[] = [$log->level, $log->message, $log->context['path'] ?? null, $log->context['error'] ?? null];
+        });
+        $media = Media::factory()->heic()->create(['processing_status' => ProcessingStatus::Pending]);
+
+        $service = Mockery::mock(\App\Services\MediaOptimizationService::class);
+        $service->shouldReceive('needsImageConversion')->andReturn(true);
+        $service->shouldReceive('convertImage')->andThrow(new RuntimeException("no decode delegate for {$media->path}"));
+        app()->instance(\App\Services\MediaOptimizationService::class, $service);
+
+        OptimizeMedia::dispatch($media->id);
+        Artisan::call('queue:work', ['--once' => true]);
+
+        Exceptions::assertReportedCount(1);
+        Exceptions::assertReported(
+            fn (MediaConversionException $e) => $e->getMessage() === 'A photo or video could not be converted; the server log says which file and why.'
+                && $e->getPrevious()->getMessage() === "no decode delegate for {$media->path}",
+        );
+        // The log says which file and why, below the level that is mailed.
+        expect($logged)->toBe([
+            ['warning', "Media optimization failed for Media #{$media->id}", $media->path, "no decode delegate for {$media->path}"],
+        ]);
     });
 
     it('sets status to failed via failed() after all retries exhausted', function () {

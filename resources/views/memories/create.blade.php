@@ -52,7 +52,7 @@
         @php($oldContent = old('content'))
         <x-rich-editor name="content" label="Content" :value="is_string($oldContent) ? $oldContent : ''" />
 
-        <x-media-upload name="media" label="Media" />
+        <x-media-upload name="media" label="Media" :finished="$finishedUploads" />
 
         <x-web-clippings />
 
