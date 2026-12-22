@@ -342,6 +342,8 @@ describe('EmailLogHandler', function () {
             // The same throw with and without arguments in its trace: the mail
             // must read as PHP's own trace does without them.
             $before = ini_get('zend.exception_ignore_args');
+            // php.ini-production sets this to 0, which hides an argument's text.
+            $lengthBefore = ini_set('zend.exception_string_param_max_len', '15');
             $thrown = [];
             // A closure in an anonymous class, whose names hold null bytes.
             $job = new class
@@ -362,13 +364,15 @@ describe('EmailLogHandler', function () {
                         $thrown[] = $e;
                     }
                 }
+
+                expect($thrown[0]->getTraceAsString())->toContain('pw-secret');
             } finally {
                 ini_set('zend.exception_ignore_args', $before);
+                ini_set('zend.exception_string_param_max_len', $lengthBefore);
             }
 
             [$withArguments, $without] = $thrown;
-            expect($withArguments->getTraceAsString())->toContain('pw-secret')
-                ->and($without->getTraceAsString())->toContain('[internal function]: ', '{main}');
+            expect($without->getTraceAsString())->toContain('[internal function]: ', '{main}');
 
             (new EmailLogHandler)->handle(makeLogRecord(message: 'Save failed', context: ['exception' => $withArguments]));
 

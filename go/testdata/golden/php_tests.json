@@ -33,7 +33,7 @@
       "tests/Feature/CsrfTest.php": "3a10b909b669dafe421d648a2238b6eaa840f8b23053e18c37a7f15b0fd85da0",
       "tests/Feature/DemoModeTest.php": "807cdd89bdf6339cf9170148e45f45c2d271996b117bf567c542e417fba2f150",
       "tests/Feature/DemoSeederTest.php": "41de6117ba3dd48b2e39c43b54aab51670c1e1cd40d22389cff9e54e70243340",
-      "tests/Feature/EmailLogHandlerTest.php": "964a63ab35ea4da5ae3dd1a4fa4cc7fe51ba3344322670eec22556122b538bd6",
+      "tests/Feature/EmailLogHandlerTest.php": "c997a4b691968ba69784c7d34929c13a1b6b4f777c892448c69e8418113352d0",
       "tests/Feature/ErrorOccurredMailTest.php": "9f9f67023c101ced94729b3de815dd39373923f22dcecf44680b03847ae88bfe",
       "tests/Feature/ExampleTest.php": "0609fd9a0a85375f5a8b5aed895d070f20e90e7aa6b259f857da28940bbfa5bf",
       "tests/Feature/FrontendSourceTest.php": "5fd166e4d1deeea705afe67e5bcfa931880357bcb135faa5869a3cab279eada0",
