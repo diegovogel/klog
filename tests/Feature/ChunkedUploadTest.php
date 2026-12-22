@@ -528,6 +528,29 @@ describe('chunked upload', function () {
                 ->and(Storage::disk('local')->allFiles())->each->toStartWith($session->chunksDirectory());
         });
 
+        it('answers a resend of a file the type detector fails on without assembling it again', function () {
+            Storage::fake('local');
+            Exceptions::fake();
+            $user = User::factory()->create();
+            // Empty ID3 tags, more than finfo follows.
+            $tags = str_repeat("ID3\x03\x00\x00\x00\x00\x00\x00", 60);
+            $session = createChunkSession($user, totalSize: strlen($tags), totalChunks: 2);
+            $send = fn (int $index, string $bytes): TestResponse => $this->actingAs($user)
+                ->postJson(route('uploads.chunk', $session->id), [
+                    'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', $bytes),
+                    'chunk_index' => $index,
+                ]);
+
+            $send(0, substr($tags, 0, -1))->assertSuccessful();
+            $send(1, substr($tags, -1))->assertStatus(500);
+            $send(1, substr($tags, -1))->assertStatus(409);
+
+            Exceptions::assertReportedCount(1);
+            Exceptions::assertReported(fn (UploadStorageException $e) => str_contains($e->getMessage(), 'indirect count'));
+            expect($session->refresh()->received_chunk_indices)->toBe([0, 1])
+                ->and(Storage::disk('local')->allFiles())->each->toStartWith($session->chunksDirectory());
+        });
+
         it('reports the error of an assembly whose chunk cannot be taken back', function () {
             Storage::fake('local');
             Exceptions::fake();

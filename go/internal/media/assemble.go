@@ -34,8 +34,8 @@ func (e *sizeMismatchError) Unwrap() error { return ErrSizeMismatch }
 // fresh UUID, the month of now in UTC). A size other than the declared one
 // removes it and is ErrSizeMismatch. Every failure but the file's type keeps
 // the chunks, and StoreChunk then takes back the last one, so its retry
-// assembles again (D146), unless the parts were short. Otherwise the file takes the type its
-// contents show (Resolve, never the client's claim alone): none deletes the
+// assembles again (D146), unless the parts were short or made the sniffer
+// fail. Otherwise the file takes the type its contents show (Resolve, never the client's claim alone): none deletes the
 // file and the row (ErrUnsupportedUpload); otherwise the file gets that
 // type's extension and the row its type, path and completed_at in one Write,
 // which also drops the marker. A row a cancel deleted meanwhile removes the

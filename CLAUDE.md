@@ -161,7 +161,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   disk does not throw, so check what a write answers, and keep ids and paths out of an upload error's message
   (`UploadStorageException`). Chunk bytes are bounded by `total_size`, and a chunk
   and a cancel run under the session's `upload:<id>` lock of the file cache store (D6). The chunk folder goes only
-  once the row says completed, and an assembly that fails for any reason but the file's type takes the last chunk's
+  once the row says completed, and an assembly that fails for any reason but the file itself takes the last chunk's
   index back, so a retry assembles again (D146). After a failed save the create form lists the finished uploads
   again from the old `uploads[]` ids (D147). Config in `config/klog.php` under `uploads` key. Traditional multipart upload still works as fallback (no-JS).
 - **Server-side media optimization** — HEIC/HEIF/AVIF images are converted to JPEG and MOV/WebM videos

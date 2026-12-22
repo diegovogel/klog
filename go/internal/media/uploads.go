@@ -134,7 +134,8 @@ type ChunkResult struct {
 // completed the set assembles the file after the lock is released. When
 // that fails for any reason but the file's type, its index is taken back so
 // that a retry assembles again (D146), unless the parts are short of the
-// declared size: the client chose those sizes, so the set stays recorded.
+// declared size or the contents make the type detector fail: the client chose
+// those, so the set stays recorded.
 //
 // The request's end is ignored, as PHP-FPM finishes a request whose client
 // left: the upload script aborts a chunk when a file is removed mid-upload
@@ -171,7 +172,7 @@ func (u *Uploads) StoreChunk(ctx context.Context, in ChunkInput) (ChunkResult, e
 		}
 		done, err := u.assemble(ctx, s)
 		if err != nil {
-			if !short && !errors.Is(err, ErrUnsupportedUpload) && !errors.Is(err, ErrUploadGone) {
+			if !short && !errors.Is(err, ErrIndirectLimit) && !errors.Is(err, ErrUnsupportedUpload) && !errors.Is(err, ErrUploadGone) {
 				u.reopen(ctx, s.ID, in.Index)
 			}
 			return ChunkResult{}, err

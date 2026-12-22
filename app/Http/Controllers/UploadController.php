@@ -128,7 +128,9 @@ class UploadController extends Controller
             } catch (ValidationException $e) {
                 throw $e;
             } catch (\Throwable $e) {
-                if ($storedBytes === $uploadSession->total_size) {
+                $fileIsTheCause = $e instanceof UploadStorageException && ! $e->retryable;
+
+                if ($storedBytes === $uploadSession->total_size && ! $fileIsTheCause) {
                     $this->takeBackChunk($uploadSession, $chunkIndex);
                 }
 
@@ -347,7 +349,14 @@ class UploadController extends Controller
                 ]);
             }
 
-            $type = MimeType::resolve((string) (new File($outputPath))->getMimeType(), $session->mime_type);
+            try {
+                $detected = (string) (new File($outputPath))->getMimeType();
+            } catch (\ErrorException $e) {
+                // Contents can make the detector fail, and would again on each retry.
+                throw UploadStorageException::from($e, ['upload_id' => $session->id], retryable: false);
+            }
+
+            $type = MimeType::resolve($detected, $session->mime_type);
 
             if ($type === null) {
                 $session->delete();

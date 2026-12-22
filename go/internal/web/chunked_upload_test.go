@@ -1005,6 +1005,27 @@ func TestChunkedUpload_ChunkedUpload_Chunk_AnswersAResendOfAShortSetWithoutAssem
 	sameFiles(t, a, "chunks/"+s.ID+"/0.part", "chunks/"+s.ID+"/1.part")
 }
 
+func TestChunkedUpload_ChunkedUpload_Chunk_AnswersAResendOfAFileTheTypeDetectorFailsOnWithoutAssemblingItAgain(t *testing.T) {
+	a := testkit.New(t)
+	cl, u := uploader(t, a)
+	// Empty ID3 tags, more than finfo follows.
+	tags := bytes.Repeat([]byte("ID3\x03\x00\x00\x00\x00\x00\x00"), 60)
+	head, last := tags[:len(tags)-1], tags[len(tags)-1:]
+	s := chunkSession(t, a, testkit.UploadOpts{UserID: u.ID, TotalSize: int64(len(tags)), TotalChunks: 2})
+
+	cl.PostChunk(chunkPath(s.ID), "0", head).Status(http.StatusOK)
+	cl.PostChunk(chunkPath(s.ID), "1", last).Status(http.StatusInternalServerError)
+	cl.PostChunk(chunkPath(s.ID), "1", last).Status(http.StatusConflict)
+
+	if mails := a.ErrorMails(t); len(mails) != 1 || !strings.Contains(mails[0].HTML, "indirect count") {
+		t.Errorf("%d error mails: %v", len(mails), mails)
+	}
+	if got, _ := a.UploadSession(t, s.ID); got.ReceivedChunkIndices != "[0,1]" {
+		t.Errorf("indices %s", got.ReceivedChunkIndices)
+	}
+	sameFiles(t, a, "chunks/"+s.ID+"/0.part", "chunks/"+s.ID+"/1.part")
+}
+
 func TestChunkedUpload_ChunkedUpload_Chunk_ReportsTheErrorOfAnAssemblyWhoseChunkCannotBeTakenBack(t *testing.T) {
 	a := testkit.New(t)
 	cl, u := uploader(t, a)
