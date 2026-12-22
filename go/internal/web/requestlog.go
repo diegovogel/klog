@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,17 @@ type logWriter struct {
 	status int
 	bytes  int64
 	wrote  bool
+	// writeErr is the first write to the connection that failed: the client
+	// went away.
+	writeErr error
+}
+
+// note keeps a write's failure, unless the handler caused it (a body where
+// none may be, or past the declared length).
+func (l *logWriter) note(err error) {
+	if err != nil && l.writeErr == nil && !errors.Is(err, http.ErrBodyNotAllowed) && !errors.Is(err, http.ErrContentLength) {
+		l.writeErr = err
+	}
 }
 
 func (l *logWriter) Header() http.Header         { return l.inner.Header() }
@@ -33,6 +45,7 @@ func (l *logWriter) Write(p []byte) (int, error) {
 	}
 	n, err := l.inner.Write(p)
 	l.bytes += int64(n)
+	l.note(err)
 	return n, err
 }
 
@@ -56,7 +69,9 @@ func (l *logWriter) FlushError() error {
 	if !l.wrote {
 		l.WriteHeader(http.StatusOK)
 	}
-	return http.NewResponseController(l.inner).Flush()
+	err := http.NewResponseController(l.inner).Flush()
+	l.note(err)
+	return err
 }
 
 // logRequest writes the one INFO record of a request (section 10). Errors

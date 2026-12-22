@@ -42,6 +42,7 @@ func (rq *Request) JSON() bool { return ExpectsJSON(rq.R) }
 // be undone when it ends.
 type reqState struct {
 	raw       http.ResponseWriter // the server's writer (MaxBytesReader, ResponseController)
+	log       *logWriter          // what was answered, and a failed write
 	rawPath   string              // the escaped path before the trailing-slash trim
 	publicHit bool                // an existing public file: no maintenance, no security headers
 	rq        *Request
@@ -65,6 +66,10 @@ type reqState struct {
 	// signedOut is the id of the user a logout or kick signed out (0:
 	// none), for the request log (section 10).
 	signedOut int64
+	// generation is the demo reset gate's as the request arrived, and leave
+	// lets a reset go on once the row is done.
+	generation uint64
+	leave      func()
 }
 
 // signOut drops the request's user after its session was invalidated

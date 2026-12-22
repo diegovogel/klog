@@ -241,9 +241,12 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   refuses unknown `KLOG_*` names, and any non-`KLOG_*` name in its env file. `klog config check` prints the values it would use, secrets redacted.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
-- The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies.
-  Edit `resources/css`, `resources/js` or `public/`, then run `go run ./tools/syncassets` in `go/`
-  (`-check` only reports); `TestAssets_SameAsPHP` fails until the copies match.
+- The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies,
+  as are the demo photos (`go/internal/seed/demo-assets`). Edit `resources/css`, `resources/js`, `public/` or
+  `database/seeders/demo-assets`, then run `go run ./tools/syncassets` in `go/` (`-check` only reports);
+  `TestAssets_SameAsPHP` fails until the copies match.
+- A change to what `DemoSeeder.php` writes goes into `go/internal/seed` too (then regenerate `demo_seed.json`), and a
+  new table goes into the demo wipe (`store.DeleteAllMemories`, `store.DeleteAllRecords`).
 - `klog maintenance on|off` is the Go app's `artisan down|up`: it writes or removes `data/maintenance` and needs no
   running server.
 - `klog memories delete [--before=DATE] [--force] [-n]` is the Go app's `artisan memory:delete`. Like artisan, it
@@ -251,8 +254,13 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `echo yes | klog memories delete` deletes; `-n` deletes without asking.
 - Remove files under `data/media/` or `data/chunks/` only through `media.Removals.Remove`, never `os.Remove`, and only
   after the commit that stops a row naming them: it takes the `data/locks/file-removals` lock that
-  `klog backup --media` holds, so a backup's files match its database snapshot. Server notes (supervisor entry, apt
-  packages, backups) are in `go/deploy/README.md`.
+  `klog backup --media` holds, so a backup's files match its database snapshot. The one exception is the demo reset,
+  which empties both folders before its transaction, on purpose (architecture 15). Server notes (supervisor entry,
+  apt packages, backups) are in `go/deploy/README.md`.
+- A record logged at error is mailed to the maintainer (`mail.ErrorHandler`, behind `app.App.Logger`), with the
+  text of its `err` attribute: log at error only what PHP would report, and put no secret, bound value, token or
+  per-request name in an error or panic text. Log expected failures at warn. A test counting mail leaves error mails
+  out with `mail.IsErrorOccurred`, or reads them with `testkit`'s `ErrorMails`.
 - Send every request to a user-supplied address through `internal/netguard` (`app.App.Net`). A testkit app has no
   network unless given one (`testkit.NewInternet`, `WithInternet`).
 - Go converts media in its job worker, after the response (PHP's sync queue converts during the request). Unit

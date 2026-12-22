@@ -53,8 +53,9 @@ RETURNING id, kind, payload, state, attempts, max_attempts, run_after, started_a
 	requeueJobSQL       = `UPDATE jobs SET state = 'queued', attempts = max(attempts - ?1, 0) WHERE id = ?2 AND state = 'running'`
 	staleRunningJobsSQL = `SELECT id, kind, payload, state, attempts, max_attempts, run_after, started_at, finished_at,
 last_error, created_at FROM jobs WHERE state = 'running' ORDER BY id`
-	jobOpenSQL = `SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = ? AND state IN ('queued', 'running'))`
-	jobByIDSQL = `SELECT id, kind, payload, state, attempts, max_attempts, run_after, started_at, finished_at,
+	jobOpenSQL            = `SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = ? AND state IN ('queued', 'running'))`
+	deleteFinishedJobsSQL = `DELETE FROM jobs WHERE state IN ('done', 'failed') AND finished_at < ?`
+	jobByIDSQL            = `SELECT id, kind, payload, state, attempts, max_attempts, run_after, started_at, finished_at,
 last_error, created_at FROM jobs WHERE id = ?`
 )
 
@@ -146,6 +147,16 @@ func JobOpen(ctx context.Context, q Querier, kind string) (bool, error) {
 		return false, fmt.Errorf("store: open %s job: %w", kind, err)
 	}
 	return open, nil
+}
+
+// DeleteFinishedJobs removes the done and failed jobs that finished before
+// `before`, in Unix seconds, and returns how many.
+func DeleteFinishedJobs(ctx context.Context, tx *Tx, before int64) (int64, error) {
+	res, err := tx.ExecContext(ctx, deleteFinishedJobsSQL, before)
+	if err != nil {
+		return 0, fmt.Errorf("store: delete finished jobs: %w", err)
+	}
+	return res.RowsAffected()
 }
 
 // JobByID reads a jobs row.

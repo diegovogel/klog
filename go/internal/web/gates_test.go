@@ -104,7 +104,7 @@ func TestGates_BlockInDemo(t *testing.T) {
 	cl2.Patch("/settings/account", url.Values{"name": {"x"}}).SessionHasErrors("account", "email")
 }
 
-func TestGates_DemoThrottle(t *testing.T) {
+func TestDemoMode_DemoAbuseThrottling_CapsTheDemoLimitersInDemoMode(t *testing.T) {
 	a := testkit.New(t, testkit.WithDemo())
 	cl := a.Client(t)
 	cl.ActingAs(a.CreateUser(t, "m@example.test", store.RoleMember))
@@ -125,15 +125,33 @@ func TestGates_DemoThrottle(t *testing.T) {
 	if cl.Post("/uploads/init", nil, "Accept", jsonAccept).Code == 429 {
 		t.Error("still throttled after the decay")
 	}
+	// Chunks have their own, larger limit. No such upload: the limiter
+	// counts before the binding answers.
+	for i := 1; i <= demo.ChunksPerMinute; i++ {
+		res := cl.PostChunk(unknownChunk, "0", []byte("x"), "Accept", jsonAccept)
+		if res.Code == 429 {
+			t.Fatalf("chunks throttled at %d", i)
+		}
+		if got := res.Header.Get("X-RateLimit-Limit"); got != "300" {
+			t.Fatalf("chunk limit %q", got)
+		}
+	}
+	cl.PostChunk(unknownChunk, "0", []byte("x"), "Accept", jsonAccept).Status(429)
 }
 
-func TestGates_NoDemoThrottleOutsideDemoMode(t *testing.T) {
+const unknownChunk = "/uploads/00000000-0000-7000-8000-000000000000/chunk"
+
+func TestDemoMode_DemoAbuseThrottling_MakesTheDemoLimitersUnlimitedOutsideDemoMode(t *testing.T) {
 	a := testkit.New(t)
 	cl := a.Client(t)
 	cl.ActingAs(a.CreateUser(t, "m@example.test", store.RoleMember))
-	res := cl.Post("/uploads/init", nil, "Accept", jsonAccept)
-	if res.Header.Get("X-RateLimit-Limit") != "" {
-		t.Error("the demo limiter runs outside demo mode")
+	for name, res := range map[string]*testkit.Response{
+		"demo-writes": cl.Post("/uploads/init", nil, "Accept", jsonAccept),
+		"demo-chunks": cl.PostChunk(unknownChunk, "0", []byte("x"), "Accept", jsonAccept),
+	} {
+		if res.Header.Get("X-RateLimit-Limit") != "" {
+			t.Errorf("the %s limiter runs outside demo mode", name)
+		}
 	}
 }
 

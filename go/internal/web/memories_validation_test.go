@@ -401,7 +401,7 @@ func TestMemoriesStore_UnknownUploadJSON404(t *testing.T) {
 // Demo mode caps uploads at 25 MB, and the no-JS path honours the same cap
 // (StoreMemoryRequest's min(max_file_size / 1024, 102400)); the form tells
 // the script the same size.
-func TestMemoriesStore_DemoFileCap(t *testing.T) {
+func TestDemoMode_MultipartUploadCap_RejectsAMultipartFileLargerThanTheConfiguredMaxFileSize(t *testing.T) {
 	a, cl, _ := storeApp(t, testkit.WithDemo())
 	cl.Get("/memories/create").Status(200).Contains(`data-upload-max-file-size="26214400"`)
 	big := append(slices.Clone(sample(t, "jpeg jfif")), make([]byte, 25<<20)...)
@@ -410,6 +410,16 @@ func TestMemoriesStore_DemoFileCap(t *testing.T) {
 		t.Errorf("media.0 errors %q", got)
 	}
 	if n := memoryCount(t, a); n != 0 {
+		t.Errorf("%d memories", n)
+	}
+}
+
+func TestDemoMode_MultipartUploadCap_AcceptsAMultipartFileWithinTheConfiguredMaxFileSize(t *testing.T) {
+	a, cl, _ := storeApp(t, testkit.WithDemo())
+	file := append(slices.Clone(sample(t, "jpeg jfif")), make([]byte, 5<<20)...)
+	postMultipart(cl, url.Values{"memory_date": {storeDate}}, filePart("media[]", "ok.jpg", "image/jpeg", file)).
+		SessionHasNoErrors("default").RedirectsTo("/")
+	if n := memoryCount(t, a); n != 1 {
 		t.Errorf("%d memories", n)
 	}
 }

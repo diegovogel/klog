@@ -1,8 +1,10 @@
 package web
 
 import (
+	"context"
 	"html/template"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"os"
@@ -23,6 +25,22 @@ func SetSpoolOutput(f func(*os.File) io.Writer) func() {
 
 // NewServerForTest is New with test-only rows appended to the table.
 func NewServerForTest(d Deps, rows ...Route) (*Server, error) { return newServer(d, rows) }
+
+// ErrorLevel is the level a failure err of a request with ctx is logged at,
+// its answer still taking bytes.
+func (s *Server) ErrorLevel(ctx context.Context, err error) slog.Level {
+	rq := &Request{R: new(http.Request).WithContext(ctx), st: &reqState{log: &logWriter{}}}
+	return s.errorLevel(rq, err)
+}
+
+// ActionFailed is actionFailed for a test row whose request has ctx while it
+// is logged.
+func (s *Server) ActionFailed(ctx context.Context, w http.ResponseWriter, rq *Request, err error) error {
+	r := rq.R
+	defer func() { rq.R = r }()
+	rq.R = r.WithContext(ctx)
+	return s.actionFailed(w, rq, "invite", "no", "Changing a role failed", err)
+}
 
 // Back is back() for a test row.
 func (s *Server) Back(w http.ResponseWriter, rq *Request) error { return s.back(w, rq) }

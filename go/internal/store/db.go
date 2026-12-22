@@ -152,13 +152,23 @@ func (db *DB) WriteFor(ctx context.Context, d time.Duration, fn func(tx *Tx) err
 		}
 	}()
 	if err := fn(t); err != nil {
-		return err
+		return ended(ctx, err)
 	}
 	if err := sqlTx.Commit(); err != nil {
-		return fmt.Errorf("store: commit: %w", err)
+		return fmt.Errorf("store: commit: %w", ended(ctx, err))
 	}
 	committed = true
 	return nil
+}
+
+// ended adds why ctx ended to database/sql's refusal of a transaction it has
+// already rolled back for that, so a caller can tell a client that left from
+// a failure.
+func ended(ctx context.Context, err error) error {
+	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+		return fmt.Errorf("%w: %w", ctx.Err(), err)
+	}
+	return err
 }
 
 // goroutineID reads the current goroutine's id from its stack header
@@ -208,6 +218,11 @@ func (db *DB) Close() error {
 
 // IsUnique reports a unique or primary key violation.
 func (db *DB) IsUnique(err error) bool { return db.drv.IsUnique(err) }
+
+// IsInterrupted reports a statement stopped because its context ended.
+func (db *DB) IsInterrupted(err error) bool {
+	return db.drv.IsInterrupt != nil && db.drv.IsInterrupt(err)
+}
 
 // IsBusy reports a busy or locked database.
 func (db *DB) IsBusy(err error) bool { return db.drv.IsBusy(err) }

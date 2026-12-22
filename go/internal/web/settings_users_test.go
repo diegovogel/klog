@@ -500,7 +500,10 @@ func TestSettings_InviteOutlivesTheBrowser(t *testing.T) {
 func TestSettings_ShutdownEndsAHungInvite(t *testing.T) {
 	a := testkit.New(t)
 	srv, cl, _ := inviteServer(t, a)
-	a.Mail().OnSendContext(func(ctx context.Context, _ mail.Message) error {
+	a.Mail().OnSendContext(func(ctx context.Context, m mail.Message) error {
+		if mail.IsErrorOccurred(m, a.Config.AppName) {
+			return nil
+		}
 		cut, cancel := context.WithCancel(context.Background())
 		cancel()
 		_ = srv.Shutdown(cut)

@@ -117,7 +117,8 @@ type rule struct {
 }
 
 var table = map[string]rule{
-	"config":    {only: []string{"secret"}},
+	"config":    {only: []string{"secret", "cron"}},
+	"cron":      {only: []string{}},
 	"secret":    {only: []string{}},
 	"sqlite":    {only: []string{}},
 	"store":     {only: []string{"sqlite", "sanitize"}},
@@ -128,11 +129,11 @@ var table = map[string]rule{
 	"demo":      {only: []string{"config"}},
 	"session":   {only: []string{"store", "secret", "validate"}},
 	"auth":      {not: []string{"web", "cli", "app", "seed", "importer", "media", "memories", "clippings", "jobs"}},
-	"mail":      {only: []string{"store", "secret"}},
+	"mail":      {only: []string{"store", "secret", "sanitize", "validate"}},
 	"media":     {not: []string{"web", "cli", "app", "auth", "memories", "clippings", "seed", "importer"}},
 	"memories":  {not: []string{"web", "cli", "app", "auth", "seed", "importer"}},
 	"clippings": {not: []string{"web", "cli", "app", "auth", "memories", "seed", "importer"}},
-	"jobs":      {only: []string{"store"}},
+	"jobs":      {only: []string{"store", "cron"}},
 	"app":       {not: []string{"web", "cli", "importer", "testkit"}},
 	"web":       {not: []string{"cli", "importer", "seed"}},
 	// Only web's embedded trees, in its tests: Go refuses the cycle web
@@ -218,7 +219,7 @@ var confined = map[string][]string{
 	"database/sql": {"sqlite", "store", "importer", "storetest", "testkit"},
 	"crypto/rand":  {"app"},
 	"math/rand":    {"app"},
-	"math/rand/v2": {"app"},
+	"math/rand/v2": {"app", "seed"}, // seed: a fixed seed, for made-up rows
 }
 
 // confinedCalls are package-level functions only some packages may call,

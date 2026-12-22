@@ -299,7 +299,8 @@ func TestAuth_ChallengeWithMailDown(t *testing.T) {
 // DemoLoginController: without the active demo account the login page has
 // no demo panel and a demo login is a 503 (its message in JSON only); with
 // it, the panel shows the account and a demo login signs in without a
-// remember cookie. throttle:10 is per IP.
+// remember cookie. throttle:10 is per IP. A demo instance starts with the
+// account, so it is deactivated to take it away.
 func TestAuth_DemoLogin(t *testing.T) {
 	harness.GoFrom(t, 4)
 	t.Parallel()
@@ -313,6 +314,7 @@ func TestAuth_DemoLogin(t *testing.T) {
 	}
 
 	c := app.NewClient(t)
+	app.SQL("UPDATE users SET deactivated_at = '2026-01-01 00:00:00' WHERE email = 'demo@example.test'")
 	wantNoText(t, c.Get("/login"), "Enter demo")
 	wantStatus(t, demoLogin(c, acceptHTML), http.StatusServiceUnavailable)
 	r := demoLogin(c, acceptJSON)
@@ -321,7 +323,7 @@ func TestAuth_DemoLogin(t *testing.T) {
 		t.Errorf("JSON 503 message %q", m)
 	}
 
-	app.CreateUser(harness.User{Email: "demo@example.test", Password: "demo1234", Role: "admin"})
+	app.SQL("UPDATE users SET deactivated_at = NULL WHERE email = 'demo@example.test'")
 	page := c.Get("/login")
 	wantText(t, page, "Enter demo")
 	if !strings.Contains(page.Body, `value="demo@example.test"`) {

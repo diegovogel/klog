@@ -26,15 +26,14 @@ func (e *environment) withWorkFolder(ctx context.Context, fn func(a *app.App) er
 	if err != nil {
 		return err
 	}
-	err = fn(a)
-	// A removal a media backup deferred waits for it here.
-	if drainErr := a.Removals.Drain(ctx); err == nil {
-		err = drainErr
-	}
-	if closeErr := a.CloseCommand(); err == nil {
-		err = closeErr
-	}
-	return err
+	return guarded(ctx, a, e.name, a.CloseCommand, func() error {
+		err := fn(a)
+		// A removal a media backup deferred waits for it here.
+		if drainErr := a.Removals.Drain(ctx); err == nil {
+			err = drainErr
+		}
+		return err
+	})
 }
 
 // screenshotClippings is `klog clippings screenshot`, printing what

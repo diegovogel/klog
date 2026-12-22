@@ -42,6 +42,34 @@ func LockDataDir(root *os.Root, dir string) (*os.File, error) {
 	return nil, fmt.Errorf("locking %s: %w", filepath.Join(dir, LockName), err)
 }
 
+// MaintenanceMarker is the file in the data folder that turns maintenance
+// mode on (architecture 8.4): `klog maintenance` and the demo reset write it,
+// and web looks for it on every request.
+const MaintenanceMarker = "maintenance"
+
+// InMaintenance reports whether maintenance mode is on in the data folder
+// data.
+func InMaintenance(data *os.Root) bool {
+	_, err := data.Stat(MaintenanceMarker)
+	return err == nil
+}
+
+// SetMaintenance turns maintenance mode on or off in the data folder data.
+// Turning it on keeps what a marker already holds.
+func SetMaintenance(data *os.Root, on bool) error {
+	if !on {
+		if err := data.Remove(MaintenanceMarker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	f, err := data.OpenFile(MaintenanceMarker, os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 // Locks in the data folder besides LockName (architecture 4.6, 9.2).
 const (
 	// FileRemovalsLock is held shared by every removal of a file or folder

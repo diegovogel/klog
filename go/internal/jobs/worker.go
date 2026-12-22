@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/diegovogel/klog/internal/store"
@@ -76,7 +77,27 @@ type Worker struct {
 	// Wake, when set, ends that wait early: it is nudged after a commit
 	// that queued a job.
 	Wake <-chan struct{}
+	// Paused, when set, is asked before each claim: no job is taken while
+	// it says so, as `queue:work` takes none in maintenance mode.
+	Paused func() bool
+	// settleRetry is the first wait before an outcome the database was too
+	// busy to take is written again: 1 s when 0. Each wait doubles, to 30 s.
+	settleRetry time.Duration
+
+	// settleTimeout replaces SettleTimeout (tests).
+	settleTimeout time.Duration
+
+	mu sync.Mutex
+	// held is set from Pause to Resume.
+	held bool
+	// cancel and idle belong to the attempt under way, and are nil between
+	// attempts; idle is closed once its outcome is written.
+	cancel context.CancelCauseFunc
+	idle   chan struct{}
 }
+
+// errPaused is the cause of an attempt's context that Pause cancelled.
+var errPaused = errors.New("jobs: the worker was paused")
 
 // defaultPoll is Worker.Poll's default, as `queue:work --sleep` is not
 // set and Laravel's worker sleeps 3 s; the shorter wait makes a converted
@@ -131,7 +152,7 @@ func (w *Worker) Run(ctx context.Context) {
 }
 
 // RunOnce claims the oldest ready job, runs it and records the outcome.
-// ran is false when no job was ready. The error is the queue's (a failed
+// ran is false when no job was ready, or the worker is paused. The error is the queue's (a failed
 // claim or a failed record), never the job's own failure, which is logged
 // and kept in the row. When ctx ends before a claim, it returns ctx's
 // error and runs nothing.
@@ -139,8 +160,12 @@ func (w *Worker) RunOnce(ctx context.Context) (ran bool, err error) {
 	if err := w.check(); err != nil {
 		return false, err
 	}
+	jobCtx, end, ok := w.begin(ctx)
+	if !ok {
+		return false, nil
+	}
+	defer end()
 	var claimed store.Job
-	var ok bool
 	err = w.DB.Write(ctx, func(tx *store.Tx) error {
 		var err error
 		claimed, ok, err = store.ClaimJob(ctx, tx, w.Now())
@@ -159,11 +184,60 @@ func (w *Worker) RunOnce(ctx context.Context) (ran bool, err error) {
 	h, known := w.Handlers[j.Kind]
 	var runErr error
 	if known {
-		runErr = w.call(ctx, h, j)
+		runErr = w.call(jobCtx, h, j)
 	} else {
 		runErr = Permanent(fmt.Errorf("jobs: no handler for job kind %q", j.Kind))
 	}
-	return true, w.settle(ctx, h, j, runErr)
+	return true, w.settle(ctx, jobCtx, h, j, runErr)
+}
+
+// Pause stops the worker taking jobs until Resume, cancels the one it runs,
+// which goes back in the queue with its attempt refunded, and waits until
+// that is recorded or ctx ends. Call Resume once per Pause, whatever Pause
+// returned.
+func (w *Worker) Pause(ctx context.Context) error {
+	w.mu.Lock()
+	w.held = true
+	cancel, idle := w.cancel, w.idle
+	w.mu.Unlock()
+	if idle == nil {
+		return nil
+	}
+	cancel(errPaused)
+	select {
+	case <-idle:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("jobs: waiting for the running job to stop: %w", ctx.Err())
+	}
+}
+
+// Resume lets the worker take jobs again.
+func (w *Worker) Resume() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.held = false
+}
+
+// begin marks an attempt under way, before its claim, so a Pause during the
+// claim cancels it too. ok is false while the worker is paused. jobCtx is
+// the attempt's context; end marks it over.
+func (w *Worker) begin(ctx context.Context) (jobCtx context.Context, end func(), ok bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.held || (w.Paused != nil && w.Paused()) {
+		return nil, nil, false
+	}
+	jobCtx, cancel := context.WithCancelCause(ctx)
+	idle := make(chan struct{})
+	w.cancel, w.idle = cancel, idle
+	return jobCtx, func() {
+		cancel(nil)
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.cancel, w.idle = nil, nil
+		close(idle)
+	}, true
 }
 
 // check refuses a worker that cannot run: a missing part or a handler
@@ -198,30 +272,79 @@ func (w *Worker) call(ctx context.Context, h Handler, j Job) (err error) {
 }
 
 // settle records the attempt's outcome: done; queued again with the
-// attempt refunded when the worker was stopped; queued again at once while
-// attempts remain; else failed, with the handler's hook in the same Write.
-// A failed attempt is reported at error first (Laravel's Worker::runJob
-// reports the rethrown exception), outside any Write.
-func (w *Worker) settle(ctx context.Context, h Handler, j Job, runErr error) error {
-	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), SettleTimeout)
-	defer cancel()
+// attempt refunded when the worker was stopped or paused; queued again at
+// once while attempts remain; else failed, with the handler's hook in the
+// same Write. A failed attempt is reported at error first (Laravel's
+// Worker::runJob reports the rethrown exception), outside any Write.
+func (w *Worker) settle(ctx, jobCtx context.Context, h Handler, j Job, runErr error) error {
 	now := w.Now()
-	if runErr == nil {
-		return w.write(wctx, j, "finish", func(tx *store.Tx) (bool, error) { return store.FinishJob(wctx, tx, j.ID, now) })
+	bg := context.WithoutCancel(ctx)
+	var record func(context.Context) error
+	// hookErr is returned once the job is marked failed without its hook.
+	var hookErr error
+	outcome := func(what string, fn func(tx *store.Tx) (bool, error)) func(context.Context) error {
+		return func(ctx context.Context) error { return w.write(ctx, j, what, fn) }
 	}
-	if ctx.Err() != nil {
-		w.Logger.LogAttrs(wctx, slog.LevelInfo, "A job stopped by the shutdown was queued again",
-			slog.String("job", j.Kind), slog.Int64("job_id", j.ID))
-		return w.write(wctx, j, "requeue", func(tx *store.Tx) (bool, error) { return store.RequeueJob(wctx, tx, j.ID, true) })
+	switch {
+	case runErr == nil:
+		record = outcome("finish", func(tx *store.Tx) (bool, error) { return store.FinishJob(tx.Context(), tx, j.ID, now) })
+	case ctx.Err() != nil || context.Cause(jobCtx) == errPaused:
+		msg := "A job stopped by the shutdown was queued again"
+		if ctx.Err() == nil {
+			msg = "A job stopped by a pause was queued again"
+		}
+		w.Logger.LogAttrs(bg, slog.LevelInfo, msg, slog.String("job", j.Kind), slog.Int64("job_id", j.ID))
+		record = outcome("requeue", func(tx *store.Tx) (bool, error) { return store.RequeueJob(tx.Context(), tx, j.ID, true) })
+	default:
+		w.report(bg, j, runErr)
+		if !isPermanent(runErr) && j.Attempts < j.MaxAttempts {
+			record = outcome("retry", func(tx *store.Tx) (bool, error) {
+				return store.RetryJob(tx.Context(), tx, j.ID, runErr.Error(), now)
+			})
+			break
+		}
+		record = func(ctx context.Context) error {
+			marked, err := failJob(ctx, w.DB, h, j, runErr, now)
+			if marked {
+				hookErr, err = err, nil
+			}
+			return err
+		}
 	}
-	w.report(wctx, j, runErr)
-	if !isPermanent(runErr) && j.Attempts < j.MaxAttempts {
-		return w.write(wctx, j, "retry", func(tx *store.Tx) (bool, error) {
-			return store.RetryJob(wctx, tx, j.ID, runErr.Error(), now)
-		})
+	if err := w.persist(ctx, record); err != nil {
+		return err
 	}
-	_, err := failJob(wctx, w.DB, h, j, runErr, now)
-	return err
+	return hookErr
+}
+
+// persist writes an outcome, again while the database is too busy to take
+// it (`klog search reindex` can hold the write lock longer than that): a job
+// left running stays so until the next start. A stop makes one last try.
+func (w *Worker) persist(ctx context.Context, record func(context.Context) error) error {
+	timeout, wait := w.settleTimeout, w.settleRetry
+	if timeout <= 0 {
+		timeout = SettleTimeout
+	}
+	if wait <= 0 {
+		wait = time.Second
+	}
+	for first := true; ; first = false {
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+		err := record(wctx)
+		cancel()
+		if err == nil || ctx.Err() != nil || !(w.DB.IsBusy(err) || errors.Is(err, context.DeadlineExceeded)) {
+			return err
+		}
+		if first {
+			w.Logger.LogAttrs(context.WithoutCancel(ctx), slog.LevelWarn, "Recording a job's outcome failed; trying again",
+				slog.String("error", err.Error()))
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, 30*time.Second)
+	}
 }
 
 // write runs one outcome statement in its own Write; the job must still

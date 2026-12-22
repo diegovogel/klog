@@ -1,6 +1,7 @@
 // Package mail sends the app's mail (architecture 9.8): the Sender seam,
-// the SMTP and log transports, the messages PHP's mailables render, and the
-// Carbon date phrases the invite mail prints. Every header is built here,
+// the SMTP and log transports, the messages PHP's mailables render, the
+// error mail of records logged at error (architecture 10), and the Carbon
+// date phrases the invite mail prints. Every header is built here,
 // from values with CR and LF removed.
 package mail
 
@@ -60,7 +61,7 @@ var crlf = strings.NewReplacer("\r", "", "\n", "")
 func (a Address) parse() (netmail.Address, error) {
 	email := clean(a.Email)
 	if !bareAddress(email) && !quotedAddress(email) {
-		return netmail.Address{}, fmt.Errorf("%w %q", ErrAddress, email)
+		return netmail.Address{}, &AddressError{Address: email}
 	}
 	return netmail.Address{Name: clean(a.Name), Address: email}, nil
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/cron"
 	"github.com/diegovogel/klog/internal/jobs"
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -179,8 +180,8 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 
 // TestServe_StartOrder (architecture 9.1, 8.1): the work folders of gone
 // processes are swept, then the jobs a dead server left running are
-// settled, then the worker starts, then HTTP; the readiness call comes
-// last. The settled job then runs in the worker, and the stop releases
+// settled, then the worker and the scheduler start, then HTTP; the
+// readiness call comes last. The settled job then runs in the worker, and the stop releases
 // both locks and removes the work folder.
 func TestServe_StartOrder(t *testing.T) {
 	a, log := serveApp(t)
@@ -219,7 +220,7 @@ func TestServe_StartOrder(t *testing.T) {
 	defer func() { serveStep = nil }()
 
 	s := startServing(t, a, ServeOptions{Ready: func() { steps = append(steps, "ready") }})
-	if want := []string{"sweep", "recover", "worker", "http", "ready"}; !slices.Equal(steps, want) {
+	if want := []string{"sweep", "recover", "worker", "scheduler", "http", "ready"}; !slices.Equal(steps, want) {
 		t.Errorf("steps %q, want %q", steps, want)
 	}
 	resp, err := http.Get("http://" + s.addr + "/")
@@ -334,6 +335,93 @@ func TestServe_WorkerThatDoesNotStopIsLeft(t *testing.T) {
 	close(release)
 	// The worker then finds the database closed and says so.
 	waitFor(t, "the worker's last report", func() bool { return strings.Contains(log.String(), "finish probe job") })
+}
+
+// everyMinute gives the server's scheduler one task, run, due at once: the
+// first sleep ends by itself and moves the clock to the next minute.
+func everyMinute(t *testing.T, run func(context.Context) error) {
+	t.Helper()
+	if !schedulerOn {
+		t.Skip("the klogparity build starts no scheduler")
+	}
+	schedule, err := cron.Parse("* * * * *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	slept := false
+	tuneScheduler = func(s *jobs.Scheduler) {
+		s.Tasks = []jobs.Task{{Name: "probe", Schedule: schedule, Run: run}}
+		s.Now = func() time.Time { return now }
+		s.Sleep = func(ctx context.Context, d time.Duration) error {
+			if !slept {
+				slept = true
+				now = now.Add(d)
+				return nil
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+	}
+	t.Cleanup(func() { tuneScheduler = nil })
+}
+
+// TestServe_StopCancelsTheRunningTask: what a cancelled task returns is not
+// an error to mail, and the stop is clean.
+func TestServe_StopCancelsTheRunningTask(t *testing.T) {
+	a, log := serveApp(t)
+	started := make(chan struct{})
+	everyMinute(t, func(ctx context.Context) error {
+		close(started)
+		<-ctx.Done()
+		return errors.New("interrupted (9)")
+	})
+	s := startServing(t, a, ServeOptions{})
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the task did not start")
+	}
+	s.stop()
+	if err := s.wait(t); err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	if strings.Contains(log.String(), `"level":"ERROR"`) || strings.Contains(log.String(), "did not stop") {
+		t.Errorf("log: %s", log.String())
+	}
+}
+
+// TestServe_TaskThatDoesNotStopIsLeft: like a job's handler, a task that
+// ignores its context holds the stop for WorkerStop only, and the database
+// is closed without the checkpoint.
+func TestServe_TaskThatDoesNotStopIsLeft(t *testing.T) {
+	a, log := serveApp(t)
+	started, release, ended := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	everyMinute(t, func(context.Context) error {
+		defer close(ended)
+		close(started)
+		<-release
+		return nil
+	})
+	s := startServing(t, a, ServeOptions{WorkerStop: 100 * time.Millisecond})
+	select {
+	case <-started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the task did not start")
+	}
+	s.stop()
+	if err := s.wait(t); err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	if !strings.Contains(log.String(), "A scheduled task did not stop in time") ||
+		strings.Contains(log.String(), "The job worker did not stop") {
+		t.Errorf("log: %s", log.String())
+	}
+	if _, err := dataRoot(t, a.Config.DataDir).Stat(a.Tmp); err != nil {
+		t.Errorf("the work folder: %v", err)
+	}
+	close(release)
+	<-ended
 }
 
 // TestServe_RemovalsDeferredWhileServingThenDrainedAtStop (G2's wiring,
@@ -459,5 +547,56 @@ func TestWakeJobs_KeepsOneNudge(t *testing.T) {
 	w := a.Worker()
 	if w.DB != a.Store || w.Wake == nil || w.Handlers == nil {
 		t.Errorf("worker %+v", w)
+	}
+}
+
+// The server's worker takes no job in maintenance mode, as queue:work.
+func TestServe_WorkerTakesNoJobInMaintenance(t *testing.T) {
+	a, _ := serveApp(t)
+	defer a.Close(context.Background())
+	a.JobHandlers["probe"] = jobs.Handler{Run: func(context.Context, jobs.Job) error { return nil }, Timeout: time.Minute}
+	enqueueJob(t, a, "probe", 1)
+	w := a.Worker()
+	for _, down := range []bool{true, false} {
+		if err := config.SetMaintenance(a.Data, down); err != nil {
+			t.Fatal(err)
+		}
+		if ran, err := w.RunOnce(context.Background()); ran == down || err != nil {
+			t.Errorf("in maintenance %v: ran %v, %v", down, ran, err)
+		}
+	}
+}
+
+// A marker left behind answers every page with a 503, so the log says why.
+func TestServe_SaysItStartsInMaintenanceMode(t *testing.T) {
+	for _, down := range []bool{true, false} {
+		a, log := serveApp(t)
+		if err := config.SetMaintenance(a.Data, down); err != nil {
+			t.Fatal(err)
+		}
+		startServing(t, a, ServeOptions{}).stop()
+		if got := strings.Contains(log.String(), "starting in maintenance mode"); got != down {
+			t.Errorf("maintenance %v: said so %v", down, got)
+		}
+	}
+}
+
+// The daily housekeeping also sweeps what a killed command left under tmp/.
+func TestServe_HousekeepingSweepsGoneProcessesFolders(t *testing.T) {
+	a, _ := serveApp(t)
+	defer a.Close(context.Background())
+	root := dataRoot(t, a.Config.DataDir)
+	leave(t, root, "tmp/999999")
+	if err := root.WriteFile("tmp/999999/"+ownerLock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Housekeep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := root.Stat("tmp/999999"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the folder is left: %v", err)
+	}
+	if _, err := root.Stat(a.Tmp); err != nil {
+		t.Errorf("the server's own folder: %v", err)
 	}
 }

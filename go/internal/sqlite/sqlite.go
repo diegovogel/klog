@@ -43,15 +43,19 @@ type Driver struct {
 	Open     func(dsn string) (*sql.DB, error)
 	IsUnique func(error) bool
 	IsBusy   func(error) bool
+	// IsInterrupt reports a statement that stopped because its context
+	// ended.
+	IsInterrupt func(error) bool
 }
 
 // Default is github.com/ncruces/go-sqlite3 (v0.39.0, SQLite 3.55.0).
 var Default = Driver{
-	Name:     "ncruces",
-	DSN:      dsn,
-	Open:     open,
-	IsUnique: isUnique,
-	IsBusy:   isBusy,
+	Name:        "ncruces",
+	DSN:         dsn,
+	Open:        open,
+	IsUnique:    isUnique,
+	IsBusy:      isBusy,
+	IsInterrupt: isInterrupt,
 }
 
 // Pragmas shared by every mode. busy_timeout comes first, as the driver
@@ -115,6 +119,8 @@ func open(dsn string) (*sql.DB, error) {
 func isUnique(err error) bool {
 	return errors.Is(err, sqlite3.CONSTRAINT_UNIQUE) || errors.Is(err, sqlite3.CONSTRAINT_PRIMARYKEY)
 }
+
+func isInterrupt(err error) bool { return errors.Is(err, sqlite3.INTERRUPT) }
 
 func isBusy(err error) bool {
 	return errors.Is(err, sqlite3.BUSY) || errors.Is(err, sqlite3.LOCKED)

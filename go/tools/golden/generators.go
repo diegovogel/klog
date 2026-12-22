@@ -220,6 +220,51 @@ var generators = []generator{
 		generate: "./internal/auth", // translit_table.go
 	},
 	{
+		file:   "error_mail.json",
+		script: "error_mail.php",
+		// The log handler decides what is mailed, to whom and how often;
+		// the mailable, its view and the resolver the rest; the models and
+		// migrations hold the users and settings, and the config files name
+		// the channel, the throttle's cache and the maintainer.
+		sources: globs("app/Logging/EmailLogHandler.php", "app/Mail/ErrorOccurred.php",
+			"app/Services/MaintainerResolverService.php", "resources/views/emails/error-occurred.blade.php",
+			"app/Models/User.php", "app/Models/UserInvite.php", "app/Models/AppSetting.php",
+			"database/migrations/*.php", "config/app.php", "config/logging.php", "config/mail.php",
+			"config/klog.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "monolog/monolog", "symfony/mailer", "symfony/mime"},
+	},
+	{
+		file:     "strwidth.json",
+		script:   "str_width.php",
+		sources:  globs("go/tools/golden/php/lib.php"), // mb_strwidth is PHP's own
+		generate: "./internal/mail",                    // width_table.go
+	},
+	{
+		file:     "str_limit.json",
+		script:   "str_limit.php",
+		sources:  globs("go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework"},
+	},
+	{
+		file:     "cron.json",
+		script:   "cron.php",
+		sources:  globs("routes/console.php", "config/klog.php", "go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "dragonmantank/cron-expression", "spatie/browsershot"},
+	},
+	// The golden of internal/seed.
+	{
+		file:   "demo_seed.json",
+		script: "demo_seed.php",
+		// The seeder and the photos it copies, the migrations and models its
+		// rows go through, the search index, the screenshot switch and the
+		// demo settings' defaults.
+		sources: globs("database/seeders/DemoSeeder.php", "database/seeders/demo-assets/*",
+			"database/migrations/*.php", "app/Models/*.php", "app/Enums/*.php", "app/Services/SearchIndexer.php",
+			"app/Observers/MemoryObserver.php", "app/Services/ScreenshotFeatureService.php", "config/klog.php",
+			"go/tools/golden/php/lib.php"),
+		packages: []string{"laravel/framework", "nesbot/carbon"},
+	},
+	{
 		file:   "mail.json",
 		script: "mail.php",
 		// The two mailables, their views, the code that sends them (who the

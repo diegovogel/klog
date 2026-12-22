@@ -619,6 +619,12 @@ func TestGoAppLog_KeepsEverythingButReadinessAndRequests(t *testing.T) {
 	if GoMediaReportMsg != app.MediaReportMsg {
 		t.Errorf("GoMediaReportMsg %q, the app logs %q", GoMediaReportMsg, app.MediaReportMsg)
 	}
+	if GoDemoResetMsg != app.DemoResetMsg {
+		t.Errorf("GoDemoResetMsg %q, the app logs %q", GoDemoResetMsg, app.DemoResetMsg)
+	}
+	if got := goAppLog(`{"level":"INFO","msg":"Demo reset complete"}` + "\n"); got != "" {
+		t.Errorf("a finished reset gave %q", got)
+	}
 }
 
 // A ~/.sqliterc must not reach the fixture writer. macOS's sqlite3 ignores
@@ -642,9 +648,9 @@ func TestPHPWriter_IgnoresSqliterc(t *testing.T) {
 
 func TestGoBuildArgs_FollowRaceMode(t *testing.T) {
 	got := strings.Join(goBuildArgs("bin"), " ")
-	want := "build -o bin ./cmd/klog"
+	want := "build -tags klogparity -o bin ./cmd/klog"
 	if raceEnabled {
-		want = "build -race -o bin ./cmd/klog"
+		want = "build -tags klogparity -race -o bin ./cmd/klog"
 	}
 	if got != want {
 		t.Errorf("goBuildArgs = %q, want %q", got, want)

@@ -236,53 +236,53 @@ tests/Feature/DemoModeTest.php	one click demo login	it 503s in demo mode when th
 tests/Feature/DemoModeTest.php	one click demo login	it will not log in a deactivated demo account	go	internal/web.TestDemoMode_OneClickDemoLogin_WillNotLogInADeactivatedDemoAccount	
 tests/Feature/DemoModeTest.php	one click demo login	it hides the one click panel until the demo account exists	go	internal/web.TestDemoMode_OneClickDemoLogin_HidesTheOneClickPanelUntilTheDemoAccountExists	
 tests/Feature/DemoModeTest.php	one click demo login	it shows the one click panel once the demo account exists	go	internal/web.TestDemoMode_OneClickDemoLogin_ShowsTheOneClickPanelOnceTheDemoAccountExists	
-tests/Feature/DemoModeTest.php	multipart upload cap	it rejects a multipart file larger than the configured max_file_size	pending		10
-tests/Feature/DemoModeTest.php	multipart upload cap	it accepts a multipart file within the configured max_file_size	pending		10
-tests/Feature/DemoModeTest.php	demo seeding	it seeds without collision when DEMO_EMAIL matches the co parent fixture	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks destructive admin actions in demo mode	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it is a no op outside demo mode	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks every settings mutation in demo mode	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it does not change the shared password in demo mode_lock out vector 	pending		10
-tests/Feature/DemoModeTest.php	block in demo guardrail	it does not auto install screenshot packages via the toggle in demo mode	pending		10
-tests/Feature/DemoModeTest.php	demo reset safety guard	it refuses to run outside demo mode	pending		10
-tests/Feature/DemoModeTest.php	demo reset safety guard	it skips when another reset already holds the lock	pending		10
-tests/Feature/DemoModeTest.php	demo abuse throttling	it throttles every upload_ memory write route with the demo limiters	pending		10
-tests/Feature/DemoModeTest.php	demo abuse throttling	it makes the demo limiters unlimited outside demo mode	pending		10
-tests/Feature/DemoModeTest.php	demo abuse throttling	it caps the demo limiters in demo mode	pending		10
-tests/Feature/DemoSeederTest.php		it creates the demo family	pending		10
-tests/Feature/DemoSeederTest.php		it creates a believable_varied feed	pending		10
-tests/Feature/DemoSeederTest.php		it attaches real image files that resolve on disk	pending		10
-tests/Feature/DemoSeederTest.php		it pins screenshots off so a wiped flag does not default them back on	pending		10
-tests/Feature/DemoSeederTest.php		it only seeds clipping URLs on real_resolvable domains	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends an email when an error is logged	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for warning level logs	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for info level logs	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends for critical level logs	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends for emergency level logs	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it includes stack trace when exception is in context	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends email to MAINTAINER_EMAIL when configured	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it falls back to the first user when no maintainer configured	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it saves the successful recipient to app_settings under the auto discovery key	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it uses stored setting on subsequent errors	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not crash when no recipients are available	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a refused address	it is not carried into the next send	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a database error without its SQL and bound values	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails an error as it was logged when its text looks like a log placeholder	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it lets no log channel rewrite a message	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a mail error without the address it names	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it still mails an error whose chain loops back on itself	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it sends one mail for a failing query whatever its values	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails the stack trace without arguments	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends only one email per error within the throttle window	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends separate emails for different error messages	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a mailer that cannot be used	it does not fail the request whose error it was sending	pending		10
-tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → infinite loop prevention	it does not recurse when sending email triggers logging	pending		10
-tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders with all fields	pending		10
-tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders without stack trace	pending		10
-tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes app name in subject	pending		10
-tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it truncates long error messages in subject	pending		10
-tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes forwarding notice for unknown recipients	pending		10
+tests/Feature/DemoModeTest.php	multipart upload cap	it rejects a multipart file larger than the configured max_file_size	go	internal/web.TestDemoMode_MultipartUploadCap_RejectsAMultipartFileLargerThanTheConfiguredMaxFileSize	
+tests/Feature/DemoModeTest.php	multipart upload cap	it accepts a multipart file within the configured max_file_size	go	internal/web.TestDemoMode_MultipartUploadCap_AcceptsAMultipartFileWithinTheConfiguredMaxFileSize	
+tests/Feature/DemoModeTest.php	demo seeding	it seeds without collision when DEMO_EMAIL matches the co parent fixture	go	internal/seed.TestDemoMode_DemoSeeding_SeedsWithoutCollisionWhenDEMOEMAILMatchesTheCoParentFixture	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks destructive admin actions in demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_BlocksDestructiveAdminActionsInDemoMode	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it is a no op outside demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_IsANoOpOutsideDemoMode	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it blocks every settings mutation in demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_BlocksEverySettingsMutationInDemoMode	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it does not change the shared password in demo mode_lock out vector 	go	internal/web.TestDemoMode_BlockInDemoGuardrail_DoesNotChangeTheSharedPasswordInDemoModeLockOutVector	
+tests/Feature/DemoModeTest.php	block in demo guardrail	it does not auto install screenshot packages via the toggle in demo mode	go	internal/web.TestDemoMode_BlockInDemoGuardrail_DoesNotAutoInstallScreenshotPackagesViaTheToggleInDemoMode	
+tests/Feature/DemoModeTest.php	demo reset safety guard	it refuses to run outside demo mode	go	internal/cli.TestDemoMode_DemoResetSafetyGuard_RefusesToRunOutsideDemoMode	
+tests/Feature/DemoModeTest.php	demo reset safety guard	it skips when another reset already holds the lock	go	internal/cli.TestDemoMode_DemoResetSafetyGuard_SkipsWhenAnotherResetAlreadyHoldsTheLock	
+tests/Feature/DemoModeTest.php	demo abuse throttling	it throttles every upload_ memory write route with the demo limiters	go	internal/web.TestDemoMode_DemoAbuseThrottling_ThrottlesEveryUploadMemoryWriteRouteWithTheDemoLimiters	
+tests/Feature/DemoModeTest.php	demo abuse throttling	it makes the demo limiters unlimited outside demo mode	go	internal/web.TestDemoMode_DemoAbuseThrottling_MakesTheDemoLimitersUnlimitedOutsideDemoMode	
+tests/Feature/DemoModeTest.php	demo abuse throttling	it caps the demo limiters in demo mode	go	internal/web.TestDemoMode_DemoAbuseThrottling_CapsTheDemoLimitersInDemoMode	
+tests/Feature/DemoSeederTest.php		it creates the demo family	go	internal/seed.TestDemoSeeder_CreatesTheDemoFamily	
+tests/Feature/DemoSeederTest.php		it creates a believable_varied feed	go	internal/seed.TestDemoSeeder_CreatesABelievableVariedFeed	
+tests/Feature/DemoSeederTest.php		it attaches real image files that resolve on disk	go	internal/seed.TestDemoSeeder_AttachesRealImageFilesThatResolveOnDisk	
+tests/Feature/DemoSeederTest.php		it pins screenshots off so a wiped flag does not default them back on	go	internal/seed.TestDemoSeeder_PinsScreenshotsOffSoAWipedFlagDoesNotDefaultThemBackOn	
+tests/Feature/DemoSeederTest.php		it only seeds clipping URLs on real_resolvable domains	go	internal/seed.TestDemoSeeder_OnlySeedsClippingURLsOnRealResolvableDomains	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends an email when an error is logged	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_SendsAnEmailWhenAnErrorIsLogged	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for warning level logs	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_DoesNotSendForWarningLevelLogs	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it does not send for info level logs	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_DoesNotSendForInfoLevelLogs	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends for critical level logs	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_SendsForCriticalLevelLogs	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends for emergency level logs	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_SendsForEmergencyLevelLogs	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it includes stack trace when exception is in context	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_IncludesStackTraceWhenExceptionIsInContext	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → sending error emails	it sends email to MAINTAINER_EMAIL when configured	go	internal/mail.TestEmailLogHandler_EmailLogHandler_SendingErrorEmails_SendsEmailToMAINTAINEREMAILWhenConfigured	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it falls back to the first user when no maintainer configured	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_FallsBackToTheFirstUserWhenNoMaintainerConfigured	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it saves the successful recipient to app_settings under the auto discovery key	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_SavesTheSuccessfulRecipientToAppSettingsUnderTheAutoDiscoveryKey	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it uses stored setting on subsequent errors	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_UsesStoredSettingOnSubsequentErrors	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not crash when no recipients are available	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_DoesNotCrashWhenNoRecipientsAreAvailable	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → recipient fallback	it does not save maintainer when using env var	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RecipientFallback_DoesNotSaveMaintainerWhenUsingEnvVar	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a refused address	it is not carried into the next send	go	internal/mail.TestEmailLogHandler_EmailLogHandler_ARefusedAddress_IsNotCarriedIntoTheNextSend	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a database error without its SQL and bound values	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsADatabaseErrorWithoutItsSQLAndBoundValues	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails an error as it was logged when its text looks like a log placeholder	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsAnErrorAsItWasLoggedWhenItsTextLooksLikeALogPlaceholder	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it lets no log channel rewrite a message	dropped		reads config/logging.php for placeholder processors: klog has one log handler and slog fills in no placeholders
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails a mail error without the address it names	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsAMailErrorWithoutTheAddressItNames	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it still mails an error whose chain loops back on itself	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_StillMailsAnErrorWhoseChainLoopsBackOnItself	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it sends one mail for a failing query whatever its values	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_SendsOneMailForAFailingQueryWhateverItsValues	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → what is left out of the mail	it mails the stack trace without arguments	go	internal/mail.TestEmailLogHandler_EmailLogHandler_WhatIsLeftOutOfTheMail_MailsTheStackTraceWithoutArguments	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends only one email per error within the throttle window	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RateLimiting_SendsOnlyOneEmailPerErrorWithinTheThrottleWindow	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → rate limiting	it sends separate emails for different error messages	go	internal/mail.TestEmailLogHandler_EmailLogHandler_RateLimiting_SendsSeparateEmailsForDifferentErrorMessages	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → a mailer that cannot be used	it does not fail the request whose error it was sending	go	internal/web.TestEmailLogHandler_EmailLogHandler_AMailerThatCannotBeUsed_DoesNotFailTheRequestWhoseErrorItWasSending	
+tests/Feature/EmailLogHandlerTest.php	EmailLogHandler → infinite loop prevention	it does not recurse when sending email triggers logging	go	internal/mail.TestEmailLogHandler_EmailLogHandler_InfiniteLoopPrevention_DoesNotRecurseWhenSendingEmailTriggersLogging	
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders with all fields	go	internal/mail.TestErrorOccurredMail_ErrorOccurredMailable_RendersWithAllFields	
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it renders without stack trace	go	internal/mail.TestErrorOccurredMail_ErrorOccurredMailable_RendersWithoutStackTrace	
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes app name in subject	go	internal/mail.TestErrorOccurredMail_ErrorOccurredMailable_IncludesAppNameInSubject	
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it truncates long error messages in subject	go	internal/mail.TestErrorOccurredMail_ErrorOccurredMailable_TruncatesLongErrorMessagesInSubject	
+tests/Feature/ErrorOccurredMailTest.php	ErrorOccurred mailable	it includes forwarding notice for unknown recipients	go	internal/mail.TestErrorOccurredMail_ErrorOccurredMailable_IncludesForwardingNoticeForUnknownRecipients	
 tests/Feature/ExampleTest.php		the application redirects guests to login	parity	parity.TestFoundation_GuestOnHomeRedirectsToLogin	
 tests/Feature/ExampleTest.php		the application returns a successful response for authenticated users	parity	parity.TestAuth_SignedInUserGetsHome	
 tests/Feature/FrontendSourceTest.php	script imports	it finds every form of import	go	tools/syncassets.TestFrontendSource_ScriptImports_FindsEveryFormOfImport	
@@ -304,22 +304,22 @@ tests/Feature/LoginTimingTest.php	login timing	it compares against the dummy has
 tests/Feature/LoginTimingTest.php	login timing	it compares one password hash inside the timebox for every known email	go	internal/auth.TestLoginTiming_LoginTiming_ComparesOnePasswordHashInsideTheTimeboxForEveryKnownEmail	
 tests/Feature/LoginTimingTest.php	login timing	it hashes once at the configured cost for an unknown email when the dummy hash does not match it	go	internal/auth.TestLoginTiming_LoginTiming_HashesOnceAtTheConfiguredCostForAnUnknownEmailWhenTheDummyHashDoesNotMatchIt	
 tests/Feature/LoginTimingTest.php	login timing	it answers an over long password for an unknown email like one for a known email under BCRYPT_LIMIT	go	internal/auth.TestLoginTiming_LoginTiming_AnswersAnOverLongPasswordForAnUnknownEmailLikeOneForAKnownEmailUnderBCRYPTLIMIT	
-tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	pending		10
-tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	pending		10
-tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	pending		10
-tests/Feature/MaintainerResolverPriorityTest.php		it does not let auto discovered fallback override a configured env value	pending		10
-tests/Feature/MaintainerResolverPriorityTest.php		it uses auto discovered fallback when neither admin configured nor env value exists	pending		10
-tests/Feature/MaintainerResolverPriorityTest.php		it still prefers admin configured value over both env and auto discovered	pending		10
-tests/Feature/MaintainerResolverPriorityTest.php		it writes the auto discovered email to a different key than the admin configured one	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns MAINTAINER_EMAIL when configured	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns stored app_setting when no env var	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns null when neither env nor setting exists	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it prefers stored setting over env var_UI wins 	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it treats empty string env var as unset	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns user emails ordered by id	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns empty array when no users exist	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it stores the email in app_settings under the auto discovery key	pending		10
-tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it overwrites a previously stored auto discovered email	pending		10
+tests/Feature/MaintainerFallbackExcludesDeactivatedTest.php		it excludes deactivated users from the maintainer fallback list	go	internal/mail.TestMaintainerFallbackExcludesDeactivated_ExcludesDeactivatedUsersFromTheMaintainerFallbackList	
+tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it excludes pending invitees from the maintainer fallback list	go	internal/mail.TestMaintainerFallbackExcludesPendingInvitees_ExcludesPendingInviteesFromTheMaintainerFallbackList	
+tests/Feature/MaintainerFallbackExcludesPendingInviteesTest.php		it includes a user once their invite has been accepted	go	internal/mail.TestMaintainerFallbackExcludesPendingInvitees_IncludesAUserOnceTheirInviteHasBeenAccepted	
+tests/Feature/MaintainerResolverPriorityTest.php		it does not let auto discovered fallback override a configured env value	go	internal/mail.TestMaintainerResolverPriority_DoesNotLetAutoDiscoveredFallbackOverrideAConfiguredEnvValue	
+tests/Feature/MaintainerResolverPriorityTest.php		it uses auto discovered fallback when neither admin configured nor env value exists	go	internal/mail.TestMaintainerResolverPriority_UsesAutoDiscoveredFallbackWhenNeitherAdminConfiguredNorEnvValueExists	
+tests/Feature/MaintainerResolverPriorityTest.php		it still prefers admin configured value over both env and auto discovered	go	internal/mail.TestMaintainerResolverPriority_StillPrefersAdminConfiguredValueOverBothEnvAndAutoDiscovered	
+tests/Feature/MaintainerResolverPriorityTest.php		it writes the auto discovered email to a different key than the admin configured one	go	internal/mail.TestMaintainerResolverPriority_WritesTheAutoDiscoveredEmailToADifferentKeyThanTheAdminConfiguredOne	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns MAINTAINER_EMAIL when configured	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_Resolve_ReturnsMAINTAINEREMAILWhenConfigured	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns stored app_setting when no env var	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_Resolve_ReturnsStoredAppSettingWhenNoEnvVar	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it returns null when neither env nor setting exists	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_Resolve_ReturnsNullWhenNeitherEnvNorSettingExists	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it prefers stored setting over env var_UI wins 	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_Resolve_PrefersStoredSettingOverEnvVarUIWins	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → resolve	it treats empty string env var as unset	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_Resolve_TreatsEmptyStringEnvVarAsUnset	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns user emails ordered by id	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_GetUserEmailsInOrder_ReturnsUserEmailsOrderedById	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → getUserEmailsInOrder	it returns empty array when no users exist	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_GetUserEmailsInOrder_ReturnsEmptyArrayWhenNoUsersExist	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it stores the email in app_settings under the auto discovery key	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_SaveDiscoveredEmail_StoresTheEmailInAppSettingsUnderTheAutoDiscoveryKey	
+tests/Feature/MaintainerResolverServiceTest.php	MaintainerResolverService → saveDiscoveredEmail	it overwrites a previously stored auto discovered email	go	internal/mail.TestMaintainerResolverService_MaintainerResolverService_SaveDiscoveredEmail_OverwritesAPreviouslyStoredAutoDiscoveredEmail	
 tests/Feature/MediaControllerTest.php	media serving	it serves a media file to authenticated users	go	internal/web.TestMediaController_MediaServing_ServesAMediaFileToAuthenticatedUsers	
 tests/Feature/MediaControllerTest.php	media serving	it redirects unauthenticated users to login	go	internal/web.TestMediaController_MediaServing_RedirectsUnauthenticatedUsersToLogin	
 tests/Feature/MediaControllerTest.php	media serving	it returns 404 for nonexistent filename	go	internal/web.TestMediaController_MediaServing_Returns404ForNonexistentFilename	
@@ -573,24 +573,24 @@ tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Conte
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets X Frame Options DENY	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsXFrameOptionsDENY	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Referrer Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsReferrerPolicy	
 tests/Feature/SecurityHeadersTest.php	SecurityHeaders middleware	it sets Permissions Policy	go	internal/web.TestSecurityHeaders_SecurityHeadersMiddleware_SetsPermissionsPolicy	
-tests/Feature/Seeders/DatabaseSeederTest.php		it seeds all related data	pending		10
-tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated web clippings	pending		10
-tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated tags	pending		10
-tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated media	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it creates media attached to memories	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it ensures memories without content always have media	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when web clippings exist	it creates a screenshot for each web clipping	pending		10
-tests/Feature/Seeders/MediaSeederTest.php	when no memories or web clippings exist	it creates 100 standalone media items as fallback	pending		10
-tests/Feature/Seeders/MemorySeederTest.php		it creates 400 memories	pending		10
-tests/Feature/Seeders/MemorySeederTest.php		it creates memories with memory_date spanning 400 days	pending		10
-tests/Feature/Seeders/MemorySeederTest.php		it creates memories with title and content from factory	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags proportional to memory count	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when memories exist	it attaches 0 5 tags to each memory	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags with unique names	pending		10
-tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 standalone tags as fallback	pending		10
-tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	pending		10
-tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	pending		10
-tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	pending		10
+tests/Feature/Seeders/DatabaseSeederTest.php		it seeds all related data	go	internal/seed.TestDatabaseSeeder_SeedsAllRelatedData	
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated web clippings	go	internal/seed.TestDatabaseSeeder_CreatesMemoriesWithAssociatedWebClippings	
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated tags	go	internal/seed.TestDatabaseSeeder_CreatesMemoriesWithAssociatedTags	
+tests/Feature/Seeders/DatabaseSeederTest.php		it creates memories with associated media	go	internal/seed.TestDatabaseSeeder_CreatesMemoriesWithAssociatedMedia	
+tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it creates media attached to memories	go	internal/seed.TestMediaSeeder_WhenMemoriesExist_CreatesMediaAttachedToMemories	
+tests/Feature/Seeders/MediaSeederTest.php	when memories exist	it ensures memories without content always have media	go	internal/seed.TestMediaSeeder_WhenMemoriesExist_EnsuresMemoriesWithoutContentAlwaysHaveMedia	
+tests/Feature/Seeders/MediaSeederTest.php	when web clippings exist	it creates a screenshot for each web clipping	go	internal/seed.TestMediaSeeder_WhenWebClippingsExist_CreatesAScreenshotForEachWebClipping	
+tests/Feature/Seeders/MediaSeederTest.php	when no memories or web clippings exist	it creates 100 standalone media items as fallback	dropped		`klog seed` always seeds memories first; no command runs a sub-seeder alone
+tests/Feature/Seeders/MemorySeederTest.php		it creates 400 memories	go	internal/seed.TestMemorySeeder_Creates400Memories	
+tests/Feature/Seeders/MemorySeederTest.php		it creates memories with memory_date spanning 400 days	go	internal/seed.TestMemorySeeder_CreatesMemoriesWithMemoryDateSpanning400Days	
+tests/Feature/Seeders/MemorySeederTest.php		it creates memories with title and content from factory	go	internal/seed.TestMemorySeeder_CreatesMemoriesWithTitleAndContentFromFactory	
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags proportional to memory count	go	internal/seed.TestTagSeeder_WhenMemoriesExist_CreatesTagsProportionalToMemoryCount	
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it attaches 0 5 tags to each memory	go	internal/seed.TestTagSeeder_WhenMemoriesExist_Attaches05TagsToEachMemory	
+tests/Feature/Seeders/TagSeederTest.php	when memories exist	it creates tags with unique names	go	internal/seed.TestTagSeeder_WhenMemoriesExist_CreatesTagsWithUniqueNames	
+tests/Feature/Seeders/TagSeederTest.php	when no memories exist	it creates 100 standalone tags as fallback	dropped		`klog seed` always seeds memories first; no command runs a sub-seeder alone
+tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it creates web clippings attached to memories	go	internal/seed.TestWebClippingSeeder_WhenMemoriesExist_CreatesWebClippingsAttachedToMemories	
+tests/Feature/Seeders/WebClippingSeederTest.php	when memories exist	it attaches 1 3 clippings per memory that has clippings	go	internal/seed.TestWebClippingSeeder_WhenMemoriesExist_Attaches13ClippingsPerMemoryThatHasClippings	
+tests/Feature/Seeders/WebClippingSeederTest.php	when no memories exist	it creates 100 standalone web clippings as fallback	dropped		`klog seed` always seeds memories first; no command runs a sub-seeder alone
 tests/Feature/SessionEpochTest.php	login	it keeps the checked row epoch when a revocation races the login_so the session dies at its next request	go	internal/web.TestSessionEpoch_Login_KeepsTheCheckedRowEpochWhenARevocationRacesTheLoginSoTheSessionDiesAtItsNextRequest	
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row a remember cookie authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowARememberCookieAuthenticated	
 tests/Feature/SessionEpochTest.php	login	it stores the epoch of the row it authenticated	go	internal/web.TestSessionEpoch_Login_StoresTheEpochOfTheRowItAuthenticated	

@@ -20,6 +20,8 @@ WHERE content IS NULL AND fetch_attempts < ?1 AND deleted_at IS NULL`
 	// Eloquent saves by key, so a clipping trashed meanwhile is updated too.
 	incrementFetchAttemptsSQL = `UPDATE web_clippings SET fetch_attempts = fetch_attempts + 1, updated_at = ?1 WHERE id = ?2`
 	setFetchedContentSQL      = `UPDATE web_clippings SET title = ?1, content = ?2, updated_at = ?3 WHERE id = ?4`
+	// WebClipping::all(), for the developer's seed.
+	liveClippingsSQL = `SELECT id FROM web_clippings WHERE deleted_at IS NULL ORDER BY id`
 )
 
 // PendingClipping is a clipping the content fetch or the screenshot run is to
@@ -67,4 +69,9 @@ func IncrementFetchAttempts(ctx context.Context, tx *Tx, id int64, now time.Time
 func SetClippingContent(ctx context.Context, tx *Tx, id int64, title Text, content string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, setFetchedContentSQL, title, content, FormatTime(now), id)
 	return err
+}
+
+// LiveClippingIDs are every clipping that is not trashed, by id.
+func LiveClippingIDs(ctx context.Context, q Querier) ([]int64, error) {
+	return queryIDs(ctx, q, "live clippings", liveClippingsSQL)
 }

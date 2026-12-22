@@ -7,6 +7,10 @@
 // refunded (8.3 step 3); a server that died leaves it running, and Recover
 // settles it at the next start.
 //
-// The package imports only store: the handlers (media's optimize_media job)
-// are built by app, which wires them to the worker.
+// It also holds the Scheduler, the minute loop in place of Laravel's
+// `schedule:run`.
+//
+// The package imports only store and cron: the handlers (media's
+// optimize_media job) and the scheduled tasks are built by app, which wires
+// them up.
 package jobs

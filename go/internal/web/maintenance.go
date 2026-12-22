@@ -7,15 +7,6 @@ import (
 	"strings"
 )
 
-// maintenanceMarker is the file `klog maintenance on` writes in the data
-// folder (8.4).
-const maintenanceMarker = "maintenance"
-
-func (s *Server) inMaintenance() bool {
-	_, err := s.d.Data.Stat(maintenanceMarker)
-	return err == nil
-}
-
 // maintenanceExempt is PreventRequestsDuringMaintenance's except list,
 // matched as Request::is() matches it, against decodedPath() (the trimmed
 // path, rawurldecoded): 'assets/*' (bootstrap/app.php) and the health

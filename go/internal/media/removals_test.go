@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -388,5 +389,36 @@ func TestRemovals_RunRetriesALockError(t *testing.T) {
 	<-done
 	if !strings.Contains(logs.String(), "too many open files") || !strings.Contains(logs.String(), "level=WARN") {
 		t.Errorf("the lock error was not logged: %s", logs.String())
+	}
+}
+
+func TestRemovals_EmptyKeepsOnlyTheTwoFolders(t *testing.T) {
+	root, dir := removalsRoot(t)
+	outside := filepath.Join(t.TempDir(), "kept")
+	if err := os.WriteFile(outside, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"media/uploads/2026/01/a.jpg", "media/sample.jpg", "media/.hidden", "chunks/u/0.part"} {
+		if err := root.MkdirAll(path.Dir(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "media", "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewRemovals(root, nil).Empty(root); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"media", "chunks"} {
+		entries, err := os.ReadDir(filepath.Join(dir, folder))
+		if err != nil || len(entries) != 0 {
+			t.Errorf("%s: %v, %v", folder, entries, err)
+		}
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("a link's target went: %v", err)
 	}
 }

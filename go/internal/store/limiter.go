@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func Hit(ctx context.Context, tx *Tx, key string, decay time.Duration, now time.
 	}
 	var hits int
 	if err := tx.QueryRowContext(ctx, incrementKVSQL, key).Scan(&hits); err != nil {
-		return 0, fmt.Errorf("store: limiter hit %q: %w", key, err)
+		return 0, fmt.Errorf("store: limiter hit: %w", err)
 	}
 	if !added && hits == 1 {
 		if err := PutKV(ctx, tx, key, "1", expires); err != nil {
@@ -132,7 +133,7 @@ func availableInClean(ctx context.Context, q Querier, key string, now time.Time)
 	}
 	at, err := strconv.ParseInt(v, 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("store: limiter timer %q holds %q", key, v)
+		return 0, fmt.Errorf("store: a limiter timer holds %q", v)
 	}
 	return time.Duration(max0(int(at-now.Unix()))) * time.Second, nil
 }
@@ -145,7 +146,7 @@ func counter(ctx context.Context, q Querier, key string, now time.Time) (int, er
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil {
-		return 0, fmt.Errorf("store: limiter counter %q holds %q", key, v)
+		return 0, fmt.Errorf("store: a limiter counter holds %q", v)
 	}
 	return n, nil
 }
@@ -165,7 +166,7 @@ func cleanLimiterKey(key string) (string, error) {
 	for i := 0; i < len(key); i++ {
 		switch c := key[i]; {
 		case c >= 0x80:
-			return "", fmt.Errorf("store: limiter key %q is not ASCII", key)
+			return "", errors.New("store: a limiter key is not ASCII")
 		case c == '&':
 			b.WriteByte('a')
 		case c == '<':

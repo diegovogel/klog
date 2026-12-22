@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/diegovogel/klog/internal/app"
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/importer"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
@@ -41,41 +42,45 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 	if err != nil {
 		return err
 	}
-	a, err := app.New(ctx, cfg, app.Options{
-		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
+	a, err := app.New(ctx, cfg, serveAppOptions(env))
+	if err != nil {
+		return err
+	}
+	var srv *web.Server
+	var ln net.Listener
+	err = guard(ctx, a, env.name, func() error {
+		for _, w := range cfg.Warnings {
+			a.Logger.Warn(w)
+		}
+		var err error
+		if srv, err = newWebServer(a); err != nil {
+			return err
+		}
+		if ln, err = net.Listen("tcp", cfg.Listen); err != nil {
+			return err
+		}
+		// After the listener, so a taken port fails before the programs run;
+		// before Serve, whose recovery runs the job's failure hook.
+		if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
+			return err
+		}
+		// Before Serve too, whose recovery settles a check left running.
+		if err := a.StartScreenshots(ctx); err != nil {
+			return err
+		}
+		if beforeServe != nil {
+			beforeServe(a)
+		}
+		return nil
 	})
 	if err != nil {
-		return err
-	}
-	for _, w := range cfg.Warnings {
-		a.Logger.Warn(w)
-	}
-	srv, err := newWebServer(a)
-	if err != nil {
+		if ln != nil {
+			_ = ln.Close()
+		}
 		_ = a.Close(context.Background())
 		return err
 	}
-	ln, err := net.Listen("tcp", cfg.Listen)
-	if err != nil {
-		_ = a.Close(context.Background())
-		return err
-	}
-	// After the listener, so a taken port fails before the programs run;
-	// before Serve, whose recovery runs the job's failure hook.
-	if _, err := a.StartMedia(ctx, app.MediaOptions{SearchPath: envValue(env.io.Env, "PATH")}); err != nil {
-		_ = ln.Close()
-		_ = a.Close(context.Background())
-		return err
-	}
-	// Before Serve too, whose recovery settles a check left running.
-	if err := a.StartScreenshots(ctx); err != nil {
-		_ = ln.Close()
-		_ = a.Close(context.Background())
-		return err
-	}
-	if beforeServe != nil {
-		beforeServe(a)
-	}
+	// Serve logs its own failure, before it closes the app.
 	return a.Serve(ctx, app.ServeOptions{
 		Listener: ln,
 		Handler:  srv,
@@ -83,6 +88,15 @@ func runServe(ctx context.Context, env *environment, args []string) error {
 		Grace:    shutdownGrace,
 		Cut:      shutdownCut,
 	})
+}
+
+// serveAppOptions are how serve opens the app. Its wait for error mail is
+// shorter than a command's: the supervisor kills it at stopwaitsecs.
+func serveAppOptions(env *environment) app.Options {
+	return app.Options{
+		Migrate: true, Lock: true, Tmp: true, LogOut: env.io.Err, SearchPath: envValue(env.io.Env, "PATH"),
+		MailDrain: app.ServeMailDrain,
+	}
 }
 
 // envValue is the value of name in a process environment, "" when unset.
@@ -123,6 +137,7 @@ func newWebServer(a *app.App) (*web.Server, error) {
 		Shots:     a.Screenshots(),
 		Sessions:  a.Sessions,
 		Demo:      a.Demo,
+		Gate:      a.Gate,
 		Templates: templates.FS,
 		Assets:    assets.FS,
 		Public:    public.FS,
@@ -146,9 +161,6 @@ func binaryModTime(fallback time.Time) time.Time {
 	return info.ModTime().UTC()
 }
 
-// maintenanceMarker is the file web checks on every request (8.4).
-const maintenanceMarker = "maintenance"
-
 // runMaintenance is `klog maintenance on|off` (architecture 8.4), in
 // place of artisan down and up, with their messages (DownCommand.php,
 // UpCommand.php). It needs no database, so it works while one is being
@@ -167,29 +179,22 @@ func runMaintenance(_ context.Context, env *environment, args []string) error {
 		return err
 	}
 	defer root.Close()
-	_, statErr := root.Stat(maintenanceMarker)
-	wasDown := statErr == nil
-	if rest[0] == "on" {
-		f, err := root.OpenFile(maintenanceMarker, os.O_WRONLY|os.O_CREATE, 0o600)
-		if err != nil {
-			return err
-		}
-		if err := f.Close(); err != nil {
-			return err
-		}
+	wasDown := config.InMaintenance(root)
+	on := rest[0] == "on"
+	if !on && !wasDown {
+		fmt.Fprintln(env.io.Out, "Application is already up.")
+		return nil
+	}
+	if err := config.SetMaintenance(root, on); err != nil {
+		return err
+	}
+	if on {
 		if wasDown {
 			fmt.Fprintln(env.io.Out, "Maintenance mode options updated.")
 		} else {
 			fmt.Fprintln(env.io.Out, "Application is now in maintenance mode.")
 		}
 		return nil
-	}
-	if !wasDown {
-		fmt.Fprintln(env.io.Out, "Application is already up.")
-		return nil
-	}
-	if err := root.Remove(maintenanceMarker); err != nil {
-		return err
 	}
 	fmt.Fprintln(env.io.Out, "Application is now live.")
 	return nil

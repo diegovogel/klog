@@ -28,7 +28,7 @@ func (s *Server) settingsRefused(w http.ResponseWriter, rq *Request, key, msg st
 
 // actionFailed is report($e) with the fixed text in place of the error's.
 func (s *Server) actionFailed(w http.ResponseWriter, rq *Request, key, msg, what string, err error) error {
-	s.d.Logger.LogAttrs(rq.R.Context(), slog.LevelError, what, slog.String("route", routeLabel(rq)), slog.Any("err", err))
+	s.d.Logger.LogAttrs(rq.R.Context(), s.errorLevel(rq, err), what, slog.String("route", routeLabel(rq)), slog.Any("err", err))
 	return s.settingsRefused(w, rq, key, msg)
 }
 

@@ -315,9 +315,11 @@ func (t *template) verifyIsolation(env map[string]string) error {
 }
 
 // goBuildArgs builds the server with the race detector when the test binary
-// has it, so `go test -race -target=go` also checks the app under test.
+// has it, so `go test -race -target=go` also checks the app under test, and
+// with klogparity, which leaves the scheduler off (PHP under test runs no
+// schedule either).
 func goBuildArgs(out string) []string {
-	args := []string{"build"}
+	args := []string{"build", "-tags", "klogparity"}
 	if raceEnabled {
 		args = append(args, "-race")
 	}

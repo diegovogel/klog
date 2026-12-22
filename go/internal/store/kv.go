@@ -11,7 +11,8 @@ import (
 // The kv table holds what Laravel kept in its cache: counters, emailed codes,
 // markers and statuses (architecture 5.1, 8.1, 11). An expired row reads as
 // absent and is deleted by the 04:30 housekeeping. Nothing here is cached in
-// memory: a test fixture or a restart sees every row.
+// memory: a test fixture or a restart sees every row. No error names a key:
+// a limiter's can hold what a visitor typed, and errors are mailed.
 
 const (
 	getKVSQL           = `SELECT value FROM kv WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)`
@@ -37,7 +38,7 @@ func GetKV(ctx context.Context, q Querier, key string, now time.Time) (string, b
 		return "", false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("store: kv %q: %w", key, err)
+		return "", false, fmt.Errorf("store: kv: %w", err)
 	}
 	return v, true, nil
 }
@@ -46,7 +47,7 @@ func GetKV(ctx context.Context, q Querier, key string, now time.Time) (string, b
 // row (Laravel's Cache::put).
 func PutKV(ctx context.Context, tx *Tx, key, value string, expires time.Time) error {
 	if _, err := tx.ExecContext(ctx, putKVSQL, key, value, expiry(expires)); err != nil {
-		return fmt.Errorf("store: kv put %q: %w", key, err)
+		return fmt.Errorf("store: kv put: %w", err)
 	}
 	return nil
 }
@@ -56,7 +57,7 @@ func PutKV(ctx context.Context, tx *Tx, key, value string, expires time.Time) er
 func AddKV(ctx context.Context, tx *Tx, key, value string, expires, now time.Time) (bool, error) {
 	res, err := tx.ExecContext(ctx, addKVSQL, key, value, expiry(expires), now.Unix())
 	if err != nil {
-		return false, fmt.Errorf("store: kv add %q: %w", key, err)
+		return false, fmt.Errorf("store: kv add: %w", err)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
@@ -68,7 +69,7 @@ func AddKV(ctx context.Context, tx *Tx, key, value string, expires, now time.Tim
 // DeleteKV removes key.
 func DeleteKV(ctx context.Context, tx *Tx, key string) error {
 	if _, err := tx.ExecContext(ctx, deleteKVSQL, key); err != nil {
-		return fmt.Errorf("store: kv delete %q: %w", key, err)
+		return fmt.Errorf("store: kv delete: %w", err)
 	}
 	return nil
 }

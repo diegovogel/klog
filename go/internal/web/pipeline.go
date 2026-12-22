@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/diegovogel/klog/internal/config"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/validate"
 )
@@ -22,7 +23,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer s.inflight.Done()
 	start := s.d.Now()
 	lw := &logWriter{inner: w}
-	st := &reqState{raw: w}
+	st := &reqState{raw: w, log: lw}
 	rq := &Request{R: r, st: st, Now: start}
 	st.rq = rq
 	defer s.logRequest(lw, rq, start)
@@ -56,7 +57,11 @@ func (s *Server) serve(w http.ResponseWriter, rq *Request) {
 	}
 	st.rawPath = rawPath(r)
 	st.publicHit = s.isPublicFile(r.URL.Path)
-	if !st.publicHit && !s.maintenanceExempt(st.rawPath) && s.inMaintenance() {
+	// Before the maintenance check: a reset between the two is seen by one.
+	if s.d.Gate != nil {
+		st.generation = s.d.Gate.Generation()
+	}
+	if !st.publicHit && !s.maintenanceExempt(st.rawPath) && config.InMaintenance(s.d.Data) {
 		s.respondError(w, rq, http.StatusServiceUnavailable, "Service Unavailable", http.Header{"Retry-After": {"5"}})
 		return
 	}
@@ -287,6 +292,9 @@ func (s *Server) steps(r *Route) []step {
 	if r.Demo {
 		out = append(out, step{"block-in-demo", s.stepBlockInDemo})
 	}
+	if !safeMethod(r.Method) && s.d.Gate != nil {
+		out = append(out, step{"reset-gate", s.stepResetGate})
+	}
 	return append(out, step{"handler", r.Handle})
 }
 
@@ -330,6 +338,13 @@ func (h *rowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rq := st.rq
 	rq.R, rq.Route = r, h.route
 	s := h.s
+	// Deferred first, so it runs last: after the commit that saves the
+	// session.
+	defer func() {
+		if st.leave != nil {
+			st.leave()
+		}
+	}()
 	var cw *commitWriter
 	if h.route.Access != Static {
 		cw = &commitWriter{inner: w, s: s, rq: rq}
@@ -346,6 +361,19 @@ func (h *rowHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if cw != nil && !cw.hooked {
 		cw.WriteHeader(http.StatusOK)
 	}
+}
+
+// stepResetGate answers a write that a demo reset overtook as the
+// maintenance page does, and saves no session.
+func (s *Server) stepResetGate(w http.ResponseWriter, rq *Request) error {
+	leave, ok := s.d.Gate.Enter(rq.st.generation)
+	if !ok {
+		rq.st.noSession = true
+		s.respondError(w, rq, http.StatusServiceUnavailable, "Service Unavailable", http.Header{"Retry-After": {"5"}})
+		return errAnswered
+	}
+	rq.st.leave = leave
+	return nil
 }
 
 // stepAdmin is RequireAdmin: abort(403).

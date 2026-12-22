@@ -45,6 +45,7 @@ func (a *App) Deps(t testing.TB) web.Deps {
 		Shots:     a.Screenshots(),
 		Sessions:  a.App.Sessions,
 		Demo:      a.Demo,
+		Gate:      a.Gate,
 		Templates: templates.FS,
 		Assets:    assets.FS,
 		Public:    public.FS,

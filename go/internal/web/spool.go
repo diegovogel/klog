@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime/multipart"
 	"os"
 	"strings"
@@ -35,6 +36,16 @@ func (w *writeErr) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// spoolError leaves the file's path out: it names the request's own folder,
+// and a full disk is to be one error mail, not one per request.
+func spoolError(what string, err error) error {
+	var path *fs.PathError
+	if errors.As(err, &path) {
+		err = path.Err
+	}
+	return fmt.Errorf("web: spool %s: %w", what, err)
+}
+
 // spoolPart writes a file part to <Deps.SpoolDir>/<request id>/<n>.part
 // through the data root (2.5 step 3, 9.2); its SpoolName is that path
 // without the leading "tmp/". A part over the part limit is discarded and
@@ -45,18 +56,18 @@ func (s *Server) spoolPart(rq *Request, p *multipart.Part, field, filename strin
 	if st.spoolDir == "" {
 		id := make([]byte, 16)
 		if _, err := io.ReadFull(s.d.Rand, id); err != nil {
-			return nil, fmt.Errorf("web: spool id: %w", err)
+			return nil, spoolError("id", err)
 		}
 		dir := strings.TrimPrefix(s.d.SpoolDir, "tmp/") + "/" + hex.EncodeToString(id)
 		if err := s.d.Data.MkdirAll("tmp/"+dir, 0o700); err != nil {
-			return nil, fmt.Errorf("web: spool folder: %w", err)
+			return nil, spoolError("folder", err)
 		}
 		st.spoolDir = dir
 	}
 	name := fmt.Sprintf("%s/%d.part", st.spoolDir, st.mp.fileParts)
 	out, err := s.d.Data.OpenFile("tmp/"+name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return nil, fmt.Errorf("web: spool file: %w", err)
+		return nil, spoolError("file", err)
 	}
 	limit := s.d.Config.Uploads.PartMaxSize
 	head := &headWriter{}
@@ -66,13 +77,13 @@ func (s *Server) spoolPart(rq *Request, p *multipart.Part, field, filename strin
 	if copyErr != nil {
 		_ = s.d.Data.Remove("tmp/" + name)
 		if dst.err != nil { // a full disk, not the client's body: a logged 500
-			return nil, fmt.Errorf("web: spool file: %w", dst.err)
+			return nil, spoolError("file", dst.err)
 		}
 		return nil, partError(copyErr)
 	}
 	if closeErr != nil {
 		_ = s.d.Data.Remove("tmp/" + name)
-		return nil, fmt.Errorf("web: spool file: %w", closeErr)
+		return nil, spoolError("file", closeErr)
 	}
 	if n > limit {
 		_ = s.d.Data.Remove("tmp/" + name)

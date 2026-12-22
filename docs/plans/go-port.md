@@ -280,8 +280,8 @@ same files. The Go binary embeds them.
   with the same messages, pagination, a jobs table with one worker, a scheduler for the six daily tasks,
   maintenance mode for the demo reset, trusted proxies and the error-mail log handler.
 - Seeding: `klog demo reset` ports `DemoSeeder`. `klog seed` ports the dev seeders (400 days of memories with mixed
-  media, several authors), built on the same fixture builders the tests use and a fixed random seed. It is what an
-  agent environment or a local setup runs to get a database with realistic volume.
+  media, two authors) with a fixed random seed. It is what an agent environment or a local setup runs to get a
+  database with realistic volume.
 
 Direct dependencies, decided by the phase 0 spikes: `github.com/ncruces/go-sqlite3` and `golang.org/x/crypto`
 (bcrypt). See "Spike results".
@@ -324,7 +324,7 @@ green.
 | 7 | Search: indexer, service, filters, reindex | Done: search parity tests pass on both targets (`GO_PHASE` 7) |
 | 8 | Web clippings: URL check and host validation, content fetch, screenshots | Done: clipping parity tests pass on both targets (`GO_PHASE` 8). Open: the browser on the server with real pages |
 | 9 | Settings and admin: account, password, other devices, 2FA settings, app settings, maintainer resolution, user management | Built: settings parity tests pass on both targets (`GO_PHASE` 9) and every route is ported. Open: Diego's review of the screenshots settings section, and D30 |
-| 10 | Operations: error mail, scheduler, demo mode, demo reset, `klog seed` | |
+| 10 | Operations: error mail, scheduler, demo mode, demo reset, `klog seed` | Done: error mail, demo parity tests pass on both targets (`GO_PHASE` 10) and no `testmap.tsv` row is pending |
 | 11 | Hardening: coverage, fuzzing, mutation testing, importer tests complete, page comparison, browser tests, security review, Codex review | All gates green, allowlists reviewed |
 | 12 | Rehearsal and cutover | See below |
 

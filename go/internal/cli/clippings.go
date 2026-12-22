@@ -84,8 +84,7 @@ func console(stdio IO) (say, warn func(format string, args ...any) error) {
 // not fail the command.
 func fetchContent(ctx context.Context, a *app.App, stdio IO, limit int64) error {
 	say, warn := console(stdio)
-	f := &clippings.Fetcher{DB: a.Store, Net: a.Net, Now: a.Clock.Now, Log: a.Logger}
-	res, err := f.Run(ctx, limit, clippings.Progress{
+	res, err := a.Fetcher().Run(ctx, limit, clippings.Progress{
 		Found: func(n int) error {
 			if n == 0 {
 				return say("<info>All web clippings already have content.</info>")

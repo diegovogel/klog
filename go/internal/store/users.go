@@ -29,6 +29,8 @@ FROM users u LEFT JOIN user_invites i ON i.user_id = u.id ORDER BY u.name, u.id`
 	// getUserEmailsInOrder(): an active user with no pending invite.
 	mayGetErrorMailSQL = `SELECT EXISTS (SELECT 1 FROM users u WHERE u.email = ?1 AND u.deactivated_at IS NULL
 AND NOT EXISTS (SELECT 1 FROM user_invites i WHERE i.user_id = u.id AND i.accepted_at IS NULL))`
+	errorMailRecipientsSQL = `SELECT u.email FROM users u WHERE u.deactivated_at IS NULL
+AND NOT EXISTS (SELECT 1 FROM user_invites i WHERE i.user_id = u.id AND i.accepted_at IS NULL) ORDER BY u.id`
 )
 
 // UserByID is User::find($id).
@@ -90,6 +92,15 @@ func MayGetErrorMail(ctx context.Context, q Querier, email string) (bool, error)
 		return false, fmt.Errorf("store: error mail recipient: %w", err)
 	}
 	return ok, nil
+}
+
+// ErrorMailRecipients is MaintainerResolverService::getUserEmailsInOrder:
+// the addresses error mail may fall back to, the oldest user first.
+func ErrorMailRecipients(ctx context.Context, q Querier) ([]string, error) {
+	return queryRows(ctx, q, "error mail recipients", errorMailRecipientsSQL, func(r rowScanner) (email string, err error) {
+		err = r.Scan(&email)
+		return email, err
+	})
 }
 
 // UserByEmail is User::where('email', $email)->first().

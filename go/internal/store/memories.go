@@ -74,6 +74,12 @@ WHERE mediable_type = ?2 AND mediable_id = ?3 AND deleted_at IS NULL`
 	liveMediaPathsOfSQL = `SELECT id, path FROM media WHERE mediable_type = ? AND mediable_id = ? AND deleted_at IS NULL ORDER BY id`
 	deleteMediaSQL      = `DELETE FROM media WHERE id = ?`
 
+	wipeMemoryTagsSQL    = `DELETE FROM memory_tag`
+	wipeChildMemoriesSQL = `DELETE FROM child_memory`
+	wipeClippingsSQL     = `DELETE FROM web_clippings`
+	wipeTagsSQL          = `DELETE FROM tags`
+	wipeMemoriesSQL      = `DELETE FROM memories`
+
 	// SearchIndexer::index (DELETE then INSERT) and remove; rebuild's
 	// wipe. Executed by search.go.
 	deleteSearchRowSQL  = `DELETE FROM memories_fts WHERE rowid = ?`
@@ -457,4 +463,19 @@ func oneRow(res sql.Result, what string) error {
 		return fmt.Errorf("store: %s: %w", what, ErrNoMemory)
 	}
 	return nil
+}
+
+// DeleteAllMemories empties every table this file alone writes: memories,
+// their pivots, clippings, tags and the search index. It is the first half
+// of a wipe (DeleteAllRecords).
+func DeleteAllMemories(ctx context.Context, tx *Tx) error {
+	// Evaluated left to right: the pivots before the rows they point at.
+	return errors.Join(
+		wipeTable(ctx, tx, clearSearchIndexSQL),
+		wipeTable(ctx, tx, wipeMemoryTagsSQL),
+		wipeTable(ctx, tx, wipeChildMemoriesSQL),
+		wipeTable(ctx, tx, wipeClippingsSQL),
+		wipeTable(ctx, tx, wipeTagsSQL),
+		wipeTable(ctx, tx, wipeMemoriesSQL),
+	)
 }
