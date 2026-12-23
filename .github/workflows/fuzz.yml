@@ -42,7 +42,10 @@ jobs:
       # Every target is found by listing, so a new one joins by itself. Go
       # fuzzes one target of one package at a time, and a failure does not
       # stop the others. No target needs PHP or a media tool.
+      # Its own limit, under the job's: a job that runs out of time is cancelled,
+      # and the steps below would not keep the failing inputs.
       - name: Fuzz every target
+        timeout-minutes: 52
         run: |
           targets=$(go test -list '^Fuzz' ./... | awk '/^Fuzz/ { name[n++] = $1 } /^ok/ { for (i = 0; i < n; i++) print $2, name[i]; n = 0 }')
           test -n "$targets"
