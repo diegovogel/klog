@@ -762,6 +762,55 @@ func TestSession_UndecodableDataStartsEmpty(t *testing.T) {
 	}
 }
 
+// Data that decodes only in part starts empty too: half a session must not
+// pass for one.
+func TestSession_PartlyDecodableDataStartsEmpty(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	_, c := f.request("", false, nil)
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(context.Background(), `UPDATE sessions SET data = '{"attrs":{"a":"b"},"flash_new":5}'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := f.request(c.Value, false, nil)
+	if _, ok := s.Get("a"); ok {
+		t.Fatal("half of the data survived")
+	}
+}
+
+// A login writes the new row with what this request flashed, before Commit
+// ages it: a request that dies after the login loses no message.
+func TestSession_LoginRowHoldsTheFlash(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	seedUser(t, f.db, 1)
+	s, _ := f.request("", false, nil)
+	if err := s.Flash("success", "Done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Write(context.Background(), func(tx *store.Tx) error { return f.st.Login(tx, s, 1, 1) }); err != nil {
+		t.Fatal(err)
+	}
+	row, ok := f.row(s.ID())
+	if !ok || !strings.Contains(row.Data, `"flash_new":["success"]`) {
+		t.Fatalf("the row holds %q, %v", row.Data, ok)
+	}
+}
+
+// A second bag of the same name replaces the first, also when it is the
+// only one (ViewErrorBag::put).
+func TestSession_FlashErrorsReplacesTheBag(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	f.request("", false, func(s *session.Session) {
+		var first, second validate.Errors
+		first.Add("a", "first")
+		second.Add("b", "second")
+		s.FlashErrors("default", first)
+		s.FlashErrors("default", second)
+		equalJSON(t, "bag", s.Errors("default"), second)
+	})
+}
+
 func hash(id string) []byte {
 	h := sha256.Sum256([]byte(id))
 	return h[:]

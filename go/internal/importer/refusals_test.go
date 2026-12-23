@@ -7,6 +7,7 @@ package importer
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"io/fs"
@@ -17,7 +18,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
 	"github.com/diegovogel/klog/internal/storetest"
 )
@@ -80,7 +83,13 @@ func TestImport_StopsAtARowItCannotCopy(t *testing.T) {
 		"a sequence":                {[]string{`UPDATE sqlite_sequence SET seq = 'x' WHERE name = 'users'`}, `"seq"`},
 		"a table the report counts": {[]string{`DROP TABLE memories_fts`}, "counting the Laravel memories_fts"},
 
+		// A column holding no text where Go needs one.
+		"a tag without a name":    {[]string{`ALTER TABLE tags RENAME COLUMN name TO was`, `ALTER TABLE tags ADD COLUMN name TEXT`}, "CAST(name AS TEXT)"},
+		"a child without a name":  {[]string{`ALTER TABLE children RENAME COLUMN name TO was`, `ALTER TABLE children ADD COLUMN name TEXT`}, "CAST(name AS TEXT)"},
+		"a setting without a key": {[]string{`ALTER TABLE app_settings RENAME COLUMN key TO was`, `ALTER TABLE app_settings ADD COLUMN key TEXT`}, "CAST(key AS TEXT)"},
+
 		// A row whose parent is gone: Go's schema enforces the reference.
+		"a clipping of text tries": {[]string{`UPDATE web_clippings SET screenshot_attempts = 'x'`}, "screenshot_attempts"},
 		"an invite of no user":     {[]string{`UPDATE user_invites SET user_id = 99`}, "invite 1"},
 		"a memory of no user":      {[]string{`UPDATE memories SET user_id = 99 WHERE id = 1`}, "memory 1"},
 		"a tag of no memory":       {[]string{`UPDATE memory_tag SET memory_id = 99`}, "memory_tag 1"},
@@ -153,6 +162,12 @@ func TestImport_RefusesASourceItCannotRead(t *testing.T) {
 		"no key to seal with": {func(_ *testing.T, _ *laravelApp, o *Options) {
 			o.Box = nil
 		}, "required"},
+		"no clock": {func(_ *testing.T, _ *laravelApp, o *Options) {
+			o.Now = nil
+		}, "required"},
+		"no driver": {func(_ *testing.T, _ *laravelApp, o *Options) {
+			o.Driver.Open = nil
+		}, "required"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := newLaravelApp(t, laravelMigrations)
@@ -185,6 +200,34 @@ func TestImport_ReportsFilesItCannotCopy(t *testing.T) {
 		"a path with a backslash": {func(t *testing.T, a *laravelApp) {
 			a.edit(t, `UPDATE media SET path = 'screenshots\s.png' WHERE id = 2`)
 		}, "leaves the media folder"},
+		"an upload id with a slash": {func(t *testing.T, a *laravelApp) {
+			a.edit(t, `UPDATE upload_sessions SET id = 'a/b' WHERE id = '`+chunked+`'`)
+		}, `upload session "a/b": the id is not a folder name`},
+		"an upload id that is the folder above": {func(t *testing.T, a *laravelApp) {
+			a.edit(t, `UPDATE upload_sessions SET id = '..' WHERE id = '`+chunked+`'`)
+		}, `upload session "..": the id is not a folder name`},
+		"two names of one file": {func(t *testing.T, a *laravelApp) {
+			a.edit(t, `UPDATE media SET path = 'screenshots//s.png' WHERE id = 1`)
+		}, "file exists"},
+		"no private disk, with files named": {func(t *testing.T, a *laravelApp) {
+			a.edit(t, `DELETE FROM upload_sessions`)
+			if err := os.RemoveAll(filepath.Join(a.root, private)); err != nil {
+				t.Fatal(err)
+			}
+		}, "the Laravel private disk"},
+		"no private disk, with an unfinished upload": {func(t *testing.T, a *laravelApp) {
+			a.edit(t, `DELETE FROM media`, `DELETE FROM upload_sessions WHERE path IS NOT NULL`)
+			if err := os.RemoveAll(filepath.Join(a.root, private)); err != nil {
+				t.Fatal(err)
+			}
+		}, "the Laravel private disk"},
+		"a private disk that is a file, with no files named": {func(t *testing.T, a *laravelApp) {
+			a.edit(t, `DELETE FROM media`, `DELETE FROM upload_sessions`)
+			if err := os.RemoveAll(filepath.Join(a.root, private)); err != nil {
+				t.Fatal(err)
+			}
+			a.write(t, private, "not a folder")
+		}, "the Laravel private disk"},
 		"an upload id that is a path": {func(t *testing.T, a *laravelApp) {
 			a.edit(t, `UPDATE upload_sessions SET id = '../../..' WHERE id = '`+chunked+`'`)
 		}, `upload session "../../..": the id is not a folder name`},
@@ -286,6 +329,62 @@ func TestReport_CountMismatchFails(t *testing.T) {
 	if (&Report{}).OK() {
 		t.Error("a report with no counts passes")
 	}
+	if !(&Report{Counts: r.Counts[:1]}).OK() {
+		t.Error("one matching count does not pass")
+	}
+}
+
+// The report is what the person at the cutover reads: every part of it is
+// printed, and a part with nothing in it is left out.
+func TestReport_Print(t *testing.T) {
+	var out bytes.Buffer
+	(&Report{
+		ConfigLine: "the config line",
+		Counts: []TableCount{
+			{Table: "memories", Source: 2, Target: 2},
+			{Table: "media", Source: 5, Target: 4},
+			{Table: "memories_fts", Source: 3, Target: 2, Note: "rebuilt"},
+		},
+		DecryptFailures: []string{"a secret"}, TwoFactorUsers: []int64{2, 31}, JobsQueued: 1, CopiedFiles: 7,
+		MissingFiles: []string{"a gone file"}, MismatchedFiles: []string{"a damaged file"}, ExtraFiles: []string{"a stray"},
+		MissingChunks: []string{"a session"}, UnsafeContent: []string{"memory 9", "memory 10"}, Failures: []string{"a failure"},
+	}).Print(&out)
+	want := `Configuration:
+  the config line
+Rows (Laravel, Go):
+  memories                              2        2
+  media                                 5        4  MISMATCH
+  memories_fts                          3        2  rebuilt
+2FA values that did not decrypt (nothing was imported) (1):
+  a secret
+Files copied and verified: 7
+Missing files (1):
+  a gone file
+Files that did not match after copying (1):
+  a damaged file
+Files no row names (not copied) (1):
+  a stray
+Incomplete upload sessions without chunks (copied as they are) (1):
+  a session
+Content that fails the stored-content check (copied; shown escaped, as text) (2):
+  memory 9
+  memory 10
+Users with 2FA: 2 (ids 2, 31)
+Media conversions queued: 1
+Failures (1):
+  a failure
+Import FAILED: fix the cause, delete the new data folder and import again.
+`
+	if out.String() != want {
+		t.Errorf("printed:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	out.Reset()
+	(&Report{ConfigLine: "c"}).Print(&out)
+	want = "Configuration:\n  c\nFiles copied and verified: 0\nImport FAILED: fix the cause, delete the new data folder and import again.\n"
+	if out.String() != want {
+		t.Errorf("an empty report printed:\n%s", out.String())
+	}
 }
 
 func TestImport_RefusesPathsItCannotUse(t *testing.T) {
@@ -384,6 +483,75 @@ func TestImport_ReportsWhatFailsAfterTheRows(t *testing.T) {
 				t.Errorf("OK %v, want the report to fail naming %q:\n%s", rep.OK(), c.want, out.String())
 			}
 		})
+	}
+}
+
+// The helpers that look before anything is written say what they could not
+// look at, rather than passing it for a later step to trip over.
+func TestImport_HelpersReportWhatTheyCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkTarget(file); err == nil {
+		t.Error("checkTarget took a file")
+	}
+	if err := checkOutside(filepath.Join(dir, "gone"), filepath.Join(dir, "to")); err == nil {
+		t.Error("checkOutside took a missing source")
+	}
+	if err := checkOutside(dir, filepath.Join(file, "below")); err == nil {
+		t.Error("checkOutside took a target below a file")
+	}
+	if _, err := fingerprintFile(dir); err == nil {
+		t.Error("fingerprintFile took a folder")
+	}
+	for _, name := range []string{"media", "chunks"} {
+		to := t.TempDir()
+		if err := os.WriteFile(filepath.Join(to, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := copyFiles(context.Background(), dir, to, nil, nil, &Report{}); err == nil {
+			t.Errorf("copied into a target whose %s is a file", name)
+		}
+	}
+}
+
+// The fingerprint is of the content: a change that keeps the size and the
+// time is still a change.
+func TestImport_FingerprintReadsTheContent(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "db")
+	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	print := func(content string) fingerprint {
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+		f, err := fingerprintFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	if print("aaaa") == print("aaab") {
+		t.Error("two contents, one fingerprint")
+	}
+}
+
+// A statement that fails part way through its rows is an error, never a
+// shorter table.
+func TestImport_EachRowReportsAFailureBetweenRows(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	db := openRaw(t, a.db)
+	defer db.Close()
+	seen := 0
+	// abs() of the smallest integer overflows, on the second row only.
+	err := eachRow(context.Background(), db, `SELECT abs(column1) FROM (VALUES (1), (-9223372036854775807 - 1))`,
+		func(*sql.Rows) error { seen++; return nil })
+	if err == nil || seen != 1 {
+		t.Errorf("%d rows, error %v", seen, err)
 	}
 }
 
@@ -528,6 +696,13 @@ func TestImport_AFailedCallNeverReportsSuccess(t *testing.T) {
 			}
 		} else if rep.OK() {
 			t.Errorf("call %d failed and the report says the import is complete", n)
+		} else {
+			// A report means the rows were committed: all of them.
+			for _, c := range rep.Counts {
+				if c.Note == "" && c.Source != c.Target {
+					t.Errorf("call %d failed and %d of %d %s rows were committed", n, c.Target, c.Source, c.Table)
+				}
+			}
 		}
 		if t.Failed() {
 			return
@@ -535,5 +710,85 @@ func TestImport_AFailedCallNeverReportsSuccess(t *testing.T) {
 	}
 	if after := treeHashes(t, a.root); !maps.Equal(before, after) {
 		t.Error("the Laravel folder changed")
+	}
+}
+
+// A source database the driver cannot name or open is an error.
+func TestImport_ReportsADriverThatFails(t *testing.T) {
+	for _, step := range []string{"DSN", "Open"} {
+		a := newLaravelApp(t, laravelMigrations)
+		a.seed(t)
+		o := options(t, a, filepath.Join(t.TempDir(), "data"))
+		if step == "DSN" {
+			o.Driver.DSN = func(string, sqlite.Mode) (string, error) { return "", errors.New("no such mode") }
+		} else {
+			o.Driver.Open = func(string) (*sql.DB, error) { return nil, errors.New("no such driver") }
+		}
+		if rep, err := Run(context.Background(), o); err == nil || rep != nil {
+			t.Errorf("%s: report %v, error %v", step, rep, err)
+		}
+	}
+}
+
+// A target that gained a file since the first look is refused under the lock.
+func TestImport_ChecksTheTargetAgainUnderTheLock(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	to := filepath.Join(t.TempDir(), "data")
+	o := options(t, a, to)
+	open := o.Driver.Open
+	o.Driver.Open = func(dsn string) (*sql.DB, error) {
+		if err := os.MkdirAll(to, 0o700); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(filepath.Join(to, "klog.sqlite"), []byte("a server's"), 0o600); err != nil {
+			return nil, err
+		}
+		o.Driver.Open = open
+		return open(dsn)
+	}
+	rep, err := Run(context.Background(), o)
+	if err == nil || rep != nil {
+		t.Fatalf("report %v, error %v", rep, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(to, "klog.sqlite")); string(b) != "a server's" {
+		t.Errorf("the database is now %q", b)
+	}
+}
+
+// Where a path leads must be known before it can be called outside.
+func TestCheckOutside_UnknownPath(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkOutside(filepath.Join(file, "x"), filepath.Join(dir, "to")); err == nil {
+		t.Error("a source through a file passed")
+	}
+	if err := checkOutside(dir+"-from", filepath.Join(file, "x")); err == nil {
+		t.Error("a target through a file passed")
+	}
+}
+
+// A migration row that does not read stops the reading.
+func TestReadMigrations_UnreadableRow(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.edit(t, `DROP TABLE migrations`, `CREATE TABLE migrations (id INTEGER PRIMARY KEY, migration TEXT)`, `INSERT INTO migrations (migration) VALUES (NULL)`)
+	db := openRaw(t, a.db)
+	defer db.Close()
+	if names, err := readMigrations(context.Background(), db); err == nil || !strings.Contains(err.Error(), "Scan") {
+		t.Errorf("read %v, %v", names, err)
+	}
+}
+
+// One table and one user with 2FA are listed too.
+func TestReport_PrintOne(t *testing.T) {
+	var out bytes.Buffer
+	(&Report{ConfigLine: "c", Counts: []TableCount{{Table: "users", Source: 1, Target: 1}}, TwoFactorUsers: []int64{2}}).Print(&out)
+	want := "Configuration:\n  c\nRows (Laravel, Go):\n  users                                 1        1\n" +
+		"Files copied and verified: 0\nUsers with 2FA: 1 (ids 2)\nImport complete.\n"
+	if out.String() != want {
+		t.Errorf("printed:\n%s", out.String())
 	}
 }

@@ -1,7 +1,8 @@
-name: Fuzz
+name: Fuzz and mutate
 
 # Weekly and by hand, never on pull requests: fuzzing is random, so a failure
-# here is a bug to look into, not a reason to hold up an unrelated change.
+# here is a bug to look into, not a reason to hold up an unrelated change, and
+# the mutation test takes far too long for one.
 on:
   schedule:
     - cron: '23 5 * * 1'
@@ -74,3 +75,61 @@ jobs:
           name: fuzz-failures
           path: ${{ runner.temp }}/failures/
           if-no-files-found: ignore
+
+  # The mutation test of the security packages (go-port-architecture 13.1): it
+  # fails when a part scores under its bar in go/tools/mutate, or when a row of
+  # accepted.tsv no longer matches the code.
+  mutate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: auth, paths: ./internal/auth }
+          - { part: session, paths: ./internal/session }
+          - { part: secret, paths: ./internal/secret }
+          - { part: netguard, paths: ./internal/netguard }
+          - { part: sanitize, paths: ./internal/sanitize }
+          - { part: importer, paths: ./internal/importer }
+          - part: media uploads
+            paths: >-
+              ./internal/media/assemble.go ./internal/media/cleanup.go ./internal/media/keyedmutex.go
+              ./internal/media/place.go ./internal/media/uploads.go
+
+    name: mutate ${{ matrix.part }}
+
+    env:
+      GOFLAGS: -mod=vendor
+      GOPROXY: 'off'
+      GOTOOLCHAIN: local
+
+    defaults:
+      run:
+        working-directory: go
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+
+      # The tests of auth and media that use a real tool fail in CI without it.
+      - name: Install FFmpeg, libheif and zbar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg libheif-examples libheif-plugin-libde265 libheif-plugin-x265 zbar-tools
+
+      # A mutant can undo the fake network a test relies on, so the run gets a
+      # network with nothing but loopback in it.
+      - name: Mutate
+        run: |
+          go build -o "$RUNNER_TEMP/mutate" ./tools/mutate
+          sudo -E unshare --net -- sh -c 'ip link set lo up && home=$1 && shift && exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups -- env "PATH=$0" "HOME=$home" "$@"' \
+            "$PATH" "$HOME" "$RUNNER_TEMP/mutate" ${{ matrix.paths }}

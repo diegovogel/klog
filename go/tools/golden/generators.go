@@ -441,6 +441,13 @@ var generators = []generator{
 			"routes/web.php", "go/tools/golden/php/lib.php"),
 		packages: []string{"guzzlehttp/guzzle", "guzzlehttp/psr7", "laravel/framework"},
 	},
+	{
+		file:   "cookies.json",
+		script: "cookies.php",
+		// Guzzle's jar is the whole of it.
+		sources:  globs("go/tools/golden/php/lib.php"),
+		packages: []string{"guzzlehttp/guzzle", "guzzlehttp/psr7"},
+	},
 	// The goldens of internal/clippings.
 	{
 		file:   "php_url.json",

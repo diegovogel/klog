@@ -239,12 +239,16 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   (cd tools/htmloracle && go run . ../../testdata/golden)          # after a sanitize change: HTML5 check of its goldens
   go test -coverpkg=./internal/... -coverprofile="${TMPDIR:-/tmp}/klog.cov" ./...   # then the coverage gate CI runs:
   go run ./tools/covercheck "${TMPDIR:-/tmp}/klog.cov"
+  go run ./tools/mutate ./internal/auth                      # mutation test of a package or of files (minutes each; -list only lists)
   ```
 
 - CI's go job fails under the coverage bars of architecture 13.1. A failure path that only a failing database reaches
   is tested with `storetest.Faults` (`testkit.WithDriver`). Fuzz targets run weekly (`.github/workflows/fuzz.yml`),
   never on pull requests: put a new target's hard cases in its `f.Add`, and commit a failing input under the package's
   `testdata/fuzz` with the fix.
+- The same weekly run mutates the security packages and fails under the bars in `tools/mutate` (architecture 13.1).
+  A survivor no test can catch gets a row and its reason in `tools/mutate/accepted.tsv`; changing that line of code
+  makes the row stale, which fails the run too.
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
 - Goldens are written only by `go run ./tools/golden`, never by hand, and only with PHP 8.5 (production's; set

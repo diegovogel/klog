@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -206,6 +207,13 @@ func TestBox_Rejects(t *testing.T) {
 		if _, err := b.Open(bad, ctx); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
+		// No key is named for a value none opened.
+		if _, which, _ := b.OpenWithKey(bad, ctx); which != -1 {
+			t.Errorf("%q: key %d", bad, which)
+		}
+	}
+	if _, which, _ := other.OpenWithKey(s, ctx); which != -1 {
+		t.Errorf("wrong secret: key %d", which)
 	}
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 	for i := 3; i < len(s); i++ {
@@ -262,6 +270,80 @@ func TestMAC_PartsAreFramed(t *testing.T) {
 	}
 	if !MACEqual(MAC(k, "1", "123456"), MAC(k, "1", "123456")) || MACEqual(MAC(k, "1"), MAC([]byte("other"), "1")) {
 		t.Fatal("MAC not deterministic or key ignored")
+	}
+}
+
+// The framing is a stored format: codes and cookies MACed with it must still
+// verify after a deploy. The answer was computed with Python's hmac, each
+// part behind its length as eight big-endian bytes. Every part counts, not
+// only the lengths.
+func TestMAC_KnownAnswer(t *testing.T) {
+	k := bytes.Repeat([]byte{7}, 32)
+	const want = "6073d5bcf26efd7ddc06c90652db47666a35e5fce22c4a3632375cb436a2611d"
+	if got := hex.EncodeToString(MAC(k, "ab", "c")); got != want {
+		t.Fatalf("MAC = %s", got)
+	}
+	if MACEqual(MAC(k, "ab", "c"), MAC(k, "xy", "c")) {
+		t.Fatal("the first part does not count")
+	}
+}
+
+// A byte past the last whole copy of the alphabet is thrown away: keeping it
+// would make the first characters likelier than the others.
+func TestRandom_RejectsTheUnevenTail(t *testing.T) {
+	// 62 characters fit four times into 0..247, ten digits into 0..249.
+	in := append([]byte{248, 249, 255, 247, 0, 61, 62}, make([]byte, 32)...)
+	if s, err := Alphanumeric(bytes.NewReader(in), 5); err != nil || s != "9A9AA" {
+		t.Errorf("Alphanumeric = %q, %v", s, err)
+	}
+	in = append([]byte{250, 255, 249, 0, 10, 19}, make([]byte, 32)...)
+	if s, err := Digits(bytes.NewReader(in), 4); err != nil || s != "9009" {
+		t.Errorf("Digits = %q, %v", s, err)
+	}
+}
+
+// Without randomness there is no value at all, never an empty one that
+// passes for a token.
+func TestRandom_FailingReader(t *testing.T) {
+	broken := iotest.ErrReader(iotest.ErrTimeout)
+	if b, err := Bytes(broken, 8); err == nil || b != nil {
+		t.Errorf("Bytes = %x, %v", b, err)
+	}
+	if s, err := Token(broken, 8); err == nil || s != "" {
+		t.Errorf("Token = %q, %v", s, err)
+	}
+	if s, err := UUID7(broken, time.Unix(0, 0)); err == nil || s != "" {
+		t.Errorf("UUID7 = %q, %v", s, err)
+	}
+}
+
+// The zero Key derives nothing: a subkey of no secret would be guessable.
+func TestSubkey_ZeroKeyPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("a zero Key gave a subkey")
+		}
+	}()
+	Key{}.Subkey(LabelSession)
+}
+
+// Every bit of both UUIDs comes from the reader (and the time), at its own
+// place: these are the exact values for bytes counting up.
+func TestUUID_EveryByteInItsPlace(t *testing.T) {
+	up := []byte{0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff}
+	if u, err := UUID4(bytes.NewReader(up)); err != nil || u != "00112233-4455-4677-8899-aabbccddeeff" {
+		t.Errorf("UUID4 = %q, %v", u, err)
+	}
+	// The ten random bytes of a version 7 are read into its last ten; the
+	// version and variant fields keep what their bits leave of them.
+	at := time.UnixMilli(0x0102030405ab)
+	in := []byte{0x1f, 0x11, 0xff, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99}
+	if u, err := UUID7(bytes.NewReader(in), at); err != nil || u != "01020304-05ab-7f11-bf33-445566778899" {
+		t.Errorf("UUID7 = %q, %v", u, err)
+	}
+	// With no bit set by the reader, only the version and variant are.
+	if u, err := UUID7(bytes.NewReader(make([]byte, 10)), time.UnixMilli(0)); err != nil || u != "00000000-0000-7000-8000-000000000000" {
+		t.Errorf("UUID7 of zeros = %q, %v", u, err)
 	}
 }
 

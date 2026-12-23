@@ -10,7 +10,7 @@
     },
     "sources": {
       "go/tools/golden/php/boot.php": "e65d4d1cb2254d3f332645d9e8366f3d90ea33d12a1d00c18d6e86d9470d6ecf",
-      "go/tools/golden/php/entities.php": "2205803cbe81329c44dc46741ddbd626c67797d9f71ce5e513645900cbc0a245",
+      "go/tools/golden/php/entities.php": "2c27a79448482b772b310b641a344e2c1b5b4b3b2aa8ec53a5744da0c9ac5965",
       "go/tools/golden/php/html5_entity_names.txt": "ee55fbba2761dde26103622052b639a5503979754653ca83c6327b2873ec5eb4",
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27"
@@ -2204,6 +2204,9 @@
       ["&#0x41;","&#0x41;"],
       ["&#x00x41;","&#x00x41;"],
       ["&#xx41;","&#xx41;"],
+      ["&#x041;","A"],
+      ["&#x0041;","A"],
+      ["&#x0x9;","\t"],
       ["&#65","&#65"],
       ["&#65;","A"],
       ["&#065;","A"],
@@ -10134,7 +10137,9 @@
       [{"b64":"8I+/vw=="},"","�"],
       ["Tom & \"Jerry\" <'x'>","Tom &amp; &quot;Jerry&quot; &lt;&#039;x&#039;&gt;","Tom &amp; &quot;Jerry&quot; &lt;&#039;x&#039;&gt;"],
       ["&amp;&lt;","&amp;amp;&amp;lt;","&amp;amp;&amp;lt;"],
-      ["café","café","café"]
+      ["café","café","café"],
+      ["񀀀","񀀀","񀀀"],
+      ["󿿿","󿿿","󿿿"]
     ],
     "trim_cases": [
       ["",""],

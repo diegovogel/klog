@@ -1,0 +1,364 @@
+# Survivors that no test can or should catch, one row per survivor:
+# file, function, old line, new line, reason (tab separated). The line numbers
+# are left out on purpose: they move. See go-port-architecture 13.1.
+internal/session/cookie.go	Store.ForgetCookie	MaxAge: -1, // net/http writes Max-Age=0	MaxAge: -(1+1), // net/http writes Max-Age=0	equivalent: the mutant is -2, and every negative MaxAge is written as Max-Age=0
+internal/session/data.go	data.encode	return "", fmt.Errorf("session: encoding data: %w", err)	return "", nil	unreachable: every value in the data was encoded or decoded as JSON already
+internal/session/session.go	must	panic(err)	(removed)	unreachable: only values that always encode reach it
+internal/session/store.go	Store.Load	CreatedAt: time.Unix(row.CreatedAt, 0).UTC(),	CreatedAt: time.Unix(row.CreatedAt, (0+1)).UTC(),	equivalent: one nanosecond, and the row stores seconds
+internal/session/store.go	Store.Load	LastSeenAt: time.Unix(row.LastSeenAt, 0).UTC(),	LastSeenAt: time.Unix(row.LastSeenAt, (0+1)).UTC(),	equivalent: one nanosecond, and the row stores seconds
+internal/session/store.go	Store.Commit	return err	return nil	unreachable: data.encode cannot fail on data this package made
+internal/session/store.go	Store.Login	return err	return nil	unreachable: data.encode cannot fail on data this package made
+internal/session/store.go	Store.Migrate	return err	return nil	unreachable: data.encode cannot fail on data this package made
+internal/secret/box.go	Key.Subkey	panic("secret: Subkey of a zero Key")	(removed)	equivalent: the next line dereferences the nil key and panics too
+internal/secret/box.go	Key.Subkey	panic(err)	(removed)	unreachable: HKDF fails only above 255*32 bytes
+internal/secret/box.go	NewBox	return nil, err	return nil, nil	unreachable: AES takes a 32-byte key
+internal/secret/box.go	NewBox	return nil, err	return nil, nil	unreachable: GCM takes every AES cipher
+internal/secret/random.go	fromAlphabet	buf := make([]byte, n+n/4+8)	buf := make([]byte, n-n/4+8)	equivalent: the buffer size changes only how many reads it takes
+internal/secret/random.go	fromAlphabet	buf := make([]byte, n+n/4+8)	buf := make([]byte, n+n/(4+1)+8)	equivalent: the buffer size changes only how many reads it takes
+internal/secret/random.go	fromAlphabet	buf := make([]byte, n+n/4+8)	buf := make([]byte, n+n/(4-1)+8)	equivalent: the buffer size changes only how many reads it takes
+internal/secret/random.go	fromAlphabet	buf := make([]byte, n+n/4+8)	buf := make([]byte, n+n/4+(8+1))	equivalent: the buffer size changes only how many reads it takes
+internal/secret/random.go	fromAlphabet	buf := make([]byte, n+n/4+8)	buf := make([]byte, n+n/4+(8-1))	equivalent: the buffer size changes only how many reads it takes
+internal/secret/random.go	UUID7	var ms [8]byte	var ms [(8+1)]byte	equivalent: the ninth byte is never read past the six copied
+internal/secret/random.go	UUID7	copy(u[:6], ms[2:])	copy(u[:(6+1)], ms[2:])	equivalent: the source holds six bytes
+internal/netguard/client.go	Client.Do	if !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") {	if !strings.HasPrefix(raw, "http://") || !strings.HasPrefix(raw, "https://") {	equivalent: a URL with either scheme has no leading slash, so there is nothing to trim
+internal/netguard/client.go	Client.hop	return nil, nil, err	return nil, nil, nil	unreachable: every target parseTarget returns builds a URL
+internal/netguard/client.go	Client.hop	if r.Timeout > 0 {	if r.Timeout > (0+1) {	equivalent: differs only for a timeout of one nanosecond
+internal/netguard/client.go	Client.hop	defer cancel()	(removed)	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/client.go	Client.hop	if r.ConnectTimeout > 0 {	if r.ConnectTimeout > (0+1) {	equivalent: differs only for a timeout of one nanosecond
+internal/netguard/client.go	Client.hop	defer cancel()	(removed)	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/client.go	Client.hop	defer transport.CloseIdleConnections()	(removed)	equivalent: the transport keeps no idle connection (MaxIdleConnsPerHost -1)
+internal/netguard/client.go	Client.hop	if resp.StatusCode < 200 || resp.StatusCode >= 600 || !usableStatusLine(resp) {	if resp.StatusCode < (200-1) || resp.StatusCode >= 600 || !usableStatusLine(resp) {	equivalent: net/http reads a 1xx response as an interim one, so 199 never arrives here
+internal/netguard/client.go	Client.lookup	if timeout > 0 {	if timeout > (0+1) {	equivalent: differs only for a timeout of one nanosecond
+internal/netguard/client.go	Client.lookup	defer cancel()	(removed)	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/client.go	Client.transport	done := func() { stop(); cancel() }	done := func() { (removed); cancel() }	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/client.go	Client.transport	done := func() { stop(); cancel() }	done := func() { stop(); (removed) }	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/client.go	Client.transport	protocols.SetHTTP1(true)	(removed)	equivalent: a transport with its own dialer speaks HTTP/1 without being told
+internal/netguard/client.go	Client.transport	protocols.SetHTTP1(true)	protocols.SetHTTP1(false)	equivalent: a transport with its own dialer speaks HTTP/1 without being told
+internal/netguard/client.go	Client.transport	MaxIdleConnsPerHost: -1,	MaxIdleConnsPerHost: -(1+1),	equivalent: any negative value keeps no idle connection
+internal/netguard/client.go	Client.transport	done()	(removed)	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/client.go	Client.transport	defer done()	(removed)	cleanup only: releases a timer or a connection, which no caller sees
+internal/netguard/cookies.go	parseCookie	if piece == "" || piece == "0" {	if piece == "" && piece == "0" {	equivalent: an empty piece and "0" name no attribute the jar reads
+internal/netguard/cookies.go	parseCookie	c.expires, c.expired = "a"+strconv.FormatInt(*maxAge, 10), *maxAge <= 0	c.expires, c.expired = "a"+strconv.FormatInt(*maxAge, (10+1)), *maxAge <= 0	equivalent: any base writes different timestamps differently
+internal/netguard/cookies.go	parseCookie	c.expires, c.expired = "a"+strconv.FormatInt(*maxAge, 10), *maxAge <= 0	c.expires, c.expired = "a"+strconv.FormatInt(*maxAge, (10-1)), *maxAge <= 0	equivalent: any base writes different timestamps differently
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires <= 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < (1+1)<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<(40+1) && time.Until(time.Unix(*expires+1, 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<(40-1) && time.Until(time.Unix(*expires+1, 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<40 && time.Until(time.Unix(*expires-1, 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<40 && time.Until(time.Unix(*expires+(1+1), 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<40 && time.Until(time.Unix(*expires+(1-1), 0)) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, (0+1))) <= 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) < 0	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= 0	past := *expires < 1<<40 && time.Until(time.Unix(*expires+1, 0)) <= (0+1)	equivalent: differs only for a date past the year 19000 or of this very second
+internal/netguard/cookies.go	parseCookie	c.expires, c.expired = strconv.FormatInt(*expires, 10), past || (maxAge != nil && *maxAge <= 0)	c.expires, c.expired = strconv.FormatInt(*expires, (10+1)), past || (maxAge != nil && *maxAge <= 0)	equivalent: any base writes different timestamps differently
+internal/netguard/cookies.go	parseCookie	c.expires, c.expired = strconv.FormatInt(*expires, 10), past || (maxAge != nil && *maxAge <= 0)	c.expires, c.expired = strconv.FormatInt(*expires, (10-1)), past || (maxAge != nil && *maxAge <= 0)	equivalent: any base writes different timestamps differently
+internal/netguard/cookies.go	cookieNumber	return 0, false	return (0+1), false	equivalent: the value beside false is never read
+internal/netguard/cookies.go	cookieNumber	f, err := strconv.ParseFloat(s, 64)	f, err := strconv.ParseFloat(s, (64+1))	equivalent: ParseFloat reads every bit size but 32 as 64
+internal/netguard/cookies.go	cookieNumber	f, err := strconv.ParseFloat(s, 64)	f, err := strconv.ParseFloat(s, (64-1))	equivalent: ParseFloat reads every bit size but 32 as 64
+internal/netguard/cookies.go	cookieNumber	return 0, false	return (0+1), false	equivalent: the value beside false is never read
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, (1+1)<<62), -1<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<(62+1)), -1<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<(62-1)), -1<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<62), -(1+1)<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<62), -(1-1)<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<62), -1<<(62+1))), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<62), -1<<(62-1))), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieTime	return 0, false	return (0+1), false	equivalent: the value beside false is never read
+internal/netguard/cookies.go	cookieDateTime	var n [10]int	var n [(10+1)]int	equivalent: one more slot that is never used
+internal/netguard/cookies.go	cookieDateTime	return 0, false	return (0+1), false	equivalent: the value beside false is never read
+internal/netguard/cookies.go	cookieDateTime	return time.Date(year, month, day, hour, minute, second, 0, time.UTC).Unix() - offset, true	return time.Date(year, month, day, hour, minute, second, (0+1), time.UTC).Unix() - offset, true	equivalent: a nanosecond is dropped by Unix()
+internal/netguard/cookies.go	cookieJar.extract	if i := strings.LastIndexByte(t.path, '/'); i > 0 && strings.HasPrefix(t.path, "/") {	if i := strings.LastIndexByte(t.path, '/'); i > (0+1) && strings.HasPrefix(t.path, "/") {	equivalent: a path whose only other slash is its second byte has "/" as its folder, and every target path starts with a slash
+internal/netguard/cookies.go	cookieJar.set	if c.value == "" {	if c.value != "" {	equivalent: no stored cookie has an unusable name or domain, so none is removed
+internal/netguard/cookies.go	cookieJar.set	j.remove(c)	(removed)	equivalent: no stored cookie has an unusable name or domain, so none is removed
+internal/netguard/cookies.go	cookieJar.set	i--	i++	equivalent: at most one stored cookie matches
+internal/netguard/cookies.go	cookie.matchesDomain	return false	return true	equivalent: set refuses a domain of dots anyway
+internal/netguard/decode.go	readBody	out, err := io.ReadAll(io.LimitReader(r, limit+1))	out, err := io.ReadAll(io.LimitReader(r, limit+(1+1)))	equivalent: the limit is checked on the length read, one byte more reads the same
+internal/netguard/dial.go	Client.dialOne	if deadline, ok := ctx.Deadline(); ok && left > 1 {	if deadline, ok := ctx.Deadline(); ok && left >= 1 {	equivalent: the last address gets all that is left either way
+internal/netguard/dial.go	Client.dialOne	if deadline, ok := ctx.Deadline(); ok && left > 1 {	if deadline, ok := ctx.Deadline(); ok && left > (1-1) {	equivalent: the last address gets all that is left either way
+internal/netguard/dial.go	Client.dialOne	defer cancel()	(removed)	cleanup only: releases a timer
+internal/netguard/probe.go	Client.Probe	return 0, err	return (0+1), err	equivalent: the status beside an error is never read
+internal/netguard/resolve.go	inetAton	if len(part) > 1 && part[0] == '0' {	if len(part) >= 1 && part[0] == '0' {	equivalent: a lone "0" reads as 0 either way
+internal/netguard/resolve.go	inetAton	if len(part) > 1 && part[0] == '0' {	if len(part) > (1-1) && part[0] == '0' {	equivalent: a lone "0" reads as 0 either way
+internal/netguard/resolve.go	inetAton	if n = n*base + d; n > 0xFFFFFFFF {	if n = n*base + d; n > (0xFFFFFFFF+1) {	equivalent: 2^32 itself is refused by the check of the last part
+internal/netguard/url.go	parseURL	case colon+1 < end && colon < indexAnyOrLen(s, "?#"):	case colon+1 < end && colon <= indexAnyOrLen(s, "?#"):	equivalent: a colon is never at the index of "?" or "#"
+internal/netguard/url.go	parseURL	for i < end && i-from < 6 && isDigit(s[i]) {	for i < end && i-from <= 6 && isDigit(s[i]) {	equivalent: the switch refuses six digits or more, wherever the loop stopped
+internal/netguard/url.go	parseURL	for i < end && i-from < 6 && isDigit(s[i]) {	for i < end && i-from < (6+1) && isDigit(s[i]) {	equivalent: the switch refuses six digits or more, wherever the loop stopped
+internal/netguard/url.go	parseURL	for i < end && i-from < 6 && isDigit(s[i]) {	for i < end && i-from < (6-1) && isDigit(s[i]) {	equivalent: the switch refuses six digits or more, wherever the loop stopped
+internal/netguard/url.go	parseURL	if !(start < end && s[start] == '[' && e > 0 && s[e-1] == ']') {	if !(start < end && s[start] == '[' && e >= 0 && s[e-1] == ']') {	equivalent: a bracket at both ends already means e is at least two past start
+internal/netguard/url.go	parseURL	if !(start < end && s[start] == '[' && e > 0 && s[e-1] == ']') {	if !(start < end && s[start] == '[' && e > (0+1) && s[e-1] == ']') {	equivalent: a bracket at both ends already means e is at least two past start
+internal/netguard/url.go	parsePort	return 0, false	return (0+1), false	equivalent: the value beside false is never read
+internal/netguard/url.go	psr7Parts	p.scheme, p.hasScheme = "", false	p.scheme, p.hasScheme = "", true	equivalent: no caller reads whether psr7Parts found a scheme
+internal/netguard/url.go	urlDecode	n, _ := strconv.ParseUint(s[i+1:i+3], 16, 8)	n, _ := strconv.ParseUint(s[i+1:i+3], 16, (8+1))	equivalent: two hex digits fit either size
+internal/netguard/url.go	target.request	return nil, ErrBadURL	return nil, nil	unreachable: wirePath leaves only escapes that unescape
+internal/netguard/validurl.go	validDomain	if len(host) > 1 && host[0] == '[' && host[len(host)-1] == ']' {	if len(host) >= 1 && host[0] == '[' && host[len(host)-1] == ']' {	equivalent: a lone "[" does not end in "]", and "[]" is refused by the other branch too
+internal/netguard/validurl.go	validDomain	if len(host) > 1 && host[0] == '[' && host[len(host)-1] == ']' {	if len(host) > (1+1) && host[0] == '[' && host[len(host)-1] == ']' {	equivalent: a lone "[" does not end in "]", and "[]" is refused by the other branch too
+internal/netguard/validurl.go	validDomain	if len(host) > 1 && host[0] == '[' && host[len(host)-1] == ']' {	if len(host) > (1-1) && host[0] == '[' && host[len(host)-1] == ']' {	equivalent: a lone "[" does not end in "]", and "[]" is refused by the other branch too
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i-1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+(1+1) < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+(1-1) < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+1 <= len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+1 < len(host) && host[i-1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i-1 >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+(1-1) >= len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validDomain	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 >= len(host) || !isAlnum(host[i+1]) {	if i+1 < len(host) && host[i+1] == '.' || !isAlnum(host[i-1]) || i+1 > len(host) || !isAlnum(host[i+1]) {	equivalent: the clauses around it already refuse the same hosts, and a trailing dot was trimmed
+internal/netguard/validurl.go	validUserinfo	i += 2	i += (2-1)	equivalent: the second hex digit is a plain name byte
+internal/sanitize/extract.go	ci	if c >= 'a' && c <= 'z' {	if c >= 'a' || c <= 'z' {	equivalent: every stripped element name is letters only, none of them z
+internal/sanitize/extract.go	ci	if c >= 'a' && c <= 'z' {	if c >= 'a' && c < 'z' {	equivalent: every stripped element name is letters only, none of them z
+internal/sanitize/extract.go	ci	b.WriteString(regexp.QuoteMeta(string(c)))	(removed)	equivalent: every stripped element name is letters only, none of them z
+internal/sanitize/extract.go	removeEmptyTags	for pos < len(s) {	for pos <= len(s) {	equivalent: nothing matches in the empty rest
+internal/sanitize/index.go	tagsToSpaces	if gt < 0 {	if gt <= 0 {	equivalent: the ">" found is never at index 0, where "<" is
+internal/sanitize/index.go	tagsToSpaces	if gt < 0 {	if gt < (0+1) {	equivalent: the ">" found is never at index 0, where "<" is
+internal/sanitize/index.go	collapseSpace	b.Grow(len(s))	(removed)	performance only: a builder capacity
+internal/sanitize/lower.go	MBStrToLower	b.Grow(len(s))	(removed)	performance only: a builder capacity
+internal/sanitize/lower.go	sigmaIsFinal	for j := i; j > 0; {	for j := i; j >= 0; {	equivalent: nothing is decoded before the start of the string
+internal/sanitize/memory.go	Memory	for _, m := range reMemoryTag.FindAllStringSubmatchIndex(s, -1) {	for _, m := range reMemoryTag.FindAllStringSubmatchIndex(s, -(1+1)) {	equivalent: every negative count means all matches
+internal/sanitize/memory.go	Memory	if m[4] >= 0 { // the attribute group is optional	if m[(4+1)] >= 0 { // the attribute group is optional	equivalent: the group is absent or starts after the tag, so both ends are -1 or positive
+internal/sanitize/memory.go	Memory	if m[4] >= 0 { // the attribute group is optional	if m[4] > 0 { // the attribute group is optional	equivalent: the group is absent or starts after the tag, so both ends are -1 or positive
+internal/sanitize/memory.go	Memory	if m[4] >= 0 { // the attribute group is optional	if m[4] >= (0+1) { // the attribute group is optional	equivalent: the group is absent or starts after the tag, so both ends are -1 or positive
+internal/sanitize/memory.go	Memory	attrs = s[m[4]:m[5]]	attrs = s[m[(4-1)]:m[5]]	equivalent: the space before the attributes does not change which ones are read
+internal/sanitize/memory.go	sanitizeTag	if len(allowed) == 0 || Trim(attrString) == "" {	if len(allowed) == (0+1) || Trim(attrString) == "" {	equivalent: without allowed attributes none is kept, which gives the bare tag too
+internal/sanitize/memory.go	sanitizeTag	if len(allowed) == 0 || Trim(attrString) == "" {	if len(allowed) == 0 && Trim(attrString) == "" {	equivalent: without allowed attributes none is kept, which gives the bare tag too
+internal/sanitize/memory.go	sanitizeTag	for _, m := range reMemoryAttr.FindAllStringSubmatch(attrString, -1) {	for _, m := range reMemoryAttr.FindAllStringSubmatch(attrString, -(1+1)) {	equivalent: every negative count means all matches
+internal/sanitize/php.go	LowerASCII	if c := s[i]; c >= 'A' && c <= 'Z' {	if c := s[i]; c >= 'A' || c <= 'Z' {	equivalent: a string without capitals comes out the same when lowered
+internal/sanitize/php.go	PHPInt	intDigits := i - intStart	intDigits := i + intStart	equivalent: without digits ParseFloat fails, which gives 0 as well
+internal/sanitize/php.go	PHPInt	if intDigits > 0 || j > i+1 {	if intDigits >= 0 || j > i+1 {	equivalent: a lone dot fails ParseFloat, which gives 0 as well
+internal/sanitize/php.go	PHPInt	if intDigits > 0 || j > i+1 {	if intDigits > 0 || j >= i+1 {	equivalent: a lone dot fails ParseFloat, which gives 0 as well
+internal/sanitize/php.go	PHPInt	if intDigits > 0 || j > i+1 {	if intDigits > 0 || j > i-1 {	equivalent: a lone dot fails ParseFloat, which gives 0 as well
+internal/sanitize/php.go	PHPInt	if intDigits > 0 || j > i+1 {	if intDigits > 0 || j > i+(1-1) {	equivalent: a lone dot fails ParseFloat, which gives 0 as well
+internal/sanitize/php.go	PHPInt	isFloat, i = true, j	isFloat, i = false, j	equivalent: ParseInt refuses an exponent, so the float path runs anyway
+internal/sanitize/php.go	PHPInt	f, _ := strconv.ParseFloat(num, 64)	f, _ := strconv.ParseFloat(num, (64+1))	equivalent: ParseFloat reads every bit size but 32 as 64
+internal/sanitize/php.go	PHPInt	f, _ := strconv.ParseFloat(num, 64)	f, _ := strconv.ParseFloat(num, (64-1))	equivalent: ParseFloat reads every bit size but 32 as 64
+internal/sanitize/php.go	PHPInt	case f >= math.MaxInt64:	case f > math.MaxInt64:	equivalent on arm64, where 2^63 converts to the largest int64; amd64 kills it
+internal/sanitize/php.go	PHPInt	case f <= math.MinInt64:	case f < math.MinInt64:	equivalent: -2^63 converts to itself
+internal/sanitize/php.go	HTMLSpecialChars	b.Grow(len(s) + len(s)/8)	(removed)	performance only: a builder capacity
+internal/sanitize/php.go	HTMLSpecialChars	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) - len(s)/8)	performance only: a builder capacity
+internal/sanitize/php.go	HTMLSpecialChars	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) + len(s)/(8+1))	performance only: a builder capacity
+internal/sanitize/php.go	HTMLSpecialChars	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) + len(s)/(8-1))	performance only: a builder capacity
+internal/sanitize/php.go	Escape	b.Grow(len(s) + len(s)/8)	(removed)	performance only: a builder capacity
+internal/sanitize/php.go	Escape	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) - len(s)/8)	performance only: a builder capacity
+internal/sanitize/php.go	Escape	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) + len(s)/(8+1))	performance only: a builder capacity
+internal/sanitize/php.go	Escape	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) + len(s)/(8-1))	performance only: a builder capacity
+internal/sanitize/php.go	Escape	if c < 0x80 {	if c < (0x80-1) {	equivalent: DEL takes the other path and is written the same
+internal/sanitize/php.go	nextUTF8	case c < 0x80:	case c < (0x80-1):	unreachable: Escape writes ASCII itself and asks only about other bytes
+internal/sanitize/php.go	nextUTF8	return 1, true	return (1+1), true	unreachable: Escape writes ASCII itself and asks only about other bytes
+internal/sanitize/php.go	nextUTF8	return 1, true	return (1-1), true	unreachable: Escape writes ASCII itself and asks only about other bytes
+internal/sanitize/php.go	nextUTF8	return 1, true	return 1, false	unreachable: Escape writes ASCII itself and asks only about other bytes
+internal/sanitize/php.go	nextUTF8	return 1, false	return (1+1), false	equivalent: both end the string
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at(2)&0x3F)	cp := rune(c&0x0F)<<12 | rune(at(1)&(0x3F-1))<<6 | rune(at(2)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at(2)&0x3F)	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at((2-1))&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at(2)&0x3F)	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at(2)&(0x3F+1))	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at(2)&0x3F)	cp := rune(c&0x0F)<<12 | rune(at(1)&0x3F)<<6 | rune(at(2)&(0x3F-1))	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&(0x3F-1))<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at((2+1))&0x3F)<<6 | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at((2-1))&0x3F)<<6 | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&(0x3F+1))<<6 | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&(0x3F-1))<<6 | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<(6+1) | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<(6-1) | rune(at(3)&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at((3-1))&0x3F)	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&(0x3F+1))	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	nextUTF8	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&0x3F)	cp := rune(c&0x07)<<18 | rune(at(1)&0x3F)<<12 | rune(at(2)&0x3F)<<6 | rune(at(3)&(0x3F-1))	equivalent: the range checks lie on multiples these low bits and shifts cannot move across
+internal/sanitize/php.go	cpAllowedHTML5	(cp >= 0x09 && cp <= 0x0D && cp != 0x0B) ||	(cp >= 0x09 && cp < 0x0D && cp != 0x0B) ||	equivalent: U+000D is refused by the first line of the function
+internal/sanitize/php.go	cpAllowedHTML5	(cp >= 0x09 && cp <= 0x0D && cp != 0x0B) ||	(cp >= 0x09 && cp <= (0x0D-1) && cp != 0x0B) ||	equivalent: U+000D is refused by the first line of the function
+internal/sanitize/php.go	cpAllowedHTML5	(cp >= 0xE000 && cp <= 0x10FFFF && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	(cp >= 0xE000 && cp < 0x10FFFF && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	equivalent: the last code points of each plane are refused, and larger numbers overflow earlier
+internal/sanitize/php.go	cpAllowedHTML5	(cp >= 0xE000 && cp <= 0x10FFFF && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	(cp >= 0xE000 && cp <= (0x10FFFF+1) && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	equivalent: the last code points of each plane are refused, and larger numbers overflow earlier
+internal/sanitize/php.go	cpAllowedHTML5	(cp >= 0xE000 && cp <= 0x10FFFF && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	(cp >= 0xE000 && cp <= (0x10FFFF-1) && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	equivalent: the last code points of each plane are refused, and larger numbers overflow earlier
+internal/sanitize/php.go	cpAllowedHTML5	(cp >= 0xE000 && cp <= 0x10FFFF && cp&0xFFFF < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	(cp >= 0xE000 && cp <= 0x10FFFF && cp&(0xFFFF-1) < 0xFFFE && (cp < 0xFDD0 || cp > 0xFDEF))	equivalent: the last code points of each plane are refused, and larger numbers overflow earlier
+internal/sanitize/php.go	HTMLEntityDecode	return 0	return (0+1)	equivalent: no byte read past the end changes what follows
+internal/sanitize/php.go	HTMLEntityDecode	b.Grow(n)	(removed)	performance only: a builder capacity
+internal/sanitize/php.go	HTMLEntityDecode	if s[p] != '&' || p+3 >= n {	if s[p] != '&' || p+(3-1) >= n {	equivalent: no reference is shorter than four bytes
+internal/sanitize/php.go	HTMLEntityDecode	if s[p] != '&' || p+3 >= n {	if s[p] != '&' || p+3 > n {	equivalent: no reference is shorter than four bytes
+internal/sanitize/php.go	HTMLEntityDecode	if (hex && !isXDigit(at(i))) || (!hex && !isDigit(at(i))) {	if (hex && !isXDigit(at(i))) && (!hex && !isDigit(at(i))) {	equivalent: a number without digits is left as written by the checks after the loop
+internal/sanitize/php.go	HTMLEntityDecode	if code > 0x10FFFF {	if code >= 0x10FFFF {	equivalent: U+10FFFF is not allowed, and the allowed check refuses what lies above
+internal/sanitize/php.go	HTMLEntityDecode	if code > 0x10FFFF {	if code > (0x10FFFF+1) {	equivalent: U+10FFFF is not allowed, and the allowed check refuses what lies above
+internal/sanitize/php.go	HTMLEntityDecode	if code > 0x10FFFF {	if code > (0x10FFFF-1) {	equivalent: U+10FFFF is not allowed, and the allowed check refuses what lies above
+internal/sanitize/php.go	HTMLEntityDecode	i := p + 1	i := p + (1+1)	equivalent: a name that starts wrong or is empty is not in the table
+internal/sanitize/php.go	HTMLEntityDecode	if at(i) == ';' && i > p+1 {	if at(i) == ';' && i >= p+1 {	equivalent: a name that starts wrong or is empty is not in the table
+internal/sanitize/php.go	HTMLEntityDecode	if at(i) == ';' && i > p+1 {	if at(i) == ';' && i > p-1 {	equivalent: a name that starts wrong or is empty is not in the table
+internal/sanitize/php.go	HTMLEntityDecode	if at(i) == ';' && i > p+1 {	if at(i) == ';' && i > p+(1+1) {	equivalent: a name that starts wrong or is empty is not in the table
+internal/sanitize/php.go	HTMLEntityDecode	if at(i) == ';' && i > p+1 {	if at(i) == ';' && i > p+(1-1) {	equivalent: a name that starts wrong or is empty is not in the table
+internal/sanitize/stored.go	checkStored	tok := 0	tok := (0+1)	equivalent: both branches set tok
+internal/sanitize/stored.go	selfClosedTag	return j + 2 - i	return j + (2-1) - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	endTag	return j + 1 - i	return j - 1 - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	endTag	return j + 1 - i	return j + (1-1) - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	endTag	return j + 2 - i	return j - 2 - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	endTag	return j + 2 - i	return j + (2-1) - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	endTag	return k + 1 - i	return k - 1 - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	endTag	return k + 1 - i	return k + (1-1) - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	memoryStartTag	if n := selfClosedTag(s, i, memoryNames); n > 0 {	if n := selfClosedTag(s, i, memoryNames); n > (0+1) {	equivalent: a self closed tag is at least four bytes, or nothing
+internal/sanitize/stored.go	linkTag	if j == i+len("<a") || !strings.HasPrefix(s[j:], ">") {	if j == i-len("<a") || !strings.HasPrefix(s[j:], ">") {	equivalent: "<a " was matched, so j is past both values
+internal/sanitize/stored.go	linkTag	return j + 1 - i	return j - 1 - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	linkTag	return j + 1 - i	return j + (1-1) - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	clippingStartTag	return j + 1 - i	return j - 1 - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/stored.go	clippingStartTag	return j + 1 - i	return j + (1-1) - i	equivalent: a shorter token leaves only text the walk accepts
+internal/sanitize/striptags.go	tagFind	if len(tag) == 0 {	if len(tag) == (0+1) {	unreachable: a tag buffer is never empty and ends in ">"
+internal/sanitize/striptags.go	tagFind	return false	return true	unreachable: a tag buffer is never empty and ends in ">"
+internal/sanitize/striptags.go	tagFind	if i >= 0 && i < len(tag) {	if i >= 0 || i < len(tag) {	unreachable: a tag buffer is never empty and ends in ">"
+internal/sanitize/striptags.go	tagFind	if i >= 0 && i < len(tag) {	if i >= 0 && i <= len(tag) {	unreachable: a tag buffer is never empty and ends in ">"
+internal/sanitize/striptags.go	tagFind	return 0	return (0+1)	unreachable: a tag buffer is never empty and ends in ">"
+internal/sanitize/striptags.go	tagFind	norm := make([]byte, 0, len(tag)+1)	norm := make([]byte, 0, len(tag)-1)	performance only: a slice capacity
+internal/sanitize/striptags.go	tagFind	norm := make([]byte, 0, len(tag)+1)	norm := make([]byte, 0, len(tag)+(1+1))	performance only: a slice capacity
+internal/sanitize/striptags.go	tagFind	norm := make([]byte, 0, len(tag)+1)	norm := make([]byte, 0, len(tag)+(1-1))	performance only: a slice capacity
+internal/sanitize/striptags.go	StripTags	return 0	return (0+1)	unreachable: no byte past the end is compared with anything that 1 changes
+internal/sanitize/striptags.go	StripTags	tbuf := make([]byte, 0, 64)	tbuf := make([]byte, 0, (64+1))	performance only: a slice capacity
+internal/sanitize/striptags.go	StripTags	tbuf := make([]byte, 0, 64)	tbuf := make([]byte, 0, (64-1))	performance only: a slice capacity
+internal/sanitize/striptags.go	StripTags	stComment = 4 // inside <!-- ... -->	stComment = (4+1) // inside <!-- ... -->	equivalent: a state number, different from the others either way
+internal/sanitize/striptags.go	StripTags	depth, br, state := 0, 0, stText	depth, br, state := 0, (0+1), stText	equivalent: br is set to 0 before it is read
+internal/sanitize/striptags.go	StripTags	if p >= 1 && buf[p-1] != '\\' {	if p > 1 && buf[p-1] != '\\' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p >= 1 && buf[p-1] != '\\' {	if p >= (1+1) && buf[p-1] != '\\' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p >= 1 && buf[p-1] != '\\' {	if p >= (1-1) && buf[p-1] != '\\' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	lc = 0	lc = (0+1)	equivalent: 1 is compared like 0, being no quote, bracket or backslash
+internal/sanitize/striptags.go	StripTags	if p != 0 {	if p != (0+1) {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p != 0 && buf[p-1] != '\\' {	if p != (0+1) && buf[p-1] != '\\' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p >= 2 && buf[p-1] == '-' && buf[p-2] == '!' {	if p > 2 && buf[p-1] == '-' && buf[p-2] == '!' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p >= 2 && buf[p-1] == '-' && buf[p-2] == '!' {	if p >= (2+1) && buf[p-1] == '-' && buf[p-2] == '!' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p >= 2 && buf[p-1] == '-' && buf[p-2] == '!' {	if p >= (2-1) && buf[p-1] == '-' && buf[p-2] == '!' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p > 6 && equalFoldASCII(buf[p-6:p], "doctyp") {	if p >= 6 && equalFoldASCII(buf[p-6:p], "doctyp") {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p > 6 && equalFoldASCII(buf[p-6:p], "doctyp") {	if p > (6+1) && equalFoldASCII(buf[p-6:p], "doctyp") {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if p > 6 && equalFoldASCII(buf[p-6:p], "doctyp") {	if p > (6-1) && equalFoldASCII(buf[p-6:p], "doctyp") {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if c == '>' && inQ == 0 && p >= 2 && buf[p-1] == '-' && buf[p-2] == '-' {	if c == '>' && inQ == 0 && p > 2 && buf[p-1] == '-' && buf[p-2] == '-' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if c == '>' && inQ == 0 && p >= 2 && buf[p-1] == '-' && buf[p-2] == '-' {	if c == '>' && inQ == 0 && p >= (2+1) && buf[p-1] == '-' && buf[p-2] == '-' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/sanitize/striptags.go	StripTags	if c == '>' && inQ == 0 && p >= 2 && buf[p-1] == '-' && buf[p-2] == '-' {	if c == '>' && inQ == 0 && p >= (2-1) && buf[p-1] == '-' && buf[p-2] == '-' {	equivalent: the state is entered only further into the input than any of these bounds
+internal/media/assemble.go	Uploads.join	return 0, sessionError("assembling an upload", err, s.ID)	return (0+1), sessionError("assembling an upload", err, s.ID)	equivalent: the size beside an error is never read
+internal/media/assemble.go	Uploads.join	return 0, sessionError("assembling an upload", err, s.ID)	return (0+1), sessionError("assembling an upload", err, s.ID)	equivalent: the size beside an error is never read
+internal/media/assemble.go	Uploads.appendParts	return size, fmt.Errorf("part %s: %w", strconv.FormatInt(i, 10), err)	return size, fmt.Errorf("part %s: %w", strconv.FormatInt(i, (10+1)), err)	message only: the part number in an error
+internal/media/assemble.go	Uploads.appendParts	return size, fmt.Errorf("part %s: %w", strconv.FormatInt(i, 10), err)	return size, fmt.Errorf("part %s: %w", strconv.FormatInt(i, (10-1)), err)	message only: the part number in an error
+internal/media/assemble.go	Uploads.appendPart	return 0, err	return (0+1), err	equivalent: the size beside an error is never read
+internal/media/assemble.go	Uploads.appendPart	defer in.Close()	(removed)	cleanup only: closes a file read to its end
+internal/media/assemble.go	Uploads.sniffFile	return "", &fileError{what: "reading the assembled upload", err: err}	return "", nil	unreachable: the file was written by the call before
+internal/media/assemble.go	Uploads.sniffFile	defer f.Close()	(removed)	cleanup only: closes a file read to its end
+internal/media/cleanup.go		var cleanupPage = 1000	var cleanupPage = (1000+1)	equivalent: a page size
+internal/media/cleanup.go		var cleanupPage = 1000	var cleanupPage = (1000-1)	equivalent: a page size
+internal/media/cleanup.go	Uploads.cleanupOne	if path, deleted, err = store.DeleteExpiredUpload(c, tx, id, expiry); err != nil || !deleted {	if path, deleted, err = store.DeleteExpiredUpload(c, tx, id, expiry); err != nil && !deleted {	equivalent: a session not deleted has no path, and is left at the next check
+internal/media/place.go	Place	return "", &fileError{what: "spooled file", err: err}	return "", nil	needs a spooled file another user owns, which chmod refuses
+internal/media/place.go	SyncFolders	dir := "media/" + p[:strings.LastIndexByte(p, '/')+1]	dir := "media/" + p[:strings.LastIndexByte(p, '/')+(1-1)]	equivalent: the trailing slash is trimmed before use
+internal/media/place.go	syncPath	if cerr := f.Close(); err == nil {	if cerr := f.Close(); err != nil {	needs a folder that fails to sync or close, a failing disk
+internal/media/place.go	syncPath	return fmt.Errorf("media: syncing %s: %w", name, err)	return nil	needs a folder that fails to sync or close, a failing disk
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, err	return store.ChunkAdded{}, true, err	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrUploadGone	return store.ChunkAdded{}, true, ErrUploadGone	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrUploadComplete	return store.ChunkAdded{}, true, ErrUploadComplete	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, err	return store.ChunkAdded{}, true, err	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrChunksExceedSize	return store.ChunkAdded{}, true, ErrChunksExceedSize	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, sessionError("an upload's chunk folder", err, id)	return store.ChunkAdded{}, true, sessionError("an upload's chunk folder", err, id)	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, sessionError("storing an upload chunk", err, id)	return store.ChunkAdded{}, true, sessionError("storing an upload chunk", err, id)	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrUploadGone	return store.ChunkAdded{}, true, ErrUploadGone	equivalent: the flag beside an error is never read
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return 0, nil	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return (0+1), sessionError("an upload's chunk folder", err, id)	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
+internal/media/uploads.go	Uploads.storedBytes	defer dir.Close()	(removed)	cleanup only: closes a folder
+internal/media/uploads.go	Uploads.storedBytes	entries, err := dir.ReadDir(-1)	entries, err := dir.ReadDir(-(1+1))	equivalent: every count of zero or less lists all entries
+internal/media/uploads.go	Uploads.storedBytes	entries, err := dir.ReadDir(-1)	entries, err := dir.ReadDir(-(1-1))	equivalent: every count of zero or less lists all entries
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return 0, nil	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return (0+1), sessionError("an upload's chunk folder", err, id)	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk part", err, id)	return 0, nil	needs a part that can be listed and not looked at, a failing disk
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk part", err, id)	return (0+1), sessionError("an upload's chunk part", err, id)	needs a part that can be listed and not looked at, a failing disk
+internal/media/uploads.go	Uploads.Cancel	if assembled, claimed, err = store.ClaimUploadSessionForCancel(tx.Context(), tx, s.ID); err != nil || !claimed {	if assembled, claimed, err = store.ClaimUploadSessionForCancel(tx.Context(), tx, s.ID); err != nil && !claimed {	equivalent: a session not claimed has no path, and is refused at the next check
+internal/media/uploads.go	Uploads.Lock	if wait <= 0 {	if wait <= (0+1) {	equivalent: differs only for a wait of one nanosecond
+internal/media/uploads.go	Uploads.Lock	defer cancel()	(removed)	cleanup only: releases a timer
+internal/importer/files.go	copyFiles	defer media.Close()	(removed)	cleanup only: closes a file or a folder
+internal/importer/files.go	copyFiles	defer chunks.Close()	(removed)	cleanup only: closes a file or a folder
+internal/importer/files.go	copyFiles	defer src.Close()	(removed)	cleanup only: closes a file or a folder
+internal/importer/files.go	copyFiles	dirs[filepath.Join(to, "chunks", id)] = true	dirs[filepath.Join(to, "chunks", id)] = false	equivalent: only the keys of the map are read
+internal/importer/files.go	copyVerified	defer in.Close()	(removed)	cleanup only: closes a file or a folder
+internal/importer/files.go	copyVerified	return err	return nil	needs a failing disk: a file just opened cannot be looked at
+internal/importer/files.go	copyVerified	return err	return nil	equivalent: the open of the copy after it fails on the same folder
+internal/importer/files.go	copyVerified	if err == nil {	if err != nil {	needs a crash or a failing disk: the copy is synced and closed or not
+internal/importer/files.go	copyVerified	if closeErr := out.Close(); err == nil {	if closeErr := out.Close(); err != nil {	needs a crash or a failing disk: the copy is synced and closed or not
+internal/importer/files.go	copyVerified	return err	return nil	needs a failing disk: a copy, sync or close that fails
+internal/importer/files.go	copyVerified	defer back.Close()	(removed)	cleanup only: closes a file or a folder
+internal/importer/files.go	copyVerified	if n != st.Size() || m != n || !bytes.Equal(h.Sum(nil), want) {	if n != st.Size() && m != n || !bytes.Equal(h.Sum(nil), want) {	needs a source that changes size while it is copied
+internal/importer/files.go	addFolders	dirs[filepath.Join(base, d)] = true	dirs[filepath.Join(base, d)] = false	equivalent: only the keys of the map are read
+internal/importer/importer.go	Run	return nil, err	return nil, nil	unreachable: Abs fails only when the working folder is gone
+internal/importer/importer.go	Run	return nil, err	return nil, nil	unreachable: Abs fails only when the working folder is gone
+internal/importer/importer.go	Run	defer src.Close()	(removed)	cleanup only: closes the source database and the target folder
+internal/importer/importer.go	Run	return nil, err	return nil, nil	unreachable: the folder was just made and checked
+internal/importer/importer.go	Run	defer root.Close()	(removed)	cleanup only: closes the source database and the target folder
+internal/importer/importer.go	copier.searchIndex	if _, err := store.RebuildSearchIndex(ctx, tx); err != nil {	if _, err := store.RebuildSearchIndex(ctx, tx); err == nil {	unreachable: the rebuilt index passes its check
+internal/importer/laravelcrypt.go	parseCryptPayload	if err := json.Unmarshal(raw, &fields); err != nil || fields == nil {	if err := json.Unmarshal(raw, &fields); err != nil && fields == nil {	equivalent: a payload that is no object has no fields, and is refused below
+internal/importer/laravelcrypt.go	parseCryptPayload	ivB64, ok1 := str("iv", true)	ivB64, ok1 := str("iv", false)	equivalent: a missing iv has no 16 bytes
+internal/importer/laravelcrypt.go	keyring.decrypt	if match == 1 && found == 0 {	if match == 1 || found == 0 {	equivalent: the same key is chosen when any matches, and none is used when none does
+internal/importer/laravelcrypt.go	keyring.decrypt	return nil, errCryptDecrypt	return nil, nil	unreachable: every key in the ring has a length AES takes
+internal/importer/read.go	eachRow	defer rows.Close()	(removed)	cleanup only: closes rows already read to their end
+internal/importer/source.go	readLaravelEnv	defer f.Close()	(removed)	cleanup only: closes a file read to its end
+internal/importer/source.go	readLaravelEnv	sc.Buffer(make([]byte, 64*1024), 1<<20)	sc.Buffer(make([]byte, (64+1)*1024), 1<<20)	equivalent: the first buffer size only changes how often it grows
+internal/importer/source.go	readLaravelEnv	sc.Buffer(make([]byte, 64*1024), 1<<20)	sc.Buffer(make([]byte, (64-1)*1024), 1<<20)	equivalent: the first buffer size only changes how often it grows
+internal/importer/source.go	readLaravelEnv	sc.Buffer(make([]byte, 64*1024), 1<<20)	sc.Buffer(make([]byte, 64*(1024+1)), 1<<20)	equivalent: the first buffer size only changes how often it grows
+internal/importer/source.go	readLaravelEnv	sc.Buffer(make([]byte, 64*1024), 1<<20)	sc.Buffer(make([]byte, 64*(1024-1)), 1<<20)	equivalent: the first buffer size only changes how often it grows
+internal/importer/source.go	dotenvValue	if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') {	if len(v) >= (2-1) && (v[0] == '"' || v[0] == '\'') {	equivalent: a lone quote has no closing quote either way
+internal/auth/devices.go	Service.RememberDays	if err != nil || !ok || v == "" {	if err != nil && !ok || v == "" {	equivalent: a read that failed found nothing
+internal/auth/devices.go	Service.RememberDevice	return "", 0, err	return "", (0+1), err	equivalent: the value beside an error or a false is never read
+internal/auth/devices.go	Service.RememberDevice	return "", 0, err	return "", (0+1), err	equivalent: the value beside an error or a false is never read
+internal/auth/epoch.go	Service.Revoke	return 0, fmt.Errorf("auth: the kept session is user %d's, not user %d's", k.Session.UserID, userID)	return (0+1), fmt.Errorf("auth: the kept session is user %d's, not user %d's", k.Session.UserID, userID)	equivalent: the value beside an error or a false is never read
+internal/auth/epoch.go	Service.Revoke	return 0, fmt.Errorf("auth: new remember token: %w", err)	return (0+1), fmt.Errorf("auth: new remember token: %w", err)	equivalent: the value beside an error or a false is never read
+internal/auth/epoch.go	Service.Revoke	return 0, err	return (0+1), err	equivalent: the value beside an error or a false is never read
+internal/auth/epoch.go	Service.Revoke	return 0, err	return (0+1), err	equivalent: the value beside an error or a false is never read
+internal/auth/epoch.go	Service.Revoke	return 0, err	return (0+1), err	equivalent: the value beside an error or a false is never read
+internal/auth/epoch.go	Service.Revoke	return 0, fmt.Errorf("auth: keep the session of user %d: %w", userID, err)	return (0+1), fmt.Errorf("auth: keep the session of user %d: %w", userID, err)	equivalent: the value beside an error or a false is never read
+internal/auth/invites.go	Service.inviteMail	return mail.Message{}, err	return mail.Message{}, nil	unreachable: the expiry read was just written by the same code
+internal/auth/invites.go	Service.Invite	return fmt.Errorf("auth: invited user %d vanished after its insert", id)	return nil	unreachable: the row was inserted in the same transaction
+internal/auth/invites.go	Service.undoInvite	if err != nil || !deleted {	if err != nil && !deleted {	equivalent: the counters are lowered only when no later row holds them, and a row that was kept does
+internal/auth/invites.go	Service.InviteByToken	return store.UserInvite{}, store.User{}, false, fmt.Errorf("auth: invite %d: %w", inv.ID, store.ErrNoUser)	return store.UserInvite{}, store.User{}, false, nil	unreachable: an invite is removed with its user
+internal/auth/invites.go	Service.InviteByToken	return store.UserInvite{}, store.User{}, false, fmt.Errorf("auth: invite %d: %w", inv.ID, store.ErrNoUser)	return store.UserInvite{}, store.User{}, true, fmt.Errorf("auth: invite %d: %w", inv.ID, store.ErrNoUser)	unreachable: an invite is removed with its user
+internal/auth/login.go	Service.Login	if rest := timebox - s.o.Now().Sub(start); rest > 0 {	if rest := timebox - s.o.Now().Sub(start); rest >= 0 {	equivalent: a sleep of nothing or of one nanosecond
+internal/auth/login.go	Service.Login	if rest := timebox - s.o.Now().Sub(start); rest > 0 {	if rest := timebox - s.o.Now().Sub(start); rest > (0+1) {	equivalent: a sleep of nothing or of one nanosecond
+internal/auth/login.go	Service.LoginByRemember	if err != nil || !found {	if err != nil && !found {	equivalent: a read that failed found nothing
+internal/auth/password.go	Bcrypt.Hash	if len(password) > bcryptLimit {	if len(password) >= bcryptLimit {	equivalent: cutting 72 bytes to 72 changes nothing
+internal/auth/password.go	passwordVerifyInput	if len(password) > bcryptLimit {	if len(password) >= bcryptLimit {	equivalent: cutting 72 bytes to 72 changes nothing
+internal/auth/password.go	phpBcryptInfo	return 0, false	return (0+1), false	equivalent: the value beside an error or a false is never read
+internal/auth/password.go	phpBcryptInfo	if tens < '0' || tens > '9' || ones < '0' || ones > '9' {	if tens < '0' && tens > '9' || ones < '0' || ones > '9' {	equivalent: a byte that is no digit gives a cost outside 4 to 31 anyway
+internal/auth/password.go	phpBcryptInfo	if tens < '0' || tens > '9' || ones < '0' || ones > '9' {	if tens < '0' || tens >= '9' || ones < '0' || ones > '9' {	equivalent: a byte that is no digit gives a cost outside 4 to 31 anyway
+internal/auth/password.go	phpBcryptInfo	if tens < '0' || tens > '9' || ones < '0' || ones > '9' {	if tens < '0' || tens > '9' && ones < '0' || ones > '9' {	equivalent: a byte that is no digit gives a cost outside 4 to 31 anyway
+internal/auth/password.go	phpBcryptInfo	return 0, false	return (0+1), false	equivalent: the value beside an error or a false is never read
+internal/auth/password.go	phpBcryptInfo	return 0, false	return (0+1), false	equivalent: the value beside an error or a false is never read
+internal/auth/password.go	phpArgon2	if len(v) < 3 {	if len(v) <= 3 {	equivalent: a value this short holds neither name
+internal/auth/password.go	phpArgon2	if len(v) < 3 {	if len(v) < (3+1) {	equivalent: a value this short holds neither name
+internal/auth/password.go	phpArgon2	if len(v) < 3 {	if len(v) < (3-1) {	equivalent: a value this short holds neither name
+internal/auth/qr.go	QRMatrix	lowest := 0	lowest := (0+1)	equivalent: the first mask is always taken
+internal/auth/qr.go	qrCodewords	n -= 36	n -= (36-1)	equivalent: the division by 8 gives the same count for every version
+internal/auth/qr.go	qrCapacity	func qrCapacity(v int) int { return (qrDataCodewords(v)*8 - 4 - qrLengthBits(v)) / 8 }	func qrCapacity(v int) int { return (qrDataCodewords(v)*8 - (4+1) - qrLengthBits(v)) / 8 }	equivalent: the division by 8 drops the difference
+internal/auth/qr.go	qrCapacity	func qrCapacity(v int) int { return (qrDataCodewords(v)*8 - 4 - qrLengthBits(v)) / 8 }	func qrCapacity(v int) int { return (qrDataCodewords(v)*8 - (4-1) - qrLengthBits(v)) / 8 }	equivalent: the division by 8 drops the difference
+internal/auth/qr.go	qrData	bits.add(0, min(4, total-bits.n))	(removed)	equivalent: in byte mode the terminator ends on a whole byte, and the zeros up to it are the same
+internal/auth/qr.go	qrData	bits.add(0, min(4, total-bits.n))	bits.add(0, min((4-1), total-bits.n))	equivalent: in byte mode the terminator ends on a whole byte, and the zeros up to it are the same
+internal/auth/qr.go	qrData	bits.add(0, min(4, total-bits.n))	bits.add(0, min(4, total+bits.n))	equivalent: in byte mode the terminator ends on a whole byte, and the zeros up to it are the same
+internal/auth/qr.go	qrData	bits.add(0, (8-bits.n%8)%8)	(removed)	equivalent: in byte mode the terminator ends on a whole byte, and the zeros up to it are the same
+internal/auth/qr.go	qrData	bits.add(0, (8-bits.n%8)%8)	bits.add((0+1), (8-bits.n%8)%8)	equivalent: in byte mode the terminator ends on a whole byte, and the zeros up to it are the same
+internal/auth/qr.go	qrData	bits.add(0, (8-bits.n%8)%8)	bits.add(0, (8+bits.n%8)%8)	equivalent: in byte mode the terminator ends on a whole byte, and the zeros up to it are the same
+internal/auth/qr.go	qrInterleave	for i := range short + 1 {	for i := range short + (1+1) {	equivalent: no block has the extra column
+internal/auth/qr.go	qrMultiply	for i := 7; i >= 0; i-- {	for i := (7+1); i >= 0; i-- {	equivalent: a byte has no ninth bit
+internal/auth/qr.go	qrPatterns	for _, c := range [3][2]int{{3, 3}, {size - 4, 3}, {3, size - 4}} {	for _, c := range [3][(2+1)]int{{3, 3}, {size - 4, 3}, {3, size - 4}} {	equivalent: the third number is never read
+internal/auth/qr.go	qrPatterns	for dy := -4; dy <= 4; dy++ {	for dy := -4; dy <= (4+1); dy++ {	equivalent: the fifth ring falls on modules drawn again after it, or dark already
+internal/auth/qr.go	qrPatterns	for dx := -4; dx <= 4; dx++ {	for dx := -4; dx <= (4+1); dx++ {	equivalent: the fifth ring falls on modules drawn again after it, or dark already
+internal/auth/qr.go	qrPatterns	x, y := c[0]+dx, c[1]+dy	x, y := c[0]-dx, c[1]+dy	equivalent: the pattern is the same mirrored
+internal/auth/qr.go	qrPatterns	x, y := c[0]+dx, c[1]+dy	x, y := c[0]+dx, c[1]-dy	equivalent: the pattern is the same mirrored
+internal/auth/qr.go	qrPatterns	s.set(cx+dx, cy+dy, max(dx, -dx, dy, -dy) != 1)	s.set(cx-dx, cy+dy, max(dx, -dx, dy, -dy) != 1)	equivalent: the pattern is the same mirrored
+internal/auth/qr.go	qrPatterns	s.set(cx+dx, cy+dy, max(dx, -dx, dy, -dy) != 1)	s.set(cx+dx, cy-dy, max(dx, -dx, dy, -dy) != 1)	equivalent: the pattern is the same mirrored
+internal/auth/qr.go	qrPatterns	s.format(0)	s.format((0+1))	equivalent: the format is written again with the mask chosen
+internal/auth/qr.go	qrAlignment	step = (v*4 + n*2 + 1) / (n*2 - 2) * 2	step = (v*4 + n*2 + (1-1)) / (n*2 - 2) * 2	equivalent: the division gives the same step for every version
+internal/auth/qr.go	qrSymbol.format	for i := 8; i < 15; i++ {	for i := (8-1); i < 15; i++ {	equivalent: that module is the dark one, written after
+internal/auth/qr.go	qrSymbol.place	for right := s.size - 1; right >= 1; right -= 2 {	for right := s.size - 1; right >= (1-1); right -= 2 {	equivalent: after the timing column the columns are odd, so 0 is never reached
+internal/auth/qr.go	qrMask	return (x+y)%2 == 0	return (x-y)%2 == 0	equivalent: a sum and a difference are even together
+internal/auth/qr.go	qrMask	return (x/3+y/2)%2 == 0	return (x/3-y/2)%2 == 0	equivalent: a sum and a difference are even together
+internal/auth/qr.go	qrMask	return (x*y%2+x*y%3)%2 == 0	return (x*y%2-x*y%3)%2 == 0	equivalent: a sum and a difference are even together
+internal/auth/qr.go	qrMask	return ((x+y)%2+x*y%3)%2 == 0	return ((x-y)%2+x*y%3)%2 == 0	equivalent: a sum and a difference are even together
+internal/auth/qr.go	qrMask	return ((x+y)%2+x*y%3)%2 == 0	return ((x+y)%2-x*y%3)%2 == 0	equivalent: a sum and a difference are even together
+internal/auth/qr.go	qrPenalty	if m[y][i] {	if !(m[y][i]) {	equivalent: the balance is the same counted in light modules
+internal/auth/recovery.go	Service.sealRecoveryCodes	return "", err	return "", nil	unreachable: a list of strings always encodes
+internal/auth/recovery.go	Service.SpendRecoveryCode	if err != nil || !ok {	if err != nil && !ok {	equivalent: a read that failed found nothing
+internal/auth/remember.go	Service.ParseRemember	return 0, nil, false	return (0+1), nil, false	equivalent: the value beside an error or a false is never read
+internal/auth/remember.go	Service.ParseRemember	return 0, nil, false	return (0+1), nil, false	equivalent: the value beside an error or a false is never read
+internal/auth/remember.go	Service.ParseRemember	return 0, nil, false	return (0+1), nil, false	equivalent: the value beside an error or a false is never read
+internal/auth/remember.go	Service.RememberMatches	return false, false	return false, true	equivalent: previousKey is read only beside a match
+internal/auth/remember.go	Service.RememberMatches	return false, false	return false, true	equivalent: previousKey is read only beside a match
+internal/auth/throttle.go	transliterate	b.Grow(len(s))	(removed)	performance only: a builder capacity
+internal/auth/throttle.go	transliterate	case r == utf8.RuneError && n == 1:	case r == utf8.RuneError && n != 1:	equivalent: U+FFFD maps to nothing, as a dropped byte does
+internal/auth/throttle.go	transliterate	case r == utf8.RuneError && n == 1:	case r == utf8.RuneError && n == (1+1):	equivalent: U+FFFD maps to nothing, as a dropped byte does
+internal/auth/throttle.go	transliterate	case r == utf8.RuneError && n == 1:	case r == utf8.RuneError && n == (1-1):	equivalent: U+FFFD maps to nothing, as a dropped byte does
+internal/auth/throttle.go	translitRune	if i < len(translitTable) && translitTable[i].lo <= r {	if i <= len(translitTable) && translitTable[i].lo <= r {	equivalent: the last run ends at the last code point
+internal/auth/totp.go	hotp	bin := binary.BigEndian.Uint32(sum[off:off+4]) & 0x7fffffff	bin := binary.BigEndian.Uint32(sum[off:off+(4+1)]) & 0x7fffffff	equivalent: only four bytes of the slice are read
+internal/auth/totp.go	hotp	mod := uint32(1)	mod := uint32((1+1))	equivalent: the last six digits of a remainder by two million are those by one million
+internal/auth/totp.go	TOTPVerify	c := step + d	c := step - d	equivalent: the window is the same on both sides
+internal/auth/twofactor.go	Service.VerifyEmailCode	if err != nil || !live {	if err != nil && !live {	equivalent: a read that failed found nothing
+internal/importer/importer.go	checkOutside	return err	return nil	unreachable: both paths are absolute
+internal/importer/importer.go	resolveExisting	return "", err	return "", nil	unreachable: the walk up ends at the root, which exists
+internal/importer/source.go	fingerprintFile	defer f.Close()	(removed)	cleanup only: closes a file read to its end
+internal/importer/source.go	fingerprintFile	return fingerprint{}, err	return fingerprint{}, nil	unreachable: a file just opened can be looked at
+internal/auth/invites.go	Service.sendInvite	return err	return nil	unreachable: the expiry read was just written by the same code

@@ -370,6 +370,17 @@ func TestQRMatrix_EveryVersion(t *testing.T) {
 	}
 }
 
+// A scanner takes whichever mask a symbol says it has, so each of the eight
+// must read back, not only the ones the texts above happen to get.
+func TestQRMatrix_EveryMaskReadsBack(t *testing.T) {
+	const text = "klog every mask"
+	for mask := range 8 {
+		if got, _ := readQR(t, auth.QRWithMask(text, 1, mask)); got != text {
+			t.Errorf("mask %d: read %q", mask, got)
+		}
+	}
+}
+
 func TestQRMatrix_TooLong(t *testing.T) {
 	if _, err := auth.QRMatrix(strings.Repeat("a", 2954)); !errors.Is(err, auth.ErrQRTooLong) {
 		t.Fatalf("2954 bytes: %v, want ErrQRTooLong", err)

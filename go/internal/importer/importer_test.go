@@ -330,6 +330,23 @@ func TestImport_CopiesEverything(t *testing.T) {
 			t.Errorf("%s mode %v", rel, st.Mode().Perm())
 		}
 	}
+	// Every folder the import made is the owner's alone.
+	err = filepath.WalkDir(to, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() || p == to {
+			return err
+		}
+		if info, err := d.Info(); err != nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("%s: %v, %v; want mode 0700", p, info.Mode().Perm(), err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An id position is carried only for a table whose rows are.
+	if got := text(`SELECT group_concat(name) FROM sqlite_sequence WHERE name IN ('two_factor_remembered_devices', 'migrations')`); got != "" {
+		t.Errorf("sequences carried over for %s", got)
+	}
 	if _, err := os.Stat(filepath.Join(to, "media", "stray.txt")); err == nil {
 		t.Error("a file no row names was copied")
 	}
@@ -609,6 +626,99 @@ func TestImport_RefusesANonEmptyTarget(t *testing.T) {
 	}
 }
 
+// A file anyone left in the target, not only a database or a folder, refuses
+// it: only the lock file is expected there.
+func TestImport_RefusesATargetWithAStrayFile(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	to := t.TempDir()
+	if err := os.WriteFile(filepath.Join(to, "notes.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(context.Background(), options(t, a, to)); err == nil || !strings.Contains(err.Error(), "not empty") {
+		t.Fatalf("a target holding a stray file: %v", err)
+	}
+}
+
+// The sealed 2FA columns open only for their own row, whose id is written in
+// decimal, as the app asks for it (ids below nine read the same in any base).
+func TestImport_SealsForTheRowsOwnID(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	db := openRaw(t, a.db)
+	exec(t, db, `INSERT INTO users (id, name, email, password, role, two_factor_method, two_factor_secret, two_factor_confirmed_at)
+		VALUES (12, 'Twelfth', 'twelfth@example.com', 'x', 'member', 'authenticator', ?, '2026-01-10 09:30:00')`, a.payload["base32 secret"])
+	db.Close()
+	to := filepath.Join(t.TempDir(), "data")
+	if rep, err := Run(context.Background(), options(t, a, to)); err != nil || !rep.OK() {
+		t.Fatalf("import: %v", err)
+	}
+	stored := openRaw(t, filepath.Join(to, "klog.sqlite"))
+	defer stored.Close()
+	var sealed string
+	if err := stored.QueryRow(`SELECT two_factor_secret FROM users WHERE id = 12`).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	box, _ := testBox(t)
+	if got, err := box.Open(sealed, "users.two_factor_secret:12"); err != nil || !bytes.Equal(got, a.plain["base32 secret"]) {
+		t.Errorf("opens to %q, %v", got, err)
+	}
+}
+
+// Every copy is read back and compared: one that differs fails the import,
+// named, and is not counted.
+func TestImport_ADamagedCopyFailsTheReport(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	// Not parallel: it swaps the package's openCopy.
+	t.Cleanup(func() { openCopy = (*os.Root).Open })
+	openCopy = func(dst *os.Root, name string) (*os.File, error) {
+		// The same length, one byte changed; and the chunk cut short.
+		content, err := dst.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		switch filepath.Base(name) {
+		case "s.png":
+			content[0]++
+		case "0.part":
+			content = content[1:]
+		}
+		if err := dst.WriteFile(name, content, 0o600); err != nil {
+			return nil, err
+		}
+		return dst.Open(name)
+	}
+	rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"media 2: screenshots/s.png", "upload session 0190a1b2-0000-7000-8000-000000000001: uploads/chunks/0190a1b2-0000-7000-8000-000000000001/0.part"}
+	if rep.OK() || !slices.Equal(rep.MismatchedFiles, want) || rep.CopiedFiles != 2 {
+		t.Errorf("OK %v, %d copied, mismatched %q", rep.OK(), rep.CopiedFiles, rep.MismatchedFiles)
+	}
+}
+
+// A copy that cannot be read back was not verified, and the import fails.
+func TestImport_ACopyThatCannotBeReadBackFails(t *testing.T) {
+	for name, open := range map[string]func(*os.Root, string) (*os.File, error){
+		"no open": func(*os.Root, string) (*os.File, error) { return nil, errors.New("no open") },
+		// A folder opens and does not read.
+		"no read": func(dst *os.Root, _ string) (*os.File, error) { return dst.Open(".") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newLaravelApp(t, laravelMigrations)
+			a.seed(t)
+			// Not parallel: it swaps the package's openCopy.
+			t.Cleanup(func() { openCopy = (*os.Root).Open })
+			openCopy = open
+			rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+			if err == nil && rep.OK() {
+				t.Errorf("imported: %d files verified", rep.CopiedFiles)
+			}
+		})
+	}
+}
+
 // TestImport_FileCopyErrorFailsTheReport: an error while copying files comes
 // after the rows are committed, so it is a failure in the report, never a
 // report that reads "Import complete."
@@ -629,6 +739,9 @@ func TestImport_FileCopyErrorFailsTheReport(t *testing.T) {
 	}
 	var out bytes.Buffer
 	rep.Print(&out)
+	if !strings.Contains(out.String(), "screenshots/s.png is not a regular file") {
+		t.Errorf("the report does not say why:\n%s", out.String())
+	}
 	if rep.OK() || !strings.Contains(out.String(), "Import FAILED") || strings.Contains(out.String(), "Import complete") {
 		t.Fatalf("a file copy error: OK %v, failures %v\n%s", rep.OK(), rep.Failures, out.String())
 	}
@@ -696,6 +809,33 @@ func TestReadLaravelEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Empty quotes are an empty value, and a long line (a certificate, say)
+	// does not end the reading; one past 1 MiB is an error, not a short file.
+	for content, want := range map[string]string{
+		"APP_KEY=\"\"\n": "",
+		"APP_KEY=''\n":   "",
+		// As phpdotenv reads a comment: after an empty value, glued to one,
+		// and not inside quotes.
+		"APP_KEY= # none\n":   "",
+		"APP_KEY=#none\n":     "",
+		"APP_KEY=a#c\n":       "a",
+		"APP_KEY='a#c' # c\n": "a#c",
+		"X=" + strings.Repeat("x", 600<<10) + "\nAPP_KEY=after\n": "after",
+		"X=" + strings.Repeat("x", 100<<10) + "\nAPP_KEY=after\n": "after",
+	} {
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := readLaravelEnv(p); err != nil || got.AppKey != want {
+			t.Errorf("%.20q: APP_KEY %q, %v; want %q", content, got.AppKey, err, want)
+		}
+	}
+	if err := os.WriteFile(p, []byte("X="+strings.Repeat("x", 1<<20)+"\nAPP_KEY=after\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readLaravelEnv(p); err == nil {
+		t.Error("a line past 1 MiB was passed over")
+	}
 	if e.AppKey != "base64:abc" || e.PreviousKeys != "k1,k2" || e.DBDatabase != "/srv/db.sqlite" || e.HasSecure {
 		t.Fatalf("%+v", e)
 	}
@@ -740,12 +880,17 @@ func TestImport_SyncsEveryCreatedFolder(t *testing.T) {
 	a := newLaravelApp(t, laravelMigrations)
 	a.seed(t)
 	to := filepath.Join(t.TempDir(), "data")
+	// A deep chain of folders: the order below is no accident then.
+	a.write(t, "storage/app/private/uploads/2025/12/a/b/c/d/deep.jpg", "deep")
+	a.edit(t, `UPDATE media SET path = 'uploads/2025/12/a/b/c/d/deep.jpg', filename = 'deep.jpg', size = 4 WHERE id = 1`)
 
 	var mu sync.Mutex
 	synced := map[string]bool{}
+	var order []string
 	syncPath = func(p string) error {
 		mu.Lock()
 		synced[p] = true
+		order = append(order, p)
 		mu.Unlock()
 		return store.SyncPath(p)
 	}
@@ -760,6 +905,19 @@ func TestImport_SyncsEveryCreatedFolder(t *testing.T) {
 	} {
 		if !synced[filepath.Join(to, d)] {
 			t.Errorf("%s was not synced; synced: %v", filepath.Join(to, d), synced)
+		}
+	}
+	// The new data folder is its owner's alone.
+	if fi, err := os.Stat(to); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Errorf("%s: %v, %v", to, fi, err)
+	}
+	// A folder is synced after the folders inside it, so its entries for
+	// them are on disk when it is.
+	for i, p := range order {
+		for _, later := range order[i+1:] {
+			if strings.HasPrefix(later, p+string(filepath.Separator)) {
+				t.Errorf("%s was synced before %s", p, later)
+			}
 		}
 	}
 }

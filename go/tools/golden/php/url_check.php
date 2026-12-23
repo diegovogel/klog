@@ -1,7 +1,8 @@
 <?php
 
 // url_check.json, for go/internal/netguard and the URL check of go/internal/web.
-// "urls" is how the HTTP client reads a URL (Psr7\Uri), "redirects" where a
+// "urls" is how the HTTP client reads a URL (Psr7\Uri), "parts" what parse_url
+// makes of the awkward ones, "redirects" where a
 // Location sends it (UriResolver and the redirect middleware's scheme list),
 // and "responses" GET /url-check's body for each sequence of statuses, with
 // the requests it sent. No host is looked up and nothing is sent.
@@ -58,6 +59,52 @@ return golden_script(function (): array {
         '//h/x', '////x', ':', ':80', ':80/x', '?q', '#f', '/x:80', '/x', 'x', 'not a url', 'google.com', '', "http://h/\x00",
         "http://h\x00/", "http://h/\xff", "x\xff", "/\xff", '1http://h/', 'ht tp://h/', 'http//h', 'http:\\\\h',
     ];
+    // Each edge of parse_url and of what Psr7\Uri does around it.
+    $edges = [
+        'a:b', 'a:1', '//a:', 'x:/a', '/x', '/', 'a:1/b',
+        // Slashes, and a scheme with a character no scheme has.
+        '//', '//h', 'a//b', 'x:/', 'x://', 'a_b:', 'a_b:80', 'a_b:x', 'a_b://h', '?a_b:1', '#a_b:1', '//a_b:80/x', '//?a:b',
+        '//a_b:x', 'a+b://h', 'a.b-c://h', 'a_:80?q', '_:', '_:?', '_:1', 'a_:x', '// /:0',
+        // A port or a path after the colon.
+        'a:1', 'a:12345', 'a:123456', 'a:1234567', 'a:12345/x', 'a:x', 'a:1x',
+        '//h:', '//h:x', '//h:x/y', '//h:80', '//h:80/x', '//h:65535/x', '//h:65536', '//h:12345/', '//h:123456/',
+        '//h:1234567/', ':12345', ':123456', ':1234567', ':1x', 'http://h:000080/', 'http://h:00080/', 'http://h: /',
+        'http://h:-0/', 'http://h:-1/', 'http://h:+/',
+        // Drive letters and file URLs.
+        'file://h/x', 'file:///c:/x', 'file:///c:', 'file:////x', 'file:///abc:/x', 'file:///cd/x', 'FILE:///c:/x',
+        'file://', 'file:///',
+        // Brackets.
+        '[', '[]', '//[', '//[x]:80', 'x://[', 'x://[]', '://[::1]', 'h+.-t://[::1]/', 'http://[a b]', 'http://[!]',
+        "http://[\x7f]", 'http://[::1', 'http://[::1/]', 'http://[::1]:80abc', 'http://[::1]:80?x', 'http://[::1]#f',
+        'http://[::1]?q', 'http://[::1]:', 'http://[a]]', 'http://a]:80', '//[::1]:80/x',
+        // Fragments and queries without a scheme.
+        'x#f', 'x?q#f', 'x#f?q', '#', '?', 'x:?q#f', 'http://h/p?q#f', 'http://h/p#f?q',
+        // Each scheme's default port, and its neighbours.
+        ...array_merge(...array_map(
+            fn (array $d): array => ["{$d[0]}://h:{$d[1]}/", "{$d[0]}://h:".($d[1] - 1).'/', "{$d[0]}://h:".($d[1] + 1).'/'],
+            [['http', 80], ['https', 443], ['ftp', 21], ['gopher', 70], ['nntp', 119], ['news', 119], ['telnet', 23],
+                ['tn3270', 23], ['imap', 143], ['pop', 110], ['ldap', 389]],
+        )),
+        // What is escaped, decoded or refused.
+        'zZ://h/', 'Z9://Z/', 'a-b://h/', 'http://h/_a', 'http://u_:_@h/_', 'http://h/%ff%aF%AF%2f%2F', 'http://h/%g1%1g%',
+        'http://h/%a', 'http://a!b/', 'http://a~b/', 'http://a}b/', "http://a\x7fb/", 'http://a%2fb/', 'http://a%20b/',
+        'http://a%21b/', 'http://%2Fx/', 'http://a%5cb/', 'http://a%40b/', 'http://a%3ab/',
+    ];
+    $parsed = array_map(function (string $in): array {
+        $p = parse_url($in);
+
+        return ['in' => golden_str($in), 'parts' => $p === false ? null : (object) array_map(
+            fn (int|string $v) => is_int($v) ? $v : golden_str($v),
+            $p,
+        )];
+    }, array_values(array_filter(
+        // parse_url replaces a control character with "_", and the port leaves
+        // it for the host check to refuse.
+        $edges,
+        fn (string $in): bool => preg_match('/[\x00-\x1f\x7f]/', $in) !== 1,
+    )));
+    $inputs = [...$inputs, ...$edges];
+
     $urls = array_map(
         fn (string $in): array => ['in' => golden_str($in)] + $read(fn () => new Uri($in)),
         $inputs,
@@ -130,5 +177,5 @@ return golden_script(function (): array {
 
     restore_error_handler();
 
-    return ['urls' => $urls, 'redirects' => $pairs, 'responses' => $responses];
+    return ['urls' => $urls, 'parts' => $parsed, 'redirects' => $pairs, 'responses' => $responses];
 });

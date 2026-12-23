@@ -696,7 +696,9 @@ func TestOptimize_ShutdownIsNoFailure(t *testing.T) {
 		return media.ImageResult{}, fmt.Errorf("heif-dec: %w", ctx.Err())
 	}
 	m = optMedia(t, b, testkit.MediaHEIC())
-	tctx, tcancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	// Long enough for the row to be read first, also under the race
+	// detector: the deadline is to end the conversion.
+	tctx, tcancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer tcancel()
 	if err := o.Run(tctx, 1, payload(m.ID)); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v", err)

@@ -34,6 +34,10 @@ return golden_script(function (): array {
     };
 
     $inputs = html_inputs();
+    // A comment opened inside a tag's nested "<" closes it with the depth
+    // still above 0, so the next ">" in the text is dropped.
+    $inputs['hand'][] = ['depth-after-comment', 'strip', '<<!-- a --> b > c > d'];
+    $inputs['hand'][] = ['uppercase-z', 'strip', '<Z>a</Z><BR/>'];
     $data = [
         'memory_allow' => $memoryAllow,
         'clipping_allow' => $clippingAllow,

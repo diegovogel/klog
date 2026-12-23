@@ -13,7 +13,7 @@
       "go/tools/golden/php/html_corpus.php": "a81b488455f141ab55e684268375f1ec345ff6635d04d166fcea4f0ffc35f51d",
       "go/tools/golden/php/html_fuzz.php": "118d10b185f4424d4e6704241c7b58c57f705b1cc688fb296df75a107701247a",
       "go/tools/golden/php/lib.php": "37863714abd6d9f2f7a346e374dfe35554a43e742e06d1f8f3406d36ee4e8e27",
-      "go/tools/golden/php/strip_tags.php": "53850e9eda397a063d85976538cf6ccca2f9bfdfba14b38a8d8647aa291a8c29"
+      "go/tools/golden/php/strip_tags.php": "668c5d47f4144b0d88d0455fad2bfca6eb60363d63b041187f17a853652b6f2b"
     }
   },
   "data": {
@@ -955,7 +955,9 @@
       {"id":"tests-indexer-005","in":"<p>Hello<br>world</p><p>paragraph</p><p>one</p><div>foo</div>","memory":"Hello<br>worldparagraphonefoo","clipping":"<p>Hello<br>world</p><p>paragraph</p><p>one</p>foo"},
       {"id":"tests-indexer-006","in":"<p>Hello<br>world</p>","memory":"Hello<br>world","clipping":"<p>Hello<br>world</p>"},
       {"id":"demo-seeder-001","in":"<p>We &amp; the kids</p><p>&lt;3 &quot;quoted&quot; &#039;single&#039;</p>","memory":"We &amp; the kids&lt;3 &quot;quoted&quot; &#039;single&#039;","clipping":"<p>We &amp; the kids</p><p>&lt;3 &quot;quoted&quot; &#039;single&#039;</p>"},
-      {"id":"demo-seeder-002","in":"<h2>Picture books we keep coming back to</h2><p>A roundup of read-aloud favourites.</p><ul><li>Bedtime and bath-time stories</li><li>Counting and first words</li></ul>","memory":"Picture books we keep coming back toA roundup of read-aloud favourites.Bedtime and bath-time storiesCounting and first words","clipping":"<h2>Picture books we keep coming back to</h2><p>A roundup of read-aloud favourites.</p><ul><li>Bedtime and bath-time stories</li><li>Counting and first words</li></ul>"}
+      {"id":"demo-seeder-002","in":"<h2>Picture books we keep coming back to</h2><p>A roundup of read-aloud favourites.</p><ul><li>Bedtime and bath-time stories</li><li>Counting and first words</li></ul>","memory":"Picture books we keep coming back toA roundup of read-aloud favourites.Bedtime and bath-time storiesCounting and first words","clipping":"<h2>Picture books we keep coming back to</h2><p>A roundup of read-aloud favourites.</p><ul><li>Bedtime and bath-time stories</li><li>Counting and first words</li></ul>"},
+      {"id":"depth-after-comment","in":"<<!-- a --> b > c > d","memory":" b  c > d","clipping":" b  c > d"},
+      {"id":"uppercase-z","in":"<Z>a</Z><BR/>","memory":"a<BR/>","clipping":"a<BR/>"}
     ],
     "fuzz_wide": [
       [";<?ſ\u0000\nmenu%</h1></script>onclick<!doctype<script></style>/<!ſ",";",";"],

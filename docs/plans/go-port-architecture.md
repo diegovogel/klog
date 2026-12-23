@@ -2414,10 +2414,35 @@ added for the bar checks what the code does, never only that it runs. Failure pa
 reaches are tested with `storetest.Faults`, a driver that fails the nth database call: the operation is run once
 per call it makes, and must report the failure and leave nothing half done.
 
-Mutation testing (plan, phase 11): a CI job mutates `auth`, `session`,
-`secret`, `netguard`, `sanitize` and the upload files of `media` and records the score; the target is agreed after
-the first run, and from then on the job fails below it. The mutation tool is screened like any module and never
-enters the app's `go.mod` (section 16).
+Mutation testing (plan, phase 11): `go run ./tools/mutate [-n N] PACKAGE|FILE...`, standard library only, so there is
+no module to screen. It changes one place at a time (a comparison or its boundary, a negated condition, `&&` and
+`||`, `+` and `-`, a removed call that returns nothing, a returned error made nil, a boolean, an integer by one),
+gives the changed copy to `go test` with `-overlay` so the tree is never written, and runs the package's own tests
+under a time limit. A survivor no test can or should catch gets a row in `tools/mutate/accepted.tsv`: file,
+function, old line, new line and the reason. Rows name no line number, one row accepts one survivor, and a row that
+matches no mutant fails the run. The score is caught over caught and unaccepted survivors.
+
+| Part | Mutants | First score | Final score | Accepted | Bar |
+|---|---|---|---|---|---|
+| `auth` | 1539 | 81.0% | 100% | 74 | 99.0% |
+| `session` | 129 | 89.9% | 100% | 8 | 98.0% |
+| `secret` | 128 | 60.9% | 100% | 11 | 98.0% |
+| `netguard` | 1393 | 76.7% | 100% | 82 | 99.0% |
+| `sanitize` | 1137 | 86.0% | 100% | 117 | 98.5% |
+| `importer` | 527 | 78.2% | 100% | 34 | 98.0% |
+| `media`, the upload files | 352 | 77.2% | 100% | 35 | 98.0% |
+
+The first score is that of the tests as the coverage work left them, with no list of accepted survivors. The
+final one was measured on macOS on arm64. The bars leave room for what differs on CI's Linux (a float conversion
+saturates on arm64 only). The package's own tests are the floor: the accepted survivors were run against `web`'s
+tests too (`importer`'s against `cli`'s) with `-also`, which reports what only they catch. They caught two, an invite
+whose address the index refuses, which `auth` now tests itself.
+
+A reason is a claim. For pure functions it was checked by running the mutant and the original on random inputs, which
+disproved four (one was in the cookie domain rule for a host that is an address); do the same before accepting one there.
+
+The whole run takes about an hour, so it is the `mutate` job of the weekly workflow, one runner per part, with a
+network of nothing but loopback (a mutant can undo the fake network a test relies on).
 
 ### 13.2 `testkit`
 

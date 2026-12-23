@@ -63,9 +63,8 @@ func dotenvValue(v string) string {
 			return v[1 : end+1]
 		}
 	}
-	if i := strings.Index(v, " #"); i >= 0 {
-		v = v[:i]
-	}
+	// Unquoted, "#" starts a comment wherever it is, as phpdotenv reads it.
+	v, _, _ = strings.Cut(v, "#")
 	return strings.TrimSpace(v)
 }
 

@@ -23,6 +23,15 @@ func TestSession_AFailedCallLeavesTheSessionAsItWas(t *testing.T) {
 		"commit": func(_ *store.DB, st *session.Store, s *session.Session, w *httptest.ResponseRecorder) error {
 			return st.Commit(ctx, w, s, false)
 		},
+		// A session this request made is inserted, not updated.
+		"commit a new session": func(_ *store.DB, st *session.Store, s *session.Session, w *httptest.ResponseRecorder) error {
+			fresh, err := st.Load(ctx, httptest.NewRequest(http.MethodGet, "/", nil))
+			if err != nil {
+				return err
+			}
+			// The signed-in session of the case stays as it is either way.
+			return st.Commit(ctx, w, fresh, false)
+		},
 		"login": func(db *store.DB, st *session.Store, s *session.Session, _ *httptest.ResponseRecorder) error {
 			return db.Write(ctx, func(tx *store.Tx) error { return st.Login(tx, s, 1, 2) })
 		},

@@ -182,7 +182,7 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 	}
 	want := h.Sum(nil)
 
-	back, err := dst.Open(dstName)
+	back, err := openCopy(dst, dstName)
 	if err != nil {
 		return err
 	}
@@ -197,6 +197,9 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 	}
 	return nil
 }
+
+// openCopy opens a written copy to read it back; a test damages it first.
+var openCopy = (*os.Root).Open
 
 // syncPath is store.SyncPath; a test records the folders it is given.
 var syncPath = store.SyncPath

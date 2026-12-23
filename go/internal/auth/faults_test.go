@@ -370,7 +370,7 @@ func TestFaults_AFailedCallLeavesNothingHalfDone(t *testing.T) {
 				}
 				// The remember days are read with a fallback: the
 				// configured number stands in, as PHP's catch does.
-				if name == "remember a device" && err == nil {
+				if name == "remember a device" && err == nil && stored(t, a) != before {
 					continue
 				}
 				if err == nil {
@@ -378,6 +378,11 @@ func TestFaults_AFailedCallLeavesNothingHalfDone(t *testing.T) {
 				}
 				if granted {
 					t.Errorf("call %d failed and the operation said yes", n)
+				}
+				// The failure is told as itself: it is what gets mailed, and
+				// an outage must not read as a taken address.
+				if err != nil && (!errors.Is(err, storetest.ErrFault) || errors.Is(err, auth.ErrEmailTaken)) {
+					t.Errorf("call %d failed, the operation answered %v", n, err)
 				}
 				if sess != nil && sess.UserID != 0 && (strings.Contains(name, "login") || name == "accept invite") {
 					t.Errorf("call %d failed and the session is signed in as user %d", n, sess.UserID)
