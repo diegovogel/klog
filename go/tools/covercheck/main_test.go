@@ -66,7 +66,7 @@ func TestCovercheck_PassingProfile(t *testing.T) {
 			t.Errorf("%s: %q", g.name, l)
 		}
 	}
-	if got, want := line(out, "overall"), "overall 100.0% 1100 of 1100 statements, at least 85.4% ok"; got != want {
+	if got, want := line(out, "overall"), "overall 100.0% 1300 of 1300 statements, at least 85.4% ok"; got != want {
 		t.Errorf("overall line %q, want %q", got, want)
 	}
 }
@@ -86,10 +86,10 @@ func TestCovercheck_EachGroupHasItsBar(t *testing.T) {
 			}{{"6 0", true}, {"5 0", false}} {
 				blocks := passing()
 				blocks[file+":3.1,4.2"] = c.uncovered
-				// The media group spreads its bar over five files of
+				// The media group spreads its bar over seven files of
 				// 100 statements each.
 				if g.files != nil {
-					blocks[file+":3.1,4.2"] = map[bool]string{true: "27 0", false: "26 0"}[c.fails]
+					blocks[file+":3.1,4.2"] = map[bool]string{true: "37 0", false: "36 0"}[c.fails]
 				}
 				out, err := gate(t, blocks)
 				if c.fails && (err == nil || err.Error() != "coverage gate failed: "+g.name) {
@@ -140,10 +140,10 @@ func TestCovercheck_Overall(t *testing.T) {
 	blocks["internal/testkit/a.go:1.1,2.2"] = "100000 0"
 	blocks["internal/storetest/a.go:1.1,2.2"] = "100000 0"
 	out, err := gate(t, blocks)
-	if err != nil || !strings.Contains(line(out, "overall"), " 1100 of 1100 ") {
+	if err != nil || !strings.Contains(line(out, "overall"), " 1300 of 1300 ") {
 		t.Errorf("the support packages counted: %v, %q", err, line(out, "overall"))
 	}
-	blocks["internal/web/a.go:3.1,4.2"] = "200 0"
+	blocks["internal/web/a.go:3.1,4.2"] = "300 0"
 	out, err = gate(t, blocks)
 	if err == nil || err.Error() != "coverage gate failed: overall" {
 		t.Errorf("error %v\n%s", err, out)
@@ -165,6 +165,16 @@ func TestCovercheck_NothingLeftToMeasure(t *testing.T) {
 	out, err = gate(t, blocks)
 	if err == nil || !strings.Contains(line(out, "session"), "FAIL, no statements in the profile") {
 		t.Errorf("a gone folder: %v\n%s", err, out)
+	}
+}
+
+// A package under a gated folder is part of it.
+func TestCovercheck_FoldersUnderAGroup(t *testing.T) {
+	blocks := passing()
+	blocks["internal/auth/sub/a.go:1.1,2.2"] = "6 0"
+	out, err := gate(t, blocks)
+	if err == nil || err.Error() != "coverage gate failed: auth" {
+		t.Errorf("error %v\n%s", err, out)
 	}
 }
 

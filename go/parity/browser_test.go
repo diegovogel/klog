@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -44,6 +45,7 @@ type browserJob struct {
 	Names    []string `json:"names,omitempty"`
 	Late     string   `json:"late,omitempty"`
 	TooLarge string   `json:"tooLarge,omitempty"`
+	Dropped  string   `json:"dropped,omitempty"`
 	Removed  string   `json:"removed,omitempty"`
 	Chunks   int      `json:"chunks,omitempty"`
 }
@@ -184,6 +186,24 @@ func pictureFile(t *testing.T, format string, w, h int) []byte {
 	return b.Bytes()
 }
 
+// animationFile is a w by h GIF of two frames.
+func animationFile(t *testing.T, w, h int) []byte {
+	t.Helper()
+	anim := &gif.GIF{Delay: []int{10, 10}}
+	for _, shade := range []uint8{0, 1} {
+		frame := image.NewPaletted(image.Rect(0, 0, w, h), color.Palette{color.Black, color.White})
+		for i := range frame.Pix {
+			frame.Pix[i] = shade
+		}
+		anim.Image = append(anim.Image, frame)
+	}
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, anim); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
 // savedMemory is the id of the memory with a title.
 func savedMemory(t *testing.T, app *harness.Instance, title string) string {
 	t.Helper()
@@ -249,6 +269,9 @@ func TestBrowser_Flows(t *testing.T) {
 			"big.wav":   wavFile(11 << 20),
 			"small.png": pictureFile(t, "png", 90, 60),
 			"late.wav":  wavFile(5 << 20),
+			// A GIF is sent as it is, however wide, or it would stop moving.
+			"wide.gif":    animationFile(t, 2600, 40),
+			"dropped.wav": wavFile(4096),
 		}
 		// The order of job.Files: the first is picked twice, and the last is
 		// taken off again.
@@ -260,6 +283,7 @@ func TestBrowser_Flows(t *testing.T) {
 			{"photo.jpg", pictureFile(t, "jpeg", 3000, 2000)},
 			{"wide.png", pictureFile(t, "png", 2600, 1300)},
 			{"small.png", sent["small.png"]},
+			{"wide.gif", sent["wide.gif"]},
 			{"removed.png", pictureFile(t, "png", 40, 40)},
 		} {
 			job.Files = append(job.Files, browserFile(t, dir, f.name, f.data))
@@ -267,8 +291,9 @@ func TestBrowser_Flows(t *testing.T) {
 		job.Removed = "removed.png"
 		job.Late = browserFile(t, dir, "late.wav", sent["late.wav"])
 		job.TooLarge = browserFile(t, dir, "too-large.wav", wavFile(21<<20))
+		job.Dropped = browserFile(t, dir, "dropped.wav", sent["dropped.wav"])
 		// 2 MiB a chunk: six for big.wav and one for each picture.
-		job.Chunks = 10
+		job.Chunks = 11
 		flows.run(t, "upload", job, nil)
 
 		stored := storedMedia(t, app, savedMemory(t, app, "Uploaded by the browser"))
@@ -284,8 +309,8 @@ func TestBrowser_Flows(t *testing.T) {
 				t.Errorf("%s: %dx%d (%v), want a JPEG of %dx%d", name, c.Width, c.Height, err, size.X, size.Y)
 			}
 		}
-		if len(stored) != 5 {
-			t.Errorf("%d files stored, want 5", len(stored))
+		if len(stored) != 7 {
+			t.Errorf("%d files stored, want 7", len(stored))
 		}
 		wantColumn(t, app, "SELECT count(*) FROM upload_sessions", "0")
 	})
@@ -368,17 +393,22 @@ func TestBrowser_Flows(t *testing.T) {
 // markScreenshotStatus writes the screenshot operation's status as each app
 // stores it: PHP in its cache, serialized, and Go in kv, as JSON.
 func markScreenshotStatus(app *harness.Instance, state, message string) {
+	markScreenshotStatusAt(app, state, message, time.Now())
+}
+
+// markScreenshotStatusAt is the status as of when it last changed.
+func markScreenshotStatusAt(app *harness.Instance, state, message string, at time.Time) {
 	now := time.Now()
 	if app.Target == harness.TargetPHP {
 		value := "a:4:{"
 		for _, s := range []string{"state", state, "message", message, "action", "install", "state_changed_at"} {
 			value += fmt.Sprintf("s:%d:\"%s\";", len(s), s)
 		}
-		value += fmt.Sprintf("i:%d;}", now.Unix())
+		value += fmt.Sprintf("i:%d;}", at.Unix())
 		app.SQL(fmt.Sprintf("REPLACE INTO cache (key, value, expiration) VALUES ('screenshots.install.status', '%s', %d)",
 			value, now.Add(time.Hour).Unix()))
 		return
 	}
 	app.SQL(fmt.Sprintf(`REPLACE INTO kv (key, value) VALUES ('screenshots.install.status', `+
-		`'{"state":"%s","message":"%s","action":"install","state_changed_at":%d}')`, state, message, now.Unix()))
+		`'{"state":"%s","message":"%s","action":"install","state_changed_at":%d}')`, state, message, at.Unix()))
 }

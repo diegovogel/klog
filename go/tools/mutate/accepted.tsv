@@ -1,6 +1,8 @@
 # Survivors that no test can or should catch, one row per survivor:
 # file, function, old line, new line, reason (tab separated). The line numbers
-# are left out on purpose: they move. See go-port-architecture 13.1.
+# are left out on purpose: they move. A row the run has no use for fails it,
+# but one whose reason starts "arm64 only:" may go unused elsewhere. See
+# go-port-architecture 13.1.
 internal/session/cookie.go	Store.ForgetCookie	MaxAge: -1, // net/http writes Max-Age=0	MaxAge: -(1+1), // net/http writes Max-Age=0	equivalent: the mutant is -2, and every negative MaxAge is written as Max-Age=0
 internal/session/data.go	data.encode	return "", fmt.Errorf("session: encoding data: %w", err)	return "", nil	unreachable: every value in the data was encoded or decoded as JSON already
 internal/session/session.go	must	panic(err)	(removed)	unreachable: only values that always encode reach it
@@ -56,8 +58,8 @@ internal/netguard/cookies.go	cookieNumber	return 0, false	return (0+1), false	eq
 internal/netguard/cookies.go	cookieNumber	f, err := strconv.ParseFloat(s, 64)	f, err := strconv.ParseFloat(s, (64+1))	equivalent: ParseFloat reads every bit size but 32 as 64
 internal/netguard/cookies.go	cookieNumber	f, err := strconv.ParseFloat(s, 64)	f, err := strconv.ParseFloat(s, (64-1))	equivalent: ParseFloat reads every bit size but 32 as 64
 internal/netguard/cookies.go	cookieNumber	return 0, false	return (0+1), false	equivalent: the value beside false is never read
-internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, (1+1)<<62), -1<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
-internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<(62+1)), -1<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, (1+1)<<62), -1<<62)), true	arm64 only: a value at the clamp is an age or a date far past any use, and the conversion saturates there
+internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<(62+1)), -1<<62)), true	arm64 only: a value at the clamp is an age or a date far past any use, and the conversion saturates there
 internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<(62-1)), -1<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
 internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<62), -(1+1)<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
 internal/netguard/cookies.go	cookieNumber	return int64(max(min(f, 1<<62), -1<<62)), true	return int64(max(min(f, 1<<62), -(1-1)<<62)), true	equivalent: a value at the clamp is an age or a date far past any use; the conversion saturates on arm64
@@ -128,7 +130,7 @@ internal/sanitize/php.go	PHPInt	if intDigits > 0 || j > i+1 {	if intDigits > 0 |
 internal/sanitize/php.go	PHPInt	isFloat, i = true, j	isFloat, i = false, j	equivalent: ParseInt refuses an exponent, so the float path runs anyway
 internal/sanitize/php.go	PHPInt	f, _ := strconv.ParseFloat(num, 64)	f, _ := strconv.ParseFloat(num, (64+1))	equivalent: ParseFloat reads every bit size but 32 as 64
 internal/sanitize/php.go	PHPInt	f, _ := strconv.ParseFloat(num, 64)	f, _ := strconv.ParseFloat(num, (64-1))	equivalent: ParseFloat reads every bit size but 32 as 64
-internal/sanitize/php.go	PHPInt	case f >= math.MaxInt64:	case f > math.MaxInt64:	equivalent on arm64, where 2^63 converts to the largest int64; amd64 kills it
+internal/sanitize/php.go	PHPInt	case f >= math.MaxInt64:	case f > math.MaxInt64:	arm64 only: 2^63 converts to the largest int64 there, so the mutant is equivalent
 internal/sanitize/php.go	PHPInt	case f <= math.MinInt64:	case f < math.MinInt64:	equivalent: -2^63 converts to itself
 internal/sanitize/php.go	HTMLSpecialChars	b.Grow(len(s) + len(s)/8)	(removed)	performance only: a builder capacity
 internal/sanitize/php.go	HTMLSpecialChars	b.Grow(len(s) + len(s)/8)	b.Grow(len(s) - len(s)/8)	performance only: a builder capacity
@@ -242,13 +244,13 @@ internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, 
 internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, sessionError("an upload's chunk folder", err, id)	return store.ChunkAdded{}, true, sessionError("an upload's chunk folder", err, id)	equivalent: the flag beside an error is never read
 internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, sessionError("storing an upload chunk", err, id)	return store.ChunkAdded{}, true, sessionError("storing an upload chunk", err, id)	equivalent: the flag beside an error is never read
 internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrUploadGone	return store.ChunkAdded{}, true, ErrUploadGone	equivalent: the flag beside an error is never read
-internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return 0, nil	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
-internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return (0+1), sessionError("an upload's chunk folder", err, id)	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return 0, nil	equivalent but for the message: a folder that cannot be opened or listed also fails the MkdirAll or the rename after it, so nothing is stored either way
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return (0+1), sessionError("an upload's chunk folder", err, id)	equivalent: the count beside an error is never read
 internal/media/uploads.go	Uploads.storedBytes	defer dir.Close()	(removed)	cleanup only: closes a folder
 internal/media/uploads.go	Uploads.storedBytes	entries, err := dir.ReadDir(-1)	entries, err := dir.ReadDir(-(1+1))	equivalent: every count of zero or less lists all entries
 internal/media/uploads.go	Uploads.storedBytes	entries, err := dir.ReadDir(-1)	entries, err := dir.ReadDir(-(1-1))	equivalent: every count of zero or less lists all entries
-internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return 0, nil	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
-internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return (0+1), sessionError("an upload's chunk folder", err, id)	equivalent: a folder that cannot be opened or listed fails the MkdirAll after it with the same message
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return 0, nil	equivalent but for the message: a folder that cannot be opened or listed also fails the MkdirAll or the rename after it, so nothing is stored either way
+internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk folder", err, id)	return (0+1), sessionError("an upload's chunk folder", err, id)	equivalent: the count beside an error is never read
 internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk part", err, id)	return 0, nil	needs a part that can be listed and not looked at, a failing disk
 internal/media/uploads.go	Uploads.storedBytes	return 0, sessionError("an upload's chunk part", err, id)	return (0+1), sessionError("an upload's chunk part", err, id)	needs a part that can be listed and not looked at, a failing disk
 internal/media/uploads.go	Uploads.Cancel	if assembled, claimed, err = store.ClaimUploadSessionForCancel(tx.Context(), tx, s.ID); err != nil || !claimed {	if assembled, claimed, err = store.ClaimUploadSessionForCancel(tx.Context(), tx, s.ID); err != nil && !claimed {	equivalent: a session not claimed has no path, and is refused at the next check
@@ -260,7 +262,6 @@ internal/importer/files.go	copyFiles	defer src.Close()	(removed)	cleanup only: c
 internal/importer/files.go	copyFiles	dirs[filepath.Join(to, "chunks", id)] = true	dirs[filepath.Join(to, "chunks", id)] = false	equivalent: only the keys of the map are read
 internal/importer/files.go	copyVerified	defer in.Close()	(removed)	cleanup only: closes a file or a folder
 internal/importer/files.go	copyVerified	return err	return nil	needs a failing disk: a file just opened cannot be looked at
-internal/importer/files.go	copyVerified	return err	return nil	equivalent: the open of the copy after it fails on the same folder
 internal/importer/files.go	copyVerified	if err == nil {	if err != nil {	needs a crash or a failing disk: the copy is synced and closed or not
 internal/importer/files.go	copyVerified	if closeErr := out.Close(); err == nil {	if closeErr := out.Close(); err != nil {	needs a crash or a failing disk: the copy is synced and closed or not
 internal/importer/files.go	copyVerified	return err	return nil	needs a failing disk: a copy, sync or close that fails

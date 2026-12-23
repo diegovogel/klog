@@ -38,3 +38,23 @@ The section's badge.
 The maintainer field's hint names Klog's setting (D114).
 - "MAINTAINER_EMAIL"
 + "KLOG_MAINTAINER_EMAIL"
+
+== PD2 ^admin settings, screenshots warning$
+The warning speaks of the Chromium check, not of installing packages.
+- " Screenshots are enabled but the Chromium toolchain isn't installed. Run the install below. "
++ " Screenshots are enabled but Chromium has not passed its check. Run the check below. "
+
+== PD2 ^admin settings, screenshots failed$
+The heading of a failed operation.
+- "Last operation failed."
++ "Last check failed."
+
+== PD2 ^admin settings, screenshots stuck$
+The heading of a stuck operation.
+- "Install job stuck."
++ "Chromium check stuck."
+
+== PD2 ^admin settings, screenshots stuck$
+There is no queue worker to start: the server runs the check itself.
+- "The job hasn't been picked up by a queue worker. Make sure a worker is running (`php artisan queue:work`) and try again."
++ "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve."

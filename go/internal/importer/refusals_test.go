@@ -610,6 +610,62 @@ func TestImport_RecoveryCodesThatAreNoList(t *testing.T) {
 	}
 }
 
+// A destination folder that cannot be made is an error, never a file taken
+// for copied.
+func TestCopyVerified_BlockedFolderIsAnError(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	for _, name := range []string{filepath.Join(from, "a"), filepath.Join(to, "d")} {
+		if err := os.WriteFile(name, []byte("a"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src, err := os.OpenRoot(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	dst, err := os.OpenRoot(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if err := copyVerified(src, "a", dst, "d/a"); err == nil {
+		t.Error("no error, and nothing was copied")
+	}
+}
+
+// A copy keeps its source's modification time, which is the date an archive
+// shows for a file and its Last-Modified.
+func TestCopyFiles_KeepsModificationTimes(t *testing.T) {
+	private, to := t.TempDir(), t.TempDir()
+	taken := time.Date(2019, 3, 4, 5, 6, 7, 0, time.UTC)
+	files := map[string]string{"a": "media/a", "uploads/chunks/s1/0.part": "chunks/s1/0.part"}
+	for name := range files {
+		path := filepath.Join(private, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("a"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, taken, taken); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep := &Report{}
+	err := copyFiles(context.Background(), private, to, []fileRef{{owner: "media 1", path: "a"}},
+		[]chunkSession{{id: "s1", indices: `["0"]`}}, rep)
+	if err != nil || rep.CopiedFiles != 2 {
+		t.Fatalf("error %v, %d copied", err, rep.CopiedFiles)
+	}
+	for _, name := range files {
+		st, err := os.Stat(filepath.Join(to, filepath.FromSlash(name)))
+		if err != nil || !st.ModTime().Equal(taken) {
+			t.Errorf("%s: %v, %v", name, st, err)
+		}
+	}
+}
+
 func TestCopyFiles_StopsWhenCancelled(t *testing.T) {
 	private, to := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(private, "a"), []byte("a"), 0o600); err != nil {

@@ -182,6 +182,7 @@ added then.
 | D152 | Pressing Enter twice while a file is still uploading sends the create form twice: the memory is saved, but the second answer is a 404 | `resources/js/components/media-upload.js`, submit handler | Copy; after cutover, ignore a submit while one already waits for uploads | n/a | n/a |
 | D153 | While a file is still uploading, Save with no child ticked shows `No children tagged. Submit again to confirm.` and saves anyway, without the second click | `resources/js/components/media-upload.js` (it sends the form itself once the uploads end, whatever another listener decided), `child-selector.js`; seen in headless Chromium | Copy: the memory is saved as typed, only the question is skipped. After cutover, wait for the uploads only when no other listener stopped the submit | n/a | n/a |
 | D154 | A PHP linked to a PCRE newer than 10.44 searches for letters Unicode added since, which Go's search takes for separators, so such a word finds nothing in Go. Measured with PCRE 10.47: 5,004 more code points in 27 ranges, none lost and `\s` the same; among them CJK extension I (U+2EBF0 to U+2EE5D), Egyptian hieroglyphs (U+13460 to U+143FA), Todhri, Garay and Tulu-Tigalari. Production's 10.49 is not measured | `SearchService::buildMatchQuery`; `memories/match_tables.go` | Before cutover, make `search_match.json` with a PHP linked to the server's PCRE (`go run ./tools/golden -only=search_match.json`, then `go generate ./internal/memories`), or accept | Cutover | n/a |
+| D155 | The last-admin guard counts an invitee with the admin role who never accepted (or whose invite expired) as an active admin, so `user:change-role` can demote the only admin who can sign in. On the settings page the signed-in admin always remains | `User::scopeActive`, `ChangeUserRoleCommand`, `UserManagementController`; `store.CountActiveAdmins` | Copy; after cutover, leave users with an unaccepted invite out of the count | n/a | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -2420,7 +2421,8 @@ an input that found a bug (with the fix) or one that reaches code the seeds do n
 Coverage gate (plan, "Quality gates"): CI's one race run of the suite also writes a profile
 (`-coverpkg=./internal/...`), and `go run ./tools/covercheck` reads it and fails under 85.4% of statements overall,
 or under 95% for `auth` (invites included), `session`, `netguard` (host validation), `sanitize`, `importer` and the
-upload files of `media` (upload sessions and chunk assembly). The tool names those files and fails when one is gone
+upload files of `media` (upload sessions, chunk assembly, type sniffing and file removal). A folder's figure takes in
+the packages under it. The tool names the upload files and fails when one is gone
 from the profile, so a rename cannot shrink the gate. `testkit` and `storetest` are left out of every figure. A test
 added for the bar checks what the code does, never only that it runs. Failure paths that only a failing disk
 reaches are tested with `storetest.Faults`, a driver that fails the nth database call: the operation is run once
@@ -2431,8 +2433,12 @@ no module to screen. It changes one place at a time (a comparison or its boundar
 `||`, `+` and `-`, a removed call that returns nothing, a returned error made nil, a boolean, an integer by one),
 gives the changed copy to `go test` with `-overlay` so the tree is never written, and runs the package's own tests
 under a time limit. A survivor no test can or should catch gets a row in `tools/mutate/accepted.tsv`: file,
-function, old line, new line and the reason. Rows name no line number, one row accepts one survivor, and a row that
-matches no mutant fails the run. The score is caught over caught and unaccepted survivors.
+function, old line, new line and the reason. Rows name no line number and one row accepts one survivor, so where a
+line repeats in one function a row does not say which of them it was written for. A row the run has no use for fails
+it: its file or its code is gone, or the tests now catch its mutant. A reason that starts `arm64 only:` lets the
+row go unused on other machines. The score is caught over caught and unaccepted survivors. A mutant is caught only
+when a test fails or runs out of time: any other failure of `go test`, a full disk for one, ends the run, and a
+gated part fails when more than a tenth of its catches are by the time limit.
 
 | Part | Mutants | First score | Final score | Accepted | Bar |
 |---|---|---|---|---|---|
@@ -2441,7 +2447,7 @@ matches no mutant fails the run. The score is caught over caught and unaccepted 
 | `secret` | 128 | 60.9% | 100% | 11 | 98.0% |
 | `netguard` | 1393 | 76.7% | 100% | 82 | 99.0% |
 | `sanitize` | 1137 | 86.0% | 100% | 117 | 98.5% |
-| `importer` | 527 | 78.2% | 100% | 34 | 98.0% |
+| `importer` | 531 | 78.2% | 100% | 33 | 98.0% |
 | `media`, the upload files | 352 | 77.2% | 100% | 35 | 98.0% |
 
 The first score is that of the tests as the coverage work left them, with no list of accepted survivors. The
@@ -2601,7 +2607,8 @@ request, for all three cookies), `TestErrorMail_FullQueueDrops` (a full queue ne
 `TestServe_ShutdownWithLongRequest`, `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
 `TestGolden_SourcesCurrent`, `TestTestmap_Complete`, `TestImport_EveryPageMatchesPHP` (13.8),
 `TestImport_PageComparisonSeesDifferences`, `TestBrowser_Flows`, `TestSearch_PCRELettersAsGolden`,
-`TestRequiredTests_Exist` (every name in this list is a test), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
+`TestRequiredTests_Exist` (every name in this list is a test; it reads the source, so a test behind a build tag or one
+that always skips still counts), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
 `FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
 `FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
 parsing, against `input_shape.json`), `FuzzRememberCookie`.
@@ -2659,12 +2666,15 @@ it starts both apps itself):
   is committed. A new table or column, or a new page state, gets its case here.
 - The built binary imports it: first without the key (exit 1, nothing written), then with the key as a previous
   key. Every column of every domain row is compared as SQLite quotes it, then `sqlite_sequence`, the search index
-  and every file, and the Laravel folder is hashed before and after.
-- PHP serves the original and Go the import, and both get the same requests: every page and state the data can
-  show, every media file, logins, second factors, and the imported half-sent upload resumed and attached.
+  and every file with its modification time, and the Laravel folder is hashed before and after. Every timestamp of
+  the source holds a value of its own, and no column is all NULL or a repeat of another, so a column the importer
+  swaps or leaves out shows.
+- PHP serves the original and Go the import, and both get the same requests: the pages and states the data can
+  show (those left out are listed at `browse` in the test), every media file, logins, second factors, and the
+  imported half-sent upload resumed and attached. A pair of demo instances adds what only that mode shows.
 - Two pages are compared by status, redirect, type, a few headers and their lines (`domLines` in `dom_test.go`:
   tags with sorted, decoded attributes, and text with runs of white space as one). Only the CSRF token, the asset
-  version, the origin of an address, comments and white space are overlooked;
+  version, the origin of an address, recovery codes, comments and white space are overlooked;
   `TestImport_PageComparisonSeesDifferences` shows what is and is not seen.
 - A difference made on purpose has an entry in `parity/testdata/page_differences.txt`: a planned difference (`PD<n>`)
   or register number, the pages, the reason and the exact lines. An unlisted difference fails, and so does an entry
@@ -2725,8 +2735,9 @@ cutover; the last version with it is tagged).
      with no chunks), so the row is copied as it is, unusable in Go as in PHP, and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
    - Media with `processing_status` pending or processing get a new `optimize_media` job.
 5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
-   `<to>/media/`, then verify the size and SHA-256 of the copy against the source; a mismatch is reported by media
-   id and fails the import. Files no row names are listed, not copied.
+   `<to>/media/`, keeping its modification time (a file's date in the archive, and its `Last-Modified`), then verify
+   the size and SHA-256 of the copy against the source; a mismatch is reported by media id and fails the import. Files
+   no row names are listed, not copied.
 6. Rebuild the search index, run `CheckSearchIndex`, `PRAGMA integrity_check`, and the stored-content check over all
    memory and clipping content.
 7. Print the report: the config line of step 1, per-table row counts on both sides, media files missing, extra or

@@ -24,7 +24,7 @@ globally installed Playwright, and skip without them.
 1. Make the source in a scratch folder: a PHP checkout with a copy of production's `storage/app/private`, database
    and `.env`. The importer reads `APP_KEY`, `APP_PREVIOUS_KEYS`, `SESSION_SECURE_COOKIE` and `DB_DATABASE` from
    that `.env`. Point `DB_DATABASE` at the copy (or remove it), so nothing reaches another database, and keep a
-   second untouched copy of the database and files for the checksums in section A.
+   second untouched copy of the database and files, to import again at sign-off.
 2. The Go app gets its data in section A, by importing the source. After that, start the PHP app on the source.
 3. Point both at a local mail catcher so mail is captured, not sent.
 4. Have FFmpeg, libheif's tools and a Chromium or Google Chrome on the machine.
@@ -49,21 +49,21 @@ globally installed Playwright, and skip without them.
    database and every file in its storage folder.
 2. Run `klog --env-file=klog.env import-laravel --from=SOURCE --to=DATA` (`KLOG_DATA_DIR=DATA`). It ends with
    "Import complete.", its row counts match for every table and it lists no missing file.
-3. Run it again onto the same target. It refuses.
-4. Start `klog serve` on the imported data. It starts without errors. Then run `php artisan up` on the source.
-5. The feed shows the same memories in the same order as PHP, on pages 1, 2 and the last page. **(both)**
-6. Open ten memories spread across the years. Text, photos, videos, audio, clippings, tags, children and author
+3. The source is unchanged by the import: recompute the checksums now, straight after step 2 and before
+   `php artisan up`, because a running PHP app writes to its database. The PHP app then still runs on it (step 5).
+   This proves rollback.
+4. Run it again onto the same target. It refuses.
+5. Start `klog serve` on the imported data. It starts without errors. Then run `php artisan up` on the source.
+6. The feed shows the same memories in the same order as PHP, on pages 1, 2 and the last page. **(both)**
+7. Open ten memories spread across the years. Text, photos, videos, audio, clippings, tags, children and author
    labels all match. **(both)**
-7. Every image and video on those ten plays or displays. No broken media.
-8. Soft-deleted memories stay hidden, and the total memory count matches PHP. **(both)**
-9. Log in with an existing password. It works without a reset.
-10. Log in as a user with email 2FA and as a user with an authenticator app. Both existing setups still work, and an
+8. Every image and video on those ten plays or displays. No broken media.
+9. Soft-deleted memories stay hidden, and the total memory count matches PHP. **(both)**
+10. Log in with an existing password. It works without a reset.
+11. Log in as a user with email 2FA and as a user with an authenticator app. Both existing setups still work, and an
     existing recovery code is accepted once.
-11. Search for five terms you know exist. Result lists match PHP. **(both)**
-12. Settings show the same maintainer email, 2FA remember duration, screenshot switch and user list. **(both)**
-13. The source is unchanged by the import: this needs the checksums recomputed straight after step 2, before
-    `php artisan up`, because a running PHP app writes to its database. The PHP app then still runs on it. This
-    proves rollback.
+12. Search for five terms you know exist. Result lists match PHP. **(both)**
+13. Settings show the same maintainer email, 2FA remember duration, screenshot switch and user list. **(both)**
 
 ## B. Login and sessions
 
@@ -112,7 +112,8 @@ globally installed Playwright, and skip without them.
 6. Inviting an email that already exists is refused.
 7. Change the new user's role to admin and back. You can't change your own role (the control is disabled).
 8. With one admin left, that admin is you, and the page offers no way to deactivate or demote your own account.
-   `klog user change-role EMAIL member` (`php artisan user:change-role`) on it is refused.
+   `klog user change-role EMAIL member` (`php artisan user:change-role`) on it is refused. There must be no admin invite
+   that was never accepted: both apps count such a user as an admin (D155).
 9. Log in as the member in a second browser. As admin, deactivate them (one click, with no question, D108). Their
    next click logs them out.
 10. Reactivate. They can log in again, and their old session stays dead.
@@ -151,7 +152,8 @@ Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and
 4. Add existing tags and a new tag. Add an existing child and a new child. All appear on the card, and the new ones
    are offered next time.
 5. A tag typed with different capitalization or surrounding spaces reuses the existing tag.
-6. Pick a date far from the latest memory's date. The date warning appears as in PHP.
+6. Pick a date earlier than the newest memory's date: the warning appears. Pick the newest date or later: it goes
+   away. **(both)**
 7. A date in the future, and an invalid date typed by hand, behave as in PHP. **(both)**
 8. Submit with a validation error (a title over 255 characters). Title, content, tags, children, clippings and
    already-uploaded files are all still there.
@@ -347,5 +349,6 @@ Any visible difference is a failure unless it is a planned difference.
 
 - [ ] Every section passed, or each failure has a fix merged and its step re-run.
 - [ ] Each failure found here also got an automated test, so it can't return.
-- [ ] The source check (A13) was repeated after all other sections.
+- [ ] After all other sections, the untouched second copy was imported into a new folder, and its checksums are the
+      same afterwards (A2 and A3).
 - [ ] Production backup taken and restore tested.

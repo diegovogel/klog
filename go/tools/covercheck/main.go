@@ -31,18 +31,22 @@ const module = "github.com/diegovogel/klog/"
 type group struct {
 	name string
 	bar  int
-	// dir takes every file directly in one folder, files only those named.
+	// dir takes every file in one folder and those under it, files only
+	// those named.
 	dir   string
 	files []string
 }
 
 // The media package's upload files: upload sessions, chunk assembly, their
-// locks and cleanup, and moving a finished file into media/.
+// locks and cleanup, the type its bytes show, moving a finished file into
+// media/ and removing files.
 var uploadFiles = []string{
 	"internal/media/assemble.go",
 	"internal/media/cleanup.go",
 	"internal/media/keyedmutex.go",
 	"internal/media/place.go",
+	"internal/media/removals.go",
+	"internal/media/sniff.go",
 	"internal/media/uploads.go",
 }
 
@@ -179,8 +183,7 @@ func (g group) members(p profile) (files, missing []string) {
 		return files, missing
 	}
 	for file := range p {
-		dir := path.Dir(file)
-		if (g.dir == "" && !slices.Contains(support, dir)) || dir == g.dir {
+		if (g.dir == "" && !slices.Contains(support, path.Dir(file))) || strings.HasPrefix(file, g.dir+"/") {
 			files = append(files, file)
 		}
 	}

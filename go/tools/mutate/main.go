@@ -18,10 +18,13 @@ import (
 	"fmt"
 	"go/build"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -57,7 +60,12 @@ func main() {
 		flag.Usage()
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// A closed terminal must clean up too, but nohup is left in charge.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
 	if err := run(ctx, o, flag.Args(), *list, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "mutate:", err)
@@ -132,6 +140,12 @@ func run(ctx context.Context, o options, args []string, listOnly bool, out io.Wr
 	defer os.RemoveAll(work)
 
 	var failed []string
+	// A row for a file that is gone would accept the same line again in a
+	// new file of that name.
+	for _, k := range accepted.gone() {
+		fmt.Fprintf(out, "%s: the file of this accepted survivor is gone: %s\n", o.accepted, k)
+		failed = []string{"accepted.tsv is out of date"}
+	}
 	for _, t := range all {
 		var list []mutant
 		sources := map[string][]byte{}
@@ -159,15 +173,24 @@ func run(ctx context.Context, o options, args []string, listOnly bool, out io.Wr
 			fmt.Fprintf(out, "%s: nothing matches this accepted survivor: %s\n", o.accepted, row)
 		}
 		r := &runner{work: work, pkg: "./" + t.dir, sources: sources, atOnce: o.atOnce}
-		score, err := r.test(ctx, list, accepted, o.also, out)
+		res, err := r.test(ctx, list, accepted, o.also, out)
 		if err != nil {
 			return err
 		}
-		if len(stale) > 0 {
+		unused := accepted.unused(t.files, list, res.excused)
+		for _, row := range unused {
+			fmt.Fprintf(out, "%s: the tests catch this accepted survivor now: %s\n", o.accepted, row)
+		}
+		if len(stale) > 0 || len(unused) > 0 {
 			failed = append(failed, t.dir+" (accepted.tsv is out of date)")
 		}
-		if bar, ok := bars[t.dir]; ok && score < bar {
+		bar, ok := bars[t.dir]
+		if ok && res.score < bar {
 			failed = append(failed, fmt.Sprintf("%s (under %d.%d%%)", t.dir, bar/10, bar%10))
+		}
+		// A loaded machine makes every test time out, which is no catch.
+		if ok && res.slow*10 > res.caught {
+			failed = append(failed, t.dir+" (over a tenth of its kills are by the time limit)")
 		}
 	}
 	if len(failed) > 0 {
@@ -185,46 +208,93 @@ type key struct{ file, fn, old, new string }
 
 func (m mutant) key() key { return key{m.file, m.fn, m.old, m.new} }
 
+func (k key) String() string { return strings.Join([]string{k.file, k.fn, k.old, k.new}, "\t") }
+
 // An acceptance list counts its rows: one row accepts one survivor, so two
 // lines alike in one function need two.
-type acceptance map[key]int
+type acceptance struct {
+	rows map[key]int
+	// armOnly counts the rows whose reason starts "arm64 only:", for mutants
+	// that the tests catch on other machines.
+	armOnly map[key]int
+}
 
 func readAccepted(name string) (acceptance, error) {
+	a := acceptance{rows: map[key]int{}, armOnly: map[key]int{}}
 	data, err := os.ReadFile(name)
 	if errors.Is(err, os.ErrNotExist) {
-		return acceptance{}, nil
+		return a, nil
 	} else if err != nil {
-		return nil, err
+		return a, err
 	}
-	a := acceptance{}
 	for i, line := range strings.Split(string(data), "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(line, "\t")
 		if len(f) != 5 || strings.TrimSpace(f[4]) == "" {
-			return nil, fmt.Errorf("%s:%d: want file, function, old, new and a reason, tab separated", name, i+1)
+			return a, fmt.Errorf("%s:%d: want file, function, old, new and a reason, tab separated", name, i+1)
 		}
-		a[key{f[0], f[1], f[2], f[3]}]++
+		k := key{f[0], f[1], f[2], f[3]}
+		a.rows[k]++
+		if strings.HasPrefix(f[4], "arm64 only:") {
+			a.armOnly[k]++
+		}
 	}
 	return a, nil
+}
+
+// gone returns the rows whose file does not exist, mutated in this run or not.
+func (a acceptance) gone() []string {
+	var out []string
+	for k := range a.rows {
+		if _, err := os.Stat(k.file); errors.Is(err, os.ErrNotExist) {
+			out = append(out, k.String())
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func counts(list []mutant) map[key]int {
+	have := map[key]int{}
+	for _, m := range list {
+		have[m.key()]++
+	}
+	return have
 }
 
 // match returns the rows for the given files that match no mutant: the code
 // they were written for has changed.
 func (a acceptance) match(files []string, list []mutant) []string {
-	have := map[key]int{}
-	for _, m := range list {
-		have[m.key()]++
-	}
+	have := counts(list)
 	var stale []string
-	for k, n := range a {
+	for k, n := range a.rows {
 		if slices.Contains(files, k.file) && n > have[k] {
-			stale = append(stale, strings.Join([]string{k.file, k.fn, k.old, k.new}, "\t"))
+			stale = append(stale, k.String())
 		}
 	}
 	slices.Sort(stale)
 	return stale
+}
+
+// unused returns the rows for the given files whose mutant is there and did
+// not survive. Left in the list, one would excuse the survivor when the test
+// that catches it is weakened.
+func (a acceptance) unused(files []string, list []mutant, excused map[key]int) []string {
+	have := counts(list)
+	var out []string
+	for k, n := range a.rows {
+		n = min(n, have[k]) - excused[k]
+		if runtime.GOARCH != "arm64" {
+			n -= a.armOnly[k]
+		}
+		if slices.Contains(files, k.file) && n > 0 {
+			out = append(out, k.String())
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 type outcome int
@@ -235,6 +305,19 @@ const (
 	timedOut
 	unbuildable
 )
+
+// What a failed test run prints: the test binary's own lines, or go test's
+// word that the binary left with a status or a signal. And what a mutant that
+// does not compile prints. A run that fails with neither, on a full disk for
+// one, says nothing about the mutant.
+var (
+	testFailure  = regexp.MustCompile(`(?m)^(--- FAIL|FAIL$|panic: |fatal error: |exit status |signal: )`)
+	compileError = regexp.MustCompile(`\.go:\d+:\d+: `)
+)
+
+// slack is what a mutant's time limit has on top of three baselines; a test
+// shortens it.
+var slack = 20 * time.Second
 
 type runner struct {
 	work    string
@@ -301,12 +384,16 @@ func (r *runner) goTest(ctx context.Context, worker int, m *mutant, limit time.D
 		return timedOut, text, nil
 	case err == nil:
 		return survived, text, nil
+	case !errors.As(err, &exit):
+		return 0, "", err
 	case strings.Contains(text, "[build failed]") || strings.Contains(text, "[setup failed]"):
-		return unbuildable, text, nil
-	case errors.As(err, &exit):
+		if compileError.MatchString(text) {
+			return unbuildable, text, nil
+		}
+	case testFailure.MatchString(text):
 		return killed, text, nil
 	}
-	return 0, "", err
+	return 0, "", fmt.Errorf("go test failed, but not as a test or a compile error does:\n%s", text)
 }
 
 // each runs work once per index, atOnce at a time, and stops at an error.
@@ -352,16 +439,25 @@ func (r *runner) baseline(ctx context.Context, pkgs ...string) (time.Duration, e
 		return 0, fmt.Errorf("the tests of %s do not pass unchanged:\n%s", strings.Join(pkgs, " "), text)
 	}
 	// Room for the other workers slowing each other down.
-	return 3*time.Since(start).Round(time.Second) + 20*time.Second, nil
+	return 3*time.Since(start).Round(time.Second) + slack, nil
 }
 
-// test runs the package's tests against every mutant, prints the survivors and
-// the figures, and returns the score in tenths of a percent.
-func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, also string, out io.Writer) (int, error) {
+// A result is what the run of one package's mutants came to.
+type result struct {
+	score        int // in tenths of a percent
+	caught, slow int // slow: those of caught that only the time limit ended
+	// excused counts the rows that accepted a survivor, or stand for a mutant
+	// that ran out of time, which says nothing about its row.
+	excused map[key]int
+}
+
+// test runs the package's tests against every mutant and prints the survivors
+// and the figures.
+func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, also string, out io.Writer) (result, error) {
 	start := time.Now()
 	limit, err := r.baseline(ctx, r.pkg)
 	if err != nil {
-		return 0, err
+		return result{}, err
 	}
 	results := make([]outcome, len(list))
 	err = r.each(len(list), func(worker, i int) error {
@@ -370,15 +466,14 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 		return err
 	})
 	if err != nil {
-		return 0, err
+		return result{}, err
 	}
 
 	var caught, slow, broken, excused int
 	var left []mutant
-	rows := map[key]int{}
-	for k, n := range accepted {
-		rows[k] = n
-	}
+	var timed []mutant
+	rows := maps.Clone(accepted.rows)
+	used := map[key]int{}
 	for i, m := range list {
 		switch results[i] {
 		case killed:
@@ -386,15 +481,24 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 		case timedOut:
 			caught++
 			slow++
+			timed = append(timed, m)
 		case unbuildable:
 			broken++
 		case survived:
 			if rows[m.key()] > 0 {
 				rows[m.key()]--
+				used[m.key()]++
 				excused++
 			} else {
 				left = append(left, m)
 			}
+		}
+	}
+
+	for _, m := range timed {
+		if rows[m.key()] > 0 {
+			rows[m.key()]--
+			used[m.key()]++
 		}
 	}
 
@@ -403,7 +507,7 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 		pkgs := strings.Split(also, ",")
 		limit, err := r.baseline(ctx, pkgs...)
 		if err != nil {
-			return 0, err
+			return result{}, err
 		}
 		err = r.each(len(left), func(worker, i int) error {
 			res, _, err := r.goTest(ctx, worker, &left[i], limit, pkgs...)
@@ -411,7 +515,7 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 			return err
 		})
 		if err != nil {
-			return 0, err
+			return result{}, err
 		}
 	}
 	elsewhere := 0
@@ -434,5 +538,5 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 		fmt.Fprintf(out, " (%d of them caught by %s)", elsewhere, also)
 	}
 	fmt.Fprintf(out, ", %d accepted: score %d.%d%% in %s\n", excused, score/10, score%10, time.Since(start).Round(time.Second))
-	return score, nil
+	return result{score: score, caught: caught, slow: slow, excused: used}, nil
 }

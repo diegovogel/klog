@@ -169,6 +169,19 @@ func TestSession_ExpiredGivesFresh(t *testing.T) {
 	}
 }
 
+// The lifetime counts from the last request, not from the session's start.
+func TestSession_ActivityKeepsItAlive(t *testing.T) {
+	f := newFixture(t, session.SecureAuto)
+	_, c := f.request("", false, func(s *session.Session) { _ = s.Put("k", "v") })
+	for request := range 3 {
+		f.clock.Advance(lifetime - time.Minute)
+		s, c2 := f.request(c.Value, false, nil)
+		if c2.Value != c.Value || str(t, s.Get, "k") != "v" {
+			t.Fatalf("request %d: a session in use was dropped", request+1)
+		}
+	}
+}
+
 func TestSession_FlashGenerations(t *testing.T) {
 	f := newFixture(t, session.SecureAuto)
 	_, c := f.request("", false, func(s *session.Session) {

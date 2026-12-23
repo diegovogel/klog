@@ -247,8 +247,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   never on pull requests: put a new target's hard cases in its `f.Add`, and commit a failing input under the package's
   `testdata/fuzz` with the fix.
 - The same weekly run mutates the security packages and fails under the bars in `tools/mutate` (architecture 13.1).
-  A survivor no test can catch gets a row and its reason in `tools/mutate/accepted.tsv`; changing that line of code
-  makes the row stale, which fails the run too.
+  A survivor no test can catch gets a row and its reason in `tools/mutate/accepted.tsv`. A row the run has no use for
+  fails it too (its code changed, or a test now catches it); a reason starting `arm64 only:` exempts other machines.
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
 - `TestImport_EveryPageMatchesPHP` (`-target=go`) imports data PHP makes (`parity/testdata/import_source.php`) and

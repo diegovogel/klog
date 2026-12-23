@@ -9,6 +9,9 @@
 // waits for a line on stdin. Every flow also fails on a script error, a console
 // error or a request to anything but the app. Exit code 77 means Playwright or
 // its browser is not installed.
+//
+// No flow plays audio or video or records from a camera or microphone
+// (audio-player.js, media-capture.js): the manual procedure covers those.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -128,6 +131,16 @@ const flows = {
         assert.equal(cancels.length, 1);
         await count(items, job.files.length - 1);
         await text(counter, String(job.files.length - 1));
+
+        // A file dropped on the area is taken like a picked one.
+        const dropped = { name: 'dropped.wav', data: fs.readFileSync(job.dropped).toString('base64') };
+        await page.locator('[data-media-upload-dropzone]').evaluate((zone, file) => {
+            const transfer = new DataTransfer();
+            const bytes = Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0));
+            transfer.items.add(new File([bytes], file.name, { type: 'audio/wav' }));
+            zone.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+        }, dropped);
+        await count(uploaded, job.files.length);
 
         await page.getByLabel('Title').fill('Uploaded by the browser');
         await page.locator('.child-selector__btn', { hasText: 'Ada' }).click();

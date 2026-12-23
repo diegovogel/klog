@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,8 +66,10 @@ func TestImport_EveryPageMatchesPHP(t *testing.T) {
 		t.Fatalf("the seed script printed %q", out)
 	}
 	sessions := sourceUploads(t, php, facts, fixtures)
+	distinctTimes(php)
 	private := php.MediaDir()
 	writeFile(t, filepath.Join(private, "stray.txt"), []byte("no row names this"))
+	oldFileTimes(t, private)
 
 	// The cutover: the source app is stopped, then imported. The .env the
 	// importer reads holds a new APP_KEY with the one PHP sealed the 2FA
@@ -111,14 +114,17 @@ func TestImport_EveryPageMatchesPHP(t *testing.T) {
 	}
 	php.Command("up")
 
-	phpPages := browse(t, php, facts, sessions)
-	goPages := browse(t, goApp, facts, sessions)
-	comparePages(t, php, goApp, phpPages, goPages)
+	demo := func(target string) *harness.Instance {
+		return harness.New(t, harness.Options{Demo: true, Target: target})
+	}
+	phpPages := browse(t, php, demo(harness.TargetPHP), facts, sessions)
+	goPages := browse(t, goApp, demo(harness.TargetGo), facts, sessions)
+	comparePages(t, phpPages, goPages)
 	compareMedia(t, php, goApp, facts)
 	compareSecondFactors(t, php, goApp, facts)
 	finishUploads(t, php, goApp, facts, sessions)
 	wantOnlyExpectedLogs(t, php, goApp)
-	drawPages(t, php, goApp, phpPages, goPages)
+	drawPages(t, phpPages, goPages)
 
 	// Released, the queued conversions finish what the old app had not.
 	goApp.SQL("UPDATE jobs SET run_after = 0 WHERE state = 'queued'")
@@ -196,12 +202,14 @@ func sourceUploads(t *testing.T, php *harness.Instance, facts sourceFacts, fixtu
 	u := &uploader{t: t, app: php, c: c, token: c.Token("/memories/create")}
 	s := importSessions{
 		half: u.start("half sent.wav", "audio/wav", len(sound), 2),
-		lost: u.start("lost.mov", "video/quicktime", 40, 2),
+		lost: u.start("lost.mov", "video/quicktime", 40, 3),
 		done: u.start("waiting.wav", "audio/wav", len(sound), 1),
 		rest: sound[len(sound)/2:],
 	}
 	wantStatus(t, u.chunk(s.half, "0", sound[:len(sound)/2]), http.StatusOK)
+	// Two chunks received, so the count is not one that another column holds.
 	wantStatus(t, u.chunk(s.lost, "0", []byte("01234567890123456789")), http.StatusOK)
+	wantStatus(t, u.chunk(s.lost, "1", []byte("0123456789")), http.StatusOK)
 	wantStatus(t, u.chunk(s.done, "0", sound), http.StatusOK)
 	if err := os.RemoveAll(filepath.Join(php.ChunksDir(), s.lost)); err != nil {
 		t.Fatal(err)
@@ -288,6 +296,47 @@ func wantReport(t *testing.T, report string, facts sourceFacts, s importSessions
 	}
 }
 
+// distinctTimes gives every timestamp of the source a value of its own. The
+// seed script makes its rows within a second, where created_at, updated_at and
+// the other times would hide an importer that swapped two of them or left one
+// out. Expiry times only move by hours, so what was expired stays so, and every
+// second picture keeps having no capture time. memory_date is the seed's.
+func distinctTimes(php *harness.Instance) {
+	n := 0
+	for _, table := range domainTables {
+		for _, r := range php.Rows("SELECT name FROM pragma_table_info('" + table + "') " +
+			"WHERE type = 'datetime' AND name <> 'memory_date' ORDER BY name") {
+			n++
+			column := fmt.Sprint(r["name"])
+			from, where := "'2024-01-01'", column+" IS NOT NULL"
+			switch column {
+			case "expires_at":
+				from = column
+			case "captured_at":
+				where = "rowid % 2 = 0"
+			}
+			php.SQL(fmt.Sprintf("UPDATE %s SET %s = datetime(%s, '+' || (rowid * 100 + %d) || ' seconds') WHERE %s",
+				table, column, from, n, where))
+		}
+	}
+}
+
+// oldFileTimes gives every file under dir an old modification time of its own.
+func oldFileTimes(t *testing.T, dir string) {
+	t.Helper()
+	at := time.Date(2019, 3, 4, 5, 6, 7, 0, time.UTC)
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		at = at.Add(time.Hour)
+		return os.Chtimes(p, at, at)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // domainTables are the tables the import copies, each with its order.
 var domainTables = []string{"users", "user_invites", "memories", "media", "web_clippings", "tags", "memory_tag",
 	"children", "child_memory", "upload_sessions", "app_settings"}
@@ -321,6 +370,21 @@ func compareRows(t *testing.T, php, goApp *harness.Instance, facts sourceFacts) 
 		if len(want) == 0 || len(got) != len(want) {
 			t.Errorf("%s: %d rows in Go, %d in Laravel (the source must have some)", table, len(got), len(want))
 			continue
+		}
+		// A column the importer left out or filled from another must show.
+		held := map[string]string{}
+		for _, c := range cols {
+			values, null := "", true
+			for _, w := range want {
+				v := fmt.Sprint(w[c])
+				values, null = values+v+"\x00", null && v == "NULL"
+			}
+			if null {
+				t.Errorf("%s.%s: the source has only NULL", table, c)
+			} else if other, ok := held[values]; ok {
+				t.Errorf("%s: the source's %s and %s hold the same values", table, other, c)
+			}
+			held[values] = c
 		}
 		for i, w := range want {
 			g := got[i]
@@ -372,6 +436,12 @@ func compareFiles(t *testing.T, php, goApp *harness.Instance) {
 		b, errB := os.ReadFile(to)
 		if errA != nil || errB != nil || !bytes.Equal(a, b) {
 			t.Errorf("%s was not copied to %s: %v %v", from, to, errA, errB)
+			return
+		}
+		source, errA := os.Stat(from)
+		copied, errB := os.Stat(to)
+		if errA != nil || errB != nil || !source.ModTime().Equal(copied.ModTime()) {
+			t.Errorf("%s has another modification time than %s: %v %v", to, from, errA, errB)
 		}
 	}
 	rows := php.Rows("SELECT path FROM media UNION SELECT path FROM upload_sessions WHERE path IS NOT NULL")
@@ -398,15 +468,22 @@ func compareFiles(t *testing.T, php, goApp *harness.Instance) {
 
 // page is one answer of one app, under a name both runs give it.
 type page struct {
-	name, path, location, kind, body string
-	status                           int
-	header                           http.Header
-	cookies                          []*http.Cookie
+	// origin is the instance's URL, which PHP writes into its links.
+	name, origin, path, location, kind, body string
+	status                                   int
+	header                                   http.Header
+	cookies                                  []*http.Cookie
 }
 
 // browse walks one app through every page and state the source can show, the
-// same requests in the same order on both.
-func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSessions) []page {
+// same requests in the same order on both, and then demo, an instance in demo
+// mode, through what only that mode shows.
+//
+// Left out: the 500 and 413 pages (both need a fault or a huge body), the
+// search of an app without memories, the challenge after mail that could not be
+// sent, a remembered device, screenshots that passed their check and the
+// authenticator setup with its QR code, which this PHP checkout cannot show.
+func browse(t *testing.T, app, demo *harness.Instance, facts sourceFacts, s importSessions) []page {
 	t.Helper()
 	var pages []page
 	var c *harness.Client
@@ -418,12 +495,13 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 		}
 		seen[name] = true
 		location := r.Location()
-		if u, err := url.Parse(location); err == nil && location != "" {
-			location = u.RequestURI()
-		}
 		kind, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-		pages = append(pages, page{name: name, path: path, status: r.Status, location: location, kind: kind,
-			body: r.Body, header: r.Header, cookies: c.Cookies()})
+		// A step named as saved shows that it was.
+		if strings.HasSuffix(name, ", saved") && r.Status == http.StatusOK && !strings.Contains(r.Body, "alert--success") {
+			t.Errorf("%s: %q shows no success message", app.Target, name)
+		}
+		pages = append(pages, page{name: name, origin: app.BaseURL, path: path, status: r.Status, location: location,
+			kind: kind, body: r.Body, header: r.Header, cookies: c.Cookies()})
 		return r
 	}
 	get := func(name, path string) *harness.Response {
@@ -435,6 +513,9 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 	submit := func(name, from, method, to string, form url.Values) {
 		t.Helper()
 		r := c.Submit(from, method, to, form)
+		if strings.HasSuffix(name, ", saved") && r.Status != http.StatusFound {
+			t.Errorf("%s: %q answered %d, not a redirect", app.Target, name, r.Status)
+		}
 		keep(name+" (answer)", to, r)
 		if r.Status == http.StatusFound {
 			get(name, r.Location())
@@ -460,7 +541,7 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 	submit("guest invite, errors", "/invites/"+facts.Invites["pending"], "POST", "/invites/"+facts.Invites["pending"],
 		url.Values{"name": {""}, "password": {"short"}, "password_confirmation": {"other"}})
 	for _, path := range []string{"/", "/search?q=cake", "/settings", "/memories/create", "/two-factor/challenge", "/media/missing.jpg",
-		"/offline", "/nothing-here", "/logout", "/manifest.webmanifest"} {
+		"/offline", "/nothing-here", "/logout", "/manifest.webmanifest", "/up"} {
 		get("guest "+path, path)
 	}
 	keep("guest post without a token", "/login", c.Post("/login", url.Values{"email": {"a@example.test"}}))
@@ -471,7 +552,13 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 		get("member "+path, path)
 	}
 	for _, q := range searches(facts) {
-		get("member /search"+q, "/search"+q)
+		if r := get("member /search"+q, "/search"+q); r.Status == http.StatusFound {
+			get("member /search"+q+" (followed)", r.Location())
+		}
+	}
+	// Addresses neither app asks the network about.
+	for _, address := range []string{"", "not an address", "http://10.255.255.1/x"} {
+		get("member /url-check "+address, "/url-check?url="+url.QueryEscape(address))
 	}
 	get("member create", "/memories/create")
 	submit("member create, errors", "/memories/create", "POST", "/memories", url.Values{
@@ -486,6 +573,16 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 		url.Values{"current_password": {"nope"}, "password": {"short"}, "password_confirmation": {"other"}})
 	submit("member settings, enable without password", "/settings", "POST", "/settings/two-factor/enable", url.Values{"method": {"email"}})
 	submit("member settings, admin form", "/settings", "POST", "/settings/users/invite", url.Values{})
+	password := url.Values{"password": {facts.Password}}
+	submit("member settings, account, saved", "/settings", "PATCH", "/settings/account",
+		url.Values{"name": {"Ben Member"}, "email": {"ben@example.test"}})
+	submit("member settings, password, saved", "/settings", "PATCH", "/settings/password", url.Values{
+		"current_password": {facts.Password}, "password": {facts.Password}, "password_confirmation": {facts.Password}})
+	submit("member settings, other devices, saved", "/settings", "POST", "/settings/log-out-other-devices", password)
+	submit("member settings, email 2FA on, saved", "/settings", "POST", "/settings/two-factor/enable",
+		url.Values{"method": {"email"}, "password": {facts.Password}})
+	submit("member settings, new recovery codes, saved", "/settings", "POST", "/settings/two-factor/recovery-codes", password)
+	submit("member settings, email 2FA off, saved", "/settings", "POST", "/settings/two-factor/disable", password)
 	submit("member signs out", "/settings", "POST", "/logout", url.Values{})
 
 	signIn("ada@example.test")
@@ -502,17 +599,44 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 	submit("admin settings, resend to a user never invited", "/settings", "POST",
 		fmt.Sprintf("/settings/users/%d/resend-invite", facts.Users["ben"]), url.Values{})
 	submit("admin settings, maintainer errors", "/settings", "PATCH", "/settings/maintainer-email", url.Values{"maintainer_email": {"nobody"}})
-	submit("admin settings, expiration errors", "/settings", "PATCH", "/settings/two-factor-expiration", url.Values{"two_factor_remember_days": {"0"}})
-	submit("admin settings, saved", "/settings", "PATCH", "/settings/two-factor-expiration", url.Values{"two_factor_remember_days": {"45"}})
+	submit("admin settings, expiration errors", "/settings", "PATCH", "/settings/two-factor-expiration", url.Values{"remember_days": {"0"}})
+	submit("admin settings, expiration, saved", "/settings", "PATCH", "/settings/two-factor-expiration", url.Values{"remember_days": {"45"}})
+	submit("admin settings, maintainer, saved", "/settings", "PATCH", "/settings/maintainer-email",
+		url.Values{"maintainer_email": {harness.MaintainerEmail}})
+	submit("admin settings, invite, saved", "/settings", "POST", "/settings/users/invite",
+		url.Values{"name": {"New Person"}, "email": {"new@example.test"}, "role": {"member"}})
+	invited := "/settings/users/" + app.SQL("SELECT id FROM users WHERE email = 'new@example.test'")
+	submit("admin settings, invite resent, saved", "/settings", "POST", invited+"/resend-invite", url.Values{})
+	submit("admin settings, role, saved", "/settings", "PATCH", invited+"/role", url.Values{"role": {"admin"}})
+	submit("admin settings, deactivate, saved", "/settings", "POST", invited+"/deactivate", url.Values{})
+	submit("admin settings, reactivate, saved", "/settings", "POST", invited+"/reactivate", url.Values{})
+	for _, state := range []struct {
+		name, state, message string
+		age                  time.Duration
+	}{
+		{"running", "running", "Checking the browser", 0},
+		{"failed", "failed", "no <browser>", 0},
+		{"stuck", "running", "Checking the browser", time.Hour},
+	} {
+		markScreenshotStatusAt(app, state.state, state.message, time.Now().Add(-state.age))
+		get("admin settings, screenshots "+state.name, "/settings")
+	}
+	markScreenshotStatusAt(app, "idle", "", time.Now())
+	app.SQL("UPDATE app_settings SET value = 'true' WHERE key = 'screenshots_enabled'")
+	get("admin settings, screenshots warning", "/settings")
+	app.SQL("UPDATE app_settings SET value = 'false' WHERE key = 'screenshots_enabled'")
 
 	signIn("eve@example.test")
 	get("email 2FA, not yet passed", "/")
 	get("email 2FA challenge", "/two-factor/challenge")
 	submit("email 2FA, empty code", "/two-factor/challenge", "POST", "/two-factor/challenge", url.Values{"code": {""}})
 	submit("email 2FA, wrong code", "/two-factor/challenge", "POST", "/two-factor/challenge", url.Values{"code": {"000000x"}})
+	submit("email 2FA, wrong recovery code", "/two-factor/challenge", "POST", "/two-factor/challenge",
+		url.Values{"recovery": {"1"}, "code": {"WRONG-CODE0"}})
+	submit("email 2FA, code resent, saved", "/two-factor/challenge", "POST", "/two-factor/resend", url.Values{})
 	token := c.Token("/two-factor/challenge")
 	var last *harness.Response
-	for range 6 {
+	for range 5 {
 		last = c.Post("/two-factor/resend", url.Values{"_token": {token}})
 	}
 	keep("email 2FA, resent too often", "/two-factor/resend", last)
@@ -520,6 +644,8 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 		url.Values{"recovery": {"1"}, "code": {strings.ToLower(facts.Recovery["eve@example.test"][0])}})
 	get("email 2FA settings", "/settings")
 	submit("email 2FA settings, wrong password", "/settings", "POST", "/settings/two-factor/disable", url.Values{"password": {"nope"}})
+	submit("email 2FA settings, new codes with a wrong password", "/settings", "POST", "/settings/two-factor/recovery-codes",
+		url.Values{"password": {"nope"}})
 
 	signIn("ann@example.test")
 	get("authenticator challenge", "/two-factor/challenge")
@@ -539,6 +665,14 @@ func browse(t *testing.T, app *harness.Instance, facts sourceFacts, s importSess
 	visitor()
 	get("maintenance, guest", "/login")
 	app.Command("up")
+
+	app = demo
+	visitor()
+	get("demo guest login", "/login")
+	keep("demo signs in", "/demo/login", c.Post("/demo/login", url.Values{"_token": {c.Token("/login")}}))
+	get("admin settings, in the demo", "/settings")
+	submit("admin settings, refused in the demo", "/settings", "PATCH", "/settings/account",
+		url.Values{"name": {"X"}, "email": {"x@example.test"}})
 	return pages
 }
 
@@ -562,7 +696,7 @@ func searches(facts sourceFacts) []string {
 // comparePages compares the two walks page by page: status, redirect, content
 // type and the page's lines. Every difference must be an entry of
 // testdata/page_differences.txt, and every entry must be met.
-func comparePages(t *testing.T, php, goApp *harness.Instance, want, got []page) {
+func comparePages(t *testing.T, want, got []page) {
 	t.Helper()
 	if len(want) != len(got) {
 		t.Fatalf("PHP answered %d pages, Go %d", len(want), len(got))
@@ -576,7 +710,8 @@ func comparePages(t *testing.T, php, goApp *harness.Instance, want, got []page) 
 		}
 		head := func(p page) []string {
 			out := []string{fmt.Sprintf("status %d", p.status), strings.TrimSpace("location " + p.location), "type " + p.kind}
-			for _, name := range []string{"Cache-Control", "Retry-After", "X-Frame-Options", "Content-Security-Policy"} {
+			for _, name := range []string{"Cache-Control", "Retry-After", "X-Frame-Options", "Content-Security-Policy",
+				"X-Content-Type-Options", "Referrer-Policy", "Permissions-Policy"} {
 				value := p.header.Get(name)
 				if name == "Retry-After" && value != "" {
 					value = "set"
@@ -589,8 +724,8 @@ func comparePages(t *testing.T, php, goApp *harness.Instance, want, got []page) 
 		// Pages of two statuses have nothing else to compare, and a redirect's
 		// body only repeats its Location.
 		if w.status == g.status && w.status/100 != 3 {
-			wantLines = append(wantLines, pageLines(php, w)...)
-			gotLines = append(gotLines, pageLines(goApp, g)...)
+			wantLines = append(wantLines, pageLines(w)...)
+			gotLines = append(gotLines, pageLines(g)...)
 		}
 		for _, h := range diffLines(wantLines, gotLines) {
 			if !allow(entries, w.name, h) {
@@ -612,11 +747,18 @@ func comparePages(t *testing.T, php, goApp *harness.Instance, want, got []page) 
 	t.Logf("compared %d pages", len(want))
 }
 
-func pageLines(app *harness.Instance, p page) []string {
+// recoveryCodeRE is a code a page shows once, random in each app.
+var recoveryCodeRE = regexp.MustCompile(`[A-Z0-9]{5}-[A-Z0-9]{5}`)
+
+func pageLines(p page) []string {
 	if p.kind != "text/html" {
-		return strings.Split(normalizeValue(p.body, []string{app.BaseURL, "http://127.0.0.1"}), "\n")
+		return strings.Split(normalizeValue(p.body, []string{p.origin}), "\n")
 	}
-	return domLines(p.body, app.BaseURL, "http://127.0.0.1")
+	lines := domLines(p.body, p.origin)
+	for i := range lines {
+		lines[i] = recoveryCodeRE.ReplaceAllString(lines[i], "CODE")
+	}
+	return lines
 }
 
 // compareMedia asks both apps for every media file, the trashed ones too.
@@ -642,7 +784,7 @@ func compareMedia(t *testing.T, php, goApp *harness.Instance, facts sourceFacts)
 				t.Errorf("%s: status %d in Go, %d in PHP", name, g.Status, w.Status)
 				continue
 			}
-			for _, h := range []string{"Content-Type", "Content-Length", "Content-Disposition", "Cache-Control", "Accept-Ranges"} {
+			for _, h := range []string{"Content-Type", "Content-Length", "Content-Disposition", "Cache-Control", "Accept-Ranges", "Last-Modified"} {
 				if w.Header.Get(h) != g.Header.Get(h) {
 					t.Errorf("%s: %s is %q in Go, %q in PHP", name, h, g.Header.Get(h), w.Header.Get(h))
 				}
@@ -716,7 +858,8 @@ func wantOnlyExpectedLogs(t *testing.T, apps ...*harness.Instance) {
 	t.Helper()
 	for _, app := range apps {
 		for _, line := range strings.Split(strings.TrimSpace(app.AppLog()), "\n") {
-			if line != "" && !strings.Contains(line, "stored-content check") {
+			// The walk also shows a screenshot check that got stuck.
+			if line != "" && !strings.Contains(line, "stored-content check") && !strings.Contains(line, "appears stuck") {
 				t.Errorf("%s logged: %.600s", app.Target, line)
 			}
 		}
@@ -729,11 +872,11 @@ func wantOnlyExpectedLogs(t *testing.T, apps ...*harness.Instance) {
 // drawPages renders each HTML page of both walks and lists the ones whose
 // pictures differ. Only with KLOG_PARITY_PICTURES, which names the folder the
 // pictures go to; it needs node and the installed Playwright.
-func drawPages(t *testing.T, php, goApp *harness.Instance, want, got []page) {
+func drawPages(t *testing.T, want, got []page) {
 	t.Helper()
 	dir := os.Getenv("KLOG_PARITY_PICTURES")
 	if dir == "" {
 		return
 	}
-	drawPictures(t, dir, map[string]pictureSet{"php": {php.BaseURL, want}, "go": {goApp.BaseURL, got}})
+	drawPictures(t, dir, map[string][]page{"php": want, "go": got})
 }

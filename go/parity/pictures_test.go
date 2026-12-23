@@ -16,12 +16,6 @@ import (
 	"github.com/diegovogel/klog/parity/harness"
 )
 
-// pictureSet is one app's walk of the import comparison.
-type pictureSet struct {
-	base  string
-	pages []page
-}
-
 type pictureJob struct {
 	Base    string              `json:"base"`
 	URL     string              `json:"url"`
@@ -35,7 +29,7 @@ type pictureJob struct {
 // drawPictures draws every HTML page of both sets at 1280 and 375 pixels
 // (browser/pictures.cjs, with the installed Playwright) into dir, and logs the
 // pairs that are not the same pixel for pixel.
-func drawPictures(t *testing.T, dir string, sets map[string]pictureSet) {
+func drawPictures(t *testing.T, dir string, sets map[string][]page) {
 	t.Helper()
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -45,8 +39,7 @@ func drawPictures(t *testing.T, dir string, sets map[string]pictureSet) {
 	var jobs []pictureJob
 	var names []string
 	for _, app := range slices.Sorted(maps.Keys(sets)) {
-		set := sets[app]
-		for i, p := range set.pages {
+		for i, p := range sets[app] {
 			if p.kind != "text/html" || p.status/100 == 3 {
 				continue
 			}
@@ -56,7 +49,7 @@ func drawPictures(t *testing.T, dir string, sets map[string]pictureSet) {
 			for name := range p.header {
 				headers[name] = p.header.Get(name)
 			}
-			job := pictureJob{Base: set.base, URL: set.base + p.path, Status: p.status, Headers: headers, HTML: out + ".html", Out: out}
+			job := pictureJob{Base: p.origin, URL: p.origin + p.path, Status: p.status, Headers: headers, HTML: out + ".html", Out: out}
 			job.Cookies = []map[string]string{}
 			for _, c := range p.cookies {
 				job.Cookies = append(job.Cookies, map[string]string{"name": c.Name, "value": c.Value})

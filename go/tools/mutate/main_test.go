@@ -5,10 +5,14 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sample = `package p
@@ -162,11 +166,113 @@ func TestRun_SurvivorsAcceptedAndTheBar(t *testing.T) {
 		t.Errorf("a stale row: %v", err)
 	}
 
+	// So is a row whose file is gone, in a package that is not being run.
+	if err := os.WriteFile("accepted.tsv", []byte("q/gone.go\tf\told\tnew\ta reason\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := mutate(options{accepted: "accepted.tsv"}); err == nil || !strings.Contains(out, "is gone: q/gone.go") {
+		t.Errorf("a row of a deleted file: %v\n%s", err, out)
+	}
+
+	// And a row whose mutant the tests now catch, unless it is kept for
+	// arm64 alone and this is another machine.
 	module(t, `if !Adult(18) || Adult(17) { t.Fail() }`)
+	bars["p"] = 0
+	for reason, fails := range map[string]bool{"a reason": true, "arm64 only: a reason": runtime.GOARCH == "arm64"} {
+		if err := os.WriteFile("accepted.tsv", []byte(row+"func Adult(age int) bool { return age > 18 }\t"+reason+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err = mutate(options{accepted: "accepted.tsv"})
+		if (err != nil) != fails || strings.Contains(out, "catch this accepted survivor now") != fails {
+			t.Errorf("an unused row, %q: %v\n%s", reason, err, out)
+		}
+	}
+
 	bars["p"] = 1000
+	if err := os.Remove("accepted.tsv"); err != nil {
+		t.Fatal(err)
+	}
 	out, err = mutate(options{accepted: "accepted.tsv"})
 	if err != nil || !strings.Contains(out, "0 survived, 0 accepted: score 100.0%") {
 		t.Errorf("a test at the boundary: %v\n%s", err, out)
+	}
+}
+
+// A run that go test could not make is no catch, however it ends.
+func TestRun_AFailureThatIsNoTestFailure(t *testing.T) {
+	for name, output := range map[string]string{
+		"a full disk":  "go: writing build cache: no space left on device",
+		"a full build": "write /tmp/x: no space left on device\nFAIL\texample.test/m/p [build failed]",
+	} {
+		t.Run(name, func(t *testing.T) {
+			module(t, "")
+			bin := t.TempDir()
+			// A go that passes the unchanged tests and cannot run a mutant.
+			script := "#!/bin/sh\ncase \"$*\" in *-overlay=*) printf '" +
+				strings.NewReplacer("\n", `\n`, "\t", `\t`).Replace(output) + "\\n'; exit 1;; esac\n"
+			if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			var out strings.Builder
+			err := run(context.Background(), options{atOnce: 1}, []string{"./p"}, false, &out)
+			if err == nil || !strings.Contains(err.Error(), "not as a test or a compile error does") {
+				t.Errorf("error %v\n%s", err, out.String())
+			}
+		})
+	}
+}
+
+// Tests that only run out of time score 100% and catch nothing.
+func TestRun_KillsByTheTimeLimitAreBounded(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles a module once per mutant and waits")
+	}
+	module(t, "")
+	// The test sleeps rather than blocks, or the runtime would end it as a
+	// deadlock before the limit does.
+	test := "package p\n\nimport (\n\t\"testing\"\n\t\"time\"\n)\n\nfunc TestAdult(t *testing.T) {\n" +
+		"if !Adult(18) || Adult(17) { time.Sleep(time.Hour) }\n}\n"
+	if err := os.WriteFile("p/p_test.go", []byte(test), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := slack
+	slack = 3 * time.Second
+	bars["p"] = 900
+	defer func() { slack = old; delete(bars, "p") }()
+	var out strings.Builder
+	err := run(context.Background(), options{atOnce: 3}, []string{"./p"}, false, &out)
+	if err == nil || !strings.Contains(err.Error(), "by the time limit") || !strings.Contains(out.String(), "score 100.0%") {
+		t.Errorf("error %v\n%s", err, out.String())
+	}
+}
+
+// Every part the weekly job runs has a bar, and every bar is run: a package
+// renamed in one place only would otherwise pass with any score.
+func TestBars_EveryPartOfTheWorkflow(t *testing.T) {
+	b, err := os.ReadFile("../../../.github/workflows/fuzz.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, job, _ := strings.Cut(string(b), "\n  mutate:\n")
+	run := map[string]bool{}
+	for _, p := range regexp.MustCompile(`\./internal/[a-z0-9_/.]+`).FindAllString(job, -1) {
+		if _, err := os.Stat("../../" + p); err != nil {
+			t.Error(err)
+		}
+		dir := path.Clean(p)
+		if path.Ext(dir) == ".go" {
+			dir = path.Dir(dir)
+		}
+		if _, ok := bars[dir]; !ok {
+			t.Errorf("fuzz.yml mutates %s, which has no bar", p)
+		}
+		run[dir] = true
+	}
+	for dir := range bars {
+		if !run[dir] {
+			t.Errorf("%s has a bar and fuzz.yml does not mutate it", dir)
+		}
 	}
 }
 

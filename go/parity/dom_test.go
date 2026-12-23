@@ -28,6 +28,10 @@ var (
 // version.
 func normalizeValue(v string, origins []string) string {
 	for _, o := range origins {
+		// PHP writes an address into a script with its slashes escaped.
+		if escaped := strings.ReplaceAll(o, "/", `\/`); strings.Contains(v, escaped) {
+			v = strings.ReplaceAll(strings.ReplaceAll(v, escaped, ""), `\/`, "/")
+		}
 		v = strings.ReplaceAll(v, o+"/", "/")
 		v = strings.ReplaceAll(v, o, "/")
 	}
@@ -312,7 +316,7 @@ func TestImport_PageComparisonSeesDifferences(t *testing.T) {
 		<body><!-- a comment --><a  class=" b  a " href="http://127.0.0.1:9">Home &amp; more</a>
 		<input type="date" name="d" required><br /><pre>
 one
-  two</pre><textarea>  kept  </textarea></body></html>`
+  two</pre><textarea>  kept  </textarea><script>fetch("http:\/\/127.0.0.1:9\/x")</script></body></html>`
 	same := func(old, repl string) []hunk {
 		t.Helper()
 		if !strings.Contains(php, old) {
@@ -322,6 +326,7 @@ one
 	}
 	for old, repl := range map[string]string{
 		`href="http://127.0.0.1:9"`:                `href="/"`,
+		`"http:\/\/127.0.0.1:9\/x"`:                `"/x"`,
 		`/assets/0123456789abcdef/`:                `/assets/fedcba9876543210/`,
 		`<!-- a comment -->`:                       ``,
 		`class=" b  a " href="http://127.0.0.1:9"`: `href="http://127.0.0.1:9" class="b a"`,
@@ -345,6 +350,7 @@ one
 		`</a>`:                        `</a><span></span>`,
 		`type="date"`:                 `type="text"`,
 		"href=\"http://127.0.0.1:9\"": `href="/search"`,
+		`\/x")`:                       `\/y")`,
 	} {
 		if got := same(old, repl); len(got) == 0 {
 			t.Errorf("%q to %q went unseen", old, repl)
