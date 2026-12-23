@@ -348,6 +348,7 @@ func TestReport_Print(t *testing.T) {
 		DecryptFailures: []string{"a secret"}, TwoFactorUsers: []int64{2, 31}, JobsQueued: 1, CopiedFiles: 7,
 		MissingFiles: []string{"a gone file"}, MismatchedFiles: []string{"a damaged file"}, ExtraFiles: []string{"a stray"},
 		MissingChunks: []string{"a session"}, UnsafeContent: []string{"memory 9", "memory 10"}, Failures: []string{"a failure"},
+		OddDates: []string{"a date"},
 	}).Print(&out)
 	want := `Configuration:
   the config line
@@ -369,6 +370,8 @@ Incomplete upload sessions without chunks (copied as they are) (1):
 Content that fails the stored-content check (copied; shown escaped, as text) (2):
   memory 9
   memory 10
+Memories whose memory_date Klog reads differently from PHP (copied; correct them in PHP, then import again) (1):
+  a date
 Users with 2FA: 2 (ids 2, 31)
 Media conversions queued: 1
 Failures (1):

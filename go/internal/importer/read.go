@@ -21,7 +21,7 @@ CAST(role AS TEXT), CAST(deactivated_at AS TEXT), CAST(session_invalidated_at AS
 	srcInvitesSQL = `SELECT id, user_id, CAST(token AS TEXT), CAST(expires_at AS TEXT), CAST(accepted_at AS TEXT),
 CAST(created_at AS TEXT), CAST(updated_at AS TEXT) FROM user_invites ORDER BY id`
 	srcMemoriesSQL = `SELECT id, CAST(title AS TEXT), CAST(content AS TEXT), CAST(created_at AS TEXT), CAST(updated_at AS TEXT),
-CAST(deleted_at AS TEXT), CAST(memory_date AS TEXT), user_id FROM memories ORDER BY id`
+CAST(deleted_at AS TEXT), CAST(memory_date AS TEXT), user_id, typeof(memory_date) FROM memories ORDER BY id`
 	srcMediaSQL = `SELECT id, CAST(mediable_type AS TEXT), mediable_id, CAST(filename AS TEXT), CAST(original_filename AS TEXT),
 CAST(mime_type AS TEXT), size, CAST(path AS TEXT), CAST(type AS TEXT), CAST(metadata AS TEXT), "order",
 CAST(created_at AS TEXT), CAST(updated_at AS TEXT), CAST(deleted_at AS TEXT), CAST(captured_at AS TEXT),

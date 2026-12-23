@@ -251,6 +251,10 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   makes the row stale, which fails the run too.
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
+- `TestImport_EveryPageMatchesPHP` (`-target=go`) imports data PHP makes (`parity/testdata/import_source.php`) and
+  compares every row and every page of the two apps. A page difference made on purpose gets an entry in
+  `parity/testdata/page_differences.txt`; a new table, column or page state gets a case in the script.
+  `KLOG_PARITY_PICTURES=DIR` also draws both apps' pages for comparison (local only).
 - Goldens are written only by `go run ./tools/golden`, never by hand, and only with PHP 8.5 (production's; set
   `KLOG_PHP_BIN` if `php` is another version). `TestGolden_SourcesCurrent` fails when a PHP
   file a golden depends on changed; regenerate then. A new golden is a script in `go/tools/golden/php/` plus a row in

@@ -2386,6 +2386,7 @@ each Eloquent insert commits on its own), and the clipping commands take the hea
 | Goldens | `testdata/golden/*.json` | PHP output | Byte-level fidelity of ports and messages |
 | Parity | `go/parity` | both targets over HTTP | Black-box equivalence, matrix, auth row effects, mail |
 | Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
+| Import and pages | `parity/import_test.go` | PHP on the original, Go on the import | The importer end to end, and every page compared (13.8) |
 | Browser | Playwright script (plan) | both targets | JS flows |
 
 Screenshot tests use `testkit`'s browser, which fetches the page through the real capture proxy. The Chrome
@@ -2587,7 +2588,8 @@ request, for all three cookies), `TestErrorMail_FullQueueDrops` (a full queue ne
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
 `TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDsAndKeepsNoOldFile`,
 `TestServe_ShutdownWithLongRequest`, `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
-`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, `TestRequiredTests_Exist` (every name in this list is a
+`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, `TestImport_EveryPageMatchesPHP` (13.8),
+`TestImport_PageComparisonSeesDifferences`, `TestRequiredTests_Exist` (every name in this list is a
 test), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
 `FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
 `FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
@@ -2635,6 +2637,30 @@ writes a row and its file; `WaitForMedia` waits until no row is pending or proce
 `ffmpeg` and `ffprobe`, and picture cases an image engine in Go's start report and a PHP Imagick that decodes
 the picture (a 500 counts as that only when the row is `failed` and the log names the conversion): they skip
 locally without them and fail when `CI` is set.
+
+### 13.8 Import and page comparison
+
+`TestImport_EveryPageMatchesPHP` (plan, "Rendered page comparison" and "Importer tests"; run with `-target=go`, and
+it starts both apps itself):
+
+- `parity/testdata/import_source.php` builds the source with the PHP app's models and services: every case the plan
+  and section 14 name, and rows that are awkward to copy or to show. Upload sessions are made over HTTP. No database
+  is committed. A new table or column, or a new page state, gets its case here.
+- The built binary imports it: first without the key (exit 1, nothing written), then with the key as a previous
+  key. Every column of every domain row is compared as SQLite quotes it, then `sqlite_sequence`, the search index
+  and every file, and the Laravel folder is hashed before and after.
+- PHP serves the original and Go the import, and both get the same requests: every page and state the data can
+  show, every media file, logins, second factors, and the imported half-sent upload resumed and attached.
+- Two pages are compared by status, redirect, type, a few headers and their lines (`domLines` in `dom_test.go`:
+  tags with sorted, decoded attributes, and text with runs of white space as one). Only the CSRF token, the asset
+  version, the origin of an address, comments and white space are overlooked;
+  `TestImport_PageComparisonSeesDifferences` shows what is and is not seen.
+- A difference made on purpose has an entry in `parity/testdata/page_differences.txt`: a planned difference (`PD<n>`)
+  or register number, the pages, the reason and the exact lines. An unlisted difference fails, and so does an entry
+  that meets none.
+- With `KLOG_PARITY_PICTURES=DIR` (local only, about five minutes) `parity/browser/pictures.cjs` also draws every
+  HTML page of both at 1280 and 375 px in the installed Playwright's headless shell, and the test logs the pairs
+  whose pixels differ. Video and audio players are painted over.
 
 ---
 
@@ -2699,7 +2725,8 @@ cutover; the last version with it is tagged).
    rows do not fail the import (PHP serves the numeric and timelib-only ones; a NULL one already breaks PHP's feed, D63); the cutover fixes them in PHP first. Exit 0 only when
    counts match and nothing failed.
 
-Tests (plan "Importer tests"): PHP seeds, the importer converts, PHP serves the original and Go the import;
+Tests (plan "Importer tests"; end to end in `TestImport_EveryPageMatchesPHP`, 13.8): PHP seeds, the importer
+converts, PHP serves the original and Go the import;
 row-level equality per domain column, comparing the stored bytes of both sides (read as text with `CAST`) and
 pinning literal Laravel strings such as `2026-01-15 00:00:00`; Laravel passwords verify; Laravel 2FA secrets and
 codes work; every media file has the same SHA-256 at its new path; an incomplete upload session resumes in Go and a

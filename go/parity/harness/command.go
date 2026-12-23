@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -108,6 +109,56 @@ func (i *Instance) command(t testing.TB, args ...string) string {
 	}
 	return out
 }
+
+// Klog runs the Go binary with this instance's environment, for a command
+// that takes folders only the test knows (import-laravel), and returns its
+// output and exit status.
+func (i *Instance) Klog(args ...string) (string, int) {
+	i.t.Helper()
+	if i.Target != TargetGo {
+		i.t.Fatal("Klog: the instance is not the Go app")
+	}
+	cmd := exec.Command(i.tpl.binary, args...)
+	cmd.Dir = i.Root
+	cmd.Env = EnvList(i.env)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		i.t.Fatalf("klog %s: %v", strings.Join(args, " "), err)
+	}
+	return string(out), cmd.ProcessState.ExitCode()
+}
+
+// PHPScript runs a script of go/parity/testdata with this instance's
+// environment, which the interlock has checked, and returns its standard
+// output. The script gets the checkout and the instance folder before args,
+// and must write inside the instance folder only.
+func (i *Instance) PHPScript(name string, args ...string) string {
+	i.t.Helper()
+	if i.Target != TargetPHP {
+		i.t.Fatal("PHPScript: the instance is not the PHP app")
+	}
+	mod, err := ModuleDir()
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	if name != filepath.Base(name) {
+		i.t.Fatalf("PHPScript: %q is not a file of parity/testdata", name)
+	}
+	argv := append(phpArgs(), filepath.Join(mod, "parity", "testdata", name), i.tpl.repo, i.Root)
+	cmd := exec.Command(PHPBin(), append(argv, args...)...)
+	cmd.Dir = i.tpl.repo
+	cmd.Env = EnvList(i.env)
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		i.t.Fatalf("%s: %v\n%s%s", name, err, out.String(), errOut.String())
+	}
+	return out.String()
+}
+
+// AppKey is the PHP instances' APP_KEY, which an import of one needs.
+func (i *Instance) AppKey() string { return i.tpl.appKey }
 
 // CommandInput runs one allowlisted console command with stdin as the
 // answers to its questions, and returns its stdout, its stderr and its exit

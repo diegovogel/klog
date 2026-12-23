@@ -1123,3 +1123,32 @@ func TestImport_HoldsTheLockUntilItReturns(t *testing.T) {
 	}
 	f.Close()
 }
+
+// The report lists, by id, every memory_date Go reads differently from PHP
+// (architecture 14, step 7): none, a number where Laravel's column holds one,
+// and a form only PHP's parser reads. They are copied and do not fail the
+// import.
+func TestImport_ListsDatesGoReadsDifferently(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	db := openRaw(t, a.db)
+	for id, date := range map[int]any{10: nil, 11: 20260114, 12: "15 January 2026", 13: 2460690.5, 14: "2026-01-15", 15: "2026-01-15 09:30:00"} {
+		exec(t, db, `INSERT INTO memories (id, deleted_at, memory_date, user_id) VALUES (?, '2026-01-10 09:30:00', ?, 1)`, id, date)
+	}
+	db.Close()
+
+	rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	rep.Print(&out)
+	want := "Memories whose memory_date Klog reads differently from PHP (copied; correct them in PHP, then import again) (4):\n" +
+		"  memory 10: no memory_date\n" +
+		"  memory 11: memory_date is stored as a number, not as text\n" +
+		"  memory 12: memory_date is in a form Klog does not read\n" +
+		"  memory 13: memory_date is stored as a number, not as text\n"
+	if !strings.Contains(out.String(), want) || !rep.OK() {
+		t.Errorf("OK %v, printed:\n%s\nwant:\n%s", rep.OK(), out.String(), want)
+	}
+}
