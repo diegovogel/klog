@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 )
@@ -107,6 +108,9 @@ func FuzzCDPReader(f *testing.F) {
 		"{\"id\":1,\"result\":{}}\x00", "{\"method\":\"Page.lifecycleEvent\",\"params\":{\"name\":1}}\x00",
 		"\x00", "not json\x00", "{\"id\":1", `{"error":{"code":-1,"message":"no"},"id":1}` + "\x00",
 		"{\"method\":\"Target.attachedToTarget\",\"params\":[]}\x00{\"id\":1,\"result\":null}\x00",
+		`{"id":99,"result":{}}` + "\x00" + `{"id":1,"result":{"data":"not base64"}}` + "\x00",
+		// Past the message limit, with and without an end.
+		`{"id":1,"result":{"data":"` + strings.Repeat("A", 2<<10) + `"}}` + "\x00", strings.Repeat("A", 2<<10),
 	} {
 		f.Add([]byte(s))
 	}

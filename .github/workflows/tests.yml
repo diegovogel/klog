@@ -153,10 +153,16 @@ jobs:
         working-directory: go
         run: go vet ./...
 
-      # Includes the parity suite against PHP (its default target) and the testmap gate.
+      # Includes the parity suite against PHP (its default target) and the testmap
+      # gate. This one run also writes the profile the coverage gate reads.
       - name: Run tests
         working-directory: go
-        run: go test -race -shuffle=on ./...
+        run: go test -race -shuffle=on -coverpkg=./internal/... -coverprofile="$RUNNER_TEMP/cover.out" ./...
+
+      # Fails under the bars of go-port-architecture 13.1.
+      - name: Check coverage
+        working-directory: go
+        run: go run ./tools/covercheck "$RUNNER_TEMP/cover.out"
 
       # Tests above parity/GO_PHASE are skipped on this target.
       - name: Run the parity suite against Go

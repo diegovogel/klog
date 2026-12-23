@@ -201,7 +201,10 @@ func TestValidURL_AsPHP(t *testing.T) {
 }
 
 func FuzzValidURL(f *testing.F) {
-	for _, s := range []string{"http://a-./", "http://u@[::1]:80/x?y#z", "file:///x", "http://[", "a:1", ":1"} {
+	for _, s := range []string{"http://a-./", "http://u@[::1]:80/x?y#z", "file:///x", "http://[", "a:1", ":1",
+		// The bytes the property is about.
+		"http://a b/", " http://h/", "http://h/\t", "http://h/\x00", "http://h/\x7f", "http://é.invalid/", "http://h/\xff",
+	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

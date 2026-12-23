@@ -1,0 +1,76 @@
+name: Fuzz
+
+# Weekly and by hand, never on pull requests: fuzzing is random, so a failure
+# here is a bug to look into, not a reason to hold up an unrelated change.
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    # FUZZTIME for every target plus compiling them: room for about 25
+    # targets. Past that, shorten FUZZTIME or split the job.
+    timeout-minutes: 60
+
+    env:
+      GOFLAGS: -mod=vendor
+      GOPROXY: 'off'
+      GOTOOLCHAIN: local
+      FUZZTIME: 2m
+
+    defaults:
+      run:
+        working-directory: go
+        shell: bash
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.mod
+
+      # Every target is found by listing, so a new one joins by itself. Go
+      # fuzzes one target of one package at a time, and a failure does not
+      # stop the others. No target needs PHP or a media tool.
+      - name: Fuzz every target
+        run: |
+          targets=$(go test -list '^Fuzz' ./... | awk '/^Fuzz/ { name[n++] = $1 } /^ok/ { for (i = 0; i < n; i++) print $2, name[i]; n = 0 }')
+          test -n "$targets"
+          failed=
+          while read -r pkg target; do
+            echo "::group::$target ($pkg)"
+            go test -run '^$' -fuzz "^$target\$" -fuzztime "$FUZZTIME" "$pkg" < /dev/null || failed="$failed $target"
+            echo "::endgroup::"
+          done <<< "$targets"
+          if [ -n "$failed" ]; then
+            echo "::error::failed:$failed"
+            exit 1
+          fi
+
+      # The fuzzer writes a failing input into its package's testdata/fuzz,
+      # where the ordinary tests run it once it is committed with the fix. Only
+      # the new files are kept.
+      - name: Collect the failing inputs
+        if: failure()
+        run: |
+          git ls-files --others -- '*testdata/fuzz/*' | while read -r file; do
+            mkdir -p "$RUNNER_TEMP/failures/$(dirname "$file")"
+            cp "$file" "$RUNNER_TEMP/failures/$file"
+          done
+
+      - name: Keep the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-failures
+          path: ${{ runner.temp }}/failures/
+          if-no-files-found: ignore

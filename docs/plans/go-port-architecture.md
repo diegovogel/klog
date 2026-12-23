@@ -2398,12 +2398,23 @@ Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./..
 outside `vendor/` (empty; `find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +`, since the vendored
 upstream code is not ours to format), CI with
 `-mod=vendor`, `GOPROXY=off`, `GOTOOLCHAIN=local`. The parity job runs on Linux with both targets for every port PR
-(plan phase 2 CI job). Fuzz targets run for a fixed time in a nightly job; their corpora are committed.
+(plan phase 2 CI job).
 
-Coverage gate (plan, "Quality gates"): CI runs the suite with `-coverprofile` and `-coverpkg=./internal/...`, and a
-CI step over `go tool cover -func` fails when line coverage is below 85.4% overall, or below 95% for `auth`
-(invites included), `session`, `netguard` (host validation), `sanitize`, `importer` and the upload files of
-`media` (upload sessions and chunk assembly). Mutation testing (plan, phase 11): a CI job mutates `auth`, `session`,
+Fuzzing: `.github/workflows/fuzz.yml`, weekly and by hand, never on pull requests. It finds every fuzz target with
+`go test -list '^Fuzz' ./...`, so a new one joins by itself, runs each for 2 minutes and uploads a failing input.
+A target's `f.Add` seeds hold its hard cases, and `go test` runs them every time. Under `testdata/fuzz` commit only
+an input that found a bug (with the fix) or one that reaches code the seeds do not.
+
+Coverage gate (plan, "Quality gates"): CI's one race run of the suite also writes a profile
+(`-coverpkg=./internal/...`), and `go run ./tools/covercheck` reads it and fails under 85.4% of statements overall,
+or under 95% for `auth` (invites included), `session`, `netguard` (host validation), `sanitize`, `importer` and the
+upload files of `media` (upload sessions and chunk assembly). The tool names those files and fails when one is gone
+from the profile, so a rename cannot shrink the gate. `testkit` and `storetest` are left out of every figure. A test
+added for the bar checks what the code does, never only that it runs. Failure paths that only a failing disk
+reaches are tested with `storetest.Faults`, a driver that fails the nth database call: the operation is run once
+per call it makes, and must report the failure and leave nothing half done.
+
+Mutation testing (plan, phase 11): a CI job mutates `auth`, `session`,
 `secret`, `netguard`, `sanitize` and the upload files of `media` and records the score; the target is agreed after
 the first run, and from then on the job fails below it. The mutation tool is screened like any module and never
 enters the app's `go.mod` (section 16).
@@ -2413,6 +2424,7 @@ enters the app's `go.mod` (section 16).
 ```go
 func New(t *testing.T, opts ...Option) *App // temp data folder, migrated DB, clock at 2026-01-15 12:00:00 UTC, seeded rand, bcrypt cost 4
 func WithDemo() Option
+func WithDriver(d sqlite.Driver) Option // storetest's Faults: fails the nth database call
 func WithConfig(fn func(*config.Config)) Option
 func NewInternet(t testing.TB, h http.Handler) *Internet // Set(host, addrs...), Down(addr), Requests(), Dialed()
 func WithInternet(i *Internet) Option                    // without it an app has no network
@@ -2548,9 +2560,10 @@ letters is ignored, the query string and a multipart part never override), `Test
 (`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (true, false, and unset on an HTTPS and a plain
 request, for all three cookies), `TestErrorMail_FullQueueDrops` (a full queue never blocks the logger),
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
-`TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDs`, `TestServe_ShutdownWithLongRequest`,
-`TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
-`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, and fuzz targets `FuzzSanitize`, `FuzzExtract`,
+`TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDsAndKeepsNoOldFile`,
+`TestServe_ShutdownWithLongRequest`, `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
+`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, `TestRequiredTests_Exist` (every name in this list is a
+test), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
 `FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
 `FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
 parsing, against `input_shape.json`), `FuzzRememberCookie`.
@@ -2732,8 +2745,8 @@ Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling 
 
 A failure up to step 5 changes nothing and opens what was closed. A later one leaves maintenance on (D24): no task
 starts while the marker exists, so it takes a restart of `serve`, or `klog demo reset` with the server stopped.
-`TestDemo_ResetGivesSameIDs` resets twice, with a user added in between, and compares every id. `TestDemo_Matrix`
-(parity) runs the generated route matrix with demo on.
+`TestDemo_ResetGivesSameIDsAndKeepsNoOldFile` resets twice, with a user added in between, and compares every
+id. `TestDemo_Matrix` (parity) runs the generated route matrix with demo on.
 
 ---
 

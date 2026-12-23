@@ -22,6 +22,7 @@ import (
 	"github.com/diegovogel/klog/internal/auth"
 	"github.com/diegovogel/klog/internal/clippings"
 	"github.com/diegovogel/klog/internal/config"
+	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
 )
 
@@ -88,6 +89,7 @@ type options struct {
 	realMail bool
 	internet *Internet
 	browser  clippings.Browser
+	driver   *sqlite.Driver
 }
 
 // WithDemo turns demo mode on.
@@ -117,6 +119,9 @@ func WithRealMail() Option { return func(o *options) { o.realMail = true } }
 // WithBrowser gives the app b to take screenshots with; without it there is
 // none installed.
 func WithBrowser(b clippings.Browser) Option { return func(o *options) { o.browser = b } }
+
+// WithDriver opens the database with d (storetest's Faults).
+func WithDriver(d sqlite.Driver) Option { return func(o *options) { o.driver = &d } }
 
 // New builds an app in a temporary data folder and closes it when the test
 // ends. Without WithInternet it has no network: it knows no host name and
@@ -154,7 +159,7 @@ func New(t testing.TB, opts ...Option) *App {
 	}
 	ao := app.Options{
 		Clock: clock, Rand: &lockedReader{r: rand.NewChaCha8([32]byte{})}, LogOut: ta.log, Migrate: true, Tmp: true,
-		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep, Browser: o.browser,
+		BcryptCost: o.cost, Hasher: o.hasher, Sleep: ta.sleeps.Sleep, Browser: o.browser, Driver: o.driver,
 	}
 	ao.Resolver, ao.Dial = o.internet.network()
 	if !o.realMail {

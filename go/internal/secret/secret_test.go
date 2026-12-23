@@ -328,6 +328,9 @@ func FuzzBoxOpen(f *testing.F) {
 	f.Add(seal(f, b, "JBSWY3DPEHPK3PXP", "ctx"), "ctx")
 	f.Add("k1:", "")
 	f.Add("k1:AAAA", "ctx")
+	f.Add("k1:!!!!", "ctx")
+	f.Add("k2:AAAA", "ctx")
+	f.Add(seal(f, b, "x", "ctx"), "another")
 	f.Fuzz(func(t *testing.T, stored, ctx string) {
 		pt, err := b.Open(stored, ctx)
 		if err != nil {

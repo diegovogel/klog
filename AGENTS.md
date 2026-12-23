@@ -237,8 +237,14 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   go test ./parity -run TestMatrix -update   # regenerate the route matrix parity/testdata/matrix.tsv from the PHP app (PHP 8.5)
   find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +   # must print nothing; vendor is upstream's
   (cd tools/htmloracle && go run . ../../testdata/golden)          # after a sanitize change: HTML5 check of its goldens
+  go test -coverpkg=./internal/... -coverprofile="${TMPDIR:-/tmp}/klog.cov" ./...   # then the coverage gate CI runs:
+  go run ./tools/covercheck "${TMPDIR:-/tmp}/klog.cov"
   ```
 
+- CI's go job fails under the coverage bars of architecture 13.1. A failure path that only a failing database reaches
+  is tested with `storetest.Faults` (`testkit.WithDriver`). Fuzz targets run weekly (`.github/workflows/fuzz.yml`),
+  never on pull requests: put a new target's hard cases in its `f.Add`, and commit a failing input under the package's
+  `testdata/fuzz` with the fix.
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
 - Goldens are written only by `go run ./tools/golden`, never by hand, and only with PHP 8.5 (production's; set

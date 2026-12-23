@@ -146,7 +146,9 @@ func TestParse_Refuses(t *testing.T) {
 }
 
 func FuzzCron(f *testing.F) {
-	for _, s := range []string{"0 */2 * * *", "@daily", "1-5,7/2 0 1 1 0-7", "*/", "- - - - -", "\t", ",,,, , , ,"} {
+	for _, s := range []string{"0 */2 * * *", "@daily", "1-5,7/2 0 1 1 0-7", "*/", "- - - - -", "\t", ",,,, , , ,",
+		"*/0 * * * *", "*/99999999999999999999 * * * *", "5-1 * * * *", "60 24 32 13 8", "-1 * * * *",
+		"1-2-3 * * * *", "* * L * 5#3", "0 0 * jan-dec sun-sat", "@nope"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, expr string) {
