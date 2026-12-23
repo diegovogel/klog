@@ -180,6 +180,8 @@ added then.
 | D150 | A user name of 255 characters without a space makes the feed scroll sideways | `resources/css/components/memory-card.css` | Copy; later `overflow-wrap: anywhere` on the author label | n/a | n/a |
 | D151 | The search page shows no validation error: a `to` before `from`, or a hand-typed bad date, silently gives the unfiltered list | `resources/views/search/index.blade.php` | Copy; after cutover, show the errors beside the filters | n/a | n/a |
 | D152 | Pressing Enter twice while a file is still uploading sends the create form twice: the memory is saved, but the second answer is a 404 | `resources/js/components/media-upload.js`, submit handler | Copy; after cutover, ignore a submit while one already waits for uploads | n/a | n/a |
+| D153 | While a file is still uploading, Save with no child ticked shows `No children tagged. Submit again to confirm.` and saves anyway, without the second click | `resources/js/components/media-upload.js` (it sends the form itself once the uploads end, whatever another listener decided), `child-selector.js`; seen in headless Chromium | Copy: the memory is saved as typed, only the question is skipped. After cutover, wait for the uploads only when no other listener stopped the submit | n/a | n/a |
+| D154 | A PHP linked to a PCRE newer than 10.44 searches for letters Unicode added since, which Go's search takes for separators, so such a word finds nothing in Go. Measured with PCRE 10.47: 5,004 more code points in 27 ranges, none lost and `\s` the same; among them CJK extension I (U+2EBF0 to U+2EE5D), Egyptian hieroglyphs (U+13460 to U+143FA), Todhri, Garay and Tulu-Tigalari. Production's 10.49 is not measured | `SearchService::buildMatchQuery`; `memories/match_tables.go` | Before cutover, make `search_match.json` with a PHP linked to the server's PCRE (`go run ./tools/golden -only=search_match.json`, then `go generate ./internal/memories`), or accept | Cutover | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -2387,13 +2389,22 @@ each Eloquent insert commits on its own), and the clipping commands take the hea
 | Parity | `go/parity` | both targets over HTTP | Black-box equivalence, matrix, auth row effects, mail |
 | Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
 | Import and pages | `parity/import_test.go` | PHP on the original, Go on the import | The importer end to end, and every page compared (13.8) |
-| Browser | Playwright script (plan) | both targets | JS flows |
+| Browser | `parity/browser_test.go`, `parity/browser/flows.cjs` | both targets | The pages' own scripts |
 
 Screenshot tests use `testkit`'s browser, which fetches the page through the real capture proxy. The Chrome
 client is also tested against a fake browser speaking DevTools on fd 3 and 4, and against a real one
 (`chrome_real_test.go`, `browser_linux_test.go`), which skips locally when none is installed and fails in CI. A
 test that runs the real `serve` or a command must not find the machine's browser: the parity harness pins
 `KLOG_CHROMIUM_PATH=/usr/bin/false`.
+
+Browser flows (plan, test strategy 7): `TestBrowser_Flows` starts each app through the harness, and
+`parity/browser/flows.cjs` drives it in the installed Playwright's headless shell: chunked uploads and the resize
+before them, the editor, the tag and child pickers, the URL check on blur, delete confirmation, a refused save's
+restored clippings and uploads, the settings page's status poll and the demo login. The test checks what was stored,
+and a flow also fails on a script or console error and on any request to another origin. `go test` runs them
+wherever Node, Playwright and its browser are installed, and skips them elsewhere. CI is elsewhere on purpose: its
+runners have Node and Google Chrome but no Playwright, so running them would mean installing a package on every run.
+Run them by hand on both targets after a change to a page's script.
 
 Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` over every Go file
 outside `vendor/` (empty; `find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +`, since the vendored
@@ -2547,7 +2558,7 @@ regenerating (skipped when the PHP tree is gone after cutover; the goldens stay 
 | `validation.json` | Every form, including the inline rules of `TwoFactorSettingsController.php`: inputs, error keys in order, messages, bag |
 | `trim.json`, `expects_json.json` | `TrimStrings` and `ConvertEmptyStringsToNull`; `expectsJson` per header set |
 | `sanitizer.json`, `extractor.json`, `entities.json`, `strip_tags.json`, `index_text.json` | From the HTML spike's corpus and generator, after PR 49 |
-| `search_match.json` | PCRE's `[\p{L}\p{N}]` and `\s` over every code point (`tools/matchtable` writes `memories/match_tables.go` from it), and `buildMatchQuery` over hand-picked edges (NBSP, final sigma, dotted capital I) and seeded random strings. PCRE's Unicode version decides it, so check the server's `PCRE_VERSION` against the golden's before cutover |
+| `search_match.json` | PCRE's `[\p{L}\p{N}]` and `\s` over every code point (`tools/matchtable` writes `memories/match_tables.go` from it), and `buildMatchQuery` over hand-picked edges (NBSP, final sigma, dotted capital I) and seeded random strings. PCRE's Unicode version decides it, so `TestSearch_PCRELettersAsGolden` asks the PHP in use for the same two lists. It fails where the same PCRE differs, where `\s` differs or where a newer PCRE has lost a letter, and lists the letters a newer one added (D154); CI's go job runs it with `-v`, which also prints the runner's `PCRE_VERSION` |
 | `search_page.json` | `GET /search` through the HTTP kernel over a fixed fixture: status, result ids and the page without its cards |
 | `bcrypt.json`, `laravel_crypt.json` | From the Laravel-compat spike |
 | `pagination.json`, `dates.json`, `mail.json` | Paginator grid; `diffForHumans`, `toDayDateTimeString`, formats; rendered mails |
@@ -2589,8 +2600,8 @@ request, for all three cookies), `TestErrorMail_FullQueueDrops` (a full queue ne
 `TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDsAndKeepsNoOldFile`,
 `TestServe_ShutdownWithLongRequest`, `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
 `TestGolden_SourcesCurrent`, `TestTestmap_Complete`, `TestImport_EveryPageMatchesPHP` (13.8),
-`TestImport_PageComparisonSeesDifferences`, `TestRequiredTests_Exist` (every name in this list is a
-test), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
+`TestImport_PageComparisonSeesDifferences`, `TestBrowser_Flows`, `TestSearch_PCRELettersAsGolden`,
+`TestRequiredTests_Exist` (every name in this list is a test), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
 `FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
 `FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
 parsing, against `input_shape.json`), `FuzzRememberCookie`.

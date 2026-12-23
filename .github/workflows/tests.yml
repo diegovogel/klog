@@ -153,6 +153,12 @@ jobs:
         working-directory: go
         run: go vet ./...
 
+      # The search's words follow the Unicode of PHP's PCRE. -v prints that
+      # PCRE's version and every letter it and the golden's do not share.
+      - name: Compare the search's letters with this PHP's PCRE
+        working-directory: go
+        run: go test ./parity -run TestSearch_PCRE -count=1 -v
+
       # Includes the parity suite against PHP (its default target) and the testmap
       # gate. This one run also writes the profile the coverage gate reads.
       - name: Run tests
