@@ -2733,7 +2733,8 @@ cutover; the last version with it is tagged).
    into a string, silently turning `2026-01-15 00:00:00` into `2026-01-15T00:00:00Z` and breaking the text
    comparisons of 4.2. An expression column has no declared type, so the stored text comes back unchanged.
 4. Create the new database through `store` migrations, then copy every domain row in one write transaction
-   (`store.WriteFor`), ids unchanged, columns per section 4.3:
+   (`store.WriteFor`), ids unchanged, columns per section 4.3. The database is `importing.sqlite` until the report of
+   step 7 is good, and only then `klog.sqlite`, so `serve` never opens what a cut off import left:
    - `media.mediable_type`: `App\Models\Memory` to `memory`, `App\Models\WebClipping` to `web_clipping`; any other
      value stops the import.
    - `users.two_factor_secret` and `two_factor_recovery_codes`: decrypt with the Laravel-compat spike's
@@ -2899,7 +2900,7 @@ Bash, so that a server needs nothing but what Ubuntu has. What it must keep true
   `supervisorctl restart` stops and then starts.
 - **Nothing changes** until the release is downloaded and matches its checksum, the binary says it is the commit,
   `config check` accepts `klog.env` and the binary can use the database's schema.
-- **A backup before every restart**, made by the new binary, except in the demo, also when the link already names
+- **A backup before every restart**, made by the new binary, in the demo too, also when the link already names
   it (a cut off deploy may have left the old server running). It is named for its commit, the database's schema and
   the time, and never written over. The newest 5 are kept and the newest of each schema.
 - **Healthy** means: a new process id, `/proc/<pid>/exe` is the linked file, `/up` answers 200 and `/login` (which

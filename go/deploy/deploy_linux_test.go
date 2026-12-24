@@ -625,8 +625,8 @@ func TestDeploy_Demo(t *testing.T) {
 	s.rel.publish(t, "a", "b")
 	s.ok("a")
 	s.ok("b")
-	if b := s.backups(); len(b) != 0 {
-		t.Errorf("the demo needs no backup: %v", b)
+	if b := s.backups(); len(b) != 1 {
+		t.Errorf("the demo is backed up like any other server: %v", b)
 	}
 }
 

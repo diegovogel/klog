@@ -407,16 +407,18 @@ KLOG_COMMIT=<the demo's commit> KLOG_INSTALL_ONLY=true bash $APP/go/deploy/deplo
 ./klog version
 ```
 
-See that id in the output. Then import, inside `tmux` (or `screen`), so that a dropped connection does not end it:
+See that id in the output. Then import, inside `tmux` (or `screen`), so that a dropped connection does not end it. The
+new shell does not know `$APP`, so set it there again:
 
 ```sh
+APP=/home/forge/DOMAIN/current
 cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --to=/home/forge/klog/data
 ```
 
 **C8. Read the report.**
 
 - The last line is `Import complete.` Anything else: do not start klog (see below). That goes too for a connection
-  that dropped before you saw it: the folder may look complete and lack files.
+  that dropped before you saw it. An import that did not finish leaves `importing.sqlite` instead of `klog.sqlite`.
 - "Rows (Laravel, Go)": the two numbers are equal in every line without a note.
 - "Files copied and verified": the number of your files.
 - The first lines name the database that was read. It must be the site's.
@@ -573,7 +575,6 @@ Each has a recommendation. "Accept" means: leave klog as it is built. The regist
 | The screenshots section of the settings page has a new design and new texts (planned difference 2) | Look at it during the local rehearsal and approve it |
 | D30: does PHP's authenticator QR page work? | Leave it. klog draws its own QR code |
 | D154: the server's PCRE is newer than the one Go's search letters were made with (CI has 10.47, the letters come from 10.44). Words in scripts Unicode added recently find nothing | Accept. It concerns rare characters. Changing it needs a PHP with the server's PCRE on the machine that makes the goldens |
-| D156: Enter in the editor loses line breaks, in both apps | A fix is on the branch `fix/editor-line-breaks`, not merged yet. Merge it before cutover |
 | The architecture promised a test run of the database code against a second SQLite driver (`modernc`). It was never built: it needs a module download | Drop the promise. CI already tests the driver that ships, on Linux |
 | D112: two password changes sent at the same moment give one new session, not two | Accept |
 | D113: a few odd address forms PHP mails and Go refuses | Accept, and read the import report for addresses with a non-ASCII domain |

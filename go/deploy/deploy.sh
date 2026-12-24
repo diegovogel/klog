@@ -206,7 +206,6 @@ esac
 [ "$port" != 0 ] || fail "KLOG_LISTEN needs a fixed port"
 data=$(setting KLOG_DATA_DIR)
 db=$data/klog.sqlite
-demo=$(setting KLOG_DEMO)
 
 # schema BINARY prints the version of the database's schema, nothing when
 # BINARY cannot read one. It changes nothing.
@@ -280,10 +279,10 @@ fi
 # A copy of the database before every restart, made by the new binary (it reads
 # an older schema unchanged). Also when the link already names it: a deploy that
 # was cut off may have moved the link and left the old server running. The demo
-# resets itself, so it needs none.
+# is no exception: it is where a deploy and its way back are tried first.
 backup=
 backup_schema=$at
-if [ "$demo" != true ] && [ -e "$db" ]; then
+if [ -e "$db" ]; then
     # A backup is never written over: a run of the same second has the name.
     until backup=backups/before-$commit-s$at-$(date -u +%Y%m%dT%H%M%SZ).sqlite && [ ! -e "$home/$backup" ]; do
         sleep 1

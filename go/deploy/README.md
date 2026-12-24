@@ -66,7 +66,7 @@ What one deploy does:
    from an earlier deploy is not downloaded again.
 3. Runs it: `version`, `config check` with `klog.env`, and a look at the database's schema. A failure up to here
    changes nothing.
-4. Unless the server is the demo, copies the database to `backups/before-<commit>-s<schema>-<time>.sqlite`. It
+4. Copies the database to `backups/before-<commit>-s<schema>-<time>.sqlite`. It
    keeps the newest 5 of these and the newest of each schema version, so that the copy from before a migration
    stays however many deploys follow.
 5. Points the `klog` link at the new binary and restarts the daemon. The new server is healthy when the daemon is a
@@ -192,7 +192,7 @@ and no job is taken; one already running finishes.
 Never set this on a family's server: a reset deletes every memory, account and file.
 
 - `serve` resets the demo at every start, so the demo's deploy script only needs to restart the daemon, which
-  `deploy.sh` does, with no backup. It also resets on `KLOG_DEMO_RESET_CRON` (default every two hours).
+  `deploy.sh` does. It also resets on `KLOG_DEMO_RESET_CRON` (default every two hours).
 - A reset nobody typed (at start, on the cron) leaves the data folder alone and logs an error when it holds what
   the demo did not make: an account beyond its two, a deactivated one, no `KLOG_DEMO_EMAIL` account, or files under
   `media/` or `chunks/` beside a database with no account.
@@ -333,8 +333,8 @@ It takes almost no room (the files are linked, not copied). It never writes over
 ### Putting data back
 
 Each block below is one command: a line that fails stops the rest. Stop the daemon in Forge first, and start it only
-after the block has printed `OK`. **A block that prints nothing at all means klog is still running** (its first line
-asks for the data folder's lock), and nothing was changed.
+after the block has printed `OK`. **A block that prints nothing at all changed nothing**: klog is still running (the
+first line asks for the data folder's lock), or the second line names a backup that does not exist.
 
 **Putting the database back**, with the file's date:
 
