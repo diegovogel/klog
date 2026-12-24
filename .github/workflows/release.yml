@@ -1,0 +1,79 @@
+name: Release
+
+# Every commit on main gets a release go-<commit> with the Linux binary the
+# deploy downloads (go/deploy/README.md, "Releases"). No path filter: a deploy
+# of any commit must find its binary.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per commit at a time, and none is cancelled.
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # build.sh takes exactly the Go release of go.mod's toolchain line.
+      - name: Read the Go version
+        id: go
+        run: echo "version=$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2 }' go/go.mod)" >> "$GITHUB_OUTPUT"
+
+      # No cache: a published binary is built from the sources alone.
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+
+      - name: Build
+        run: bash go/deploy/build.sh "$RUNNER_TEMP/release" "$GITHUB_SHA"
+
+      - name: Smoke test
+        run: bash go/deploy/smoke.sh "$RUNNER_TEMP/release/klog-linux-amd64" "$GITHUB_SHA"
+
+      - name: Keep the tested files for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          overwrite: true
+
+  # The only job that can write, and it builds and runs nothing.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download the tested files
+        run: gh run download "$GITHUB_RUN_ID" --name release --dir "$RUNNER_TEMP/release"
+
+      - name: Publish
+        run: bash go/deploy/publish.sh "$RUNNER_TEMP/release" "$GITHUB_SHA"

@@ -7,6 +7,27 @@ cutover (plan, "Cutover"); these are what the Go binary needs when it takes over
 
 - `klog.env.example`: every `KLOG_*` setting with its default. Copy it, fill in the required ones, `chmod 600`.
 - `nginx-klog.conf`: the reviewed nginx site (architecture 2.7).
+- `build.sh`, `smoke.sh`, `publish.sh`: what GitHub Actions runs to make a release (below). Nothing on a server
+  runs them.
+
+## Releases
+
+Every push to `main` builds the binary in GitHub Actions (`.github/workflows/release.yml`, which can also be run
+by hand on a branch) and publishes it as the release `go-<full commit id>`, with two files: `klog-linux-amd64`
+(static) and `SHA256SUMS`. So a server needs no Go toolchain, and compiles nothing.
+
+- `build.sh` builds twice, the second time from a copy of the sources with an empty cache, and fails unless the
+  two are the same bytes. `smoke.sh` then starts that very file and checks its version, `/up`, `/login`,
+  maintenance mode and a clean stop. A pull request's `go` job runs both.
+- `publish.sh` never replaces a published release. It keeps the newest 30 and deletes older ones with their tags,
+  so a commit further back than that has no binary to download.
+- `SHA256SUMS` comes from the same release as the binary: it shows that a download is whole, not who built it. To
+  check a binary against the source, check out its commit and run `bash go/deploy/build.sh OUTDIR
+  "$(git rev-parse HEAD)"` with the Go release that `go.mod`'s `toolchain` line names, then compare the sums.
+- The repository setting "immutable releases" (an owner's switch) would stop anyone, a stolen token included,
+  from replacing a published binary, and needs nothing on a server. With it on, the tag name of a deleted
+  release can never be used again, so a pruned commit cannot be released a second time. GitHub build provenance
+  is not used: a server would need `gh` to check it.
 
 ## The daemon (Forge)
 
@@ -14,7 +35,7 @@ One supervisor program runs the server:
 
 ```ini
 [program:klog]
-command=/home/forge/klog/klog --env-file=/home/forge/klog/klog.env serve
+command=/usr/bin/env GOMEMLIMIT=400MiB /home/forge/klog/klog --env-file=/home/forge/klog/klog.env serve
 user=forge
 directory=/home/forge/klog
 autostart=true
@@ -24,6 +45,9 @@ stopsignal=TERM
 stopwaitsecs=60
 redirect_stderr=true
 ```
+
+Forge's daemon form has no field for environment variables, so the memory limit is part of the command:
+`/usr/bin/env` sets it and then becomes `klog`, so supervisor's signals reach `klog` itself. See "Memory".
 
 `stopwaitsecs=60` matters: a clean stop can take up to about 56 s (requests 20 s, then 5 s, the job worker and
 the scheduled task together 5 s, deferred file removals 5 s, the queued error mail 16 s, then up to 5 s to
@@ -36,6 +60,52 @@ start.
 
 `startsecs=60` ends a restart loop: a server that keeps failing to start within a minute is left stopped after
 supervisor's `startretries`, until someone acts (see "Error mail").
+
+## Memory
+
+`GOMEMLIMIT` is Go's soft limit on its own heap: near it, memory is collected more often. It goes in the daemon
+command (the env file takes only `KLOG_*` names), in `B`, `KiB`, `MiB` or `GiB`: a value Go cannot read, such as
+`400M`, stops `klog` at start.
+
+Measured on 2026-12-23, `klog` built for arm64, in an Ubuntu 24.04 container, with made-up data:
+
+| What | Resident memory, peak |
+|---|---|
+| Idle; signing in, the feed and search over 5,400 memories; four 100 MiB chunked uploads at once; a 62 MiB file through the form without JavaScript | 35 to 60 MiB |
+| `search reindex` of those memories (its own process) | about 210 MiB |
+| Oversized requests no browser sends (63 MiB of text in one field, a JSON body of 250,000 values, four at once), with `GOMEMLIMIT=400MiB` | 870 MiB, and it stays near 700 MiB for a while |
+| The same without a limit | 1.5 GiB |
+| Receiving the largest screenshot (50 MiB) | about 150 MiB more |
+
+Part of what stays after a big request is SQLite's memory, which `GOMEMLIMIT` does not count: up to 256 MiB for
+each of its five connections, held until `klog` restarts. That cap is also why a 63 MiB text field can answer
+500 ("out of memory" in the log): the server carries on.
+
+Converters and Chromium are separate programs outside the limit, and `klog` runs one of them at a time. The
+photos were single pictures made by `heif-enc`; an iPhone cuts its photos into tiles, which was not measured:
+
+| Program, at its peak | Memory |
+|---|---|
+| FFmpeg, a 4K HDR video | 320 MiB |
+| `heif-convert`, then FFmpeg, a 48 MP photo | 310 MiB, then 460 MiB |
+| `heif-convert`, then FFmpeg, a 99 MP photo (the limit is 100) | 640 MiB, then 890 MiB |
+| Chromium (not measured here) | several hundred MB, past 1 GB for a very tall page |
+
+So the worst case on a 2 GB server with 1 GB of swap is about 0.9 GB for `klog` under oversized requests, about
+1 GB for one converter or browser and a few hundred MB for the rest of the system: it swaps, and nothing should
+be killed. No hard limit is set. Supervisor has none, and one made with systemd would count `klog` and its
+converters together, so it would have to be so high that it protected little, or a large photo would fail.
+
+## Logs and disk
+
+- `klog` writes one line of JSON for each request (about 160 bytes: 10,000 requests are 1.6 MB), and supervisor
+  puts them in `/home/forge/.forge/daemon-ID.log`. Supervisor rotates that file itself
+  (`stdout_logfile_maxbytes` and `stdout_logfile_backups`; its defaults, 50 MB and 10, bound it at 550 MB). Check
+  what Forge wrote in the program's configuration.
+- A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each. Nothing
+  removes old backups, so whatever makes them has to. With `--media` on the same file system the media are hard
+  links, which take no room and are no help against a failed disk: a copy has to leave the server.
+- A binary is about 37 MB.
 
 ## Scheduled tasks
 

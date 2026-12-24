@@ -1707,6 +1707,18 @@ checks `storage/framework/down`. It survives a crash. While present, every reque
 except `/assets/...`, the public files and `/up` answers 503 with `Retry-After: 5` (`down --retry=5`), unmatched
 paths included. `klog maintenance on|off` sets it. The demo reset sets it and removes it only on success (D24, section 15).
 
+### 8.5 Memory
+
+The daemon command sets `GOMEMLIMIT=400MiB` through `/usr/bin/env` (Forge's daemon form has no environment field;
+`env` execs, so signals reach `klog`, which `smoke.sh` relies on in CI). It is not a `KLOG_*` setting and not in the
+env file. Measured in phase 11c (the table is in `go/deploy/README.md`): ordinary use stays under 60 MiB, so the
+limit only acts on oversized bodies, where it takes the peak from 1.5 GiB to under 0.9 GiB. It does not count
+SQLite's memory: the driver maps each connection's memory outside the Go heap, up to 256 MiB, and keeps it while
+the connection lives. No hard limit (`MemoryMax`, a `systemd-run` wrapper): converters and Chromium would be counted
+with the server, and the worst case (klog 0.9 GB, one converter or browser 1 GB, the rest of the system) fits the
+server's 2 GB and 1 GB of swap. PHP bounds one request with `memory_limit`; Go has no such bound per request, and
+`KLOG_BODY_MEMORY_BUDGET` (2.5) is what keeps oversized bodies from adding up.
+
 ---
 ## 9. Seams and outside work
 
@@ -2857,6 +2869,26 @@ and builds use `-mod=vendor` with `GOPROXY=off` and `GOTOOLCHAIN=local`, so a bu
 needs the owner's approval and a screening record (the package-install gate). Updates come only as security
 patches through the existing weekly routine, applied with `go get`, `go mod tidy`, `go mod vendor` in one PR.
 
+### 16.1 Builds and releases
+
+`.github/workflows/release.yml` publishes every commit on `main` as the release `go-<full commit id>`:
+`klog-linux-amd64` and `SHA256SUMS` (`go/deploy/README.md`, "Releases"). No path filter, so a deploy of any commit
+finds its binary. Three scripts in `go/deploy/`, so that a pull request runs the same steps (the `go` job runs
+`build.sh` and `smoke.sh`):
+
+- `build.sh`: `linux/amd64`, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, the commit as `cli.Version`, and
+  only the Go release of `go.mod`'s `toolchain` line (the workflows set that one up: setup-go's reading of the
+  `go` line took an older patch release). It builds twice, the second time elsewhere with an empty cache, and
+  compares.
+- `smoke.sh`: runs that file: version, `config check`, `serve` on an empty data folder, `/up` and `/login` 200,
+  503 in maintenance mode, exit 0 on SIGTERM.
+- `publish.sh`: with `gh`, in a second job that alone may write and runs none of the built code. A published
+  release is never replaced; a draft left by a cut off run is made again; the newest 30 are kept.
+
+The checksum file proves an undamaged download, not who built it. Not used: `actions/attest-build-provenance`
+(the server would need `gh` to check it). Recommended and left to the owner: the repository's "immutable
+releases" setting.
+
 ---
 
 ## 17. Build order
@@ -2997,6 +3029,7 @@ Riskiest three, in order:
 | Cloudflare ranges in `KLOG_TRUSTED_PROXIES` on the demo | Added on the demo only, listed in its env file | Phase 10 |
 | Who runs backups and how often | `klog backup` from a Forge scheduled job nightly (to a dated name, since it never overwrites), with `--media`, plus `KLOG_SECRET` and `KLOG_PREVIOUS_SECRETS` in the existing backup | Cutover |
 | Forge daemon stop timeout | `stopwaitsecs=60` (8.3), set when the daemon is created | Cutover rehearsal (demo) |
+| The repository's "immutable releases" setting (16.1) | Recommended: switch it on. Nothing on a server depends on it. A pruned release's tag name can then never be used again | Before the first deploy |
 | Screenshots settings design | Built in phase 9, for Diego to review: two badges (Chromium ready or not, Enabled or Disabled), the enable switch, "Check Chromium" and its report. Texts: "Screenshots enabled. Checking Chromium now.", "Checking Chromium now.", "Screenshots are enabled but Chromium has not passed its check. Run the check below.", "Last check failed.", and "Chromium check stuck." with "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve." | Before cutover |
 | A demo visitor signs in as an admin and sees every admin section, as in PHP, the maintainer address included | Do not set `MAINTAINER_EMAIL` (`KLOG_MAINTAINER_EMAIL`) on the demo server | Cutover |
 | ffmpeg arguments, forced demuxer, limits | ffmpeg-media spike, with PHP's output (plan, "Spike results") | Phase 6 |

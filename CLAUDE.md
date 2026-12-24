@@ -266,6 +266,12 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `go.mod` change run `go mod tidy && go mod vendor`. The nested module `tools/htmloracle` has its own vendor folder.
 - The Go binary reads only `KLOG_*` settings (every one, with its default, in `go/deploy/klog.env.example`) and
   refuses unknown `KLOG_*` names, and any non-`KLOG_*` name in its env file. `klog config check` prints the values it would use, secrets redacted.
+- `go/deploy/build.sh OUTDIR COMMIT` and `smoke.sh BINARY COMMIT` make and test the release binary. The PR's `go`
+  job runs both, and `.github/workflows/release.yml` publishes every `main` commit as the release `go-<sha>`
+  (`publish.sh`; `go test ./deploy` runs it against a fake `gh`). `build.sh` takes only the Go release of `go.mod`'s
+  `toolchain` line. A change to `serve`'s `listening on` line, `/up`, maintenance mode or the exit code on SIGTERM
+  has to keep `smoke.sh` passing. The server's memory limit is `GOMEMLIMIT` in the daemon command, not a `KLOG_*`
+  setting.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
 - The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies,
