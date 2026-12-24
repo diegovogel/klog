@@ -7,6 +7,7 @@ cutover (plan, "Cutover"); these are what the Go binary needs when it takes over
 
 - `klog.env.example`: every `KLOG_*` setting with its default. Copy it, fill in the required ones, `chmod 600`.
 - `nginx-klog.conf`: the reviewed nginx site (architecture 2.7).
+- `deploy.sh`: puts the klog of one commit on a server and restarts it (see "Deploying").
 - `build.sh`, `smoke.sh`, `publish.sh`: what GitHub Actions runs to make a release (below). Nothing on a server
   runs them.
 
@@ -28,6 +29,61 @@ by hand on a branch) and publishes it as the release `go-<full commit id>`, with
   from replacing a published binary, and needs nothing on a server. With it on, the tag name of a deleted
   release can never be used again, so a pruned commit cannot be released a second time. GitHub build provenance
   is not used: a server would need `gh` to check it.
+
+## Deploying
+
+The Forge deploy script ends with this, run from the checkout of the commit to deploy (`daemon-ID` is the name of
+the supervisor program, below):
+
+```sh
+KLOG_DAEMON=daemon-ID bash go/deploy/deploy.sh || exit 1
+```
+
+A zero-downtime site keeps `$CREATE_RELEASE()` and `$ACTIVATE_RELEASE()`, so that Forge still updates the checkout.
+
+The server needs, once:
+
+- `/home/forge/klog/klog.env`, mode 600, owned by the user who deploys, with `KLOG_HEALTH_CHECK=true`: the script
+  asks `/up` whether the new server works.
+- The daemon below, running as that same user: the script looks at what the daemon's process runs.
+- `sudo` without a password for `supervisorctl status`, `pid`, `restart` and `stop`. It asks with `sudo -n`, so a
+  server that wants a password fails at once. Prove this on the demo first.
+- `curl`, `git`, `flock`, `setsid`, `sha256sum` and `timeout` (Ubuntu has them all).
+
+On a server with no klog yet, `KLOG_INSTALL_ONLY=true bash go/deploy/deploy.sh` fetches, checks and links the
+binary and starts nothing. Make the daemon after that.
+
+What one deploy does:
+
+1. Takes the commit from `KLOG_COMMIT`, else from the checkout the script lies in. It does not use Forge's
+   `FORGE_DEPLOY_COMMIT`.
+2. Waits up to 300 s for the release `go-<commit>`, downloads it, and compares it with `SHA256SUMS`. A binary kept
+   from an earlier deploy is not downloaded again.
+3. Runs it: `version`, `config check` with `klog.env`, and a look at the database's schema. A failure up to here
+   changes nothing.
+4. Unless the commit is already linked, or the server is the demo, copies the database to
+   `backups/before-<commit>-<time>.sqlite` and keeps the newest 5 of these.
+5. Points the `klog` link at the new binary and restarts the daemon. The new server is healthy when the daemon is a
+   new process that runs that binary and `/up` answers 200, five times in a row, within 90 s.
+6. Healthy: the `good` link names it, and the newest 5 binaries are kept.
+7. Not healthy: the link goes back to the last healthy binary and the daemon restarts. When the database has been
+   migrated past what that binary can use, klog is left **stopped** and the output says how to put the backup back.
+   Those steps lose what was written after the backup.
+
+Read the last line: `deploy: ok: ...` or `deploy: FAILED: ...`, with `(nothing was changed)` when that is so. What
+klog said is in `/home/forge/klog/deploy.log`, which only its owner can read; the script prints no value of
+`klog.env`.
+
+- To go back to an older commit, deploy it: `KLOG_COMMIT=<full id> ... deploy.sh`. It is refused when the database
+  is newer than it can use.
+- Two deploys at once take turns. One that is killed leaves the old binary or the new one linked, and a restart that
+  has begun still ends. Run it again.
+- `KLOG_RELEASE_WAIT` and `KLOG_HEALTH_WAIT` (15 to 240) change the two waits. So that a deployment stays inside the
+  10 minutes Forge gives it, nothing is switched once the script has run for 570 s less two health waits (390 s).
+- In the folder: `klog` and `good` (links), `releases/`, `backups/`, `deploy.log` and `deploy.lock`.
+
+`go test ./deploy` runs the script on Linux against a fake supervisor and a local release server, and kills it
+before each command of a switch and of a way back. CI runs it.
 
 ## The daemon (Forge)
 
@@ -102,10 +158,10 @@ converters together, so it would have to be so high that it protected little, or
   puts them in `/home/forge/.forge/daemon-ID.log`. Supervisor rotates that file itself
   (`stdout_logfile_maxbytes` and `stdout_logfile_backups`; its defaults, 50 MB and 10, bound it at 550 MB). Check
   what Forge wrote in the program's configuration.
-- A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each. Nothing
-  removes old backups, so whatever makes them has to. With `--media` on the same file system the media are hard
+- A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each. Only
+  `deploy.sh` removes old ones, and only its own (`before-*`): whatever makes the others has to. With `--media` on the same file system the media are hard
   links, which take no room and are no help against a failed disk: a copy has to leave the server.
-- A binary is about 37 MB.
+- A binary is about 37 MB, and `deploy.sh` keeps 5.
 
 ## Scheduled tasks
 
@@ -119,8 +175,8 @@ and no job is taken; one already running finishes.
 
 Never set this on a family's server: a reset deletes every memory, account and file.
 
-- `serve` resets the demo at every start, so the demo's deploy script only restarts the daemon. It also resets on
-  `KLOG_DEMO_RESET_CRON` (default every two hours).
+- `serve` resets the demo at every start, so the demo's deploy script only needs to restart the daemon, which
+  `deploy.sh` does, with no backup. It also resets on `KLOG_DEMO_RESET_CRON` (default every two hours).
 - A reset nobody typed (at start, on the cron) leaves the data folder alone and logs an error when it holds what
   the demo did not make: an account beyond its two, a deactivated one, no `KLOG_DEMO_EMAIL` account, or files under
   `media/` or `chunks/` beside a database with no account.
@@ -227,4 +283,4 @@ names). `DEST` must not exist; it is renamed into place only when complete.
 A complete backup also needs `KLOG_SECRET` and every value in `KLOG_PREVIOUS_SECRETS`.
 
 Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
-the older schema unchanged.
+the older schema unchanged. `deploy.sh` does this itself.

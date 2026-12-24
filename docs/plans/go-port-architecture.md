@@ -2889,6 +2889,32 @@ The checksum file proves an undamaged download, not who built it. Not used: `act
 (the server would need `gh` to check it). Recommended and left to the owner: the repository's "immutable
 releases" setting.
 
+### 16.2 The deploy script
+
+`go/deploy/deploy.sh`, run by the Forge deploy script as the daemon's user (`go/deploy/README.md`, "Deploying").
+Bash, so that a server needs nothing but what Ubuntu has. What it must keep true:
+
+- **Killed at any line**, the `klog` link names the old binary or the new one (`ln -sfn` to a temporary name, then
+  `mv -T`), and the next run works. The restart runs in a session of its own (`setsid`), because
+  `supervisorctl restart` stops and then starts.
+- **Nothing changes** until the release is downloaded and matches its checksum, the binary says it is the commit,
+  `config check` accepts `klog.env` and the binary can use the database's schema.
+- **A backup before every switch**, made by the new binary, except in the demo. It is named for its commit and time
+  and never written over.
+- **Healthy** means: a new process id, `/proc/<pid>/exe` is the linked file, and `/up` answers 200 five times in a
+  row. No public route says which commit runs. So the daemon runs as the deploying user, and `KLOG_HEALTH_CHECK`
+  must be true.
+- **Going back** is to the last healthy binary (the `good` link), and only when the database's schema is one it
+  supports, looked at again after a failed restart. Else klog is left stopped: an older binary must not run on a
+  newer schema, and restoring a backup loses data, so a person does it.
+- **Time.** Forge ends a deployment after 10 minutes: at most 300 s for the release, 90 s of health, and no switch
+  once the script has run for 570 s less two health waits.
+- **No value of `klog.env` is printed.** klog runs with an empty environment, so only the file configures it, and
+  its messages go to `deploy.log`.
+
+The tests (`go/deploy/deploy_linux_test.go`) deploy real builds, made with `go build -overlay` to die, hang, crash
+or carry one schema migration more, against a fake supervisor that starts and stops them.
+
 ---
 
 ## 17. Build order

@@ -1,0 +1,370 @@
+#!/usr/bin/env bash
+# Puts the klog of one commit on a server (README.md, "Deploying"). The Forge
+# deploy script runs it as the daemon's user:
+#
+#   KLOG_DAEMON=daemon-ID bash go/deploy/deploy.sh || exit 1
+#
+# It downloads the release that GitHub Actions made of the commit, checks it
+# against klog.env, copies the database, points the "klog" link at the new
+# binary, restarts the daemon, and goes back when the new one is not healthy.
+# It can be killed at any line: the link names the old binary or the new one,
+# and a restart that has begun still ends.
+#
+# It never prints a value from klog.env, so what klog says goes to deploy.log
+# in KLOG_HOME, not to the deploy's output.
+#
+# Settings, from the environment:
+#   KLOG_DAEMON        the supervisor program (required, except to install)
+#   KLOG_HOME          the folder of klog.env and the binaries (/home/forge/klog)
+#   KLOG_COMMIT        the commit (default: the checkout this script is in)
+#   KLOG_RELEASES      where the releases are (GitHub)
+#   KLOG_RELEASE_WAIT  seconds to wait for the commit's release (300)
+#   KLOG_HEALTH_WAIT   seconds a new server has to become healthy (90)
+#   KLOG_INSTALL_ONLY  true on a server with no klog yet: fetch it, check it,
+#                      link it, start nothing
+set -Eeuo pipefail
+
+changed=no
+partial=
+
+say() { echo "deploy: $*"; }
+fail() {
+    [ "$changed" = yes ] || set -- "$* (nothing was changed)"
+    echo "deploy: FAILED: $*" >&2
+    exit 1
+}
+trap 'echo "deploy: FAILED at line $LINENO of deploy.sh" >&2' ERR
+trap 'if [ -n "$partial" ]; then rm -f "$partial" "$partial.sum"; fi' EXIT
+
+home=${KLOG_HOME:-/home/forge/klog}
+daemon=${KLOG_DAEMON:-}
+commit=${KLOG_COMMIT:-}
+releases=${KLOG_RELEASES:-https://github.com/diegovogel/klog/releases/download}
+release_wait=${KLOG_RELEASE_WAIT:-300}
+health_wait=${KLOG_HEALTH_WAIT:-90}
+install_only=${KLOG_INSTALL_ONLY:-false}
+
+# Not Forge's FORGE_DEPLOY_COMMIT: it is a label, not proof of what was checked
+# out.
+if [ -z "$commit" ]; then
+    commit=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse HEAD) ||
+        fail "cannot tell which commit to deploy: set KLOG_COMMIT"
+fi
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || fail "not a full commit id: $commit"
+say "commit $commit"
+
+[[ $home == /* && -d $home ]] || fail "KLOG_HOME is not a folder: $home"
+[[ $releases == https://* ]] || fail "KLOG_RELEASES must be an https address"
+# A health wait must outlast the stop of the old server and the 10 s of good
+# answers that healthy asks for.
+[[ $release_wait =~ ^[0-9]{1,3}$ && $health_wait =~ ^[0-9]{1,3}$ ]] &&
+    [ "$health_wait" -ge 15 ] && [ "$health_wait" -le 240 ] ||
+    fail "KLOG_RELEASE_WAIT is in seconds, and KLOG_HEALTH_WAIT from 15 to 240"
+[ "$install_only" = true ] || [[ $daemon =~ ^[A-Za-z0-9_.-]+$ ]] ||
+    fail "set KLOG_DAEMON to the name of the supervisor program (Forge: daemon-ID)"
+for tool in curl flock setsid sha256sum timeout; do
+    command -v "$tool" >/dev/null || fail "$tool is not installed"
+done
+
+# Forge ends a deployment after 10 minutes. The switch must leave room for a
+# restart and a way back, so nothing is switched after this many seconds.
+switch_by=$((570 - 2 * health_wait))
+if [ "$release_wait" -gt "$switch_by" ]; then release_wait=$switch_by; fi
+
+envfile=$home/klog.env
+log=$home/deploy.log
+[ -f "$envfile" ] || fail "there is no $envfile"
+[ ! -e "$home/klog" ] || [ -L "$home/klog" ] ||
+    fail "$home/klog is not a link this script made: move it away"
+
+# One deploy at a time.
+exec 9>>"$home/deploy.lock"
+if ! flock -n 9; then
+    say "another deploy is running, waiting for it"
+    left=$((release_wait - SECONDS))
+    flock -w "$((left > 0 ? left : 1))" 9 || fail "another deploy still holds $home/deploy.lock"
+fi
+(umask 077 && echo "== $(date -u +%FT%TZ) $commit" >>"$log") || fail "cannot write $log"
+
+# klog gets no setting but klog.env's, as under supervisor: the environment
+# would win over the file, and klog refuses a KLOG_ name it does not know.
+klog() { env -i PATH="$PATH" HOME="${HOME:-/}" timeout -k 5 "$@"; }
+
+# supervisor ARGS... asks supervisorctl. "sudo -n" fails where sudo would wait
+# for a password.
+supervisor() { timeout -k 5 90 sudo -n supervisorctl "$@"; }
+
+process=
+if [ "$install_only" = true ]; then
+    [ ! -L "$home/klog" ] || fail "KLOG_INSTALL_ONLY is for a server with no klog yet"
+else
+    # Exit status 3 is only "not running".
+    status=$(supervisor status "$daemon:*" 2>&1) || true
+    process=$(awk -v d="$daemon" '($1 == d || index($1, d ":") == 1) &&
+        $2 ~ /^(STOPPED|STARTING|RUNNING|BACKOFF|STOPPING|EXITED|FATAL|UNKNOWN)$/ { print $1 }' <<<"$status")
+    [[ -n $process && $process != *$'\n'* ]] ||
+        fail "supervisor does not show exactly one process for $daemon:"$'\n'"$status"
+    # The health check needs the pid, and to see which file it runs.
+    pid=$(supervisor pid "$process" 2>&1) || true
+    [[ $pid =~ ^[0-9]+$ ]] || fail "supervisorctl does not give the pid of $process: $pid"
+    [ "$pid" = 0 ] || [ -e "/proc/$pid/exe" ] ||
+        fail "cannot see what $daemon runs: it has to run as the user who deploys"
+fi
+
+# --- The binary -------------------------------------------------------------
+
+mkdir -p "$home/releases" || fail "cannot make $home/releases"
+chmod 755 "$home/releases"
+(umask 077 && mkdir -p "$home/backups") || fail "cannot make $home/backups"
+# What a cut off deploy left behind: the lock says no other one is writing.
+rm -f "$home"/releases/*.partial "$home"/releases/*.partial.sum
+
+bin=$home/releases/$commit
+
+sha_of() { sha256sum "$1" | cut -d' ' -f1; }
+
+fetch() {
+    curl -q -fsSL --proto =https --proto-redir =https --connect-timeout 10 "$@"
+}
+
+# A binary kept from an earlier deploy needs no download, so going back to it
+# works without GitHub. Its .sha256 shows it is still whole.
+candidate=$bin
+if [ -f "$bin" ] && [ -f "$bin.sha256" ] && [ "$(sha_of "$bin")" = "$(cat "$bin.sha256")" ]; then
+    say "the binary is already here"
+else
+    partial=$bin.partial
+    candidate=$partial
+    url=$releases/go-$commit
+    say "waiting for the release go-$commit"
+    until fetch --max-time 30 -o "$partial.sum" "$url/SHA256SUMS" 2>>"$log"; do
+        [ "$SECONDS" -lt "$release_wait" ] ||
+            fail "no release go-$commit after $SECONDS s (did the Release workflow fail? see $log)"
+        sleep 5
+    done
+    want=$(awk '$2 == "klog-linux-amd64" { print $1 }' "$partial.sum")
+    [[ $want =~ ^[0-9a-f]{64}$ ]] || fail "SHA256SUMS of go-$commit has no checksum for klog-linux-amd64"
+    fetch --max-time 120 -o "$partial" "$url/klog-linux-amd64" || fail "the download failed"
+    [ "$(sha_of "$partial")" = "$want" ] || fail "the download does not match SHA256SUMS"
+    chmod 755 "$partial"
+fi
+
+version=$(klog 30 "$candidate" version 2>>"$log") || fail "the binary does not run (see $log)"
+[ "${version%%$'\n'*}" = "klog $commit" ] || fail "the binary is not the one of commit $commit"
+
+# --- klog.env and the database ---------------------------------------------
+
+if ! config=$(klog 30 "$candidate" --env-file="$envfile" config check 2>&1); then
+    echo "$config" >>"$log"
+    # The names only: klog's messages quote the values. Its messages about the
+    # file itself quote none.
+    why=$(sed -n -e 's/^  \(--env-file: .*\)$/\1/p' -e 's/^  \(KLOG_[A-Z0-9_]*\):.*/\1/p' <<<"$config")
+    fail "klog refuses $envfile: ${why//$'\n'/ } (run: $candidate --env-file=$envfile config check)"
+fi
+
+setting() { sed -n "s/^$1=//p" <<<"$config"; }
+
+[ "$(setting KLOG_HEALTH_CHECK)" = true ] ||
+    fail "set KLOG_HEALTH_CHECK=true in $envfile: the deploy asks /up whether klog is healthy"
+listen=$(setting KLOG_LISTEN)
+host=${listen%:*}
+port=${listen##*:}
+case $host in
+'' | 0.0.0.0) host=127.0.0.1 ;;
+'[::]') host='[::1]' ;;
+esac
+[ "$port" != 0 ] || fail "KLOG_LISTEN needs a fixed port"
+db=$(setting KLOG_DATA_DIR)/klog.sqlite
+demo=$(setting KLOG_DEMO)
+
+# schema BINARY prints the version of the database's schema, nothing when
+# BINARY cannot read one. It changes nothing.
+schema() {
+    { klog 60 "$1" --env-file="$envfile" version 2>>"$log" || true; } |
+        sed -n 's/^schema of the database \([0-9][0-9]*\)$/\1/p'
+}
+# supported BINARY prints the newest schema BINARY can use.
+supported() { { klog 30 "$1" version 2>>"$log" || true; } | sed -n 's/^schema supported //p'; }
+
+# restore_steps BINARY BACKUP prints how to put a backup back under BINARY, a
+# folder name in releases/. It is one command, so that a step that fails stops
+# the rest: a database copied beside another one's -wal file would be damaged.
+restore_steps() {
+    cat >&2 <<EOF
+To go back to $1, losing everything written since the backup:
+    cd $home &&
+    sudo -n supervisorctl stop '${daemon}:*' &&
+    data=\$(./releases/$1 --env-file=klog.env config check | sed -n 's/^KLOG_DATA_DIR=//p') &&
+    [ -n "\$data" ] && old=\$data/replaced-\$(date -u +%Y%m%dT%H%M%SZ) && mkdir "\$old" &&
+    mv "\$data"/klog.sqlite* "\$old/" &&
+    cp $2 "\$data/klog.sqlite" && chmod 600 "\$data/klog.sqlite" &&
+    ln -sfn releases/$1 klog.new && mv -T klog.new klog &&
+    sudo -n supervisorctl start '${daemon}:*'
+EOF
+}
+
+# keep gives a checked download its name, with the checksum beside it.
+keep() {
+    [ -n "$partial" ] || return 0
+    sha_of "$partial" >"$partial.sum"
+    mv -f "$partial" "$bin"
+    mv -f "$partial.sum" "$bin.sha256"
+    partial=
+}
+
+at=$(schema "$candidate")
+[ -n "$at" ] || [ ! -e "$db" ] ||
+    fail "cannot read the database's schema (run: $candidate --env-file=$envfile version)"
+newest=$(supported "$candidate")
+if [ -n "$at" ] && [ "$at" -gt "$newest" ]; then
+    keep # the steps below run it
+    restore_steps "$commit" "backups/BACKUP (made before the schema changed: ls backups)"
+    fail "the database is at schema $at, and this commit's klog knows only $newest"
+fi
+
+keep
+
+# target LINK prints the folder name in releases/ that LINK points at, when
+# that binary is there.
+target() {
+    local t
+    t=$(readlink "$home/$1" 2>/dev/null) || return 0
+    t=${t#releases/}
+    if [ -x "$home/releases/$t" ]; then echo "$t"; fi
+}
+# point LINK NAME moves a link in one step.
+point() {
+    ln -sfn "releases/$2" "$home/$1.new"
+    mv -T "$home/$1.new" "$home/$1"
+}
+
+if [ "$install_only" = true ]; then
+    point klog "$commit"
+    say "ok: $commit is installed as $home/klog. Nothing was started."
+    exit 0
+fi
+
+# A copy of the database before every switch, made by the new binary (it reads
+# an older schema unchanged). The demo resets itself, so it needs none.
+backup=
+if [ "$(target klog)" != "$commit" ] && [ "$demo" != true ] && [ -e "$db" ]; then
+    # A backup is never written over: a run of the same second has the name.
+    until backup=backups/before-$commit-$(date -u +%Y%m%dT%H%M%SZ).sqlite && [ ! -e "$home/$backup" ]; do
+        sleep 1
+    done
+    say "backing up the database to $home/$backup"
+    klog 120 "$bin" --env-file="$envfile" backup "$home/$backup" >>"$log" 2>&1 ||
+        fail "the database backup failed (see $log)"
+    # The newest 5 of these, by the time in the name.
+    printf '%s\n' "$home"/backups/before-????????????????????????????????????????-*.sqlite |
+        sed -n 's/.*-\([0-9]\{8\}T[0-9]\{6\}Z\)\.sqlite$/\1 &/p' |
+        sort -r | tail -n +6 | cut -d' ' -f2- | while IFS= read -r old; do rm -f "$old"; done
+fi
+
+# --- The switch ---------------------------------------------------------------
+
+# Where to go back to: the last binary that was healthy, else the one the link
+# names now.
+previous=$(target good)
+if [ -z "$previous" ] || [ "$previous" = "$commit" ]; then previous=$(target klog); fi
+if [ "$previous" = "$commit" ]; then previous=; fi
+
+# running prints the daemon's process id, 0 when it has none.
+running() {
+    local p
+    p=$(supervisor pid "$process" 2>/dev/null) || true
+    if [[ $p =~ ^[1-9][0-9]*$ ]]; then echo "$p"; else echo 0; fi
+}
+
+# restart has a session of its own and no pipe: supervisorctl stops and then
+# starts, and a deploy that is killed between the two must not leave klog
+# stopped. Nothing waits for it; healthy is the verdict.
+restart() {
+    setsid sudo -n supervisorctl restart "$daemon:*" </dev/null >/dev/null 2>&1 9>&- &
+}
+
+# healthy NAME OLDPID waits until the daemon is a new process running the
+# binary releases/NAME and /up answers 200, five times in a row.
+healthy() {
+    local until=$((SECONDS + health_wait)) seen=0 last=0 pid code
+    while [ "$SECONDS" -lt "$until" ]; do
+        sleep 2
+        pid=$(running)
+        code=
+        if [ "$pid" != 0 ] && [ "$pid" != "$2" ] && [ "/proc/$pid/exe" -ef "$home/releases/$1" ]; then
+            code=$(curl -q -s -o /dev/null -w '%{http_code}' --noproxy '*' --max-time 5 "http://$host:$port/up") || true
+        fi
+        if [ "$code" != 200 ]; then
+            seen=0
+            continue
+        fi
+        if [ "$pid" != "$last" ]; then seen=0; fi
+        last=$pid
+        seen=$((seen + 1))
+        if [ "$seen" -ge 5 ]; then return 0; fi
+    done
+    return 1
+}
+
+[ "$SECONDS" -le "$switch_by" ] ||
+    fail "too little time is left in Forge's 10 minutes for a restart and a way back"
+
+old_pid=$(running)
+changed=yes
+point klog "$commit"
+say "restarting $daemon on $commit"
+restart
+
+if healthy "$commit" "$old_pid"; then
+    point good "$commit"
+    # The newest 5 binaries, by their last good deploy.
+    touch "$bin"
+    kept_link=$(target klog)
+    kept_good=$(target good)
+    find "$home/releases" -maxdepth 1 -type f -name '????????????????????????????????????????' -printf '%T@ %f\n' |
+        sort -rn | tail -n +6 | cut -d' ' -f2 | while IFS= read -r old; do
+        if [ "$old" != "$kept_link" ] && [ "$old" != "$kept_good" ]; then
+            rm -f "$home/releases/$old" "$home/releases/$old.sha256"
+        fi
+    done
+    say "ok: $commit is running"
+    exit 0
+fi
+
+# --- The way back -------------------------------------------------------------
+
+say "$commit was not healthy within $health_wait s (see $log and the daemon's log)"
+if [ "$old_pid" != 0 ] && [ "$(running)" = "$old_pid" ]; then
+    [ -z "$previous" ] || point klog "$previous"
+    fail "supervisor did not restart $daemon, and the server that was running still is (try: sudo -n supervisorctl restart '$daemon:*')"
+fi
+[ -n "$previous" ] || fail "there is no earlier binary to go back to"
+
+# leave_stopped SCHEMA: the database has moved past the earlier binary.
+leave_stopped() {
+    point klog "$commit"
+    supervisor stop "$daemon:*" >>"$log" 2>&1 || say "could not stop $daemon: stop it by hand"
+    say "the database is now at schema $1, which $previous cannot use. klog is left stopped."
+    # A deploy that was run again has the backup of its first run.
+    [ -n "$backup" ] || backup=$(cd "$home" && printf '%s\n' backups/before-"$commit"-*.sqlite | sort | tail -n 1)
+    [ -f "$home/$backup" ] || backup="backups/BACKUP (ls backups)"
+    restore_steps "$previous" "$backup"
+    echo "Or deploy a commit that repairs it: that runs on the database as it is." >&2
+    fail "$commit is not healthy, and going back needs the backup"
+}
+
+newest=$(supported "$home/releases/$previous")
+at=$(schema "$bin")
+if [ -n "$at" ] && [ "$at" -gt "$newest" ]; then leave_stopped "$at"; fi
+
+old_pid=$(running)
+point klog "$previous"
+say "going back to $previous"
+restart
+if healthy "$previous" "$old_pid"; then
+    fail "$commit was not healthy; $previous is running again"
+fi
+# A migration may have ended between the look above and the restart.
+at=$(schema "$bin")
+if [ -n "$at" ] && [ "$at" -gt "$newest" ]; then leave_stopped "$at"; fi
+fail "neither $commit nor $previous is healthy: look at the daemon's log, now"
