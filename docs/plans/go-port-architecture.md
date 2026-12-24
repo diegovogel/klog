@@ -2445,7 +2445,8 @@ Mutation testing (plan, phase 11): `go run ./tools/mutate [-n N] PACKAGE|FILE...
 no module to screen. It changes one place at a time (a comparison or its boundary, a negated condition, `&&` and
 `||`, `+` and `-`, a removed call that returns nothing, a returned error made nil, a boolean, an integer by one),
 gives the changed copy to `go test` with `-overlay` so the tree is never written, and runs the package's own tests
-under a time limit. A survivor no test can or should catch gets a row in `tools/mutate/accepted.tsv`: file,
+under a time limit and, on Linux, a memory limit: a mutant that makes a loop endless can take all of a machine's
+memory within seconds, and counts as caught when it is stopped. A survivor no test can or should catch gets a row in `tools/mutate/accepted.tsv`: file,
 function, old line, new line and the reason. Rows name no line number and one row accepts one survivor, so where a
 line repeats in one function a row does not say which of them it was written for. A row the run has no use for fails
 it: its file or its code is gone, or the tests now catch its mutant. A reason that starts `arm64 only:` lets the

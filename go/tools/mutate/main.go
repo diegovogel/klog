@@ -327,6 +327,11 @@ var (
 // shortens it.
 var slack = 20 * time.Second
 
+// memory is what one test process may allocate. A mutant that makes a loop
+// endless can take gigabytes within seconds, long before the time limit, and
+// four at once took GitHub's runner down. Linux only: macOS has no such limit.
+const memory = 2 << 30
+
 type runner struct {
 	work    string
 	pkg     string
@@ -347,6 +352,10 @@ func (r *runner) goTest(ctx context.Context, worker int, m *mutant, limit time.D
 		return 0, "", err
 	}
 	args := []string{"-n", "10", "go", "test", "-count=1", "-failfast", "-vet=off", "-p=1", "-timeout=" + limit.String()}
+	if runtime.GOOS == "linux" {
+		// On the test binary alone, not on the compiler.
+		args = append(args, fmt.Sprintf("-exec=prlimit --data=%d", memory))
+	}
 	if m != nil {
 		source, err := filepath.Abs(m.file)
 		if err != nil {

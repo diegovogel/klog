@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
@@ -243,6 +244,24 @@ func TestRun_KillsByTheTimeLimitAreBounded(t *testing.T) {
 	var out strings.Builder
 	err := run(context.Background(), options{atOnce: 3}, []string{"./p"}, false, &out)
 	if err == nil || !strings.Contains(err.Error(), "by the time limit") || !strings.Contains(out.String(), "score 100.0%") {
+		t.Errorf("error %v\n%s", err, out.String())
+	}
+}
+
+// A mutant that takes memory without end is stopped, and counts as caught.
+// The test itself passes: only the limit can end it.
+func TestRun_AMutantCannotTakeAllMemory(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compiles a module once per mutant")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux limits a process's memory")
+	}
+	module(t, fmt.Sprintf(`if !Adult(18) || Adult(17) { b := make([]byte, %d); t.Log(len(b)) }`, memory))
+	bars["p"] = 900
+	defer delete(bars, "p")
+	var out strings.Builder
+	if err := run(context.Background(), options{atOnce: 1}, []string{"./p"}, false, &out); err != nil || !strings.Contains(out.String(), "score 100.0%") {
 		t.Errorf("error %v\n%s", err, out.String())
 	}
 }
