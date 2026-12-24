@@ -210,6 +210,79 @@ const flows = {
         await text(page.locator('.memory-card__text a'), 'link');
     },
 
+    // Lines typed with Enter or Shift+Enter, and pasted ones, are saved as the
+    // editor showed them, and stay so through a refused save.
+    async linebreaks(page, job) {
+        // The headless shell has a clipboard of its own.
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+        await logIn(page, job);
+        await page.goto(`${job.base}/memories/create`);
+        const editor = page.locator('[data-editor-content]');
+        const bold = page.getByRole('toolbar').getByRole('button', { name: 'Bold' });
+        const k = page.keyboard;
+        const enter = () => k.press('Enter');
+
+        await editor.click();
+        await k.type('first');
+        await enter();
+        await k.type('second');
+        await enter();
+        await enter();
+        await k.type('after a blank');
+        await k.press('Shift+Enter');
+        await k.type('soft ');
+        await bold.click();
+        await k.type('bold');
+        await enter();
+        await k.type('still bold');
+        await bold.click();
+        await enter();
+        // Enter inside a link leaves a link on both lines.
+        await k.type('onetwo');
+        for (let i = 0; i < 6; i++) await k.press('Shift+ArrowLeft');
+        page.once('dialog', (dialog) => dialog.accept('https://example.invalid/page'));
+        await k.press('Control+k');
+        await text(editor.locator('a'), 'onetwo');
+        await k.press('ArrowLeft');
+        for (let i = 0; i < 3; i++) await k.press('ArrowRight');
+        await enter();
+        for (let i = 0; i < 3; i++) await k.press('ArrowRight');
+        await enter();
+        await page.evaluate(async () => {
+            const html =
+                '<h2>a heading</h2><p>para one</p><p>para two</p><ul><li>item one</li><li>item two</li></ul>' +
+                '<table><tbody><tr><td>left</td><td>right</td></tr><tr><td>below</td></tr></tbody></table>';
+            const blob = new Blob([html], { type: 'text/html' });
+            await navigator.clipboard.write([new ClipboardItem({ 'text/html': blob })]);
+        });
+        await k.press('ControlOrMeta+v');
+        await contains(editor, 'below');
+        // Empty lines left at the end are not saved.
+        await enter();
+        await enter();
+
+        await page.locator('.child-selector__btn', { hasText: 'Ada' }).click();
+        // A refused save brings the text back, and the next one saves it as is.
+        await page.getByLabel('Title').fill('x'.repeat(256));
+        await page.getByRole('button', { name: 'Save Memory' }).click();
+        await contains(page.locator('.alert--error'), 'There were problems with some of the memory info.');
+        await contains(editor, 'below');
+        await page.getByLabel('Title').fill('Lines');
+        await page.getByRole('button', { name: 'Save Memory' }).click();
+        await page.waitForURL(`${job.base}/`);
+
+        const card = page.locator('.memory-card__text');
+        // The editor draws no space above the heading: it starts the block the
+        // paste made.
+        const lines = [
+            'first', 'second', '', 'after a blank', 'soft bold', 'still bold', 'one', 'two',
+            'a heading', '', 'para one', '', 'para two', '', 'item one', 'item two', '', 'left right', 'below',
+        ];
+        await text(card, lines.join('\n'));
+        assert.deepEqual(await card.locator('strong').allInnerTexts(), ['bold', 'still bold']);
+        assert.deepEqual(await card.locator('a').allInnerTexts(), ['one', 'two']);
+    },
+
     // The tag and child pickers, the date warning and the submit spinner.
     async pickers(page, job) {
         await logIn(page, job);

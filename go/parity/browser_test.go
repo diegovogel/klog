@@ -335,6 +335,20 @@ func TestBrowser_Flows(t *testing.T) {
 		wantColumn(t, app, "SELECT content FROM memories", want)
 	})
 
+	t.Run("linebreaks", func(t *testing.T) {
+		app, job, _ := browserApp(t, harness.Options{})
+		insertChild(t, app, "Ada")
+		flows.run(t, "linebreaks", job, nil)
+
+		const link = `<a href="https://example.invalid/page" target="_blank" rel="noopener noreferrer">`
+		const want = `first<br>second<br><br>after a blank<br>soft <strong>bold</strong><br><strong>still bold</strong><br>` +
+			link + `one</a><br>` + link + `two</a><br>` +
+			`a heading<br><br>para one<br><br>para two<br><br>item one<br>item two<br><br>left right<br>below`
+		if got := app.SQL("SELECT content FROM memories"); got != want {
+			t.Errorf("content = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("pickers", func(t *testing.T) {
 		app, job, user := browserApp(t, harness.Options{})
 		insertChild(t, app, "Ada")
