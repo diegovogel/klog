@@ -227,6 +227,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
 
 - Klog is being ported to plain Go in `go/`. Plan: `docs/plans/go-port.md`; design: `docs/plans/go-port-architecture.md`.
   The PHP app stays the production app until cutover, and Go must match its observable behavior.
+- Moving the servers over follows `docs/plans/go-port-cutover.md`. A setting added or renamed in `config/`,
+  `.env.example` or the Go config goes into its table too.
 - Run in `go/` (append `/usr/local/go/bin` to `PATH` if `go` is not found):
 
   ```bash
@@ -266,6 +268,18 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `go.mod` change run `go mod tidy && go mod vendor`. The nested module `tools/htmloracle` has its own vendor folder.
 - The Go binary reads only `KLOG_*` settings (every one, with its default, in `go/deploy/klog.env.example`) and
   refuses unknown `KLOG_*` names, and any non-`KLOG_*` name in its env file. `klog config check` prints the values it would use, secrets redacted.
+- `go/deploy/build.sh OUTDIR COMMIT` and `smoke.sh BINARY COMMIT` make and test the release binary. The PR's `go`
+  job runs both, and `.github/workflows/release.yml` publishes the last commit of every push to `main` as the
+  release `go-<sha>` (`publish.sh`; `go test ./deploy` runs it against a fake `gh`). `build.sh` takes only the Go release of `go.mod`'s
+  `toolchain` line. A change to `serve`'s `listening on` line, `/up`, maintenance mode or the exit code on SIGTERM
+  has to keep `smoke.sh` passing. The server's memory limit is `GOMEMLIMIT` in the daemon command, not a `KLOG_*`
+  setting.
+- `go/deploy/deploy.sh` is what a server runs to deploy (architecture 16.2). It reads lines of `klog version` and
+  `klog config check`, runs `klog backup` and asks `/up` and `/login`, so a change to any of them has to keep it
+  working. Its tests
+  (`deploy_linux_test.go`) run only on Linux: CI runs them, and on macOS they need a Linux container. Run them after
+  any change to the script, the kill tests too (`-short` skips them): they kill it before each command of a switch
+  (from the lock on) and of a way back.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
 - The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies,

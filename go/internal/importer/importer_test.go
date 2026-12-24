@@ -247,11 +247,7 @@ func TestImport_CopiesEverything(t *testing.T) {
 		t.Errorf("content failing the stored-content check: %v\n%s", rep.UnsafeContent, out.String())
 	}
 	// A stopped data folder is one database file (architecture 4.6, 8.3).
-	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
-		if _, err := os.Stat(filepath.Join(to, "klog.sqlite"+suffix)); err == nil {
-			t.Errorf("klog.sqlite%s left beside the imported database", suffix)
-		}
-	}
+	wantDatabases(t, to, "klog.sqlite")
 	if st, err := os.Stat(filepath.Join(to, "klog.sqlite")); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("imported database: %v, %v; want mode 0600", st, err)
 	}
@@ -378,6 +374,67 @@ func TestImport_SourceChangedDuringImport(t *testing.T) {
 	rep.Print(&out)
 	if rep.OK() || !slices.ContainsFunc(rep.Failures, func(f string) bool { return strings.Contains(f, "changed during the import") }) {
 		t.Fatalf("a source written during the import: OK %v, failures %v\n%s", rep.OK(), rep.Failures, out.String())
+	}
+	wantDatabases(t, o.To, unfinishedName)
+}
+
+// The database has its real name only once everything else is done, so an
+// import that is cut off (a dropped connection, a reboot) leaves none that a
+// server would open.
+func TestImport_NamesTheDatabaseLast(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	o := options(t, a, filepath.Join(t.TempDir(), "data"))
+	looked := false
+	o.afterCopy = func() {
+		looked = true
+		wantDatabases(t, o.To, unfinishedName)
+	}
+	rep, err := Run(context.Background(), o)
+	if err != nil || !rep.OK() || !looked {
+		t.Fatalf("import: %v, looked %v", err, looked)
+	}
+	wantDatabases(t, o.To, "klog.sqlite")
+}
+
+// An import that fails while it names the database is a failed one: the name
+// is taken back.
+// Not parallel: it swaps the package's syncPath.
+func TestImport_TakesTheNameBackWhenItCannotSync(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	o := options(t, a, filepath.Join(t.TempDir(), "data"))
+	syncPath = func(p string) error {
+		if _, err := os.Stat(filepath.Join(p, "klog.sqlite")); err == nil {
+			return errors.New("no space left")
+		}
+		return store.SyncPath(p)
+	}
+	t.Cleanup(func() { syncPath = store.SyncPath })
+	rep, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.OK() || len(rep.Failures) != 1 || !strings.Contains(rep.Failures[0], "no space left") {
+		t.Errorf("OK %v, failures %v", rep.OK(), rep.Failures)
+	}
+	wantDatabases(t, o.To, unfinishedName)
+}
+
+// wantDatabases checks the names of every database file in a data folder,
+// SQLite's own companions included.
+func wantDatabases(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*.sqlite*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, p := range paths {
+		got = append(got, filepath.Base(p))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("databases in the data folder: %v, want %v", got, want)
 	}
 }
 
@@ -572,9 +629,7 @@ func TestImport_RefusesUnmigratedSource(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), strip) {
 		t.Fatalf("unmigrated source: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(to, "klog.sqlite")); err == nil {
-		t.Fatal("a database was created")
-	}
+	wantDatabases(t, to)
 
 	b := newLaravelApp(t, append(slices.Clone(laravelMigrations), "2099_01_01_000000_from_the_future"))
 	if _, err := Run(context.Background(), options(t, b, filepath.Join(t.TempDir(), "d"))); err == nil || !strings.Contains(err.Error(), "does not know") {
@@ -621,9 +676,7 @@ func TestImport_RefusesANonEmptyTarget(t *testing.T) {
 	if _, err := Run(context.Background(), options(t, a, leftover)); err == nil || !strings.Contains(err.Error(), "not empty") {
 		t.Fatalf("a target holding a leftover file: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(leftover, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("a database was created in a non-empty target: %v", err)
-	}
+	wantDatabases(t, leftover)
 }
 
 // A file anyone left in the target, not only a database or a folder, refuses
@@ -772,9 +825,7 @@ func TestImport_DecryptFailureImportsNothing(t *testing.T) {
 	if rep.SourceDB != a.db {
 		t.Errorf("source database %q, want %q", rep.SourceDB, a.db)
 	}
-	if _, err := os.Stat(filepath.Join(to, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("a database was left after a failed import: %v", err)
-	}
+	wantDatabases(t, to)
 }
 
 // The .env can name a database outside the folder imported: the report says
@@ -1039,7 +1090,7 @@ func TestImport_RefusesATargetOthersCanWrite(t *testing.T) {
 	}
 }
 
-// Codex review: a failure inside store.Open after it created klog.sqlite
+// Codex review: a failure inside store.Open after it created the database
 // (an interrupted migration) left the file, so every retry was refused as
 // a folder that already has a database.
 // Not parallel: it swaps the package's openStore.
@@ -1057,11 +1108,7 @@ func TestImport_RemovesTheDatabaseWhenOpeningFails(t *testing.T) {
 	if _, err := Run(context.Background(), options(t, a, to)); err == nil {
 		t.Fatal("the failing open was not reported")
 	}
-	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
-		if _, err := os.Stat(filepath.Join(to, "klog.sqlite"+suffix)); err == nil {
-			t.Errorf("klog.sqlite%s left after the failed open", suffix)
-		}
-	}
+	wantDatabases(t, to)
 	// The cleanup never removes the lock file: a server started since may
 	// hold it. It stays, and the retry below accepts it.
 	if _, err := os.Stat(filepath.Join(to, config.LockName)); err != nil {

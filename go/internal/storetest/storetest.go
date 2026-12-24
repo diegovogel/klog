@@ -1,7 +1,7 @@
 // Package storetest is the store's conformance suite, a normal package so it
-// can run against any SQLite driver: store's own tests run it on the app's
-// driver, and go/tools/moderncdb, which phase 11 adds, will run it on the
-// fallback (architecture 4.1, 13.6, 17). It covers what depends on the driver and the platform: schema
+// can run against any SQLite driver. Store's own tests run it on the app's
+// driver; no test runs it on a fallback driver (an open decision,
+// architecture 4.1 and 19). It covers what depends on the driver and the platform: schema
 // versions, transactions, the single writer under contention, readers beside
 // a writer, two processes on one file, backups beside writes, and a process
 // killed inside a write transaction. CI runs it on Linux (section 19,

@@ -33,10 +33,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Read the Go version
+        id: go
+        working-directory: .
+        run: echo "version=$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2 }' go/go.mod)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: ${{ steps.go.outputs.version }}
           cache-dependency-path: go/go.mod
 
       # Every target is found by listing, so a new one joins by itself. Go
@@ -118,10 +123,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Read the Go version
+        id: go
+        working-directory: .
+        run: echo "version=$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2 }' go/go.mod)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: ${{ steps.go.outputs.version }}
           cache-dependency-path: go/go.mod
 
       # The tests of auth and media that use a real tool fail in CI without it.

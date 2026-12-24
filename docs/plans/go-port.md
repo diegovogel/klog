@@ -302,7 +302,7 @@ ondrej PHP PPA changed its Label and the redis.io repository's key is missing. F
 any further package (such as `libheif-plugin-dav1d`, if AVIF needs it) waits for it.
 
 The public demo runs on a second server, Ubuntu 26.04.1 with FFmpeg 8.0.1 and libheif 1.21.2 (`heif-dec`, with
-`heif-convert` a link to it) and ImageMagick 7. It runs the PHP app from the `feature/demo-mode` branch, and later
+`heif-convert` a link to it) and ImageMagick 7. It runs the PHP app from `main`, and later
 the cutover rehearsal of the Go binary. CI runs the PHP tests on both Ubuntu 24.04 (production) and 26.04 (the demo).
 
 GitHub Actions builds the binary (`GOOS=linux GOARCH=amd64`, from `go/vendor`, no network), and the deploy script
@@ -331,6 +331,8 @@ green.
 | 12 | Rehearsal and cutover | See below |
 
 ## Cutover
+
+The steps, command by command, with the ways back: [go-port-cutover.md](go-port-cutover.md).
 
 1. Import a copy of production data locally and complete the manual procedure on it.
 2. Switch the demo site to the Go binary and let it run for at least two weeks.
@@ -384,8 +386,9 @@ SQLite is compiled to WebAssembly and translated to Go, so no cgo, and a memory 
 bounds-checked block of memory. `modernc.org/sqlite` is also cgo-free and far more widely used, but it keeps tens of
 thousands of unchecked pointer operations. It is the fallback.
 
-- All driver-specific code (DSN, FTS5 registration, error mapping) lives in one package. CI also runs the database
-  tests against `modernc`, so the way out stays proven.
+- All driver-specific code (DSN, FTS5 registration, error mapping) lives in one package. CI was also to run the
+  database tests against `modernc`, so the way out stays proven. That was not built; whether to drop it is open
+  (architecture 19).
 - One write connection and a small read pool. `_txlock` is set explicitly, because the driver's default changed once
   already.
 - `PRAGMA integrity_check` can report FTS5 corruption that is not there when a connection's FTS state is stale, with

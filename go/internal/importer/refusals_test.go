@@ -10,7 +10,6 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -52,9 +51,7 @@ func refused(t *testing.T, a *laravelApp, o Options, want string) {
 	if !strings.Contains(err.Error(), want) {
 		t.Errorf("error %q, want one naming %q", err, want)
 	}
-	if _, err := os.Stat(filepath.Join(o.To, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("a database was left in the target: %v", err)
-	}
+	wantDatabases(t, o.To)
 	if after := treeHashes(t, a.root); !maps.Equal(before, after) {
 		t.Error("the Laravel folder changed")
 	}
@@ -436,7 +433,7 @@ func TestImport_ReportsWhatFailsAfterTheRows(t *testing.T) {
 		want   string
 	}{
 		"a damaged database": {func(t *testing.T, _ *laravelApp, o *Options) {
-			path := filepath.Join(o.To, "klog.sqlite")
+			path := filepath.Join(o.To, unfinishedName)
 			o.afterCopy = func() {
 				// Every page after the first is overwritten.
 				f, err := os.OpenFile(path, os.O_WRONLY, 0)
@@ -606,9 +603,7 @@ func TestImport_RecoveryCodesThatAreNoList(t *testing.T) {
 	if rep.OK() || len(rep.DecryptFailures) != 1 || !strings.Contains(rep.DecryptFailures[0], "two_factor_recovery_codes") {
 		t.Errorf("OK %v, decrypt failures %v", rep.OK(), rep.DecryptFailures)
 	}
-	if _, err := os.Stat(filepath.Join(to, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("a database was left: %v", err)
-	}
+	wantDatabases(t, to)
 }
 
 // A destination folder that cannot be made is an error, never a file taken
@@ -751,9 +746,7 @@ func TestImport_AFailedCallNeverReportsSuccess(t *testing.T) {
 			break
 		}
 		if err != nil {
-			if _, statErr := os.Stat(filepath.Join(o.To, "klog.sqlite")); !errors.Is(statErr, fs.ErrNotExist) {
-				t.Errorf("call %d failed (%v) and a database was left: %v", n, err, statErr)
-			}
+			wantDatabases(t, o.To)
 		} else if rep.OK() {
 			t.Errorf("call %d failed and the report says the import is complete", n)
 		} else {

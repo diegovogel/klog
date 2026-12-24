@@ -140,7 +140,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if err := checkTarget(to); err != nil {
 		return nil, err
 	}
-	dbPath := filepath.Join(to, "klog.sqlite")
+	// The database gets its real name last, when the report is OK: a server
+	// never finds the rows of an import that was cut off among its files.
+	dbPath := filepath.Join(to, unfinishedName)
 	dst, err := openStore(ctx, dbPath, o.Driver, store.Options{Migrate: true, Now: o.Now})
 	if err != nil {
 		// checkTarget found no database here, so whatever Open left (an
@@ -193,8 +195,24 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if err := checkSourceIdle(from, srcPath, o.ProcRoot); err != nil {
 		rep.Failures = append(rep.Failures, err.Error())
 	}
+	if rep.OK() {
+		finished := filepath.Join(to, "klog.sqlite")
+		err := os.Rename(dbPath, finished)
+		if err == nil {
+			if err = syncPath(to); err != nil {
+				err = errors.Join(err, os.Rename(finished, dbPath))
+			}
+		}
+		if err != nil {
+			rep.Failures = append(rep.Failures, "naming the finished database: "+err.Error())
+		}
+	}
 	return rep, nil
 }
+
+// unfinishedName is the database's name in the data folder until its import
+// is complete.
+const unfinishedName = "importing.sqlite"
 
 // checkTarget refuses a --to folder that already holds a database or
 // anything else: a file left by an earlier attempt would only make the copy

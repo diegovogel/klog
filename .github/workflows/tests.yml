@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: ['*']
 
+permissions:
+  contents: read
+
 jobs:
   # Production runs Ubuntu 24.04 (FFmpeg 6.1.1, libheif 1.17.6, ImageMagick
   # 6.9.12); ubuntu-latest moved to 26.04. The 26.04 leg is the demo server's
@@ -141,10 +144,16 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      # The exact patch release of go.mod's toolchain line, which the release
+      # build takes and no other (go/deploy/build.sh).
+      - name: Read the Go version
+        id: go
+        run: echo "version=$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2 }' go/go.mod)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version: ${{ steps.go.outputs.version }}
           cache-dependency-path: go/go.mod
 
       # Vendored files are upstream's, as `go mod vendor` copies them.
@@ -155,6 +164,16 @@ jobs:
       - name: Vet
         working-directory: go
         run: go vet ./...
+
+      # What release.yml does after the merge, without publishing: a broken
+      # release build or a server that does not start is seen here first.
+      - name: Build the release binary and smoke test it
+        run: |
+          bash go/deploy/build.sh "$RUNNER_TEMP/release" "$GITHUB_SHA"
+          bash go/deploy/smoke.sh "$RUNNER_TEMP/release/klog-linux-amd64" "$GITHUB_SHA"
+          # deploy.sh reads this file: the sum and the bare name, nothing else.
+          test "$(wc -l < "$RUNNER_TEMP/release/SHA256SUMS")" -eq 1
+          grep -qxE '[0-9a-f]{64}  klog-linux-amd64' "$RUNNER_TEMP/release/SHA256SUMS"
 
       # The search's words follow the Unicode of PHP's PCRE. -v prints that
       # PCRE's version and every letter it and the golden's do not share.
