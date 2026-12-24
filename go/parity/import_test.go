@@ -10,11 +10,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/gif"
-	"image/jpeg"
-	"image/png"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -140,33 +135,11 @@ func TestImport_EveryPageMatchesPHP(t *testing.T) {
 func importFixtures(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	img := image.NewRGBA(image.Rect(0, 0, 48, 32))
-	for x := range 48 {
-		for y := range 32 {
-			img.Set(x, y, color.RGBA{uint8(x * 5), uint8(y * 7), 120, 255})
-		}
-	}
-	var j, p, g bytes.Buffer
-	if err := jpeg.Encode(&j, img, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(&p, img); err != nil {
-		t.Fatal(err)
-	}
-	if err := gif.Encode(&g, img, nil); err != nil {
-		t.Fatal(err)
-	}
-	// A tenth of a second of silence: 8 kHz mono 16-bit PCM.
-	samples := make([]byte, 1600)
-	wav := []byte("RIFF....WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data....")
-	binary.LittleEndian.PutUint32(wav[4:], uint32(36+len(samples)))
-	binary.LittleEndian.PutUint32(wav[40:], uint32(len(samples)))
-	wav = append(wav, samples...)
-
 	h264 := []string{"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"}
 	mov := mediaFixture(t, slices.Concat(testSource("64x48", 1), h264, []string{"-f", "mov"})...)
 	for name, data := range map[string][]byte{
-		"photo.jpg": j.Bytes(), "photo.png": p.Bytes(), "anim.gif": g.Bytes(), "tone.wav": wav,
+		"photo.jpg": pictureFile(t, "jpeg", 48, 32), "photo.png": pictureFile(t, "png", 48, 32),
+		"anim.gif": animationFile(t, 48, 32), "tone.wav": wavFile(1600), // a tenth of a second
 		"tone.m4a": mediaFixture(t, "-f", "lavfi", "-i", "sine=duration=0.2", "-c:a", "aac", "-f", "ipod"),
 		"clip.mp4": mediaFixture(t, slices.Concat(testSource("64x48", 1), h264, []string{"-f", "mp4"})...),
 		"clip.mov": mov, "pending.mov": mov, "processing.mov": mov, "failed.mov": mov,

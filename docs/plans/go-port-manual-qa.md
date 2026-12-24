@@ -22,10 +22,16 @@ globally installed Playwright, and skip without them.
 ## Setup
 
 1. Make the source in a scratch folder: a PHP checkout with a copy of production's `storage/app/private`, database
-   and `.env`. The importer reads `APP_KEY`, `APP_PREVIOUS_KEYS`, `SESSION_SECURE_COOKIE` and `DB_DATABASE` from
-   that `.env`. Point `DB_DATABASE` at the copy (or remove it), so nothing reaches another database, and keep a
-   second untouched copy of the database and files, to import again at sign-off.
-2. The Go app gets its data in section A, by importing the source. After that, start the PHP app on the source.
+   and `.env`. Put the database copy at `storage/database.sqlite` and remove `DB_DATABASE` from the `.env`, so
+   nothing reaches another database. The importer reads `APP_KEY`, `APP_PREVIOUS_KEYS`, `SESSION_SECURE_COOKIE`
+   and `DB_DATABASE` from that `.env`. Then copy the whole source folder, `.env` included, as a second copy that
+   stays untouched until sign-off. If production has the authenticator add-on, run
+   `php artisan 2fa:install-authenticator` in the first copy.
+2. Build Klog and write its settings in a scratch folder outside the checkout: in `go/`,
+   `go build -o SCRATCH/klog ./cmd/klog`; copy `go/deploy/klog.env.example` to `SCRATCH/klog.env`, `chmod 600` it
+   and fill in `KLOG_URL`, `KLOG_SECRET` (`openssl rand -base64 32`), `KLOG_MAIL_FROM` and `KLOG_DATA_DIR`. Make
+   that folder (`mkdir -m 700 DATA`): the import refuses one that does not exist. The Go app gets its data in
+   section A, by importing the source. After that, start the PHP app on the source.
 3. Point both at a local mail catcher so mail is captured, not sent.
 4. Have FFmpeg, libheif's tools and a Chromium or Google Chrome on the machine.
 5. Prepare three accounts: an admin, a member and a deactivated user.
@@ -47,8 +53,10 @@ globally installed Playwright, and skip without them.
 
 1. Put the source in maintenance mode (`php artisan down`, and stop any queue worker), then take checksums of its
    database and every file in its storage folder.
-2. Run `klog --env-file=klog.env import-laravel --from=SOURCE --to=DATA` (`KLOG_DATA_DIR=DATA`). It ends with
-   "Import complete.", its row counts match for every table and it lists no missing file.
+2. Run `klog --env-file=klog.env import-laravel --from=SOURCE --to=DATA` (`KLOG_DATA_DIR=DATA`). It names the
+   source's database after "Laravel database read", ends with "Import complete.", its row counts match for every
+   table but `two_factor_remembered_devices` (planned difference 8) and it lists no missing file. After a failed or
+   stopped import, delete everything in DATA and import again: a server would start on what is there.
 3. The source is unchanged by the import: recompute the checksums now, straight after step 2 and before
    `php artisan up`, because a running PHP app writes to its database. The PHP app then still runs on it (step 5).
    This proves rollback.
@@ -89,7 +97,9 @@ globally installed Playwright, and skip without them.
 4. An expired code (wait past ten minutes) is rejected. "Resend code" sends a new one and is throttled when
    hammered.
 5. While on the challenge page, every other URL redirects back to it. "Log out" on the challenge page works.
-6. Tick "remember this device", verify, log out and in. No challenge. In a second browser, the challenge appears.
+6. Log in without "Stay logged in", tick "remember this device" and verify. Delete only the session cookie in the
+   browser's tools (or wait out the session lifetime) and log in again: no challenge. In a second browser, the
+   challenge appears. "Log out" forgets the device, in both apps, so after it the challenge comes back.
 7. Use a recovery code. It works once, the unused count in settings drops by one, and reuse fails.
 8. "Regenerate recovery codes". Old ones stop working.
 9. "Disable Two-Factor", then "Enable with Authenticator App" (PHP offers it only after
@@ -180,6 +190,7 @@ Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and
 8. The renamed `.txt` and the SVG are refused. The oversized file is refused before or during upload with a clear
    message.
 9. A deliberately corrupt video ends in the failed state with its message, and the rest of the memory is intact.
+   (PHP on the sync queue answers the save with an error page: reload the feed. Planned difference 3.)
 10. "Take Photo", "Record Video" and "Record Audio" on the iPhone. Each attaches and saves.
 11. Leave the create page with files uploaded, and one upload unfinished, and never submit. The nightly cleanup
     (03:00 UTC) removes a session and its files once it has expired (24 hours), and neither app has a command for
@@ -253,8 +264,9 @@ Run each query on both apps and compare the result lists and their order. **(bot
 1. Trigger a server error: on a scratch copy of the data, rename the `tags` table in SQLite and open "+ New
    Memory". The maintainer gets one mail with the same content as PHP.
 2. Trigger the same error ten times in a minute. One mail, not ten.
-3. Remove the configured maintainer email and the env value (`KLOG_MAINTAINER_EMAIL`, `MAINTAINER_EMAIL`). Mail goes to the first active user who is not a
-   pending invitee and not deactivated.
+3. Remove the configured maintainer email and the env value (`KLOG_MAINTAINER_EMAIL`, `MAINTAINER_EMAIL`), wait
+   15 minutes (the same error is mailed once in that time) and trigger it again. Mail goes to the first active user
+   who is not a pending invitee and not deactivated.
 4. Break SMTP, trigger an error. The app keeps serving pages, the error is in the log file and nothing loops.
 
 ## N. Scheduled work and subcommands
@@ -335,6 +347,9 @@ Automated tests cover these. This is a human second look at the rewritten parts.
 1. Complete login, the 2FA challenge, creating a memory with a tag and a file, searching and deleting using only
    the keyboard.
 2. Focus is visible everywhere and lands sensibly after a dialog closes and after a validation error.
+   Known gaps of both apps, which do not fail steps 1 and 2: the file picker cannot be reached by keyboard (attach
+   the file with the mouse), and the editor's toolbar buttons show no focus. Both wait for the accessibility work
+   after the port.
 3. With VoiceOver on the iPhone, the create form's fields, the upload progress and form errors are announced.
 4. Run the automated accessibility check on feed, create, search, settings and login, and compare its findings
    with PHP's. No new findings. **(both)**
@@ -349,6 +364,7 @@ Any visible difference is a failure unless it is a planned difference.
 
 - [ ] Every section passed, or each failure has a fix merged and its step re-run.
 - [ ] Each failure found here also got an automated test, so it can't return.
-- [ ] After all other sections, the untouched second copy was imported into a new folder, and its checksums are the
-      same afterwards (A2 and A3).
+- [ ] After all other sections, the untouched second copy was imported into a new, empty folder (run
+      `php artisan down` in that copy first, then take its checksums). The report names that copy's database, and
+      the checksums are the same afterwards (A2 and A3).
 - [ ] Production backup taken and restore tested.

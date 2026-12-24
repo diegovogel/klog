@@ -48,11 +48,10 @@ var bars = map[string]int{
 func main() {
 	var o options
 	flag.IntVar(&o.atOnce, "n", 4, "how many mutants are tested at once")
-	flag.StringVar(&o.also, "also", "", "comma-separated packages whose tests also run against the survivors, to report which they catch")
 	flag.StringVar(&o.accepted, "accepted", "tools/mutate/accepted.tsv", "the accepted survivors")
 	list := flag.Bool("list", false, "only print the mutants")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: mutate [-n N] [-also PKGS] [-list] PACKAGE|FILE...")
+		fmt.Fprintln(os.Stderr, "usage: mutate [-n N] [-list] PACKAGE|FILE...")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -75,7 +74,6 @@ func main() {
 
 type options struct {
 	atOnce   int
-	also     string
 	accepted string
 }
 
@@ -173,7 +171,7 @@ func run(ctx context.Context, o options, args []string, listOnly bool, out io.Wr
 			fmt.Fprintf(out, "%s: nothing matches this accepted survivor: %s\n", o.accepted, row)
 		}
 		r := &runner{work: work, pkg: "./" + t.dir, sources: sources, atOnce: o.atOnce}
-		res, err := r.test(ctx, list, accepted, o.also, out)
+		res, err := r.test(ctx, list, accepted, out)
 		if err != nil {
 			return err
 		}
@@ -184,19 +182,29 @@ func run(ctx context.Context, o options, args []string, listOnly bool, out io.Wr
 		if len(stale) > 0 || len(unused) > 0 {
 			failed = append(failed, t.dir+" (accepted.tsv is out of date)")
 		}
-		bar, ok := bars[t.dir]
-		if ok && res.score < bar {
-			failed = append(failed, fmt.Sprintf("%s (under %d.%d%%)", t.dir, bar/10, bar%10))
-		}
-		// A loaded machine makes every test time out, which is no catch.
-		if ok && res.slow*10 > res.caught {
-			failed = append(failed, t.dir+" (over a tenth of its kills are by the time limit)")
-		}
+		failed = append(failed, gate(t.dir, res)...)
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("mutation gate failed: %s", strings.Join(failed, ", "))
 	}
 	return nil
+}
+
+// gate says why a package's result fails its bar; one without a bar passes.
+func gate(dir string, res result) []string {
+	bar, ok := bars[dir]
+	if !ok {
+		return nil
+	}
+	var failed []string
+	if res.score < bar {
+		failed = append(failed, fmt.Sprintf("%s (under %d.%d%%)", dir, bar/10, bar%10))
+	}
+	// A loaded machine makes every test time out, which is no catch.
+	if res.slow*10 > res.caught {
+		failed = append(failed, dir+" (over a tenth of its kills are by the time limit)")
+	}
+	return failed
 }
 
 // row is a mutant as the report prints it: where, then accepted.tsv's columns.
@@ -327,8 +335,8 @@ type runner struct {
 	limit   time.Duration
 }
 
-// goTest runs the tests of pkgs with one file replaced, in worker's folder.
-func (r *runner) goTest(ctx context.Context, worker int, m *mutant, limit time.Duration, pkgs ...string) (outcome, string, error) {
+// goTest runs the package's tests with one file replaced, in worker's folder.
+func (r *runner) goTest(ctx context.Context, worker int, m *mutant, limit time.Duration) (outcome, string, error) {
 	dir := filepath.Join(r.work, fmt.Sprint(worker))
 	tmp := filepath.Join(dir, "tmp")
 	// Emptied each time: a test that is killed cleans nothing up.
@@ -362,7 +370,7 @@ func (r *runner) goTest(ctx context.Context, worker int, m *mutant, limit time.D
 	// go test's own does not cover.
 	bounded, cancel := context.WithTimeout(ctx, 2*limit+time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(bounded, "nice", append(args, pkgs...)...)
+	cmd := exec.CommandContext(bounded, "nice", append(args, r.pkg)...)
 	cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "GOMAXPROCS=2")
 	// Its own process group, so what the tests started dies with them.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -427,16 +435,16 @@ func (r *runner) each(n int, work func(worker, i int) error) error {
 	return first
 }
 
-// baseline runs pkgs unchanged and sets the time limit from how long that
-// took. Tests that already fail would count every mutant as caught.
-func (r *runner) baseline(ctx context.Context, pkgs ...string) (time.Duration, error) {
+// baseline runs the tests unchanged and sets the time limit from how long
+// that took. Tests that already fail would count every mutant as caught.
+func (r *runner) baseline(ctx context.Context) (time.Duration, error) {
 	start := time.Now()
-	res, text, err := r.goTest(ctx, 0, nil, 10*time.Minute, pkgs...)
+	res, text, err := r.goTest(ctx, 0, nil, 10*time.Minute)
 	if err != nil {
 		return 0, err
 	}
 	if res != survived {
-		return 0, fmt.Errorf("the tests of %s do not pass unchanged:\n%s", strings.Join(pkgs, " "), text)
+		return 0, fmt.Errorf("the tests of %s do not pass unchanged:\n%s", r.pkg, text)
 	}
 	// Room for the other workers slowing each other down.
 	return 3*time.Since(start).Round(time.Second) + slack, nil
@@ -453,15 +461,15 @@ type result struct {
 
 // test runs the package's tests against every mutant and prints the survivors
 // and the figures.
-func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, also string, out io.Writer) (result, error) {
+func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, out io.Writer) (result, error) {
 	start := time.Now()
-	limit, err := r.baseline(ctx, r.pkg)
+	limit, err := r.baseline(ctx)
 	if err != nil {
 		return result{}, err
 	}
 	results := make([]outcome, len(list))
 	err = r.each(len(list), func(worker, i int) error {
-		res, _, err := r.goTest(ctx, worker, &list[i], limit, r.pkg)
+		res, _, err := r.goTest(ctx, worker, &list[i], limit)
 		results[i] = res
 		return err
 	})
@@ -502,30 +510,8 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 		}
 	}
 
-	others := make([]bool, len(left))
-	if also != "" && len(left) > 0 {
-		pkgs := strings.Split(also, ",")
-		limit, err := r.baseline(ctx, pkgs...)
-		if err != nil {
-			return result{}, err
-		}
-		err = r.each(len(left), func(worker, i int) error {
-			res, _, err := r.goTest(ctx, worker, &left[i], limit, pkgs...)
-			others[i] = res != survived
-			return err
-		})
-		if err != nil {
-			return result{}, err
-		}
-	}
-	elsewhere := 0
-	for i, m := range left {
-		if others[i] {
-			elsewhere++
-			fmt.Fprintf(out, "caught by %s\t%s\n", also, m.row())
-		} else {
-			fmt.Fprintf(out, "survived\t%s\n", m.row())
-		}
+	for _, m := range left {
+		fmt.Fprintf(out, "survived\t%s\n", m.row())
 	}
 
 	score := 1000
@@ -534,9 +520,6 @@ func (r *runner) test(ctx context.Context, list []mutant, accepted acceptance, a
 	}
 	fmt.Fprintf(out, "%s: %d mutants, %d do not compile, %d killed (%d by the time limit), %d survived",
 		r.pkg, len(list), broken, caught, slow, len(left))
-	if also != "" {
-		fmt.Fprintf(out, " (%d of them caught by %s)", elsewhere, also)
-	}
 	fmt.Fprintf(out, ", %d accepted: score %d.%d%% in %s\n", excused, score/10, score%10, time.Since(start).Round(time.Second))
 	return result{score: score, caught: caught, slow: slow, excused: used}, nil
 }

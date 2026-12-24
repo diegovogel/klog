@@ -183,6 +183,8 @@ added then.
 | D153 | While a file is still uploading, Save with no child ticked shows `No children tagged. Submit again to confirm.` and saves anyway, without the second click | `resources/js/components/media-upload.js` (it sends the form itself once the uploads end, whatever another listener decided), `child-selector.js`; seen in headless Chromium | Copy: the memory is saved as typed, only the question is skipped. After cutover, wait for the uploads only when no other listener stopped the submit | n/a | n/a |
 | D154 | A PHP linked to a PCRE newer than 10.44 searches for letters Unicode added since, which Go's search takes for separators, so such a word finds nothing in Go. Measured with PCRE 10.47: 5,004 more code points in 27 ranges, none lost and `\s` the same; among them CJK extension I (U+2EBF0 to U+2EE5D), Egyptian hieroglyphs (U+13460 to U+143FA), Todhri, Garay and Tulu-Tigalari. Production's 10.49 is not measured | `SearchService::buildMatchQuery`; `memories/match_tables.go` | Before cutover, make `search_match.json` with a PHP linked to the server's PCRE (`go run ./tools/golden -only=search_match.json`, then `go generate ./internal/memories`), or accept | Cutover | n/a |
 | D155 | The last-admin guard counts an invitee with the admin role who never accepted (or whose invite expired) as an active admin, so `user:change-role` can demote the only admin who can sign in. On the settings page the signed-in admin always remains | `User::scopeActive`, `ChangeUserRoleCommand`, `UserManagementController`; `store.CountActiveAdmins` | Copy; after cutover, leave users with an unaccepted invite out of the count | n/a | n/a |
+| D156 | A line break made with Enter in the editor, and the breaks between pasted paragraphs, are lost on save: the browser writes block elements, the editor script sends them as they are and the sanitizer keeps only `strong`, `em`, `a` and `br`, so the lines run together. Seen in headless Chromium in both apps | `resources/js/components/rich-editor.js` (`sanitize`), `HtmlSanitizer` | Copy; fix both apps in a change of its own (the script turns block ends into `<br>` before the submit). Worth doing soon: it changes what a person typed | n/a | n/a |
+| D157 | The importer's `.env` reader is not phpdotenv: it does not undo escapes in a double-quoted value, ends a quoted value on its line (so a later line of a multiline value reads as a setting), does not take a quoted name or `export` before a tab, trims a trailing no-break space and takes lines phpdotenv refuses | `go/internal/importer/source.go` (`readLaravelEnv`), compared with `Dotenv::parse` | Accept: `key:generate` and plain hand-written values read the same, the report prints the database read, and the importer goes after cutover | Cutover | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -2416,7 +2418,8 @@ upstream code is not ours to format), CI with
 Fuzzing: `.github/workflows/fuzz.yml`, weekly and by hand, never on pull requests. It finds every fuzz target with
 `go test -list '^Fuzz' ./...`, so a new one joins by itself, runs each for 2 minutes and uploads a failing input.
 A target's `f.Add` seeds hold its hard cases, and `go test` runs them every time. Under `testdata/fuzz` commit only
-an input that found a bug (with the fix) or one that reaches code the seeds do not.
+an input that found a bug (with the fix) or one that reaches code the seeds do not. The repository is public, so a
+failed run's log and artifact are too: read a failure soon and treat what it shows as known to others.
 
 Coverage gate (plan, "Quality gates"): CI's one race run of the suite also writes a profile
 (`-coverpkg=./internal/...`), and `go run ./tools/covercheck` reads it and fails under 85.4% of statements overall,
@@ -2448,13 +2451,19 @@ gated part fails when more than a tenth of its catches are by the time limit.
 | `netguard` | 1393 | 76.7% | 100% | 82 | 99.0% |
 | `sanitize` | 1137 | 86.0% | 100% | 117 | 98.5% |
 | `importer` | 531 | 78.2% | 100% | 33 | 98.0% |
-| `media`, the upload files | 352 | 77.2% | 100% | 35 | 98.0% |
+| `media`, the upload files but `sniff.go` | 434 | 77.2% | 100% | 36 | 98.0% |
 
-The first score is that of the tests as the coverage work left them, with no list of accepted survivors. The
-final one was measured on macOS on arm64. The bars leave room for what differs on CI's Linux (a float conversion
-saturates on arm64 only). The package's own tests are the floor: the accepted survivors were run against `web`'s
-tests too (`importer`'s against `cli`'s) with `-also`, which reports what only they catch. They caught two, an invite
-whose address the index refuses, which `auth` now tests itself.
+The first score is that of the tests as the coverage work left them, with no list of accepted survivors
+(`media`'s without `removals.go`, which joined in the review). `sniff.go` is not mutated, though the coverage gate
+counts it: a run left 98 of its 388 mutants alive, 83 of them in the rules that only choose which refused name a
+file that is no supported type gets (`textRules`, `looksText`, `searchFold`); the rest, byte boundaries of the
+binary rules among them, are untested by this measure. `covercheck`'s tests keep the two lists of upload files in
+step.
+
+The final score was measured on macOS on arm64. The bars leave room for what differs on CI's Linux (a float
+conversion saturates on arm64 only). The package's own tests are the floor: the accepted survivors were run against
+`web`'s tests too (`importer`'s against `cli`'s), once, when the list was made. They caught two, an invite whose
+address the index refuses, which `auth` now tests itself.
 
 A reason is a claim. For pure functions it was checked by running the mutant and the original on random inputs, which
 disproved four (one was in the cookie domain rule for a host that is an address); do the same before accepting one there.
@@ -2692,7 +2701,9 @@ cutover; the last version with it is tagged).
 
 1. Read only `APP_KEY`, `APP_PREVIOUS_KEYS` and `SESSION_SECURE_COOKIE` from `<from>/.env`, and the database path
    (`DB_DATABASE`, absolute or relative to `<from>`; default `storage/database.sqlite`, as `config/database.php` line
-   37). Never touch other values. The config step carries `SESSION_SECURE_COOKIE` over: the report prints the
+   37). Never touch other values. A byte order mark is dropped, as phpdotenv drops it; the other forms the
+   reader does not share with phpdotenv are D157. The config step carries `SESSION_SECURE_COOKIE` over: the
+   report prints the
    `KLOG_SESSION_SECURE_COOKIE` line for the Go env file, or says to leave it unset when PHP's is unset.
 2. Refuse when `--to` has a database, or when the source app may still be running: `<from>/storage/framework/down`
    must exist (the cutover runs `php artisan down` and stops the queue worker first; `down` also stops Laravel's
@@ -2740,11 +2751,13 @@ cutover; the last version with it is tagged).
    no row names are listed, not copied.
 6. Rebuild the search index, run `CheckSearchIndex`, `PRAGMA integrity_check`, and the stored-content check over all
    memory and clipping content.
-7. Print the report: the config line of step 1, per-table row counts on both sides, media files missing, extra or
+7. Print the report: the config line of step 1, the Laravel database it read, per-table row counts on both
+   sides, media files missing, extra or
    not matching (size or SHA-256, by media id), decrypt failures, stored content that failed the check (row ids),
    users with 2FA, and the memories whose `memory_date` Go reads differently from PHP, by memory id: NULL (D63),
    not stored as text in the Laravel database (D70), or refused by `validate.ParseStoredDateTime` (D69). Those
-   rows do not fail the import (PHP serves the numeric and timelib-only ones; a NULL one already breaks PHP's feed, D63); the cutover fixes them in PHP first. Exit 0 only when
+   rows do not fail the import (PHP serves the numeric and timelib-only ones; a NULL one already breaks PHP's
+   feed, D63); the cutover fixes them in the Laravel database first (PHP cannot edit a memory). Exit 0 only when
    counts match and nothing failed.
 
 Tests (plan "Importer tests"; end to end in `TestImport_EveryPageMatchesPHP`, 13.8): PHP seeds, the importer

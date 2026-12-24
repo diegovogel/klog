@@ -12,8 +12,9 @@ setup under way goes back to the settings.
 + status 302
 + location /settings
 
-== PD1 settings
-The button that turns authenticator 2FA on always shows.
+== PD1 ^(member settings(, (account errors|password errors|enable without password|admin form|account, saved|password, saved|other devices, saved|email 2FA off, saved))?|admin /?settings.*|unconfirmed authenticator settings)$
+The button that turns authenticator 2FA on always shows while 2FA is off. The pages
+are those of a user without 2FA: on any other, the button is a difference.
 + <button class="btn btn--secondary" name="method" type="submit" value="authenticator">
 + "Enable with Authenticator App"
 + </button>

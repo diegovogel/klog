@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -175,6 +176,21 @@ func TestCovercheck_FoldersUnderAGroup(t *testing.T) {
 	out, err := gate(t, blocks)
 	if err == nil || err.Error() != "coverage gate failed: auth" {
 		t.Errorf("error %v\n%s", err, out)
+	}
+}
+
+// The weekly mutation run takes the upload files this gate does, but sniff.go,
+// left out on purpose (architecture 13.1): a list kept by hand in two places.
+func TestCovercheck_UploadFilesAreMutated(t *testing.T) {
+	b, err := os.ReadFile("../../../.github/workflows/fuzz.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutated := strings.Fields(string(b))
+	for _, file := range uploadFiles {
+		if got, want := slices.Contains(mutated, "./"+file), file != "internal/media/sniff.go"; got != want {
+			t.Errorf("fuzz.yml mutates %s: %v, want %v", file, got, want)
+		}
 	}
 }
 

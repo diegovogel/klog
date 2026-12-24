@@ -339,7 +339,7 @@ func TestReport_CountMismatchFails(t *testing.T) {
 func TestReport_Print(t *testing.T) {
 	var out bytes.Buffer
 	(&Report{
-		ConfigLine: "the config line",
+		ConfigLine: "the config line", SourceDB: "/the/source.sqlite",
 		Counts: []TableCount{
 			{Table: "memories", Source: 2, Target: 2},
 			{Table: "media", Source: 5, Target: 4},
@@ -352,14 +352,15 @@ func TestReport_Print(t *testing.T) {
 	}).Print(&out)
 	want := `Configuration:
   the config line
+Laravel database read: /the/source.sqlite
 Rows (Laravel, Go):
   memories                              2        2
   media                                 5        4  MISMATCH
   memories_fts                          3        2  rebuilt
-2FA values that did not decrypt (nothing was imported) (1):
+2FA values that neither APP_KEY nor APP_PREVIOUS_KEYS of the Laravel .env decrypts (nothing was imported) (1):
   a secret
 Files copied and verified: 7
-Missing files (1):
+Missing files (put each back under storage/app/private, or delete its row from the Laravel database) (1):
   a gone file
 Files that did not match after copying (1):
   a damaged file
@@ -370,21 +371,21 @@ Incomplete upload sessions without chunks (copied as they are) (1):
 Content that fails the stored-content check (copied; shown escaped, as text) (2):
   memory 9
   memory 10
-Memories whose memory_date Klog reads differently from PHP (copied; correct them in PHP, then import again) (1):
+Memories whose memory_date Klog reads differently from PHP (copied; correct memory_date in the Laravel database, as YYYY-MM-DD HH:MM:SS text, then import again) (1):
   a date
 Users with 2FA: 2 (ids 2, 31)
 Media conversions queued: 1
 Failures (1):
   a failure
-Import FAILED: fix the cause, delete the new data folder and import again.
+Import FAILED: fix the cause, delete everything in the new data folder and import again.
 `
 	if out.String() != want {
 		t.Errorf("printed:\n%s\nwant:\n%s", out.String(), want)
 	}
 
 	out.Reset()
-	(&Report{ConfigLine: "c"}).Print(&out)
-	want = "Configuration:\n  c\nFiles copied and verified: 0\nImport FAILED: fix the cause, delete the new data folder and import again.\n"
+	(&Report{ConfigLine: "c", SourceDB: "db"}).Print(&out)
+	want = "Configuration:\n  c\nLaravel database read: db\nFiles copied and verified: 0\nImport FAILED: fix the cause, delete everything in the new data folder and import again.\n"
 	if out.String() != want {
 		t.Errorf("an empty report printed:\n%s", out.String())
 	}
@@ -844,8 +845,8 @@ func TestReadMigrations_UnreadableRow(t *testing.T) {
 // One table and one user with 2FA are listed too.
 func TestReport_PrintOne(t *testing.T) {
 	var out bytes.Buffer
-	(&Report{ConfigLine: "c", Counts: []TableCount{{Table: "users", Source: 1, Target: 1}}, TwoFactorUsers: []int64{2}}).Print(&out)
-	want := "Configuration:\n  c\nRows (Laravel, Go):\n  users                                 1        1\n" +
+	(&Report{ConfigLine: "c", SourceDB: "db", Counts: []TableCount{{Table: "users", Source: 1, Target: 1}}, TwoFactorUsers: []int64{2}}).Print(&out)
+	want := "Configuration:\n  c\nLaravel database read: db\nRows (Laravel, Go):\n  users                                 1        1\n" +
 		"Files copied and verified: 0\nUsers with 2FA: 1 (ids 2)\nImport complete.\n"
 	if out.String() != want {
 		t.Errorf("printed:\n%s", out.String())

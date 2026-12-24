@@ -96,10 +96,11 @@ jobs:
           - { part: netguard, paths: ./internal/netguard }
           - { part: sanitize, paths: ./internal/sanitize }
           - { part: importer, paths: ./internal/importer }
+          # sniff.go is an upload file too, and not mutated: architecture 13.1.
           - part: media uploads
             paths: >-
               ./internal/media/assemble.go ./internal/media/cleanup.go ./internal/media/keyedmutex.go
-              ./internal/media/place.go ./internal/media/uploads.go
+              ./internal/media/place.go ./internal/media/removals.go ./internal/media/uploads.go
 
     name: mutate ${{ matrix.part }}
 

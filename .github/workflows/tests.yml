@@ -79,6 +79,9 @@ jobs:
 
   go:
     runs-on: ubuntu-24.04
+    # The guard against a hang. Each go test step's own -timeout is past go
+    # test's 10 minute default, which the parity suite came close to.
+    timeout-minutes: 45
 
     # Dependencies come only from go/vendor and the toolchain only from setup-go:
     # nothing is fetched while building or testing (architecture 13.1, section 16).
@@ -163,7 +166,7 @@ jobs:
       # gate. This one run also writes the profile the coverage gate reads.
       - name: Run tests
         working-directory: go
-        run: go test -race -shuffle=on -coverpkg=./internal/... -coverprofile="$RUNNER_TEMP/cover.out" ./...
+        run: go test -race -shuffle=on -timeout=20m -coverpkg=./internal/... -coverprofile="$RUNNER_TEMP/cover.out" ./...
 
       # Fails under the bars of go-port-architecture 13.1.
       - name: Check coverage
@@ -173,7 +176,7 @@ jobs:
       # Tests above parity/GO_PHASE are skipped on this target.
       - name: Run the parity suite against Go
         working-directory: go
-        run: go test -race -shuffle=on ./parity/... -target=go
+        run: go test -race -shuffle=on -timeout=20m ./parity/... -target=go
 
       # A nested module with its own vendor folder, so x/net stays out of the
       # app's module graph: it parses the sanitizer and extractor goldens as

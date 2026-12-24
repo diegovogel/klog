@@ -422,3 +422,82 @@ func TestRemovals_EmptyKeepsOnlyTheTwoFolders(t *testing.T) {
 		t.Errorf("a link's target went: %v", err)
 	}
 }
+
+// The flock: Remove and the deferred removals each let go of it, and waiting
+// for it takes it shared, beside an upload's own removal.
+func TestRemovals_TheLockIsSharedAndLetGo(t *testing.T) {
+	root, _ := removalsRoot(t)
+	r := NewRemovals(root, nil)
+	if err := r.Remove(root, "media/uploads/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	backup := holdBackup(t, root) // fails while Remove holds on to the lock
+	if err := r.Remove(root, "media/uploads/b.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	backup()
+	if err := r.Drain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	holdBackup(t, root)() // nor has Drain
+
+	other, ok, err := config.TryFlock(root, config.FileRemovalsLock, true)
+	if err != nil || !ok {
+		t.Fatalf("shared removal lock: ok %v, %v", ok, err)
+	}
+	defer other()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	release, err := r.Lock(ctx)
+	if err != nil {
+		t.Fatalf("Lock beside another shared holder: %v", err)
+	}
+	release()
+}
+
+// Drain with its time up, while another removal is under way: an error that
+// counts what is left, and none when nothing is.
+func TestRemovals_DrainOutOfTime(t *testing.T) {
+	root, _ := removalsRoot(t)
+	r := &Removals{TryLock: func() (func(), bool, error) { return nil, false, nil }}
+	r.busyChan() <- struct{}{}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.Drain(ctx); err != nil {
+		t.Errorf("nothing queued: %v", err)
+	}
+	if err := r.Remove(root, "media/uploads/a.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Drain(ctx); !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "1 deferred") {
+		t.Errorf("one queued: %v", err)
+	}
+}
+
+// A folder that cannot be read, or a file in it that cannot be removed, fails
+// Empty: a demo reset must not go on over what it left.
+func TestRemovals_EmptyReportsWhatItLeft(t *testing.T) {
+	root, _ := removalsRoot(t)
+	if err := root.RemoveAll("media"); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("media", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewRemovals(root, nil).Empty(root); err == nil {
+		t.Error("a folder that cannot be read: no error")
+	}
+
+	if os.Geteuid() == 0 {
+		t.Skip("root removes from a folder it may not write")
+	}
+	root, dir := removalsRoot(t)
+	locked := filepath.Join(dir, "media", "uploads")
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o700) })
+	if err := NewRemovals(root, nil).Empty(root); err == nil {
+		t.Error("a file that cannot be removed: no error")
+	}
+}

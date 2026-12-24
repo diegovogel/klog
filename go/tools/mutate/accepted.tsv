@@ -236,6 +236,7 @@ internal/media/place.go	Place	return "", &fileError{what: "spooled file", err: e
 internal/media/place.go	SyncFolders	dir := "media/" + p[:strings.LastIndexByte(p, '/')+1]	dir := "media/" + p[:strings.LastIndexByte(p, '/')+(1-1)]	equivalent: the trailing slash is trimmed before use
 internal/media/place.go	syncPath	if cerr := f.Close(); err == nil {	if cerr := f.Close(); err != nil {	needs a folder that fails to sync or close, a failing disk
 internal/media/place.go	syncPath	return fmt.Errorf("media: syncing %s: %w", name, err)	return nil	needs a folder that fails to sync or close, a failing disk
+internal/media/removals.go	Removals.wakeChan	r.wake = make(chan struct{}, 1)	r.wake = make(chan struct{}, (1+1))	equivalent: a second pending nudge only makes Run find the queue empty once more
 internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, err	return store.ChunkAdded{}, true, err	equivalent: the flag beside an error is never read
 internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrUploadGone	return store.ChunkAdded{}, true, ErrUploadGone	equivalent: the flag beside an error is never read
 internal/media/uploads.go	Uploads.storeLocked	return store.ChunkAdded{}, false, ErrUploadComplete	return store.ChunkAdded{}, true, ErrUploadComplete	equivalent: the flag beside an error is never read

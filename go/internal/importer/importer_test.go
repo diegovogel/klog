@@ -769,8 +769,35 @@ func TestImport_DecryptFailureImportsNothing(t *testing.T) {
 	if rep.ConfigLine != "SESSION_SECURE_COOKIE is unset: leave KLOG_SESSION_SECURE_COOKIE unset" {
 		t.Errorf("config line %q", rep.ConfigLine)
 	}
+	if rep.SourceDB != a.db {
+		t.Errorf("source database %q, want %q", rep.SourceDB, a.db)
+	}
 	if _, err := os.Stat(filepath.Join(to, "klog.sqlite")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("a database was left after a failed import: %v", err)
+	}
+}
+
+// The .env can name a database outside the folder imported: the report says
+// which one was read, or a copy imported beside its original reads as its own.
+func TestImport_ReportNamesTheDatabaseRead(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	elsewhere := filepath.Join(t.TempDir(), "other.sqlite")
+	if err := os.Rename(a.db, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	env, err := os.ReadFile(filepath.Join(a.root, ".env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.write(t, ".env", string(env)+"DB_DATABASE="+elsewhere+"\n")
+	rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	rep.Print(&out)
+	if !strings.Contains(out.String(), "\nLaravel database read: "+elsewhere+"\n") {
+		t.Errorf("printed:\n%s", out.String())
 	}
 }
 
@@ -820,6 +847,8 @@ func TestReadLaravelEnv(t *testing.T) {
 		"APP_KEY=#none\n":     "",
 		"APP_KEY=a#c\n":       "a",
 		"APP_KEY='a#c' # c\n": "a#c",
+		// A byte order mark on the first line, which phpdotenv drops.
+		"\ufeffAPP_KEY=bom\n": "bom",
 		"X=" + strings.Repeat("x", 600<<10) + "\nAPP_KEY=after\n": "after",
 		"X=" + strings.Repeat("x", 100<<10) + "\nAPP_KEY=after\n": "after",
 	} {
@@ -1143,7 +1172,7 @@ func TestImport_ListsDatesGoReadsDifferently(t *testing.T) {
 	}
 	var out bytes.Buffer
 	rep.Print(&out)
-	want := "Memories whose memory_date Klog reads differently from PHP (copied; correct them in PHP, then import again) (4):\n" +
+	want := "Memories whose memory_date Klog reads differently from PHP (copied; correct memory_date in the Laravel database, as YYYY-MM-DD HH:MM:SS text, then import again) (4):\n" +
 		"  memory 10: no memory_date\n" +
 		"  memory 11: memory_date is stored as a number, not as text\n" +
 		"  memory 12: memory_date is in a form Klog does not read\n" +

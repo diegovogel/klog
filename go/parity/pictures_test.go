@@ -12,8 +12,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/diegovogel/klog/parity/harness"
 )
 
 type pictureJob struct {
@@ -35,7 +33,10 @@ func drawPictures(t *testing.T, dir string, sets map[string][]page) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	node := requireTool(t, "node")
+	node, script, env, err := playwrightScript(t, "pictures.cjs")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var jobs []pictureJob
 	var names []string
 	for _, app := range slices.Sorted(maps.Keys(sets)) {
@@ -66,16 +67,8 @@ func drawPictures(t *testing.T, dir string, sets map[string][]page) {
 	}
 	list := filepath.Join(dir, "jobs.json")
 	writeFile(t, list, raw)
-	mod, err := harness.ModuleDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	root, err := exec.Command(requireTool(t, "npm"), "root", "-g").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(node, filepath.Join(mod, "parity", "browser", "pictures.cjs"), list)
-	cmd.Env = append(os.Environ(), "NODE_PATH="+strings.TrimSpace(string(root)))
+	cmd := exec.Command(node, script, list)
+	cmd.Env = env
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("pictures.cjs: %v\n%s", err, out)
 	}

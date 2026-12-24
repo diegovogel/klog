@@ -56,22 +56,32 @@ type flowRunner struct {
 	env          []string
 }
 
-func newFlowRunner(t *testing.T) flowRunner {
+// playwrightScript is how to run a script of browser/: node, the script's path
+// and an environment in which it finds the globally installed Playwright.
+func playwrightScript(t *testing.T, name string) (node, script string, env []string, err error) {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skipf("node is not installed: %v", err)
+	if node, err = exec.LookPath("node"); err != nil {
+		return "", "", nil, fmt.Errorf("node is not installed: %w", err)
 	}
 	root, err := exec.Command("npm", "root", "-g").Output()
 	if err != nil {
-		t.Skipf("npm root -g: %v", err)
+		return "", "", nil, fmt.Errorf("npm root -g: %w", err)
 	}
 	mod, err := harness.ModuleDir()
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := flowRunner{node: node, script: filepath.Join(mod, "parity", "browser", "flows.cjs"),
-		env: append(os.Environ(), "NODE_PATH="+strings.TrimSpace(string(root)))}
+	env = append(os.Environ(), "NODE_PATH="+strings.TrimSpace(string(root)))
+	return node, filepath.Join(mod, "parity", "browser", name), env, nil
+}
+
+func newFlowRunner(t *testing.T) flowRunner {
+	t.Helper()
+	node, script, env, err := playwrightScript(t, "flows.cjs")
+	if err != nil {
+		t.Skip(err)
+	}
+	r := flowRunner{node: node, script: script, env: env}
 	cmd := exec.Command(r.node, r.script, "--probe")
 	cmd.Env = r.env
 	out, err := cmd.CombinedOutput()

@@ -247,6 +247,38 @@ func TestRun_KillsByTheTimeLimitAreBounded(t *testing.T) {
 	}
 }
 
+// The gate's own decisions, each just on and just past its line.
+func TestGate_EachDecisionAtItsLine(t *testing.T) {
+	bars["p"] = 900
+	defer delete(bars, "p")
+	for _, c := range []struct {
+		dir  string
+		res  result
+		want []string
+	}{
+		{"p", result{score: 900, caught: 100, slow: 10}, nil},
+		{"p", result{score: 899, caught: 100}, []string{"p (under 90.0%)"}},
+		{"p", result{score: 1000, caught: 100, slow: 11}, []string{"p (over a tenth of its kills are by the time limit)"}},
+		{"no-bar", result{score: 0, caught: 1, slow: 1}, nil},
+	} {
+		if got := gate(c.dir, c.res); !slices.Equal(got, c.want) {
+			t.Errorf("gate(%s, %+v) = %q, want %q", c.dir, c.res, got, c.want)
+		}
+	}
+}
+
+// Two rows for a line that repeats need two survivors: one leaves a row over.
+func TestUnused_EveryRowNeedsItsSurvivor(t *testing.T) {
+	m := mutant{file: "p/p.go", fn: "f", old: "a", new: "b"}
+	a := acceptance{rows: map[key]int{m.key(): 2}, armOnly: map[key]int{}}
+	for excused, want := range map[int]int{0: 1, 1: 1, 2: 0} {
+		got := a.unused([]string{m.file}, []mutant{m, m}, map[key]int{m.key(): excused})
+		if len(got) != want {
+			t.Errorf("%d of 2 rows used: unused %q", excused, got)
+		}
+	}
+}
+
 // Every part the weekly job runs has a bar, and every bar is run: a package
 // renamed in one place only would otherwise pass with any score.
 func TestBars_EveryPartOfTheWorkflow(t *testing.T) {
