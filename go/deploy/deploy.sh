@@ -290,6 +290,13 @@ if [ -e "$db" ]; then
     say "backing up the database to $home/$backup"
     klog 120 "$bin" --env-file="$envfile" backup "$home/$backup" >>"$log" 2>&1 ||
         fail "the database backup failed (see $log)"
+    # A server that was starting meanwhile may have migrated the database. The
+    # copy is then not what its name says, and what is chosen by that name, the
+    # way back above all, would be wrong.
+    if [ "$(schema "$bin")" != "$at" ]; then
+        rm -f "$home/$backup"
+        fail "the database's schema changed while it was copied: deploy again"
+    fi
     # Kept: the newest 5, the newest of each schema (the way back from a
     # migration, however many deploys follow it) and the one just made.
     deploy_backups |

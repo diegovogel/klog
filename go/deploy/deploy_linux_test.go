@@ -1206,7 +1206,48 @@ func TestDeploy_EarlierBinaryRefusesTheSettings(t *testing.T) {
 func TestDeploy_MigratedWhileGoingBack(t *testing.T) {
 	t.Parallel()
 	s := running(t, "dies")
-	// A copy of the database as a newer schema would leave it.
+	s.nextDatabase()
+	write(t, filepath.Join(s.state, "database.to"), filepath.Join(s.data, "klog.sqlite"), 0o600)
+	_ = os.Remove(filepath.Join(s.state, "restarted"))
+	s.healthWait = 30
+	s.fails("dies", "going back to "+commitOf("a"), "the database is now at schema 2", "klog is left stopped")
+	s.wantLink("klog", "dies")
+	if ps := s.processes(); len(ps) != 0 {
+		t.Errorf("still running: %v", ps)
+	}
+}
+
+// A migration that commits between the look at the schema and the backup: the
+// copy would be named for a schema it does not have.
+func TestDeploy_MigratedDuringTheBackup(t *testing.T) {
+	t.Parallel()
+	s := running(t, "schema2")
+	next, db := s.nextDatabase(), filepath.Join(s.data, "klog.sqlite")
+	s.supervisorctl("stop")
+	before := s.backups()
+	timeout, err := exec.LookPath("timeout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(s.bin, "timeout"), `#!/bin/sh
+case " $* " in *" backup "*) [ ! -e "`+next+`" ] || mv "`+next+`" "`+db+`" ;; esac
+exec `+timeout+` "$@"
+`, 0o700)
+	s.fails("schema2", "schema changed while it was copied", "nothing was changed")
+	if _, err := os.Stat(next); err == nil {
+		t.Fatal("the database was not migrated during the backup")
+	}
+	s.wantLink("klog", "a")
+	if b := s.backups(); !slices.Equal(b, before) {
+		t.Errorf("backups %v, want %v", b, before)
+	}
+}
+
+// nextDatabase makes a copy of the database as a newer schema would leave it,
+// and returns its path.
+func (s *server) nextDatabase() string {
+	t := s.t
+	t.Helper()
 	next := filepath.Join(s.state, "database")
 	db := filepath.Join(s.data, "klog.sqlite")
 	if err := store.Backup(context.Background(), sqlite.Default, db, next); err != nil {
@@ -1226,14 +1267,7 @@ func TestDeploy_MigratedWhileGoingBack(t *testing.T) {
 	if err := conn.Close(); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(s.state, "database.to"), db, 0o600)
-	_ = os.Remove(filepath.Join(s.state, "restarted"))
-	s.healthWait = 30
-	s.fails("dies", "going back to "+commitOf("a"), "the database is now at schema 2", "klog is left stopped")
-	s.wantLink("klog", "dies")
-	if ps := s.processes(); len(ps) != 0 {
-		t.Errorf("still running: %v", ps)
-	}
+	return next
 }
 
 // --- Two deploys ------------------------------------------------------------------
