@@ -408,10 +408,9 @@ KLOG_COMMIT=<the demo's commit> KLOG_INSTALL_ONLY=true bash $APP/go/deploy/deplo
 ```
 
 See that id in the output. Then import, inside `tmux` (or `screen`), so that a dropped connection does not end it. The
-new shell does not know `$APP`, so set it there again:
+new shell does not know `$APP`: first set it there again, with the same `APP=...` line as at the start.
 
 ```sh
-APP=/home/forge/DOMAIN/current
 cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --to=/home/forge/klog/data
 ```
 

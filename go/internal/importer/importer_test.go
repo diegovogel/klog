@@ -397,6 +397,30 @@ func TestImport_NamesTheDatabaseLast(t *testing.T) {
 	wantDatabases(t, o.To, "klog.sqlite")
 }
 
+// An import that fails while it names the database is a failed one: the name
+// is taken back.
+// Not parallel: it swaps the package's syncPath.
+func TestImport_TakesTheNameBackWhenItCannotSync(t *testing.T) {
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	o := options(t, a, filepath.Join(t.TempDir(), "data"))
+	syncPath = func(p string) error {
+		if _, err := os.Stat(filepath.Join(p, "klog.sqlite")); err == nil {
+			return errors.New("no space left")
+		}
+		return store.SyncPath(p)
+	}
+	t.Cleanup(func() { syncPath = store.SyncPath })
+	rep, err := Run(context.Background(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.OK() || len(rep.Failures) != 1 || !strings.Contains(rep.Failures[0], "no space left") {
+		t.Errorf("OK %v, failures %v", rep.OK(), rep.Failures)
+	}
+	wantDatabases(t, o.To, unfinishedName)
+}
+
 // wantDatabases checks the names of every database file in a data folder,
 // SQLite's own companions included.
 func wantDatabases(t *testing.T, dir string, want ...string) {

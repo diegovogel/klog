@@ -196,9 +196,12 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		rep.Failures = append(rep.Failures, err.Error())
 	}
 	if rep.OK() {
-		err := os.Rename(dbPath, filepath.Join(to, "klog.sqlite"))
+		finished := filepath.Join(to, "klog.sqlite")
+		err := os.Rename(dbPath, finished)
 		if err == nil {
-			err = syncPath(to)
+			if err = syncPath(to); err != nil {
+				err = errors.Join(err, os.Rename(finished, dbPath))
+			}
 		}
 		if err != nil {
 			rep.Failures = append(rep.Failures, "naming the finished database: "+err.Error())
