@@ -92,37 +92,10 @@ Leave out unless you need them: `KLOG_LISTEN` (`127.0.0.1:8080`), `KLOG_PREVIOUS
 `KLOG_TRUSTED_PROXIES` (production: nginx on this server), `KLOG_SPOOL_DISK_BUDGET`, `KLOG_BODY_MEMORY_BUDGET`,
 `KLOG_CHROMIUM_PATH` (klog finds Google Chrome by itself).
 
-## PHP settings with no counterpart
+## Every other PHP setting
 
-Do not copy these. The import reads `APP_KEY`, `APP_PREVIOUS_KEYS`, `SESSION_SECURE_COOKIE` and `DB_DATABASE` from
-PHP's `.env` by itself, so leave that file where it is.
-
-- App: `APP_KEY`, `APP_PREVIOUS_KEYS`, `APP_ENV`, `APP_DEBUG`, `APP_LOCALE`, `APP_FALLBACK_LOCALE`,
-  `APP_FAKER_LOCALE`, `APP_MAINTENANCE_DRIVER`, `APP_MAINTENANCE_STORE`, `PHP_CLI_SERVER_WORKERS`
-- Database (klog is SQLite in its data folder): `DB_CONNECTION`, `DB_DATABASE`, `DB_URL`, `DB_HOST`, `DB_PORT`,
-  `DB_USERNAME`, `DB_PASSWORD`, `DB_SOCKET`, `DB_CHARSET`, `DB_COLLATION`, `DB_FOREIGN_KEYS`, `DB_ENCRYPT`,
-  `DB_SSLMODE`, `DB_TRUST_SERVER_CERTIFICATE`, `MYSQL_ATTR_SSL_CA`
-- Sessions and sign-in: `SESSION_DRIVER`, `SESSION_ENCRYPT`, `SESSION_PATH`, `SESSION_DOMAIN`, `SESSION_COOKIE`,
-  `SESSION_SAME_SITE`, `SESSION_HTTP_ONLY`, `SESSION_EXPIRE_ON_CLOSE`, `SESSION_PARTITIONED_COOKIE`,
-  `SESSION_CONNECTION`, `SESSION_STORE`, `SESSION_TABLE`, `AUTH_GUARD`, `AUTH_MODEL`, `AUTH_PASSWORD_BROKER`,
-  `AUTH_PASSWORD_RESET_TOKEN_TABLE`, `AUTH_PASSWORD_TIMEOUT`
-- Queue, cache, files: `QUEUE_CONNECTION`, `QUEUE_FAILED_DRIVER`, `DB_QUEUE`, `DB_QUEUE_CONNECTION`,
-  `DB_QUEUE_RETRY_AFTER`, `DB_QUEUE_TABLE`, `CACHE_STORE`, `CACHE_PREFIX`, `DB_CACHE_CONNECTION`,
-  `DB_CACHE_LOCK_CONNECTION`, `DB_CACHE_LOCK_TABLE`, `DB_CACHE_TABLE`, `FILESYSTEM_DISK`, `BROADCAST_CONNECTION`
-- Services Klog does not use: `REDIS_CLIENT`, `REDIS_HOST`, `REDIS_PASSWORD`, `REDIS_PORT`, `REDIS_URL`,
-  `REDIS_USERNAME`, `REDIS_DB`, `REDIS_CACHE_DB`, `REDIS_CLUSTER`, `REDIS_PREFIX`, `REDIS_PERSISTENT`,
-  `REDIS_MAX_RETRIES`, `REDIS_BACKOFF_ALGORITHM`, `REDIS_BACKOFF_BASE`, `REDIS_BACKOFF_CAP`, `REDIS_CACHE_CONNECTION`,
-  `REDIS_CACHE_LOCK_CONNECTION`, `REDIS_QUEUE`, `REDIS_QUEUE_CONNECTION`, `REDIS_QUEUE_RETRY_AFTER`,
-  `MEMCACHED_HOST`, `MEMCACHED_PORT`, `MEMCACHED_USERNAME`, `MEMCACHED_PASSWORD`, `MEMCACHED_PERSISTENT_ID`,
-  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_URL`,
-  `AWS_USE_PATH_STYLE_ENDPOINT`, `DYNAMODB_CACHE_TABLE`, `DYNAMODB_ENDPOINT`, `BEANSTALKD_QUEUE`,
-  `BEANSTALKD_QUEUE_HOST`, `BEANSTALKD_QUEUE_RETRY_AFTER`, `SQS_PREFIX`, `SQS_QUEUE`, `SQS_SUFFIX`,
-  `POSTMARK_API_KEY`, `POSTMARK_MESSAGE_STREAM_ID`, `RESEND_API_KEY`, `SLACK_BOT_USER_DEFAULT_CHANNEL`,
-  `SLACK_BOT_USER_OAUTH_TOKEN`
-- Logging and mail extras (klog writes one log, and always mails errors): `LOG_CHANNEL`, `LOG_STACK`,
-  `LOG_DEPRECATIONS_CHANNEL`, `LOG_DEPRECATIONS_TRACE`, `LOG_DAILY_DAYS`, `LOG_PAPERTRAIL_HANDLER`,
-  `PAPERTRAIL_URL`, `PAPERTRAIL_PORT`, `LOG_SLACK_WEBHOOK_URL`, `LOG_SLACK_USERNAME`, `LOG_SLACK_EMOJI`,
-  `LOG_STDERR_FORMATTER`, `LOG_SYSLOG_FACILITY`, `MAIL_EHLO_DOMAIN`, `MAIL_LOG_CHANNEL`, `MAIL_SENDMAIL_PATH`
+Copy only what the two tables name: klog stops on any other name. The import reads `APP_KEY`, `APP_PREVIOUS_KEYS`,
+`SESSION_SECURE_COOKIE` and `DB_DATABASE` from PHP's `.env` by itself, so leave that file where it is.
 
 ## Writing the file
 
@@ -337,12 +310,12 @@ In Forge, **stop** the queue worker daemon. Then:
 
 ```sh
 ps -eo pid,args | grep '[a]rtisan'     # nothing from this site
-mkdir -m 700 /home/forge/klog/rehearsal
-cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --to=/home/forge/klog/rehearsal
+R=/home/forge/klog/rehearsal-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -m 700 "$R" &&
+cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --to="$R"
 ```
 
-See `Import complete.` Then start the queue worker again and `cd $APP && php artisan up`. The folder
-`/home/forge/klog/rehearsal` is a copy of demo data: delete it when you like.
+See `Import complete.` Then start the queue worker again and `cd $APP && php artisan up`. The `rehearsal-` folder in
+`/home/forge/klog` is a copy of demo data: delete it when you like.
 
 **D4.** Create the daemon ("The daemon"). klog fills the empty data folder with the demo family by itself. Then
 prove the rest of what the deploy script asks of `sudo`, with the name that `status` prints:
@@ -392,7 +365,10 @@ Free space must be well over twice the size.
 
 **P3. Search letters (register D154).** `php -r 'echo PCRE_VERSION, PHP_EOL;'`. See "Questions for you".
 
-**P4.** Check that the release you will install (C7) has run on the demo for two weeks without trouble.
+**P4.** Check that the release you will install (C7) has run on the demo for two weeks without trouble. The demo
+takes every push, and C12 deploys the newest commit of `main`, not the one C7 installed. So merge nothing into
+`main` from the start of those two weeks until after C13. If something has to be merged (a security fix), C12
+deploys it and the two weeks start again.
 
 ## The day
 
@@ -418,8 +394,8 @@ tar -C /home/forge/DOMAIN -cf "$B/site.tar" .env storage &&
 tar -tf "$B/site.tar" | grep -E '^(\.env|storage/database\.sqlite)$'
 ```
 
-The last line shows both names. If your `.env` sets `DB_DATABASE` outside `storage`, copy that file too. **Download
-the archive to your own machine** before going on. It holds `APP_KEY` and every memory: treat it like the site.
+The `tar -tf` line shows both names. If your `.env` sets `DB_DATABASE` outside `storage`, copy that file too.
+`echo $B` shows the folder: you download the archive after C10, when the site is up again.
 
 **C7. Install the release, then import.** The program from S4 may be weeks old, and it is the one that imports and
 first serves. Put the one the demo runs in its place: `./klog version` on the demo server says which. With no klog
@@ -431,7 +407,7 @@ KLOG_COMMIT=<the demo's commit> KLOG_INSTALL_ONLY=true bash $APP/go/deploy/deplo
 ./klog version
 ```
 
-See that id in the output. Then import:
+See that id in the output. Then import, inside `tmux` (or `screen`), so that a dropped connection does not end it:
 
 ```sh
 cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --to=/home/forge/klog/data
@@ -439,7 +415,8 @@ cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --t
 
 **C8. Read the report.**
 
-- The last line is `Import complete.` Anything else: do not start klog (see below).
+- The last line is `Import complete.` Anything else: do not start klog (see below). That goes too for a connection
+  that dropped before you saw it: the folder may look complete and lack files.
 - "Rows (Laravel, Go)": the two numbers are equal in every line without a note.
 - "Files copied and verified": the number of your files.
 - The first lines name the database that was read. It must be the site's.
@@ -450,15 +427,19 @@ cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --t
 If it failed, fix what it says, then put the half-made folder aside and import again:
 
 ```sh
-mv /home/forge/klog/data /home/forge/klog/data.failed-$(date -u +%Y%m%dT%H%M%SZ) &&
-mkdir -m 700 /home/forge/klog/data
+cd /home/forge/klog && flock -n data/klog.lock true &&
+mv data data.failed-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -m 700 data && echo OK
 ```
+
+No output at all means klog is running (the daemon exists): **do not move its folder**.
 
 "is not empty" or "already has a database" means the same: something is in the folder already.
 
 **C9.** Create the daemon ("The daemon"). Check `/up` and the log.
 
-**C10.** Change nginx ("nginx"). **The site is up again.**
+**C10.** Change nginx ("nginx"). **The site is up again.** Now download C6's archive to your own machine, from a
+terminal there: `scp forge@SERVER:/home/forge/klog/php-backup-DATE/site.tar .` It holds `APP_KEY` and every memory:
+treat it like the site.
 
 **C11. Check, in a browser.** Stop at the first failure and read "Going back to PHP".
 
@@ -472,7 +453,8 @@ mkdir -m 700 /home/forge/klog/data
    to shown. Delete the memory.
 5. Settings: the maintainer address and the users are right. Press **Check Chromium**.
 6. Forge: restart the daemon. Reload the page: you are still signed in.
-7. `grep -c '"level":"ERROR"' /home/forge/.forge/daemon-ID.log` says `0`.
+7. `grep '"level":"ERROR"' /home/forge/.forge/daemon-ID.log` shows nothing. If you had to correct the mail settings
+   in step 1, the line about the code that was not mailed stays: that one is expected.
 
 The longer check is `go-port-manual-qa.md`, sections B, C, G, H, J and L. It was written for a copy of the data: on
 the real site, delete what you create and skip what you would not want to undo.
@@ -481,7 +463,8 @@ the real site, delete what you create and skip what you would not want to undo.
 
 **C13.** Turn **Push to deploy** back on.
 
-**C14.** Set up backups ("Backups").
+**C14.** Set up backups ("Backups"). Save a copy of the whole `klog.env` in your password manager: a new server
+needs it.
 
 **C15.** Forge: delete the PHP scheduler job (you wrote it down in S7). Keep the PHP queue worker daemon stopped,
 and delete it after two quiet weeks.
@@ -497,9 +480,16 @@ PHP's data was not changed by any step. **Whatever was written in klog after the
 uploads, new users, changed passwords and two-factor settings. Before going back, open klog's feed and save what you
 want to keep by hand (text, photos, videos). klog's data folder stays on the server either way.
 
+PHP's accounts are as they were at the switch too: one you removed in klog is active again, with its old password.
+Note which accounts you removed, and which passwords were changed because of a problem, and do both again in PHP
+right after `php artisan up`.
+
+Once the daemon exists, tell the other users to stop writing. Just before you stop it, look at the feed once more and
+run `cd /home/forge/klog && ./klog --env-file=klog.env maintenance on`, so that nothing is saved after that look.
+
 Find your point:
 
-**Before the daemon exists** (C3 to C8). Nothing is lost.
+**Before the daemon exists** (C3 to C8; demo D2 and D3). Nothing is lost.
 
 ```sh
 cd $APP && php artisan up
@@ -507,11 +497,12 @@ cd $APP && php artisan up
 
 Start the queue worker. Turn Push to deploy on.
 
-**Daemon created, nginx not changed** (C9). In Forge, stop the klog daemon and delete it, then do the step above.
-It goes first because two apps must not both send mail and run tasks, and it is deleted because a server reboot
-would start a stopped one again. The data folder stays.
+**Daemon created, nginx not changed** (C9; demo D4). In Forge, stop the klog daemon and delete it, then do the step
+above. It goes first because two apps must not both send mail and run tasks, and it is deleted because a server
+reboot would start a stopped one again. The data folder stays.
 
-**nginx changed, deploy script not** (C10, C11). The PHP code and its packages are still in `current`.
+**nginx changed, deploy script not** (C10, C11; demo D5 and D6). The PHP code and its packages are still in
+`current`.
 
 1. Forge: paste the nginx configuration you saved, and save.
 2. Forge: stop the klog daemon and delete it (as above).
@@ -519,14 +510,17 @@ would start a stopped one again. The data folder stays.
 4. Forge: start the queue worker.
 5. Open the site and sign in. Turn Push to deploy on.
 
-**Deploy script changed** (C12 or later, also when that deploy said FAILED). `current` is now a release without
-PHP's packages, and PHP would answer with an error. Build a PHP release first, while klog still serves:
+**Deploy script changed** (C12 or later, demo D7 or later, also when that deploy said FAILED). `current` is now a
+release without PHP's packages, and PHP would answer with an error. Build a PHP release first, while klog still
+serves:
 
 1. Forge: paste the old deploy script and save. Deploy Now. It builds a PHP release as your deploys did before.
 2. `ls /home/forge/DOMAIN/current/vendor` lists folders (a site without zero-downtime: `ls $APP/vendor`).
 3. Then all five steps of the point above: nginx, the klog daemon, `php artisan up`, the queue worker, and sign in
    and turn Push to deploy on.
-4. If you already deleted the scheduler job (C15, D8), add it again as you wrote it down.
+4. If you already deleted the scheduler job (C15, D8) or the queue worker (two weeks on), add it again as you wrote
+   it down in S7.
+5. Forge, Scheduler: delete klog's nightly backup job, if C14 added it.
 
 After the PHP code has been removed from `main` (the repository cutover), "the old deploy script" must also check
 out the tag `php-final`. Do that pull request only when you are sure.
@@ -534,9 +528,9 @@ out the tag `php-final`. Do that pull request only when you are sure.
 **Switching again later** starts over, because the old klog data is out of date. Put it and its backups aside:
 
 ```sh
-cd /home/forge/klog &&
+cd /home/forge/klog && flock -n data/klog.lock true &&
 old=before-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -m 700 "$old" &&
-mv data backups "$old/" && mkdir -m 700 data backups && rm -f klog good
+mv data backups "$old/" && mkdir -m 700 data backups && rm -f klog good && echo OK
 ```
 
 Then start at C1. C7 installs the program, and C9 creates the daemon again.
@@ -545,82 +539,8 @@ Then start at C1. C7 installs the program, and C9 creates the daemon again.
 
 # Backups
 
-klog's database is small and can be copied while it runs. The media are large and nearly always only added to:
-deleting a memory on the site keeps its files, `klog memories delete` removes them.
-
-**Nightly database copy.** Make `/home/forge/klog/backup-nightly.sh`:
-
-```sh
-#!/bin/sh
-set -eu
-cd /home/forge/klog
-./klog --env-file=klog.env backup "backups/nightly-$(date -u +%Y-%m-%d).sqlite"
-find backups -maxdepth 1 -type f -name 'nightly-*.sqlite' -mtime +30 -delete
-```
-
-Forge, the server, Scheduler, new job: command `sh /home/forge/klog/backup-nightly.sh`, user `forge`, nightly.
-**The Forge job is not tried.** Next day, `ls -l /home/forge/klog/backups` shows the file.
-
-**Off the server.** A copy on the same disk does not survive the disk. Copy `/home/forge/klog/backups` and
-`/home/forge/klog/data/media` somewhere else every night, with whatever you use for that. Do not let it delete on the
-other side what was deleted here: an older database copy may still name those files. `KLOG_SECRET` goes in your
-password manager.
-
-**A full, consistent copy** (before any risky change):
-
-```sh
-cd /home/forge/klog && ./klog --env-file=klog.env backup --media backups/full-$(date -u +%Y-%m-%d)
-```
-
-It takes almost no room (the files are linked, not copied). It never writes over an existing one.
-
-Each block below is one command: a line that fails stops the rest. Start the daemon only after it has printed `OK`.
-
-**Putting the database back.** Stop the daemon in Forge, then, with the file's date:
-
-```sh
-cd /home/forge/klog &&
-b=backups/nightly-DATE.sqlite && [ -f "$b" ] &&
-old=data/replaced-$(date -u +%Y%m%dT%H%M%SZ) && mkdir "$old" &&
-mv data/klog.sqlite* "$old/" &&
-cp "$b" data/klog.sqlite && chmod 600 data/klog.sqlite && echo OK
-```
-
-Everything written after that copy is gone.
-
-**Putting everything back from a full copy on the server.** **Everything written since that copy was made is
-lost**, photos and videos too, so look first whether the next way has something newer. Stop the daemon, then:
-
-```sh
-cd /home/forge/klog &&
-b=backups/full-DATE && [ -d "$b" ] &&
-mv data data.broken-$(date -u +%Y%m%dT%H%M%SZ) &&
-cp -a "$b" data && chmod 700 data && echo OK
-```
-
-**Putting everything back from the copies off the server** (a new server or a lost disk). This needs the newest
-`nightly-*.sqlite`, the copy of `media` and `KLOG_SECRET`. Everything written after those copies were made is gone,
-and so are unfinished uploads. Tried on a Mac with made-up data, **not** on a server.
-
-1. On a new server, create the site in Forge. Do S1 to S3, with the **same** `KLOG_SECRET` in `klog.env`.
-2. Get the program:
-
-   ```sh
-   git clone https://github.com/diegovogel/klog.git /home/forge/klog-source &&
-   KLOG_INSTALL_ONLY=true bash /home/forge/klog-source/go/deploy/deploy.sh
-   ```
-
-3. Put the data in place. `COPY` is the folder that holds your two copies, `backups/` and `media/`:
-
-   ```sh
-   cd /home/forge/klog &&
-   c=COPY && [ -f "$c/backups/nightly-DATE.sqlite" ] && [ -d "$c/media" ] &&
-   [ ! -e data/klog.sqlite ] && [ ! -e data/media ] &&
-   mkdir -p -m 700 data && cp "$c/backups/nightly-DATE.sqlite" data/klog.sqlite && cp -a "$c/media" data/media &&
-   chmod 700 data data/media && chmod 600 data/klog.sqlite && echo OK
-   ```
-
-4. Create the daemon, change nginx and the deploy script ("Pieces both sites use"), and set up the backups again.
+Set them up as `go/deploy/README.md`, "Backups", says: the nightly database copy, and the copies off the server. The
+ways to put data back are there too, under "Putting data back".
 
 ---
 

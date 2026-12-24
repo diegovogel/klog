@@ -279,7 +279,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   working. Its tests
   (`deploy_linux_test.go`) run only on Linux: CI runs them, and on macOS they need a Linux container. Run them after
   any change to the script, the kill tests too (`-short` skips them): they kill it before each command of a switch
-  and of a way back.
+  (from the lock on) and of a way back.
 - The parity harness starts the PHP app under `php -S` in temporary folders, with every setting pinned by
   environment, and needs the `sqlite3` command-line tool. It never writes to `storage/`, `bootstrap/cache` or `.env`.
 - The CSS, JS and public files the Go binary embeds (`go/internal/web/assets`, `go/internal/web/public`) are copies,

@@ -2882,7 +2882,8 @@ a deploy of any such commit finds its binary. Three scripts in `go/deploy/`, so 
 - `smoke.sh`: runs that file: version, `config check`, `serve` on an empty data folder, `/up` and `/login` 200,
   503 in maintenance mode, exit 0 on SIGTERM.
 - `publish.sh`: with `gh`, in a second job that alone may write and runs none of the built code. A published
-  release is never replaced; a draft left by a cut off run is made again; the newest 30 are kept.
+  release is never replaced, and the run fails when its files are not the bytes this run built; a draft left by a
+  cut off run is made again; the newest 30 are kept.
 
 The checksum file proves an undamaged download, not who built it. Not used: `actions/attest-build-provenance`
 (the server would need `gh` to check it). Recommended and left to the owner: the repository's "immutable
@@ -2905,12 +2906,15 @@ Bash, so that a server needs nothing but what Ubuntu has. What it must keep true
   reads and writes the database) 200, or 503 in a maintenance mode that was already on, and all of that for 65 s:
   past supervisor's `startsecs` of 60, before which a server that keeps ending is left stopped. No public route
   says which commit runs. So the daemon runs as the deploying user, and `KLOG_HEALTH_CHECK` must be true.
+- **What runs may be newer than `good`** (a deploy cut off in its health wait). Such a binary is watched like a new
+  one before the switch, and becomes `good` when it passes: going back past it could need a restore.
 - **Going back** is to the last healthy binary (the `good` link), and only when the database's schema is one it
   supports, looked at again after a failed restart. Else klog is left stopped: an older binary must not run on a
   newer schema, and restoring a backup loses data, so a person does it. The steps printed name the newest deploy
-  backup of a schema that binary supports.
+  backup of a schema that binary supports. That binary reads `klog.env` as it is now: the deploy warns when it
+  refuses it. From the restart on `HUP` and `PIPE` are ignored, so a lost terminal does not end the way back.
 - **Time.** Forge ends a deployment after 10 minutes: at most 300 s for the release, 150 s for the new server to
-  become healthy, 90 s for the way back, and no switch once the script has run for 330 s.
+  become healthy, 90 s for the way back, and no switch once the script has run for 300 s.
 - **No value of `klog.env` is printed.** klog runs with an empty environment, so only the file configures it, and
   its messages go to `deploy.log`.
 
@@ -3055,7 +3059,7 @@ Riskiest three, in order:
 | Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |
 | Production and demo time zone | UTC, as `config/app.php` | Phase 5 (dates on cards) |
 | Cloudflare ranges in `KLOG_TRUSTED_PROXIES` on the demo | Added on the demo only, listed in its env file | Phase 10 |
-| Who runs backups and how often | A nightly database copy from a Forge scheduled job (`go-port-cutover.md`, "Backups"), the media folder copied off the server, `KLOG_SECRET` in a password manager. Where the off-server copy goes is the owner's | Cutover |
+| Who runs backups and how often | A nightly database copy from a Forge scheduled job (`go/deploy/README.md`, "Backups"), the media folder copied off the server, `KLOG_SECRET` in a password manager. Where the off-server copy goes is the owner's | Cutover |
 | Forge daemon stop timeout | `stopwaitsecs=60` (8.3), set when the daemon is created | Cutover rehearsal (demo) |
 | The repository's "immutable releases" setting (16.1) | Recommended: switch it on. Nothing on a server depends on it. A pruned release's tag name can then never be used again | Before the first deploy |
 | Screenshots settings design | Built in phase 9, for Diego to review: two badges (Chromium ready or not, Enabled or Disabled), the enable switch, "Check Chromium" and its report. Texts: "Screenshots enabled. Checking Chromium now.", "Checking Chromium now.", "Screenshots are enabled but Chromium has not passed its check. Run the check below.", "Last check failed.", and "Chromium check stuck." with "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve." | Before cutover |

@@ -29,10 +29,11 @@ set -Eeuo pipefail
 changed=no
 partial=
 
-say() { echo "deploy: $*"; }
+# A write that fails ends nothing: the way back must run to its end.
+say() { echo "deploy: $*" || :; }
 fail() {
     [ "$changed" = yes ] || set -- "$* (nothing was changed)"
-    echo "deploy: FAILED: $*" >&2
+    echo "deploy: FAILED: $*" >&2 || :
     exit 1
 }
 trap 'echo "deploy: FAILED at line $LINENO of deploy.sh" >&2' ERR
@@ -72,7 +73,7 @@ done
 # restart and a way back, so nothing is switched after this many seconds. The
 # way back is to a binary that has proved itself, and needs less.
 back_wait=$((health_wait < 90 ? health_wait : 90))
-switch_by=$((570 - health_wait - back_wait))
+switch_by=$((540 - health_wait - back_wait))
 if [ "$release_wait" -gt "$switch_by" ]; then release_wait=$switch_by; fi
 
 envfile=$home/klog.env
@@ -81,7 +82,8 @@ log=$home/deploy.log
 [ ! -e "$home/klog" ] || [ -L "$home/klog" ] ||
     fail "$home/klog is not a link this script made: move it away"
 
-# One deploy at a time.
+# One deploy at a time. Only its owner can open the lock file, and so hold it.
+(umask 077 && : >>"$home/deploy.lock") || fail "cannot write $home/deploy.lock"
 exec 9>>"$home/deploy.lock"
 if ! flock -n 9; then
     say "another deploy is running, waiting for it"
@@ -112,8 +114,13 @@ else
     # Not 2>&1: sudo may warn there and still answer.
     pid=$(supervisor pid "$process" 2>>"$log") || true
     [[ $pid =~ ^[0-9]+$ ]] || fail "supervisorctl does not give the pid of $process: $pid (see $log)"
-    [ "$pid" = 0 ] || [ -e "/proc/$pid/exe" ] ||
-        fail "cannot see what $daemon runs: it has to run as the user who deploys"
+    # A klog that keeps ending, the one a deploy is wanted for, may have ended
+    # since. Only a process of another user is a reason to stop here.
+    if [ "$pid" != 0 ] && [ ! -e "/proc/$pid/exe" ]; then
+        owner=$(stat -c %u "/proc/$pid" 2>/dev/null) || owner=
+        [ -z "$owner" ] || [ "$owner" = "$(id -u)" ] ||
+            fail "cannot see what $daemon runs: it has to run as the user who deploys"
+    fi
 fi
 
 # --- The binary -------------------------------------------------------------
@@ -170,13 +177,19 @@ keep
 
 # --- klog.env and the database ---------------------------------------------
 
+# reasons prints what a refusal of klog.env, on stdin, is about. The names
+# only: klog's messages quote the values. Its messages about the file itself
+# quote none.
+reasons() {
+    local why
+    why=$(sed -n -e 's/^  \(--env-file: .*\)$/\1/p' -e 's/^  \([A-Z][A-Z0-9_]\{1,39\}: unknown setting\)$/\1/p' \
+        -e 's/^  \(KLOG_[A-Z0-9_]*\):.*/\1/p')
+    echo "${why//$'\n'/ }"
+}
+
 if ! config=$(klog 30 "$bin" --env-file="$envfile" config check 2>&1); then
     echo "$config" >>"$log"
-    # The names only: klog's messages quote the values. Its messages about the
-    # file itself quote none.
-    why=$(sed -n -e 's/^  \(--env-file: .*\)$/\1/p' -e 's/^  \([A-Z][A-Z0-9_]\{1,39\}: unknown setting\)$/\1/p' \
-        -e 's/^  \(KLOG_[A-Z0-9_]*\):.*/\1/p' <<<"$config")
-    fail "klog refuses $envfile: ${why//$'\n'/ } (run: $bin --env-file=$envfile config check)"
+    fail "klog refuses $envfile: $(reasons <<<"$config") (run: $bin --env-file=$envfile config check)"
 fi
 
 setting() { sed -n "s/^$1=//p" <<<"$config"; }
@@ -220,8 +233,8 @@ usable_backup() {
 # command, so that a step that fails stops the rest: a database copied beside
 # another one's -wal file would be damaged.
 restore_steps() {
-    [ -n "$2" ] || echo "No backup of a deploy fits $1: put a file from backups/ in place of BACKUP." >&2
-    cat >&2 <<EOF
+    [ -n "$2" ] || echo "No backup of a deploy fits $1: put a file from backups/ in place of BACKUP." >&2 || :
+    cat >&2 <<EOF || :
 To go back to $1, losing everything written since the backup:
     cd $(printf %q "$home") &&
     b=${2:-backups/BACKUP} && [ -f "\$b" ] &&
@@ -287,12 +300,6 @@ fi
 
 # --- The switch ---------------------------------------------------------------
 
-# Where to go back to: the last binary that was healthy, else the one the link
-# names now.
-previous=$(target good)
-if [ -z "$previous" ] || [ "$previous" = "$commit" ]; then previous=$(target klog); fi
-if [ "$previous" = "$commit" ]; then previous=; fi
-
 # running prints the daemon's process id, 0 when it has none.
 running() {
     local p
@@ -338,12 +345,46 @@ healthy() {
     return 1
 }
 
+maintenance=no
+[ ! -e "$data/maintenance" ] || maintenance=yes
+
+# A deploy that was cut off may have left a newer server than "good" names, and
+# one that works. Going back past it could mean restoring a backup, so it is
+# watched like a new one first, and is "good" when it passes.
+old_pid=$(running)
+if [ "$old_pid" != 0 ]; then
+    now=$(readlink "/proc/$old_pid/exe" 2>/dev/null) || now=
+    now=${now##*/}
+    if [[ $now =~ ^[0-9a-f]{40}$ ]] && [ "$now" != "$commit" ] && [ "$now" != "$(target good)" ]; then
+        say "the server runs $now, which no deploy saw healthy: watching it for $health_stable s"
+        if healthy "$now" 0 $((health_stable + 10)) "$health_stable"; then point good "$now"; fi
+    fi
+fi
+
+# Where to go back to: the last binary that was healthy, else the one the link
+# names now.
+previous=$(target good)
+if [ -z "$previous" ] || [ "$previous" = "$commit" ]; then previous=$(target klog); fi
+if [ "$previous" = "$commit" ]; then previous=; fi
+
+# The way back starts that binary on klog.env as it is now, and it refuses a
+# setting that only a newer release knows.
+unfit=
+if [ -n "$previous" ] &&
+    ! refusal=$(klog 30 "$home/releases/$previous" --env-file="$envfile" config check 2>&1); then
+    echo "$refusal" >>"$log"
+    unfit=$(reasons <<<"$refusal")
+    unfit=${unfit:-see $log}
+    say "warning: there is no way back from $commit with this $envfile: $previous refuses it: $unfit"
+fi
+
 [ "$SECONDS" -le "$switch_by" ] ||
     fail "too little time is left in Forge's 10 minutes for a restart and a way back"
 
 old_pid=$(running)
-maintenance=no
-[ ! -e "$data/maintenance" ] || maintenance=yes
+# From here on the script runs to its end also when who reads it goes away: a
+# closed terminal or pipe.
+trap '' HUP PIPE
 changed=yes
 point klog "$commit"
 say "restarting $daemon on $commit"
@@ -354,11 +395,9 @@ if healthy "$commit" "$old_pid" "$health_wait" "$health_stable"; then
     # The newest 5 binaries, by their last good deploy or else their download,
     # and the one this deploy would have gone back to.
     touch "$bin"
-    kept_link=$(target klog)
-    kept_good=$(target good)
     find "$home/releases" -maxdepth 1 -type f -name '????????????????????????????????????????' -printf '%T@ %f\n' |
         sort -rn | tail -n +6 | cut -d' ' -f2 | while IFS= read -r old; do
-        if [ "$old" != "$kept_link" ] && [ "$old" != "$kept_good" ] && [ "$old" != "$previous" ]; then
+        if [ "$old" != "$commit" ] && [ "$old" != "$previous" ]; then
             rm -f "$home/releases/$old" "$home/releases/$old.sha256"
         fi
     done
@@ -384,8 +423,9 @@ leave_stopped() {
     # earlier deploy left klog stopped): then the newest one that is not.
     local fits=$backup
     if [ -z "$fits" ] || [ "$backup_schema" -gt "$newest" ]; then fits=$(usable_backup "$newest"); fi
+    [ -z "$unfit" ] || echo "First take out of $envfile what $previous refuses: $unfit" >&2 || :
     restore_steps "$previous" "$fits"
-    echo "Or deploy a commit that repairs it: that runs on the database as it is." >&2
+    echo "Or deploy a commit that repairs it: that runs on the database as it is." >&2 || :
     fail "$commit is not healthy, and going back needs the backup"
 }
 
@@ -403,4 +443,4 @@ fi
 # A migration may have ended between the look above and the restart.
 at=$(schema "$bin")
 if [ -n "$at" ] && [ "$at" -gt "$newest" ]; then leave_stopped "$at"; fi
-fail "neither $commit nor $previous is healthy: look at the daemon's log, now"
+fail "neither $commit nor $previous is healthy: look at the daemon's log, now${unfit:+ ($previous refuses klog.env: $unfit)}"

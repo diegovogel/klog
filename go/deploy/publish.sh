@@ -20,7 +20,18 @@ tag=go-$commit
 # that was cut off left behind, and it is made again.
 draft=$(gh release view "$tag" --json isDraft --jq .isDraft) || draft=missing
 if [ "$draft" = false ]; then
-    echo "publish: $tag is already published, and is left as it is"
+    # Left as it is, but it has to hold what this run built and tested: a server
+    # runs it, and a build of one commit is the same bytes every time.
+    there=$(mktemp -d)
+    trap 'rm -rf "$there"' EXIT
+    gh release download "$tag" --dir "$there" --pattern klog-linux-amd64 --pattern SHA256SUMS
+    for f in klog-linux-amd64 SHA256SUMS; do
+        cmp "$dir/$f" "$there/$f" || {
+            echo "publish: $tag is already published, and its $f is not the one this run built: do not deploy it" >&2
+            exit 1
+        }
+    done
+    echo "publish: $tag is already published with these files, and is left as it is"
 else
     if [ "$draft" = true ]; then gh release delete "$tag" --yes; fi
     gh release create "$tag" "$dir/klog-linux-amd64" "$dir/SHA256SUMS" \

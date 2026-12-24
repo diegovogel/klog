@@ -1,8 +1,8 @@
 # Deploying the Go binary
 
 Notes for the server (architecture sections 4.6, 8.3, 9.2 and 9.5). The PHP app stays in production until
-cutover (plan, "Cutover"); these are what the Go binary needs when it takes over. The steps of the move itself,
-the ways back and the backup job are in `docs/plans/go-port-cutover.md`.
+cutover (plan, "Cutover"); these are what the Go binary needs when it takes over. The steps of the move itself and
+the ways back to PHP are in `docs/plans/go-port-cutover.md`.
 
 ## Files here
 
@@ -24,6 +24,9 @@ by hand on a branch) and publishes it as the release `go-<full commit id>`, with
   maintenance mode and a clean stop. A pull request's `go` job runs both.
 - `publish.sh` never replaces a published release. It keeps the newest 30 and deletes older ones with their tags,
   so a commit further back than that has no binary to download.
+- A release that is there before the run publishes must hold the same bytes as the run built, or the run fails. Do
+  not deploy that commit then: something else made the release. A server does not wait for this check, so look at
+  what it runs.
 - `SHA256SUMS` comes from the same release as the binary: it shows that a download is whole, not who built it. To
   check a binary against the source, check out its commit and run `bash go/deploy/build.sh OUTDIR
   "$(git rev-parse HEAD)"` with the Go release that `go.mod`'s `toolchain` line names, then compare the sums.
@@ -50,7 +53,7 @@ The server needs, once:
 - The daemon below, running as that same user: the script looks at what the daemon's process runs.
 - `sudo` without a password for `supervisorctl status`, `pid`, `restart` and `stop`, and `start` for the steps it
   prints. It asks with `sudo -n`, so a server that wants a password fails at once. Prove this on the demo first.
-- `curl`, `git`, `flock`, `setsid`, `sha256sum` and `timeout` (Ubuntu has them all).
+- `curl`, `git`, `flock`, `setsid`, `sha256sum`, `stat` and `timeout` (Ubuntu has them all).
 
 On a server with no klog yet, `KLOG_INSTALL_ONLY=true bash go/deploy/deploy.sh` fetches, checks and links the
 binary and starts nothing. Make the daemon after that.
@@ -75,6 +78,11 @@ What one deploy does:
    migrated past what that binary can use, klog is left **stopped** and the output says how to put back the newest
    copy that the binary can use. Those steps lose what was written after that copy.
 
+Before it restarts anything, the deploy looks at what the daemon runs. A binary that no deploy saw healthy (a deploy
+was cut off while it waited) is watched for the 65 s first, and is the one to go back to when it passes. It also
+warns when the binary to go back to refuses `klog.env` (a setting that only the new release knows): then there is no
+way back until that line is taken out.
+
 Read the last line: `deploy: ok: ...` or `deploy: FAILED: ...`, with `(nothing was changed)` when that is so. What
 klog said is in `/home/forge/klog/deploy.log`, which only its owner can read; the script prints no value of
 `klog.env`.
@@ -82,14 +90,15 @@ klog said is in `/home/forge/klog/deploy.log`, which only its owner can read; th
 - To go back to an older commit, deploy it: `KLOG_COMMIT=<full id> ... deploy.sh`, with an id that GitHub lists
   under Releases. It is refused when the database is newer than it can use.
 - Two deploys at once take turns. One that is killed leaves the old binary or the new one linked, and a restart that
-  has begun still ends. Run it again.
+  has begun still ends. Run it again. From the restart on, a closed terminal or pipe does not end it: it still goes
+  back.
 - `KLOG_RELEASE_WAIT`, `KLOG_HEALTH_WAIT` (240 at most) and `KLOG_HEALTH_STABLE` (the 65 s; raise it with the
   daemon's start seconds) change the waits. So that a deployment stays inside the 10 minutes Forge gives it, nothing
-  is switched once the script has run for 570 s less the health wait and the 90 s of the way back (330 s).
+  is switched once the script has run for 540 s less the health wait and the 90 s of the way back (300 s).
 - In the folder: `klog` and `good` (links), `releases/`, `backups/`, `deploy.log` and `deploy.lock`.
 
 `go test ./deploy` runs the script on Linux against a fake supervisor and a local release server, and kills it
-before each command of a switch and of a way back. CI runs it.
+before each command of a switch (from the lock on) and of a way back. CI runs it.
 
 ## The daemon (Forge)
 
@@ -166,7 +175,7 @@ converters together, so it would have to be so high that it protected little, or
   what Forge wrote in the program's configuration.
 - A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each.
   `deploy.sh` makes one at every deploy and removes old ones, only its own (`before-*`): whatever makes the others
-  has to (the runbook's nightly job does). With `--media` on the same file system the media are hard
+  has to (the nightly job under "Backups" does). With `--media` on the same file system the media are hard
   links, which take no room and are no help against a failed disk: a copy has to leave the server.
 - A binary is about 37 MB, and `deploy.sh` keeps 5.
 
@@ -291,3 +300,99 @@ A complete backup also needs `KLOG_SECRET` and every value in `KLOG_PREVIOUS_SEC
 
 Run `klog backup` before starting a binary whose schema is newer: `serve` migrates at start, and `backup` reads
 the older schema unchanged. `deploy.sh` does this itself.
+
+klog's database is small and can be copied while it runs. The media are large and nearly always only added to:
+deleting a memory on the site keeps its files, `klog memories delete` removes them.
+
+**Nightly database copy.** Make `/home/forge/klog/backup-nightly.sh`:
+
+```sh
+#!/bin/sh
+set -eu
+cd /home/forge/klog
+./klog --env-file=klog.env backup "backups/nightly-$(date -u +%Y-%m-%d).sqlite"
+find backups -maxdepth 1 -type f -name 'nightly-*.sqlite' -mtime +30 -delete
+```
+
+Forge, the server, Scheduler, new job: command `sh /home/forge/klog/backup-nightly.sh`, user `forge`, nightly.
+**The Forge job is not tried.** Next day, `ls -l /home/forge/klog/backups` shows the file.
+
+**Off the server.** A copy on the same disk does not survive the disk. Copy `/home/forge/klog/backups` and
+`/home/forge/klog/data/media` somewhere else every night, with whatever you use for that. Do not let it delete on the
+other side what was deleted here: an older database copy may still name those files. A copy of the whole `klog.env`,
+with `KLOG_SECRET`, goes in your password manager.
+
+**A full, consistent copy** (before any risky change):
+
+```sh
+cd /home/forge/klog && ./klog --env-file=klog.env backup --media backups/full-$(date -u +%Y-%m-%d)
+```
+
+It takes almost no room (the files are linked, not copied). It never writes over an existing one.
+
+### Putting data back
+
+Each block below is one command: a line that fails stops the rest. Stop the daemon in Forge first, and start it only
+after the block has printed `OK`. **A block that prints nothing at all means klog is still running** (its first line
+asks for the data folder's lock), and nothing was changed.
+
+**Putting the database back**, with the file's date:
+
+```sh
+cd /home/forge/klog && flock -n data/klog.lock true &&
+b=backups/nightly-DATE.sqlite && [ -f "$b" ] &&
+old=data/replaced-$(date -u +%Y%m%dT%H%M%SZ) && mkdir "$old" &&
+find data -maxdepth 1 -name 'klog.sqlite*' -exec mv -t "$old" {} + &&
+cp "$b" data/klog.sqlite && chmod 600 data/klog.sqlite && echo OK
+```
+
+Everything written after that copy is gone.
+
+**Putting everything back from a full copy on the server.** **Everything written since that copy was made is
+lost**, photos and videos too, so look first whether the next way has something newer.
+
+```sh
+cd /home/forge/klog && flock -n data/klog.lock true &&
+b=backups/full-DATE && [ -d "$b" ] &&
+mv data data.broken-$(date -u +%Y%m%dT%H%M%SZ) &&
+cp -a "$b" data && chmod 700 data && echo OK
+```
+
+**Putting everything back from the copies off the server** (a new server or a lost disk). This needs the newest
+`nightly-*.sqlite`, the copy of `media` and your saved copy of `klog.env`. Everything written after those copies were
+made is gone, and so are unfinished uploads. Tried on a Mac with made-up data, **not** on a server.
+
+1. On a new server, create the site in Forge. Install the packages under "Media tools" and "Screenshots", see that
+   the port in `KLOG_LISTEN` is free, and that `sudo` allows what "Deploying" lists without a password.
+2. Put back the settings file. Do not make a new secret: the data opens only with the `KLOG_SECRET` it was written
+   with.
+
+   ```sh
+   mkdir -p /home/forge/klog && mkdir -m 700 /home/forge/klog/data &&
+   cd /home/forge/klog && (umask 077 && touch klog.env) && nano klog.env   # paste your saved copy
+   ```
+
+3. Get the program:
+
+   ```sh
+   git clone https://github.com/diegovogel/klog.git /home/forge/klog-source &&
+   KLOG_INSTALL_ONLY=true bash /home/forge/klog-source/go/deploy/deploy.sh
+   ```
+
+4. Put the data in place. `COPY` is the folder that holds your two copies, `backups/` and `media/`:
+
+   ```sh
+   cd /home/forge/klog &&
+   c=COPY && [ -f "$c/backups/nightly-DATE.sqlite" ] && [ -d "$c/media" ] &&
+   [ ! -e data/klog.sqlite ] && [ ! -e data/media ] &&
+   mkdir -p -m 700 data && cp "$c/backups/nightly-DATE.sqlite" data/klog.sqlite && cp -a "$c/media" data/media &&
+   chmod 700 data data/media && chmod 600 data/klog.sqlite && echo OK
+   ```
+
+   If it was cut off, or prints nothing because an earlier try left files: run `mv data data.partial && mkdir -m 700
+   data` there, then the block again.
+
+5. Create the daemon ("The daemon"), set up nginx (`nginx-klog.conf`) and the deploy script ("Deploying"; the steps
+   in Forge are in the runbook, "Pieces both sites use"), and set up the backups again.
+6. Sign in with two-factor on: a recovery code or the authenticator app. An error page there means `KLOG_SECRET` is
+   not the one the data was written with.

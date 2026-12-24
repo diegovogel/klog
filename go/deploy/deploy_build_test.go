@@ -17,12 +17,13 @@ import (
 	"github.com/diegovogel/klog/internal/testkit"
 )
 
-// A variant is a klog build with a commit of its own. exit and migrate add a
-// file to the build (go build -overlay).
+// A variant is a klog build with a commit of its own. exit, migrate and setting
+// add a file to the build (go build -overlay).
 type variant struct {
 	name    string
 	exit    string // the body of the hook serve runs after opening the database
 	migrate string // the SQL of one schema migration more
+	setting string // the name of one setting more
 }
 
 const moreSchema = "CREATE TABLE deploytest (id INTEGER PRIMARY KEY);"
@@ -44,6 +45,12 @@ var variants = map[string]variant{
 	"schema2-dies": {name: "schema2-dies", migrate: moreSchema, exit: `os.Exit(1)`},
 	// A second build like it, as a failed attempt to repair it.
 	"schema2-dies-again": {name: "schema2-dies-again", migrate: moreSchema, exit: `os.Exit(1)`},
+	// Turns maintenance mode on as it starts, so its sign-in page answers 503.
+	"maintenance": {name: "maintenance", exit: `_ = os.WriteFile(a.Config.DataDir+"/maintenance", nil, 0o600)`},
+	// A newer release, one that knows a setting more, and does not work.
+	"newer-dies": {name: "newer-dies", setting: "KLOG_DEPLOYTEST", exit: `os.Exit(1)`},
+	"newer-schema2-dies": {name: "newer-schema2-dies", setting: "KLOG_DEPLOYTEST", migrate: moreSchema,
+		exit: `os.Exit(1)`},
 	// Serves, /up too, and cannot draw the sign-in page.
 	"nologin": {name: "nologin", migrate: "ALTER TABLE sessions RENAME TO sessions_away;"},
 }
@@ -97,17 +104,21 @@ func build(t *testing.T, v variant, out string) {
 	work := t.TempDir()
 	replace := map[string]string{}
 	add := func(to, content string) {
-		from := filepath.Join(work, filepath.Base(to))
+		from := filepath.Join(work, strings.ReplaceAll(to, "/", "_"))
 		write(t, from, content, 0o600)
 		replace[filepath.Join(module, to)] = from
 	}
 	if v.exit != "" {
 		add("internal/cli/zz_deploytest.go", "package cli\n\nimport (\n\t\"os\"\n\t\"time\"\n\n"+
 			"\t\"github.com/diegovogel/klog/internal/app\"\n)\n\nvar _, _ = os.Exit, time.Sleep\n\n"+
-			"func init() { beforeServe = func(*app.App) { "+v.exit+" } }\n")
+			"func init() { beforeServe = func(a *app.App) { "+v.exit+" } }\n")
 	}
 	if v.migrate != "" {
 		add("internal/store/schema/0002_deploytest.sql", v.migrate+"\n")
+	}
+	if v.setting != "" {
+		add("internal/config/zz_deploytest.go",
+			"package config\n\nfunc init() { Names = append(Names, "+strconv.Quote(v.setting)+") }\n")
 	}
 	var pairs []string
 	for to, from := range replace {

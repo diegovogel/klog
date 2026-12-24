@@ -10,6 +10,7 @@ package deploy_test
 // KLOG_DEPLOY_SMALL_DIR names a small file system, to fill up for real.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -18,6 +19,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -153,6 +155,7 @@ status)
     if [ "$(pid)" = 0 ]; then echo "DAEMON:DAEMON_00   STOPPED   Not started"; exit 3; fi
     echo "DAEMON:DAEMON_00   RUNNING   pid $(pid), uptime 0:00:01" ;;
 pid)
+    [ ! -e "$state/pid-once" ] || { cat "$state/pid-once"; rm "$state/pid-once"; exit 0; }
     [ ! -e "$state/pid-answer" ] || { cat "$state/pid-answer"; exit 0; }
     [ "$2" = DAEMON:DAEMON_00 ] || { echo "No such process $2"; exit 1; }
     pid; [ "$(pid)" != 0 ] ;;
@@ -505,6 +508,10 @@ func TestDeploy_First(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("backups: %v %v, want a folder of mode 0700", info, err)
 	}
+	// Another account cannot open the lock file, and so cannot hold it.
+	if info, err := os.Stat(filepath.Join(s.home, "deploy.lock")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("deploy.lock: %v %v, want mode 0600", info, err)
+	}
 	// Neither klog nor supervisorctl's child kept the lock.
 	f, err := os.Open(filepath.Join(s.home, "deploy.lock"))
 	if err != nil {
@@ -769,6 +776,15 @@ func TestDeploy_SupervisorRefusals(t *testing.T) {
 	}
 }
 
+// The process supervisorctl names may have ended when it is looked at, as one
+// of a klog that keeps ending does: that deploy, the repair, goes on.
+func TestDeploy_ProcessEndedSinceItWasAsked(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	write(t, filepath.Join(s.state, "pid-once"), "999999999", 0o600)
+	s.ok("b")
+}
+
 // sudo or supervisor may allow the question and refuse the restart: the old
 // server never stops, and a deploy of the same commit must not call that a
 // restart.
@@ -886,7 +902,9 @@ func TestDeploy_TooLateToSwitch(t *testing.T) {
 	s := running(t, "b")
 	pid := s.pid()
 	env := filepath.Join(s.state, "late")
-	write(t, env, "case $0 in *deploy.sh) unset BASH_ENV; SECONDS=1000 ;; esac\n", 0o600)
+	// One second past 330: Forge's 10 minutes, kept to 540 s, less the 120 s of
+	// the health wait and the 90 s of the way back.
+	write(t, env, "case $0 in *deploy.sh) unset BASH_ENV; SECONDS=331 ;; esac\n", 0o600)
 	out, ok := s.deploy("b", "BASH_ENV="+env)
 	if ok {
 		t.Fatalf("passed:\n%s", out)
@@ -977,6 +995,7 @@ func TestDeploy_UnhealthyAfterMigrating(t *testing.T) {
 	t.Parallel()
 	// A folder name that the printed commands have to quote.
 	s := newServerIn(t, filepath.Join(t.TempDir(), "my klog $x"), filepath.Join(t.TempDir(), "private-data"))
+	s.healthWait = 30
 	s.rel.publish(t, "a", "schema2-dies", "schema2-dies-again")
 	s.ok("a")
 	before := "b=backups/before-" + commitOf("schema2-dies") + "-s1-"
@@ -1005,6 +1024,9 @@ func TestDeploy_UnhealthyAfterMigrating(t *testing.T) {
 			steps = append(steps, rest)
 		}
 	}
+	// A -wal file of the database that is put aside must not stay beside the
+	// copy that takes its place.
+	write(t, filepath.Join(s.data, "klog.sqlite-wal"), "left over", 0o600)
 	restore := exec.Command("bash", "-euc", strings.Join(steps, "\n"))
 	restore.Env = []string{"PATH=" + s.bin + string(os.PathListSeparator) + os.Getenv("PATH")}
 	if o, err := restore.CombinedOutput(); err != nil {
@@ -1021,6 +1043,10 @@ func TestDeploy_UnhealthyAfterMigrating(t *testing.T) {
 	s.wantLink("klog", "a")
 	if v, err := store.SchemaVersion(context.Background(), filepath.Join(s.data, "klog.sqlite"), sqlite.Default); err != nil || v != 1 {
 		t.Errorf("after the restore: schema %d, %v", v, err)
+	}
+	aside, err := filepath.Glob(filepath.Join(s.data, "replaced-*", "klog.sqlite-wal"))
+	if err != nil || len(aside) != 1 || string(read(t, aside[0])) != "left over" {
+		t.Errorf("the -wal file was not put aside: %v %v", aside, err)
 	}
 }
 
@@ -1061,6 +1087,117 @@ func TestDeploy_SignInPageFails(t *testing.T) {
 	s.healthWait = 40
 	s.fails("nologin", commitOf("nologin")+" was not healthy", "klog is left stopped")
 	s.wantLink("good", "a")
+}
+
+// A sign-in page that answers 503 passes only in a maintenance mode that was on
+// before the deploy.
+func TestDeploy_MaintenanceTheNewServerTurnedOn(t *testing.T) {
+	t.Parallel()
+	s := running(t, "maintenance")
+	s.healthWait = 30
+	s.fails("maintenance", commitOf("maintenance")+" was not healthy")
+	s.wantLink("good", "a")
+}
+
+// A deploy cut off while it waited for the new server leaves that server running
+// and "good" at the one before. The next deploy that fails goes back to the
+// newer one: the older one cannot use the database that one has migrated.
+func TestDeploy_CutOffInTheHealthWait(t *testing.T) {
+	t.Parallel()
+	s := running(t, "schema2", "schema2-dies")
+	s.realClock, s.healthWait = true, 30
+	cmd := s.command(commitOf("schema2"))
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	up := fmt.Sprintf("http://127.0.0.1:%d/up", s.port)
+	client := &http.Client{Timeout: time.Second}
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		if ps := s.processes(); len(ps) == 1 && ps[0].binary == commitOf("schema2") {
+			if res, err := client.Get(up); err == nil {
+				res.Body.Close()
+				break
+			}
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the new server did not answer:\n%s", &out)
+		}
+	}
+	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	_ = cmd.Wait()
+	s.settle()
+	s.wantRunning("schema2")
+	s.wantLink("good", "a")
+
+	s.realClock = false
+	s.fails("schema2-dies", "watching it for", "going back to "+commitOf("schema2"),
+		commitOf("schema2")+" is running again")
+	s.wantRunning("schema2")
+	s.wantLink("klog", "schema2")
+	s.wantLink("good", "schema2")
+}
+
+// Whoever reads the output may go away once klog has been restarted. The way
+// back runs all the same.
+func TestDeploy_OutputGoesAway(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name   string
+		hangUp bool
+	}{
+		{"the reader of a pipe ends", false},
+		{"the terminal goes away", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			s := running(t, "dies")
+			s.healthWait = 30
+			cmd := s.command(commitOf("dies"))
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			cmd.Stdout, cmd.Stderr = w, w
+			err = cmd.Start()
+			w.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := bufio.NewScanner(r)
+			for lines.Scan() && !strings.Contains(lines.Text(), "restarting") {
+			}
+			if c.hangUp {
+				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGHUP)
+				_, _ = io.Copy(io.Discard, r)
+			} else {
+				r.Close()
+			}
+			var exit *exec.ExitError
+			if err := cmd.Wait(); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Errorf("deploy.sh: %v, want exit 1", err)
+			}
+			s.settle()
+			s.wantRunning("a")
+			s.wantLink("klog", "a")
+		})
+	}
+}
+
+// klog.env with a setting that only the new release knows: the earlier binary
+// refuses the file, so there is no way back, and the deploy says why.
+func TestDeploy_EarlierBinaryRefusesTheSettings(t *testing.T) {
+	t.Parallel()
+	s := running(t, "newer-dies", "newer-schema2-dies")
+	s.healthWait = 30
+	s.writeEnv("KLOG_DEPLOYTEST=1")
+	why := "KLOG_DEPLOYTEST: unknown setting"
+	s.fails("newer-dies", "warning: there is no way back", commitOf("a")+" refuses it: "+why,
+		"neither "+commitOf("newer-dies")+" nor "+commitOf("a"), "refuses klog.env: "+why)
+	s.fails("newer-schema2-dies", "klog is left stopped",
+		"First take out of "+filepath.Join(s.home, "klog.env")+" what "+commitOf("a")+" refuses: "+why)
 }
 
 // A migration that commits after the script has looked at the schema, and
@@ -1341,12 +1478,13 @@ func (s *server) left() string {
 
 // killAt kills a deploy of other just before each point in turn. After each,
 // the link names a or other and check passes. For each different state that is
-// left, a deploy of then succeeds.
-func killAt(t *testing.T, s *server, other, then string, places []string, check func(t *testing.T, place string)) {
+// left, a deploy of then succeeds: seen holds the states already tried.
+func killAt(t *testing.T, s *server, other, then string, places []string, seen *sync.Map,
+	check func(t *testing.T, place string)) {
 	env := filepath.Join(s.state, "killer")
-	seen, kills := map[string]bool{}, 0
+	kills, states := 0, 0
 	defer func() {
-		t.Logf("killed at %d of %d points, which left %d different states", kills, len(places), len(seen))
+		t.Logf("killed at %d of %d points, and deployed again from %d states", kills, len(places), states)
 	}()
 	for _, place := range places {
 		s.t = t
@@ -1368,11 +1506,10 @@ func killAt(t *testing.T, s *server, other, then string, places []string, check 
 		if t.Failed() {
 			t.Fatalf("killed before %q:\n%s", place, out)
 		}
-		state := s.left()
-		if seen[state] {
+		if _, tried := seen.LoadOrStore(s.left(), true); tried {
 			continue
 		}
-		seen[state] = true
+		states++
 		out2, ok := s.deploy(then, "BASH_ENV="+env)
 		if !ok {
 			t.Fatalf("killed before %q: the next deploy failed:\n%s\nthe killed one:\n%s", place, out2, out)
@@ -1384,29 +1521,63 @@ func killAt(t *testing.T, s *server, other, then string, places []string, check 
 	}
 }
 
+// inShards gives each of four subtests every fourth place. They run side by
+// side, each on a server of its own: a deploy mostly waits.
+func inShards(t *testing.T, places []string, shard func(t *testing.T, places []string)) {
+	const shards = 4
+	for i := range shards {
+		var part []string
+		for j := i; j < len(places); j += shards {
+			part = append(part, places[j])
+		}
+		t.Run(fmt.Sprintf("shard%d", i), func(t *testing.T) {
+			t.Parallel()
+			shard(t, part)
+		})
+	}
+}
+
+// killable is a server with a running and the killer to read.
+func killable(t *testing.T, names ...string) (*server, string) {
+	t.Helper()
+	s := running(t, names...)
+	env := filepath.Join(s.state, "killer")
+	write(t, env, killer, 0o600)
+	return s, env
+}
+
 func TestDeploy_KilledAtAnyLine(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
 		t.Skip("many deploys")
 	}
-	s := running(t, "b")
 	// Long enough between stop and start that a restart killed with the deploy
 	// would show.
-	write(t, filepath.Join(s.state, "gap"), "0.7", 0o600)
-	env := filepath.Join(s.state, "killer")
-	write(t, env, killer, 0o600)
+	slowRestart := func(s *server) { write(t, filepath.Join(s.state, "gap"), "0.7", 0o600) }
+	s, env := killable(t, "b")
+	slowRestart(s)
 	trace := filepath.Join(s.state, "trace")
 	s.ok("b", "BASH_ENV="+env, "KILL_TRACE="+trace)
 	places := points(t, trace)
 	if len(places) < 40 || !slices.ContainsFunc(places, func(p string) bool { return strings.Contains(p, "mv -T") }) {
 		t.Fatalf("the trace misses the switch: %q", places)
 	}
-	killAt(t, s, "b", "b", places, func(t *testing.T, place string) {
-		t.Helper()
-		ps := s.processes()
-		if len(ps) != 1 || ps[0].binary != commitOf("a") && ps[0].binary != commitOf("b") {
-			t.Fatalf("killed before %q: running %v, want the old or the new binary", place, ps)
-		}
+	// Before it has the lock the script writes nothing a kill could leave.
+	from := slices.IndexFunc(places, func(p string) bool { return strings.Contains(p, "exec 9") })
+	if from < 0 {
+		t.Fatalf("no lock in the trace: %q", places)
+	}
+	var seen sync.Map
+	inShards(t, places[from:], func(t *testing.T, places []string) {
+		s, _ := killable(t, "b")
+		slowRestart(s)
+		killAt(t, s, "b", "b", places, &seen, func(t *testing.T, place string) {
+			t.Helper()
+			ps := s.processes()
+			if len(ps) != 1 || ps[0].binary != commitOf("a") && ps[0].binary != commitOf("b") {
+				t.Fatalf("killed before %q: running %v, want the old or the new binary", place, ps)
+			}
+		})
 	})
 }
 
@@ -1417,10 +1588,8 @@ func TestDeploy_KilledOnTheWayBack(t *testing.T) {
 	if testing.Short() {
 		t.Skip("many deploys")
 	}
-	s := running(t, "b", "dies")
+	s, env := killable(t, "b", "dies")
 	s.healthWait = 30
-	env := filepath.Join(s.state, "killer")
-	write(t, env, killer, 0o600)
 	trace := filepath.Join(s.state, "trace")
 	out, ok := s.deploy("dies", "BASH_ENV="+env, "KILL_TRACE="+trace)
 	if ok {
@@ -1431,7 +1600,12 @@ func TestDeploy_KilledOnTheWayBack(t *testing.T) {
 	if from < 0 {
 		t.Fatalf("no way back in the trace: %q", all)
 	}
-	killAt(t, s, "dies", "b", all[from:], func(*testing.T, string) {})
+	var seen sync.Map
+	inShards(t, all[from:], func(t *testing.T, places []string) {
+		s, _ := killable(t, "b", "dies")
+		s.healthWait = 30
+		killAt(t, s, "dies", "b", places, &seen, func(*testing.T, string) {})
+	})
 }
 
 // --- Helpers -------------------------------------------------------------------

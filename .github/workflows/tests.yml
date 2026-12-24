@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: ['*']
 
+permissions:
+  contents: read
+
 jobs:
   # Production runs Ubuntu 24.04 (FFmpeg 6.1.1, libheif 1.17.6, ImageMagick
   # 6.9.12); ubuntu-latest moved to 26.04. The 26.04 leg is the demo server's
@@ -168,6 +171,9 @@ jobs:
         run: |
           bash go/deploy/build.sh "$RUNNER_TEMP/release" "$GITHUB_SHA"
           bash go/deploy/smoke.sh "$RUNNER_TEMP/release/klog-linux-amd64" "$GITHUB_SHA"
+          # deploy.sh reads this file: the sum and the bare name, nothing else.
+          test "$(wc -l < "$RUNNER_TEMP/release/SHA256SUMS")" -eq 1
+          grep -qxE '[0-9a-f]{64}  klog-linux-amd64' "$RUNNER_TEMP/release/SHA256SUMS"
 
       # The search's words follow the Unicode of PHP's PCRE. -v prints that
       # PCRE's version and every letter it and the golden's do not share.
