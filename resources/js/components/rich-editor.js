@@ -25,9 +25,10 @@ function editorHtml (content) {
     const saved = document.createElement('div')
     const formats = [] // the formatting around the walk, outermost first
     let breaks = 0 // line ends not written yet: none at the start or end is saved
+    let spaced = false // a margin asks for a blank line before the next text
     let midLine = false
     let joinCell = false
-    let hasText = false
+    let writes = 0
 
     function write (text) {
         let parent = saved
@@ -37,11 +38,15 @@ function editorHtml (content) {
         if (joinCell) {
             parent.append(document.createTextNode(' '))
         } else if (saved.childNodes.length) {
-            for (let i = 0; i < breaks; i++) parent.append(document.createElement('br'))
+            // An empty line beside a margin is that blank line, not one more.
+            const ends = Math.max(breaks, spaced ? 2 : 0)
+            for (let i = 0; i < ends; i++) parent.append(document.createElement('br'))
         }
         breaks = 0
+        spaced = false
         joinCell = false
         midLine = true
+        writes++
 
         // Formatting starts at its first text, after the line ends before it.
         for (const format of formats.slice(depth)) {
@@ -60,52 +65,65 @@ function editorHtml (content) {
     /** Where a block starts or ends. */
     function blockEdge (margin) {
         if (midLine) lineBreak()
-        if (parseFloat(margin) >= BLANK_LINE_MARGIN) breaks = Math.max(breaks, 2)
+        if (parseFloat(margin) >= BLANK_LINE_MARGIN) spaced = true
     }
 
     function walkText (node) {
+        // White space between a table's tags is never drawn, whatever white-space says.
+        if (/^(TABLE|COLGROUP|THEAD|TBODY|TFOOT|TR)$/.test(node.parentNode.nodeName) && !node.data.trim()) return
+
         const preformatted = /^(pre|break-spaces)/.test(getComputedStyle(node.parentNode).whiteSpace)
 
         for (const [i, line] of (preformatted ? node.data.split('\n') : [node.data]).entries()) {
             if (i > 0) lineBreak()
-            // White space at the start of a line or cell is not drawn.
-            const undrawn = !preformatted && (!midLine || joinCell) && /^[ \t\n\r\f]*$/.test(line)
+            // White space alone at the start of a line or cell does not show on the
+            // card, preformatted or not.
+            const undrawn = (!midLine || joinCell) && /^[ \t\n\r\f]*$/.test(line)
             if (line === '' || undrawn) continue
-            if (line.trim()) hasText = true
             write(line)
         }
     }
 
-    function walk (node) {
+    /** `before` is what `writes` was when the node's parent was entered. */
+    function walk (node, before) {
         if (node.nodeType === 3) return walkText(node)
         if (node.nodeType !== 1) return
         if (node.nodeName === 'BR') return lineBreak()
 
-        const { display, marginTop, marginBottom } = getComputedStyle(node)
+        const { display, marginTop, marginBottom, cssFloat, position } = getComputedStyle(node)
         if (display === 'none') return
 
         const cell = display === 'table-cell'
         if (cell) {
-            // A row is one line: a cell's first line follows the cell before it.
+            // A row is one line: a cell's first line follows what the row has written.
             if (!node.textContent.trim()) return
-            let before = node.previousElementSibling
-            while (before && !before.textContent.trim()) before = before.previousElementSibling
-            joinCell = before !== null
+            joinCell = writes > before
         }
 
-        const block = !cell && !/^(inline|contents|ruby)/.test(display)
+        // A floated or positioned span (a drop cap, text for screen readers)
+        // computes to a block but sits in its line.
+        const inLine = node.nodeName === 'SPAN' && (cssFloat !== 'none' || position === 'absolute' || position === 'fixed')
+        const block = !cell && !inLine && !/^(inline|contents|ruby)/.test(display)
         const tag = FORMATS[node.nodeName]
 
         if (block) blockEdge(marginTop)
         if (tag) formats.push({ create: () => tag === 'a' ? node.cloneNode(false) : document.createElement(tag) })
-        node.childNodes.forEach(walk)
+        // A block with only a no-break space to show, as Word writes an empty
+        // paragraph, is an empty line.
+        if (block && node.textContent.includes('\u00a0') && !node.textContent.trim()) {
+            lineBreak()
+        } else {
+            const start = writes
+            node.childNodes.forEach(child => walk(child, start))
+        }
         if (tag) formats.pop()
         if (block) blockEdge(marginBottom)
+        if (cell) joinCell = false
     }
 
-    content.childNodes.forEach(walk)
+    content.childNodes.forEach(node => walk(node, 0))
 
-    return hasText ? saved.innerHTML : ''
+    return saved.textContent.trim() ? saved.innerHTML : ''
 }
 
 document.querySelectorAll('[data-rich-editor]').forEach(editor => {

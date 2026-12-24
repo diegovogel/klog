@@ -43,11 +43,6 @@ class Element {
         }
     }
 
-    get previousElementSibling () {
-        const siblings = this.parentNode.childNodes
-        return siblings.slice(0, siblings.indexOf(this)).findLast(node => node.nodeType === 1) ?? null
-    }
-
     get textContent () { return this.childNodes.map(node => node.textContent ?? '').join('') }
 
     get innerHTML () { return this.childNodes.map(node => node.outerHTML).join('') }
@@ -80,7 +75,8 @@ class Element {
 }
 
 // What getComputedStyle says of the elements on the create page: display,
-// margin above, margin below and white-space.
+// margin above, margin below and white-space. The stub inherits nothing, and
+// takes `float` and `position` from a style attribute.
 const STYLES = {
     DIV: ['block'],
     P: ['block', 0, 16],
@@ -100,14 +96,15 @@ const STYLES = {
 
 globalThis.getComputedStyle = element => {
     let [display, marginTop = 0, marginBottom = 0, whiteSpace = 'normal'] = STYLES[element.nodeName] ?? ['inline']
-    // A list in a list has no margin below.
-    if (element.nodeName === 'UL' && element.parentNode.nodeName === 'LI') [marginTop, marginBottom] = [4, 0]
 
-    const style = { display, marginTop: `${marginTop}px`, marginBottom: `${marginBottom}px`, whiteSpace }
+    const margins = { marginTop: `${marginTop}px`, marginBottom: `${marginBottom}px` }
+    const style = { display, ...margins, whiteSpace, cssFloat: 'none', position: 'static' }
 
     for (const declaration of (element.attributes.style ?? '').split(';')) {
         const [property, value] = declaration.split(':').map(part => part.trim())
-        if (value) style[property.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())] = value
+        if (!value) continue
+        const key = property === 'float' ? 'cssFloat' : property.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
+        style[key] = value
     }
 
     return style
@@ -171,6 +168,28 @@ test('Shift+Enter is one break', () => {
     saves('a<br><div>b</div>', 'a<br>b')
 })
 
+test('a margin beside an empty line adds no blank line to it', () => {
+    saves('<p>a</p><p><br></p><p>b</p>', 'a<br><br>b')
+    saves('<p>a</p><br><p>b</p>', 'a<br><br>b')
+    saves('<p>a</p><p><br></p><p><br></p><p>b</p>', 'a<br><br><br>b')
+})
+
+test('a block with only a no-break space is an empty line', () => {
+    // Word's empty paragraph.
+    saves('<p>a</p><p><span>&nbsp;</span></p><p><b>b</b></p>', 'a<br><br><strong>b</strong>')
+    saves('<div>a</div><div>&nbsp;</div><div>b</div>', 'a<br><br>b')
+    saves('<div><p>a</p><p>&nbsp;</p></div><p>b</p>', 'a<br><br>b')
+})
+
+test('a floated or positioned span stays in its line', () => {
+    const span = (style, text) => `<span style="display:block;${style}">${text}</span>`
+
+    saves(`${span('float:left', 'D')}rop cap`, 'Drop cap')
+    saves(`Price${span('position:absolute', ' (new tab)')} today`, 'Price (new tab) today')
+    saves(`a${span('position:fixed', 'b')}c`, 'abc')
+    saves(`a${span('', 'b')}c`, 'a<br>b<br>c')
+})
+
 test('the start and end of the text get no breaks', () => {
     saves('a<br><br>', 'a')
     saves('a<div><br></div>', 'a')
@@ -230,10 +249,33 @@ test('a pasted table has a row on each line', () => {
     saves('<table><tbody><tr><td><div>a</div><div>b</div></td><td>c</td></tr></tbody></table>', 'a<br>b c')
 })
 
+test('what a table row does not show joins no lines', () => {
+    saves(
+        '<table><tbody><tr><td>a</td></tr><tr><td style="display:none">h</td><td>b</td></tr></tbody></table>',
+        'a<br>b',
+    )
+    saves(
+        '<table><tbody><tr><td>a</td><td><span style="display:none">h</span></td></tr></tbody></table><p>b</p>',
+        'a<br><br>b',
+    )
+})
+
+test('white space between the tags of a preformatted table is not a line', () => {
+    const pre = 'style="white-space:pre-wrap"'
+
+    saves(
+        `<table ${pre}>\n  <tbody ${pre}>\n    <tr ${pre}>\n      <td>a</td>\n      <td>b</td>\n    </tr>\n`
+            + `    <tr ${pre}>\n      <td>c</td>\n    </tr>\n  </tbody>\n</table>`,
+        'a b<br>c',
+    )
+})
+
 test('newlines that show are breaks', () => {
     saves('<pre>a\nb\n\nc\n</pre>', 'a<br>b<br><br>c')
     saves('<span style="white-space:pre-wrap">a\nb</span>', 'a<br>b')
     saves('a\nb', 'a\nb')
+    // A first or last line of spaces alone would not show on the card.
+    saves('<span style="white-space:pre-wrap"> \n\ncode\n\n </span>', 'code')
 })
 
 test('an editor without text is empty', () => {
