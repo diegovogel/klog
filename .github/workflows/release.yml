@@ -1,8 +1,8 @@
 name: Release
 
-# Every commit on main gets a release go-<commit> with the Linux binary the
-# deploy downloads (go/deploy/README.md, "Releases"). No path filter: a deploy
-# of any commit must find its binary.
+# Every push to main makes a release go-<commit> of its last commit, with the
+# Linux binary the deploy downloads (go/deploy/README.md, "Releases"). No path
+# filter: a deploy of any such commit must find its binary.
 on:
   push:
     branches: [main]

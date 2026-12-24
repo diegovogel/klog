@@ -42,8 +42,10 @@ klog reads one file, `/home/forge/klog/klog.env`, mode 600. Copy the values from
 site's Environment editor) by this table.
 
 Rules of the file: `KEY=VALUE`, one per line, `#` only at the start of a line. Nothing is filled in: write the real
-name where PHP has `"${APP_NAME}"`. Where PHP has `null` or nothing, leave the line out. Quotes are optional. An
-unknown `KLOG_` name, or any other name, stops klog with a message.
+name where PHP has `"${APP_NAME}"`. Where PHP has `null` or nothing, leave the line out. Double quotes around a
+whole value are removed and may be left out. **Single quotes are kept as part of the value: delete them** when you
+copy from `.env`, and no backslash escapes are read. An unknown `KLOG_` name, or any other name, stops klog with a
+message.
 
 ## Settings with a counterpart
 
@@ -159,10 +161,13 @@ The demo has `KLOG_DEMO=true`, `KLOG_TRUSTED_PROXIES=...`, usually `KLOG_MAIL_TR
 
 # Before both
 
-1. Merge the port's last pull requests to `main`. Releases are made only for commits on `main`.
+1. Merge the port's last pull requests to `main`. A release is made only for the last commit of each push to `main`.
 2. GitHub, repository Settings: switch on **immutable releases** (see "Questions for you").
 3. Rehearse on a copy of production's data on your own machine: `go-port-manual-qa.md`, "Setup" and section A, then
-   the rest of it. This is the step that finds bad data (the import lists it) while nothing is at stake.
+   the rest of it. This is the step that finds bad data (the import lists it) while nothing is at stake. At the end,
+   prove the mail settings, which nothing else does before the site has switched (the demo only logs its mail): put
+   production's `KLOG_SMTP_*` and `KLOG_MAIL_*` lines in the rehearsal's settings, start klog again, invite an
+   address of your own from Settings, see the mail arrive, then put the mail catcher back.
 4. In GitHub, Releases: check that there is a release `go-<id of the newest commit on main>` with
    `klog-linux-amd64` and `SHA256SUMS`. If not, look at the "Release" workflow. **Not tried**: the workflow first
    runs after the merge.
@@ -221,10 +226,13 @@ folders in it.
 
 ```sh
 sudo -n supervisorctl status
+sudo -n -l
 ```
 
-See the list of processes, with **no password prompt**. If it says a password is required, stop here: the deploy
-script cannot work, and the fix is a change to the server's sudo rules, which is your decision. **Not tried.**
+See the list of processes, with **no password prompt**, then the rules of `sudo`: one without a password has to
+cover `supervisorctl` with `status`, `pid`, `restart`, `stop` and `start`. If either command says a password is
+required, or a rule allows only some of the five, stop here: the deploy script cannot work, and the fix is a change
+to the server's sudo rules, which is your decision. D4 runs all five on the demo. **Not tried.**
 
 **S7. Write down** (you need them to go back): the PHP scheduler job's command, user and frequency; the queue worker
 daemon's settings; the whole deploy script; the whole nginx configuration (Forge, "Edit Nginx configuration").
@@ -300,11 +308,14 @@ Keep your current script's lines that create the release and change into it, as 
 and `artisan` line and `$RESTART_QUEUES()`. A site without zero-downtime deployments keeps its `cd` and `git pull`
 lines and ends with the same last line. **Not tried in Forge.**
 
-Then press **Deploy Now**. See `deploy: ok: <commit> is running`. With `deploy: FAILED: ...` the line says whether
-anything changed. If it cannot tell which commit, the release folder has no git data: stop and have the script fixed.
+Then press **Deploy Now**. See `deploy: ok: <commit> is running`, more than a minute after the restart. With
+`deploy: FAILED: ...` the line says whether klog was changed. **The PHP release has been replaced by then either
+way**, so from here the way back to PHP is the one under "Deploy script changed". If it cannot tell which commit,
+the release folder has no git data: stop and have the script fixed.
 
 From now on a push to `main` deploys klog. To go back to an older klog, run
-`KLOG_COMMIT=<full id> KLOG_DAEMON=daemon-ID bash $APP/go/deploy/deploy.sh` (`go/deploy/README.md`, "Deploying").
+`KLOG_COMMIT=<full id> KLOG_DAEMON=daemon-ID bash $APP/go/deploy/deploy.sh` with an id that GitHub lists under
+Releases (`go/deploy/README.md`, "Deploying").
 
 ---
 
@@ -314,7 +325,9 @@ The demo's data is thrown away anyway, so nothing is imported for real. It is th
 
 **D1.** Do the server preparation S1 to S7.
 
-**D2. Rehearse the import on the demo's own data** (the demo is down for a few minutes):
+**D2.** Turn off **Push to deploy** for the site, so that no deploy of PHP runs during the next steps.
+
+**D3. Rehearse the import on the demo's own data** (the demo is down for a few minutes):
 
 ```sh
 cd $APP && php artisan down
@@ -331,9 +344,18 @@ cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --t
 See `Import complete.` Then start the queue worker again and `cd $APP && php artisan up`. The folder
 `/home/forge/klog/rehearsal` is a copy of demo data: delete it when you like.
 
-**D3.** Turn off **Push to deploy** for the site.
+**D4.** Create the daemon ("The daemon"). klog fills the empty data folder with the demo family by itself. Then
+prove the rest of what the deploy script asks of `sudo`, with the name that `status` prints:
 
-**D4.** Create the daemon ("The daemon"). klog fills the empty data folder with the demo family by itself.
+```sh
+sudo -n supervisorctl status 'daemon-ID:*'
+sudo -n supervisorctl pid daemon-ID:daemon-ID_00     # a number
+sudo -n supervisorctl restart 'daemon-ID:*'
+sudo -n supervisorctl stop 'daemon-ID:*'
+sudo -n supervisorctl start 'daemon-ID:*'
+```
+
+None may ask for a password. **Not tried.**
 
 **D5.** Change nginx ("nginx").
 
@@ -344,8 +366,8 @@ an upload over 25 MB is refused; a settings change says it is disabled in the de
 **D7.** Change the deploy script and Deploy Now ("The deploy script"). Turn **Push to deploy** back on. Push to
 deploy now deploys klog. The demo needs no `demo:reset` line: klog resets at every start.
 
-**D8.** Forge: delete the demo's PHP scheduler job, and leave the queue worker daemon stopped. Delete the daemon in
-two weeks.
+**D8.** Forge: delete the demo's PHP scheduler job, and **stop** the PHP queue worker daemon (D3 started it again).
+Delete that PHP queue worker in two weeks. klog's daemon stays.
 
 **D9.** Watch it for two weeks ("The first two weeks"). Also see that it resets on its schedule.
 
@@ -370,11 +392,12 @@ Free space must be well over twice the size.
 
 **P3. Search letters (register D154).** `php -r 'echo PCRE_VERSION, PHP_EOL;'`. See "Questions for you".
 
-**P4.** Check that the last klog release has been on the demo for two weeks without trouble.
+**P4.** Check that the release you will install (C7) has run on the demo for two weeks without trouble.
 
 ## The day
 
-**C1.** Close Klog's tabs and the installed app on your devices. Tell the other users.
+**C1.** Close Klog's tabs and the installed app on your devices. Tell the other users. Have a recovery code (or your
+authenticator app) at hand: should no mail arrive at C11, that is how you get in.
 
 **C2.** Forge, the site: turn off **Push to deploy**.
 
@@ -389,15 +412,26 @@ still running, wait for it.
 **C6. Back up PHP's data.** This archive is what the site was before klog.
 
 ```sh
-mkdir -m 700 /home/forge/klog/php-backup
-tar -C /home/forge/DOMAIN -cf /home/forge/klog/php-backup/site.tar .env storage
-tar -tf /home/forge/klog/php-backup/site.tar | grep -E '^(\.env|storage/database\.sqlite)$'
+B=/home/forge/klog/php-backup-$(date -u +%Y%m%dT%H%M%SZ) &&
+mkdir -m 700 "$B" &&
+tar -C /home/forge/DOMAIN -cf "$B/site.tar" .env storage &&
+tar -tf "$B/site.tar" | grep -E '^(\.env|storage/database\.sqlite)$'
 ```
 
 The last line shows both names. If your `.env` sets `DB_DATABASE` outside `storage`, copy that file too. **Download
 the archive to your own machine** before going on. It holds `APP_KEY` and every memory: treat it like the site.
 
-**C7. Import.**
+**C7. Install the release, then import.** The program from S4 may be weeks old, and it is the one that imports and
+first serves. Put the one the demo runs in its place: `./klog version` on the demo server says which. With no klog
+daemon yet, removing the `klog` link lets the install run again.
+
+```sh
+cd /home/forge/klog && rm -f klog &&
+KLOG_COMMIT=<the demo's commit> KLOG_INSTALL_ONLY=true bash $APP/go/deploy/deploy.sh &&
+./klog version
+```
+
+See that id in the output. Then import:
 
 ```sh
 cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --to=/home/forge/klog/data
@@ -416,7 +450,7 @@ cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --t
 If it failed, fix what it says, then put the half-made folder aside and import again:
 
 ```sh
-mv /home/forge/klog/data /home/forge/klog/data.failed-1
+mv /home/forge/klog/data /home/forge/klog/data.failed-$(date -u +%Y%m%dT%H%M%SZ) &&
 mkdir -m 700 /home/forge/klog/data
 ```
 
@@ -429,7 +463,8 @@ mkdir -m 700 /home/forge/klog/data
 **C11. Check, in a browser.** Stop at the first failure and read "Going back to PHP".
 
 1. Sign in with your usual password. The two-factor code arrives by mail (this proves the mail settings). An
-   account with an authenticator app uses the app as before. A recovery code also works.
+   account with an authenticator app uses the app as before. A recovery code also works. If no mail arrives, sign in
+   with a recovery code, correct the mail settings in `klog.env` and restart the daemon.
 2. The feed shows your newest memories. Page to the oldest: it opens, photos show, a video plays and can be moved
    forward, a voice memo plays.
 3. Search for a word you know.
@@ -448,8 +483,8 @@ the real site, delete what you create and skip what you would not want to undo.
 
 **C14.** Set up backups ("Backups").
 
-**C15.** Forge: delete the PHP scheduler job (you wrote it down in S7). Keep the queue worker daemon stopped, and
-delete it after two quiet weeks.
+**C15.** Forge: delete the PHP scheduler job (you wrote it down in S7). Keep the PHP queue worker daemon stopped,
+and delete it after two quiet weeks.
 
 Leave the PHP site's folder, its `.env` and `storage` as they are until you have decided to stay. klog never writes
 there.
@@ -472,30 +507,39 @@ cd $APP && php artisan up
 
 Start the queue worker. Turn Push to deploy on.
 
-**Daemon created, nginx not changed** (C9). Stop the daemon in Forge, then do the step above. Stop it first: two
-apps must not both send mail and run tasks.
+**Daemon created, nginx not changed** (C9). In Forge, stop the klog daemon and delete it, then do the step above.
+It goes first because two apps must not both send mail and run tasks, and it is deleted because a server reboot
+would start a stopped one again. The data folder stays.
 
 **nginx changed, deploy script not** (C10, C11). The PHP code and its packages are still in `current`.
 
 1. Forge: paste the nginx configuration you saved, and save.
-2. Forge: stop the klog daemon.
+2. Forge: stop the klog daemon and delete it (as above).
 3. `cd $APP && php artisan up`
 4. Forge: start the queue worker.
 5. Open the site and sign in. Turn Push to deploy on.
 
-**Deploy script changed** (C12 or later). `current` is now a release without PHP's packages, and PHP would answer
-with an error. Build a PHP release first, while klog still serves:
+**Deploy script changed** (C12 or later, also when that deploy said FAILED). `current` is now a release without
+PHP's packages, and PHP would answer with an error. Build a PHP release first, while klog still serves:
 
 1. Forge: paste the old deploy script and save. Deploy Now. It builds a PHP release as your deploys did before.
 2. `ls /home/forge/DOMAIN/current/vendor` lists folders (a site without zero-downtime: `ls $APP/vendor`).
-3. Then the four steps of the point above: nginx, stop the daemon, `php artisan up`, queue worker.
+3. Then all five steps of the point above: nginx, the klog daemon, `php artisan up`, the queue worker, and sign in
+   and turn Push to deploy on.
 4. If you already deleted the scheduler job (C15, D8), add it again as you wrote it down.
 
 After the PHP code has been removed from `main` (the repository cutover), "the old deploy script" must also check
 out the tag `php-final`. Do that pull request only when you are sure.
 
-**Switching again later** starts over: move `/home/forge/klog/data` aside, make it new, and import again (C1 on).
-The old klog data is out of date.
+**Switching again later** starts over, because the old klog data is out of date. Put it and its backups aside:
+
+```sh
+cd /home/forge/klog &&
+old=before-$(date -u +%Y%m%dT%H%M%SZ) && mkdir -m 700 "$old" &&
+mv data backups "$old/" && mkdir -m 700 data backups && rm -f klog good
+```
+
+Then start at C1. C7 installs the program, and C9 creates the daemon again.
 
 ---
 
@@ -530,28 +574,53 @@ cd /home/forge/klog && ./klog --env-file=klog.env backup --media backups/full-$(
 
 It takes almost no room (the files are linked, not copied). It never writes over an existing one.
 
+Each block below is one command: a line that fails stops the rest. Start the daemon only after it has printed `OK`.
+
 **Putting the database back.** Stop the daemon in Forge, then, with the file's date:
 
 ```sh
-cd /home/forge/klog
-mkdir data/replaced-1
-mv data/klog.sqlite* data/replaced-1/
-cp backups/nightly-DATE.sqlite data/klog.sqlite
-chmod 600 data/klog.sqlite
+cd /home/forge/klog &&
+b=backups/nightly-DATE.sqlite && [ -f "$b" ] &&
+old=data/replaced-$(date -u +%Y%m%dT%H%M%SZ) && mkdir "$old" &&
+mv data/klog.sqlite* "$old/" &&
+cp "$b" data/klog.sqlite && chmod 600 data/klog.sqlite && echo OK
 ```
 
-Start the daemon. Everything written after that copy is gone.
+Everything written after that copy is gone.
 
-**Putting everything back** (a new server or a lost disk). Stop the daemon, then:
+**Putting everything back from a full copy on the server.** **Everything written since that copy was made is
+lost**, photos and videos too, so look first whether the next way has something newer. Stop the daemon, then:
 
 ```sh
-cd /home/forge/klog
-mv data data.broken
-cp -a backups/full-DATE data
-chmod 700 data
+cd /home/forge/klog &&
+b=backups/full-DATE && [ -d "$b" ] &&
+mv data data.broken-$(date -u +%Y%m%dT%H%M%SZ) &&
+cp -a "$b" data && chmod 700 data && echo OK
 ```
 
-Start the daemon. `klog.env` needs the same `KLOG_SECRET` as before.
+**Putting everything back from the copies off the server** (a new server or a lost disk). This needs the newest
+`nightly-*.sqlite`, the copy of `media` and `KLOG_SECRET`. Everything written after those copies were made is gone,
+and so are unfinished uploads. Tried on a Mac with made-up data, **not** on a server.
+
+1. On a new server, create the site in Forge. Do S1 to S3, with the **same** `KLOG_SECRET` in `klog.env`.
+2. Get the program:
+
+   ```sh
+   git clone https://github.com/diegovogel/klog.git /home/forge/klog-source &&
+   KLOG_INSTALL_ONLY=true bash /home/forge/klog-source/go/deploy/deploy.sh
+   ```
+
+3. Put the data in place. `COPY` is the folder that holds your two copies, `backups/` and `media/`:
+
+   ```sh
+   cd /home/forge/klog &&
+   c=COPY && [ -f "$c/backups/nightly-DATE.sqlite" ] && [ -d "$c/media" ] &&
+   [ ! -e data/klog.sqlite ] && [ ! -e data/media ] &&
+   mkdir -p -m 700 data && cp "$c/backups/nightly-DATE.sqlite" data/klog.sqlite && cp -a "$c/media" data/media &&
+   chmod 700 data data/media && chmod 600 data/klog.sqlite && echo OK
+   ```
+
+4. Create the daemon, change nginx and the deploy script ("Pieces both sites use"), and set up the backups again.
 
 ---
 
@@ -559,14 +628,14 @@ Start the daemon. `klog.env` needs the same `KLOG_SECRET` as before.
 
 - Read every error mail. klog mails each new error to the maintainer, at most once in 15 minutes.
 - Every few days: `grep '"level":"ERROR"' /home/forge/.forge/daemon-ID.log | tail`, and `df -h /home/forge`.
-- After any server update: the `Media conversion` line in the log still names `libheif` (or FFmpeg), `avif: ok`,
-  `zscale: true`.
+- After any server update: restart the daemon (the line is written at start), then see that the `Media conversion`
+  line in the log still names `libheif` (or FFmpeg), `avif: ok`, `zscale: true`.
 - The day after the switch: a new web clipping has its text (fetched at 01:00 UTC), and a screenshot after 02:00 UTC
   if they are on. A task that works writes nothing in the log.
 - Each morning of the first week: a new nightly backup is there.
 - Upload a few real photos and videos from your phone, and look at them.
 - `ps -o rss,args -C klog` shows klog's memory: tens of MB. Hundreds of MB that stay are worth a look.
-- After two weeks: delete the stopped queue worker daemon. Keep `php-backup/site.tar` off the server for longer.
+- After two weeks: delete the stopped PHP queue worker daemon. Keep the `site.tar` of C6 off the server for longer.
 
 ---
 

@@ -2869,9 +2869,9 @@ patches through the existing weekly routine, applied with `go get`, `go mod tidy
 
 ### 16.1 Builds and releases
 
-`.github/workflows/release.yml` publishes every commit on `main` as the release `go-<full commit id>`:
-`klog-linux-amd64` and `SHA256SUMS` (`go/deploy/README.md`, "Releases"). No path filter, so a deploy of any commit
-finds its binary. Three scripts in `go/deploy/`, so that a pull request runs the same steps (the `go` job runs
+`.github/workflows/release.yml` publishes the last commit of every push to `main` as the release
+`go-<full commit id>`: `klog-linux-amd64` and `SHA256SUMS` (`go/deploy/README.md`, "Releases"). No path filter, so
+a deploy of any such commit finds its binary. Three scripts in `go/deploy/`, so that a pull request runs the same steps (the `go` job runs
 `build.sh` and `smoke.sh`):
 
 - `build.sh`: `linux/amd64`, `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, the commit as `cli.Version`, and
@@ -2897,16 +2897,19 @@ Bash, so that a server needs nothing but what Ubuntu has. What it must keep true
   `supervisorctl restart` stops and then starts.
 - **Nothing changes** until the release is downloaded and matches its checksum, the binary says it is the commit,
   `config check` accepts `klog.env` and the binary can use the database's schema.
-- **A backup before every switch**, made by the new binary, except in the demo. It is named for its commit and time
-  and never written over.
-- **Healthy** means: a new process id, `/proc/<pid>/exe` is the linked file, and `/up` answers 200 five times in a
-  row. No public route says which commit runs. So the daemon runs as the deploying user, and `KLOG_HEALTH_CHECK`
-  must be true.
+- **A backup before every restart**, made by the new binary, except in the demo, also when the link already names
+  it (a cut off deploy may have left the old server running). It is named for its commit, the database's schema and
+  the time, and never written over. The newest 5 are kept and the newest of each schema.
+- **Healthy** means: a new process id, `/proc/<pid>/exe` is the linked file, `/up` answers 200 and `/login` (which
+  reads and writes the database) 200, or 503 in a maintenance mode that was already on, and all of that for 65 s:
+  past supervisor's `startsecs` of 60, before which a server that keeps ending is left stopped. No public route
+  says which commit runs. So the daemon runs as the deploying user, and `KLOG_HEALTH_CHECK` must be true.
 - **Going back** is to the last healthy binary (the `good` link), and only when the database's schema is one it
   supports, looked at again after a failed restart. Else klog is left stopped: an older binary must not run on a
-  newer schema, and restoring a backup loses data, so a person does it.
-- **Time.** Forge ends a deployment after 10 minutes: at most 300 s for the release, 90 s of health, and no switch
-  once the script has run for 570 s less two health waits.
+  newer schema, and restoring a backup loses data, so a person does it. The steps printed name the newest deploy
+  backup of a schema that binary supports.
+- **Time.** Forge ends a deployment after 10 minutes: at most 300 s for the release, 150 s for the new server to
+  become healthy, 90 s for the way back, and no switch once the script has run for 330 s.
 - **No value of `klog.env` is printed.** klog runs with an empty environment, so only the file configures it, and
   its messages go to `deploy.log`.
 

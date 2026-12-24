@@ -22,8 +22,10 @@ import (
 type variant struct {
 	name    string
 	exit    string // the body of the hook serve runs after opening the database
-	migrate bool   // one schema migration more
+	migrate string // the SQL of one schema migration more
 }
+
+const moreSchema = "CREATE TABLE deploytest (id INTEGER PRIMARY KEY);"
 
 var variants = map[string]variant{
 	"a": {name: "a"},
@@ -34,9 +36,16 @@ var variants = map[string]variant{
 	// Runs, and never listens.
 	"hangs": {name: "hangs", exit: `time.Sleep(time.Hour)`},
 	// Serves, then ends after six seconds, again and again.
-	"crashes":      {name: "crashes", exit: `go func() { time.Sleep(6 * time.Second); os.Exit(1) }()`},
-	"schema2":      {name: "schema2", migrate: true},
-	"schema2-dies": {name: "schema2-dies", migrate: true, exit: `os.Exit(1)`},
+	"crashes": {name: "crashes", exit: `go func() { time.Sleep(6 * time.Second); os.Exit(1) }()`},
+	// Serves for three seconds: thirty of deploy.sh's on the tests' fast clock,
+	// longer than a short look and shorter than the daemon's start seconds.
+	"crashes-soon": {name: "crashes-soon", exit: `go func() { time.Sleep(3 * time.Second); os.Exit(1) }()`},
+	"schema2":      {name: "schema2", migrate: moreSchema},
+	"schema2-dies": {name: "schema2-dies", migrate: moreSchema, exit: `os.Exit(1)`},
+	// A second build like it, as a failed attempt to repair it.
+	"schema2-dies-again": {name: "schema2-dies-again", migrate: moreSchema, exit: `os.Exit(1)`},
+	// Serves, /up too, and cannot draw the sign-in page.
+	"nologin": {name: "nologin", migrate: "ALTER TABLE sessions RENAME TO sessions_away;"},
 }
 
 // commitOf is the made-up commit id of a variant.
@@ -97,8 +106,8 @@ func build(t *testing.T, v variant, out string) {
 			"\t\"github.com/diegovogel/klog/internal/app\"\n)\n\nvar _, _ = os.Exit, time.Sleep\n\n"+
 			"func init() { beforeServe = func(*app.App) { "+v.exit+" } }\n")
 	}
-	if v.migrate {
-		add("internal/store/schema/0002_deploytest.sql", "CREATE TABLE deploytest (id INTEGER PRIMARY KEY);\n")
+	if v.migrate != "" {
+		add("internal/store/schema/0002_deploytest.sql", v.migrate+"\n")
 	}
 	var pairs []string
 	for to, from := range replace {

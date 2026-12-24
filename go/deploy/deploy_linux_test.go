@@ -118,6 +118,7 @@ const (
 [ "$1" = -n ] || { echo "sudo stand-in: not called with -n" >&2; exit 99; }
 shift
 [ ! -e STATE/needs-password ] || { echo "sudo: a password is required" >&2; exit 1; }
+[ ! -e STATE/warns ] || echo "sudo: unable to resolve host klog-test" >&2
 exec "$@"
 `
 	fakeSupervisorctl = `#!/bin/bash
@@ -176,7 +177,7 @@ esac
 `
 	fakeRespawn = `state=STATE
 while [ "$(cat "$state/generation")" = "$1" ]; do
-    env -i PATH="$PATH" GOMEMLIMIT=400MiB HOMEDIR/klog --env-file=HOMEDIR/klog.env serve >>"$state/daemon.log" 2>&1 &
+    env -i PATH="$PATH" GOMEMLIMIT=400MiB 'HOMEDIR/klog' --env-file='HOMEDIR/klog.env' serve >>"$state/daemon.log" 2>&1 &
     echo $! >"$state/pid"
     wait $!
     command sleep 0.1
@@ -198,6 +199,7 @@ type server struct {
 	private        []string // no output may hold these
 	releaseWait    int
 	healthWait     int
+	stable         int // KLOG_HEALTH_STABLE: short, but for the test of its default
 }
 
 // values no deploy may print, beside the secret, the data folder and the port.
@@ -217,7 +219,7 @@ func newServer(t *testing.T) *server {
 func newServerIn(t *testing.T, home, data string) *server {
 	t.Helper()
 	s := &server{t: t, home: home, data: data, state: t.TempDir(), bin: t.TempDir(), rel: newReleases(t),
-		releaseWait: 30, healthWait: 120}
+		releaseWait: 30, healthWait: 120, stable: 8}
 	write(t, filepath.Join(s.state, "clock"), "case $0 in\n*deploy.sh)\n    unset BASH_ENV\n"+fastClock+" ;;\nesac\n", 0o600)
 	s.ca = s.rel.ca
 	for _, d := range []string{s.home, s.data} {
@@ -330,6 +332,7 @@ func (s *server) command(commit string, extra ...string) *exec.Cmd {
 		"KLOG_HOME=" + s.home, "KLOG_DAEMON=" + daemon, "KLOG_COMMIT=" + commit,
 		"KLOG_RELEASES=" + s.rel.srv.URL + "/releases/download",
 		"KLOG_RELEASE_WAIT=" + strconv.Itoa(s.releaseWait), "KLOG_HEALTH_WAIT=" + strconv.Itoa(s.healthWait),
+		"KLOG_HEALTH_STABLE=" + strconv.Itoa(s.stable),
 	}, extra...)
 	if !s.realClock && !slices.ContainsFunc(extra, func(kv string) bool { return strings.HasPrefix(kv, "BASH_ENV=") }) {
 		cmd.Env = append(cmd.Env, "BASH_ENV="+filepath.Join(s.state, "clock"))
@@ -544,9 +547,47 @@ func TestDeploy_SameCommitTwice(t *testing.T) {
 	if len(s.rel.requests()) != downloads {
 		t.Errorf("downloaded again: %v", s.rel.requests()[downloads:])
 	}
-	if len(s.backups()) != 1 {
-		t.Errorf("backups %v: a second deploy of one commit switches nothing", s.backups())
+	if len(s.backups()) != 2 {
+		t.Errorf("backups %v: want one before every restart", s.backups())
 	}
+}
+
+// A deploy cut off between moving the link and the restart leaves the old
+// server running under a link that names the new one. The next deploy still
+// copies the database first: what was written since is in no older copy.
+func TestDeploy_BacksUpWhenTheLinkHasAlreadyMoved(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	s.ok("b")
+	link := filepath.Join(s.home, "klog")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("releases/"+commitOf("a"), link); err != nil {
+		t.Fatal(err)
+	}
+	s.wantRunning("b")
+	before := len(s.backups())
+	s.ok("a")
+	if got := len(s.backups()); got != before+1 {
+		t.Errorf("backups %v, want one more than %d", s.backups(), before)
+	}
+}
+
+// Maintenance mode answers 503 on the sign-in page, and a deploy still passes.
+func TestDeploy_InMaintenance(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	write(t, filepath.Join(s.data, "maintenance"), "", 0o600)
+	s.ok("b")
+}
+
+// sudo may warn and still answer.
+func TestDeploy_SudoWarns(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	write(t, filepath.Join(s.state, "warns"), "", 0o600)
+	s.ok("b")
 }
 
 // Redeploying an old commit is the way back, and needs no release once its
@@ -676,6 +717,9 @@ func TestDeploy_BadSettingsChangeNothing(t *testing.T) {
 		// As a file of another user would be, for the user who deploys.
 		{"not readable", func() { s.writeEnv(); chmod(t, env, 0) }, []string{"klog refuses", "permission denied"}},
 		{"no health check", func() { s.writeEnv("KLOG_HEALTH_CHECK=false") }, []string{"set KLOG_HEALTH_CHECK=true"}},
+		// Not a KLOG_ name, as one that belongs in the daemon command.
+		{"an unknown name", func() { s.writeEnv("GOMEMLIMIT=400MiB") },
+			[]string{"klog refuses", "GOMEMLIMIT: unknown setting"}},
 		{"missing", func() { _ = os.Remove(env) }, []string{"there is no"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -687,6 +731,13 @@ func TestDeploy_BadSettingsChangeNothing(t *testing.T) {
 			defer s.writeEnv()
 			out := s.fails("b", c.want...)
 			s.wantUnchanged(out, pid)
+			// The command it says to run is one that can be run.
+			if _, after, found := strings.Cut(out, "(run: "); found {
+				binary, _, _ := strings.Cut(after, " --env-file=")
+				if _, err := os.Stat(binary); err != nil {
+					t.Errorf("it says to run %s: %v", binary, err)
+				}
+			}
 		})
 	}
 }
@@ -888,14 +939,30 @@ func TestDeploy_UnhealthyWithNothingToGoBackTo(t *testing.T) {
 	s.wantLink("good", "")
 }
 
+// A server that ends before the daemon's start seconds are over is left stopped
+// by supervisor, so a deploy does not call it healthy: the default stable time.
+func TestDeploy_EndsBeforeItIsStable(t *testing.T) {
+	t.Parallel()
+	s := running(t, "crashes-soon")
+	s.healthWait = 100
+	out, passed := s.deploy("crashes-soon", "KLOG_HEALTH_STABLE=")
+	if passed {
+		t.Fatalf("passed:\n%s", out)
+	}
+	wantAll(t, out, commitOf("crashes-soon")+" was not healthy", commitOf("a")+" is running again")
+	s.wantRunning("a")
+	s.wantLink("good", "a")
+}
+
 // A database newer than the binary: nothing is changed.
 func TestDeploy_OlderThanTheDatabase(t *testing.T) {
 	t.Parallel()
 	s := running(t, "schema2", "b")
 	s.ok("schema2")
 	pid := s.pid()
+	// The backup it names is the one of before the migration.
 	out := s.fails("b", "the database is at schema 2", "knows only 1", "(nothing was changed)",
-		"ln -sfn releases/"+commitOf("b"))
+		"ln -sfn releases/"+commitOf("b"), "b=backups/before-"+commitOf("schema2")+"-s1-")
 	s.wantRunning("schema2")
 	s.wantLink("klog", "schema2")
 	if s.pid() != pid {
@@ -905,11 +972,16 @@ func TestDeploy_OlderThanTheDatabase(t *testing.T) {
 
 // The new binary migrated and is not healthy: the earlier one cannot run, so
 // klog is left stopped, and the commands printed put the earlier state back.
+// Also after further failed deploys, which copy the migrated database.
 func TestDeploy_UnhealthyAfterMigrating(t *testing.T) {
 	t.Parallel()
-	s := running(t, "schema2-dies", "b")
+	// A folder name that the printed commands have to quote.
+	s := newServerIn(t, filepath.Join(t.TempDir(), "my klog $x"), filepath.Join(t.TempDir(), "private-data"))
+	s.rel.publish(t, "a", "schema2-dies", "schema2-dies-again")
+	s.ok("a")
+	before := "b=backups/before-" + commitOf("schema2-dies") + "-s1-"
 	out := s.fails("schema2-dies", "the database is now at schema 2", "klog is left stopped",
-		"sudo -n supervisorctl stop 'daemon-1:*'", "cp backups/before-"+commitOf("schema2-dies"))
+		"sudo -n supervisorctl stop 'daemon-1:*'", before)
 	if ps := s.processes(); len(ps) != 0 {
 		t.Errorf("still running: %v", ps)
 	}
@@ -919,11 +991,12 @@ func TestDeploy_UnhealthyAfterMigrating(t *testing.T) {
 		t.Errorf("it started a binary that the database is too new for:\n%s", out)
 	}
 
-	// A second run of the same deploy makes no backup, and names the first's.
-	backups := s.backups()
-	s.fails("schema2-dies", "klog is left stopped", "cp backups/before-"+commitOf("schema2-dies"))
-	if !slices.Equal(s.backups(), backups) {
-		t.Errorf("backups %v, were %v", s.backups(), backups)
+	// The same commit again, then another attempt: each copies the database as
+	// it is now, and both still name the copy of before the migration.
+	s.fails("schema2-dies", "klog is left stopped", before)
+	out = s.fails("schema2-dies-again", "klog is left stopped", before)
+	if b := s.backups(); len(b) != 3 {
+		t.Errorf("backups %v, want three", b)
 	}
 
 	var steps []string
@@ -949,6 +1022,45 @@ func TestDeploy_UnhealthyAfterMigrating(t *testing.T) {
 	if v, err := store.SchemaVersion(context.Background(), filepath.Join(s.data, "klog.sqlite"), sqlite.Default); err != nil || v != 1 {
 		t.Errorf("after the restore: schema %d, %v", v, err)
 	}
+}
+
+// No backup to name: the commands do nothing until one is filled in.
+func TestDeploy_RestoreStepsWithoutABackup(t *testing.T) {
+	t.Parallel()
+	s := running(t, "schema2", "b")
+	s.ok("schema2")
+	for _, b := range s.backups() {
+		if err := os.Remove(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := s.fails("b", "No backup of a deploy fits", "b=backups/BACKUP ")
+	var steps []string
+	for _, line := range strings.Split(out, "\n") {
+		if rest, ok := strings.CutPrefix(line, "    "); ok {
+			steps = append(steps, rest)
+		}
+	}
+	calls := filepath.Join(s.state, "calls")
+	asked := len(read(t, calls))
+	restore := exec.Command("bash", "-c", strings.Join(steps, "\n"))
+	restore.Env = []string{"PATH=" + s.bin + string(os.PathListSeparator) + os.Getenv("PATH")}
+	if o, err := restore.CombinedOutput(); err == nil {
+		t.Errorf("the steps ran without a backup:\n%s", o)
+	}
+	if len(read(t, calls)) != asked {
+		t.Error("they asked supervisor for something first")
+	}
+	s.wantRunning("schema2")
+}
+
+// A server that cannot draw its sign-in page answers /up all the same.
+func TestDeploy_SignInPageFails(t *testing.T) {
+	t.Parallel()
+	s := running(t, "nologin")
+	s.healthWait = 40
+	s.fails("nologin", commitOf("nologin")+" was not healthy", "klog is left stopped")
+	s.wantLink("good", "a")
 }
 
 // A migration that commits after the script has looked at the schema, and
@@ -1042,35 +1154,51 @@ func TestDeploy_LockHeld(t *testing.T) {
 func TestDeploy_KeepsFiveBackupsAndBinaries(t *testing.T) {
 	t.Parallel()
 	s := running(t, "b")
+	old := func(sha, schema string, second int) string {
+		name := fmt.Sprintf("before-%s-s%s-20200101T00000%dZ.sqlite", sha, schema, second)
+		write(t, filepath.Join(s.home, "backups", name), "", 0o600)
+		return name
+	}
+	var want []string
 	for i := range 6 {
 		// Old names whose order by name is not their order by time.
 		sha := strings.Repeat(strconv.Itoa(6-i), 40)
-		write(t, filepath.Join(s.home, "backups", fmt.Sprintf("before-%s-20200101T00000%dZ.sqlite", sha, i)), "", 0o600)
-		name := filepath.Join(s.home, "releases", sha)
-		write(t, name, "", 0o700)
-		write(t, name+".sha256", "", 0o600)
-		at := time.Date(2020, 1, 1, 0, 0, i, 0, time.UTC)
-		if err := os.Chtimes(name, at, at); err != nil {
+		name := old(sha, "1", i)
+		if i >= 2 {
+			want = append(want, name)
+		}
+		// Binaries downloaded after the running one was last good.
+		binary := filepath.Join(s.home, "releases", sha)
+		write(t, binary, "", 0o700)
+		write(t, binary+".sha256", "", 0o600)
+		at := time.Date(2099, 1, 1, 0, 0, i, 0, time.UTC)
+		if err := os.Chtimes(binary, at, at); err != nil {
 			t.Fatal(err)
 		}
 	}
-	manual := filepath.Join(s.home, "backups", "before-the-summer.sqlite")
-	write(t, manual, "", 0o600)
+	// The newest of its schema stays, however old: the way back from a migration.
+	want = append(want, old(strings.Repeat("7", 40), "0", 1))
+	old(strings.Repeat("8", 40), "0", 0)
+	manual := "before-the-summer.sqlite"
+	write(t, filepath.Join(s.home, "backups", manual), "", 0o600)
 	s.ok("b")
 
 	var kept []string
+	made := 0
 	for _, b := range s.backups() {
-		if b != manual {
-			kept = append(kept, filepath.Base(b)[len("before-"):][:1])
+		switch name := filepath.Base(b); {
+		case strings.HasPrefix(name, "before-"+commitOf("b")+"-s1-"):
+			made++
+		case name != manual:
+			kept = append(kept, name)
 		}
 	}
-	// The new one (b's commit) and the four newest old ones: 1, 2, 3 and 4.
-	want := []string{"1", "2", "3", "4", commitOf("b")[:1]}
+	// The one just made and the four newest old ones, and the schema 0 one.
 	slices.Sort(want)
-	if !slices.Equal(kept, want) {
-		t.Errorf("backups kept of %v, want %v", kept, want)
+	if made != 1 || !slices.Equal(kept, want) {
+		t.Errorf("backups kept %v (and %d new), want %v", kept, made, want)
 	}
-	if _, err := os.Stat(manual); err != nil {
+	if _, err := os.Stat(filepath.Join(s.home, "backups", manual)); err != nil {
 		t.Errorf("a backup the deploy did not name: %v", err)
 	}
 	var binaries []string
@@ -1079,10 +1207,32 @@ func TestDeploy_KeepsFiveBackupsAndBinaries(t *testing.T) {
 			binaries = append(binaries, filepath.Base(f))
 		}
 	}
-	wantKept := []string{commitOf("a"), commitOf("b"), strings.Repeat("1", 40), strings.Repeat("2", 40), strings.Repeat("3", 40)}
+	// The five newest, b that the links name, and a, which this deploy would
+	// have gone back to.
+	wantKept := []string{commitOf("a"), commitOf("b")}
+	for i := 1; i <= 5; i++ {
+		wantKept = append(wantKept, strings.Repeat(strconv.Itoa(i), 40))
+	}
 	slices.Sort(wantKept)
 	if !slices.Equal(binaries, wantKept) {
 		t.Errorf("binaries %v, want %v", binaries, wantKept)
+	}
+}
+
+// Backups with later times than now (a clock that was set back) do not take the
+// place of the one just made.
+func TestDeploy_KeepsTheBackupItMade(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	for i := range 6 {
+		name := fmt.Sprintf("before-%s-s1-20990101T00000%dZ.sqlite", strings.Repeat("1", 40), i)
+		write(t, filepath.Join(s.home, "backups", name), "", 0o600)
+	}
+	s.ok("b")
+	if !slices.ContainsFunc(s.backups(), func(b string) bool {
+		return strings.HasPrefix(filepath.Base(b), "before-"+commitOf("b"))
+	}) {
+		t.Errorf("the backup just made is gone: %v", s.backups())
 	}
 }
 

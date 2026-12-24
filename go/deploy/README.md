@@ -16,7 +16,8 @@ the ways back and the backup job are in `docs/plans/go-port-cutover.md`.
 
 Every push to `main` builds the binary in GitHub Actions (`.github/workflows/release.yml`, which can also be run
 by hand on a branch) and publishes it as the release `go-<full commit id>`, with two files: `klog-linux-amd64`
-(static) and `SHA256SUMS`. So a server needs no Go toolchain, and compiles nothing.
+(static) and `SHA256SUMS`. So a server needs no Go toolchain, and compiles nothing. A push of several commits
+(a merged pull request) builds only its last one, so the commits inside it have no release.
 
 - `build.sh` builds twice, the second time from a copy of the sources with an empty cache, and fails unless the
   two are the same bytes. `smoke.sh` then starts that very file and checks its version, `/up`, `/login`,
@@ -47,8 +48,8 @@ The server needs, once:
 - `/home/forge/klog/klog.env`, mode 600, owned by the user who deploys, with `KLOG_HEALTH_CHECK=true`: the script
   asks `/up` whether the new server works.
 - The daemon below, running as that same user: the script looks at what the daemon's process runs.
-- `sudo` without a password for `supervisorctl status`, `pid`, `restart` and `stop`. It asks with `sudo -n`, so a
-  server that wants a password fails at once. Prove this on the demo first.
+- `sudo` without a password for `supervisorctl status`, `pid`, `restart` and `stop`, and `start` for the steps it
+  prints. It asks with `sudo -n`, so a server that wants a password fails at once. Prove this on the demo first.
 - `curl`, `git`, `flock`, `setsid`, `sha256sum` and `timeout` (Ubuntu has them all).
 
 On a server with no klog yet, `KLOG_INSTALL_ONLY=true bash go/deploy/deploy.sh` fetches, checks and links the
@@ -62,25 +63,29 @@ What one deploy does:
    from an earlier deploy is not downloaded again.
 3. Runs it: `version`, `config check` with `klog.env`, and a look at the database's schema. A failure up to here
    changes nothing.
-4. Unless the commit is already linked, or the server is the demo, copies the database to
-   `backups/before-<commit>-<time>.sqlite` and keeps the newest 5 of these.
+4. Unless the server is the demo, copies the database to `backups/before-<commit>-s<schema>-<time>.sqlite`. It
+   keeps the newest 5 of these and the newest of each schema version, so that the copy from before a migration
+   stays however many deploys follow.
 5. Points the `klog` link at the new binary and restarts the daemon. The new server is healthy when the daemon is a
-   new process that runs that binary and `/up` answers 200, five times in a row, within 90 s.
-6. Healthy: the `good` link names it, and the newest 5 binaries are kept.
+   new process that runs that binary and, for 65 s on end (longer than the daemon's start seconds), `/up` answers
+   200 and `/login` answers 200 (or 503, in a maintenance mode that was on before). It has 150 s to get there.
+6. Healthy: the `good` link names it, and old binaries are removed. The newest 5 stay, the linked ones, and the
+   one this deploy would have gone back to.
 7. Not healthy: the link goes back to the last healthy binary and the daemon restarts. When the database has been
-   migrated past what that binary can use, klog is left **stopped** and the output says how to put the backup back.
-   Those steps lose what was written after the backup.
+   migrated past what that binary can use, klog is left **stopped** and the output says how to put back the newest
+   copy that the binary can use. Those steps lose what was written after that copy.
 
 Read the last line: `deploy: ok: ...` or `deploy: FAILED: ...`, with `(nothing was changed)` when that is so. What
 klog said is in `/home/forge/klog/deploy.log`, which only its owner can read; the script prints no value of
 `klog.env`.
 
-- To go back to an older commit, deploy it: `KLOG_COMMIT=<full id> ... deploy.sh`. It is refused when the database
-  is newer than it can use.
+- To go back to an older commit, deploy it: `KLOG_COMMIT=<full id> ... deploy.sh`, with an id that GitHub lists
+  under Releases. It is refused when the database is newer than it can use.
 - Two deploys at once take turns. One that is killed leaves the old binary or the new one linked, and a restart that
   has begun still ends. Run it again.
-- `KLOG_RELEASE_WAIT` and `KLOG_HEALTH_WAIT` (15 to 240) change the two waits. So that a deployment stays inside the
-  10 minutes Forge gives it, nothing is switched once the script has run for 570 s less two health waits (390 s).
+- `KLOG_RELEASE_WAIT`, `KLOG_HEALTH_WAIT` (240 at most) and `KLOG_HEALTH_STABLE` (the 65 s; raise it with the
+  daemon's start seconds) change the waits. So that a deployment stays inside the 10 minutes Forge gives it, nothing
+  is switched once the script has run for 570 s less the health wait and the 90 s of the way back (330 s).
 - In the folder: `klog` and `good` (links), `releases/`, `backups/`, `deploy.log` and `deploy.lock`.
 
 `go test ./deploy` runs the script on Linux against a fake supervisor and a local release server, and kills it
@@ -159,9 +164,9 @@ converters together, so it would have to be so high that it protected little, or
   puts them in `/home/forge/.forge/daemon-ID.log`. Supervisor rotates that file itself
   (`stdout_logfile_maxbytes` and `stdout_logfile_backups`; its defaults, 50 MB and 10, bound it at 550 MB). Check
   what Forge wrote in the program's configuration.
-- A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each. Only
-  `deploy.sh` removes old ones, and only its own (`before-*`): whatever makes the others has to (the runbook's
-  nightly job does). With `--media` on the same file system the media are hard
+- A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each.
+  `deploy.sh` makes one at every deploy and removes old ones, only its own (`before-*`): whatever makes the others
+  has to (the runbook's nightly job does). With `--media` on the same file system the media are hard
   links, which take no room and are no help against a failed disk: a copy has to leave the server.
 - A binary is about 37 MB, and `deploy.sh` keeps 5.
 
