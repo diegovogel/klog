@@ -335,6 +335,8 @@ green.
 1. Import a copy of production data locally and complete the manual procedure on it.
 2. Switch the demo site to the Go binary and let it run for at least two weeks.
 3. Back up production. Stop the PHP app, run the importer, read its report, start the Go binary. Downtime is fine.
+   Start it only when the report ends with "Import complete."; otherwise delete everything in the new data folder
+   and import again.
 4. After a quiet period, the repository cutover PR: tag `php-final`, delete the PHP app, move `go/` to the root,
    rewrite the README, CLAUDE.md, CI and Dependabot config. The parity suite keeps running against Go only, and
    `testmap.tsv` is frozen as a record. A later PR removes the importer.

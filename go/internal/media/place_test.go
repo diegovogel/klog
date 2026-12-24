@@ -203,3 +203,76 @@ func TestPlace_MailsNoFileName(t *testing.T) {
 		t.Errorf("error %v, mailed %q", err, mailed.Mailed())
 	}
 }
+
+// Every step that can fail says so, and no path is returned.
+func TestPlace_ReturnsItsFailures(t *testing.T) {
+	now := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
+	try := func(t *testing.T, break_ func(t *testing.T, root *os.Root)) {
+		t.Helper()
+		root, _ := dataRoot(t)
+		if err := root.WriteFile("tmp/1/http/req/0.part", []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		break_(t, root)
+		if path, err := Place(root, "tmp/1/http/req/0.part", now, testUUID, "png"); err == nil || path != "" {
+			t.Errorf("path %q, error %v", path, err)
+		}
+	}
+	t.Run("no upload folder", func(t *testing.T) {
+		try(t, func(t *testing.T, root *os.Root) {
+			if err := root.RemoveAll("media"); err != nil {
+				t.Fatal(err)
+			}
+			if err := root.WriteFile("media", nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		})
+	})
+	t.Run("no rename", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("permissions do not stop root")
+		}
+		try(t, func(t *testing.T, root *os.Root) {
+			if err := root.MkdirAll("media/uploads/2026/01", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := root.Chmod("media/uploads/2026/01", 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = root.Chmod("media/uploads/2026/01", 0o700) })
+		})
+	})
+}
+
+func TestSyncFolders_MissingFolder(t *testing.T) {
+	root, _ := dataRoot(t)
+	if err := SyncFolders(root, []string{"uploads/2026/01/a.png"}); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a folder that is not there: %v", err)
+	}
+}
+
+// What may become part of a path.
+func TestNames_InPaths(t *testing.T) {
+	for ext, want := range map[string]bool{
+		"0": true, "9": true, "a": true, "z": true, "A": true, "Z": true, "jpg": true, strings.Repeat("a", 16): true,
+		"": false, strings.Repeat("a", 17): false, "a.b": false, "a/b": false, "/": false, ":": false, "@": false,
+		"[": false, "`": false, "{": false, "é": false,
+	} {
+		if isExtension(ext) != want {
+			t.Errorf("isExtension(%q) != %v", ext, want)
+		}
+	}
+	for _, c := range []struct {
+		id    string
+		uuid  bool
+		route bool
+	}{
+		{testUUID, true, true}, {strings.ToUpper(testUUID), false, true},
+		{strings.Repeat("a", 36), false, false}, {strings.Replace(testUUID, "-", "a", 1), false, false},
+		{"../" + testUUID[3:], false, false}, {testUUID + "a", false, false}, {testUUID[:35], false, false}, {"", false, false},
+	} {
+		if isUUID(c.id) != c.uuid || sessionID(c.id) != c.route {
+			t.Errorf("%q: isUUID %v, sessionID %v", c.id, isUUID(c.id), sessionID(c.id))
+		}
+	}
+}

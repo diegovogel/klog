@@ -237,10 +237,27 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   go test ./parity -run TestMatrix -update   # regenerate the route matrix parity/testdata/matrix.tsv from the PHP app (PHP 8.5)
   find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +   # must print nothing; vendor is upstream's
   (cd tools/htmloracle && go run . ../../testdata/golden)          # after a sanitize change: HTML5 check of its goldens
+  go test -coverpkg=./internal/... -coverprofile="${TMPDIR:-/tmp}/klog.cov" ./...   # then the coverage gate CI runs:
+  go run ./tools/covercheck "${TMPDIR:-/tmp}/klog.cov"
+  go run ./tools/mutate ./internal/auth                      # mutation test of a package or of files (minutes each; -list only lists)
   ```
 
+- CI's go job fails under the coverage bars of architecture 13.1. A failure path that only a failing database reaches
+  is tested with `storetest.Faults` (`testkit.WithDriver`). Fuzz targets run weekly (`.github/workflows/fuzz.yml`),
+  never on pull requests: put a new target's hard cases in its `f.Add`, and commit a failing input under the package's
+  `testdata/fuzz` with the fix.
+- The same weekly run mutates the security packages and fails under the bars in `tools/mutate` (architecture 13.1).
+  A survivor no test can catch gets a row and its reason in `tools/mutate/accepted.tsv`. A row the run has no use for
+  fails it too (its code changed, or a test now catches it); a reason starting `arm64 only:` exempts other machines.
 - Adding, renaming or removing a PHP test needs `go run ./tools/golden` and a matching row in `go/testmap.tsv`, or
   the Go CI job fails.
+- `TestImport_EveryPageMatchesPHP` (`-target=go`) imports data PHP makes (`parity/testdata/import_source.php`) and
+  compares every row and every page of the two apps. A page difference made on purpose gets an entry in
+  `parity/testdata/page_differences.txt`; a new table, column or page state gets a case in the script.
+  `KLOG_PARITY_PICTURES=DIR` also draws both apps' pages for comparison (local only).
+- After a change to a page's script, run the browser flows on both targets (`go test ./parity -run TestBrowser -v`,
+  then `-target=go`): `parity/browser/flows.cjs` drives each app in the globally installed Playwright's headless
+  shell. `go test` runs them where Playwright is installed and skips them elsewhere, CI included.
 - Goldens are written only by `go run ./tools/golden`, never by hand, and only with PHP 8.5 (production's; set
   `KLOG_PHP_BIN` if `php` is another version). `TestGolden_SourcesCurrent` fails when a PHP
   file a golden depends on changed; regenerate then. A new golden is a script in `go/tools/golden/php/` plus a row in
@@ -282,8 +299,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   (`CHROMIUM_TEST_PATH` picks one; on macOS never the user's Google Chrome) and skip without one; CI fails without
   the runner's Google Chrome. Run them with both a headless shell and a full Chrome: the two differ (PDFs, password
   prompts), and Klog must act like PHP's headless shell with either.
-  No other test or command may find a real browser: a testkit app has a fake one (`testkit.WithBrowser`), and the
-  parity harness pins `KLOG_CHROMIUM_PATH=/usr/bin/false`.
+  Apart from these, the browser flows and the pictures, no test or command may find a real browser: a testkit app
+  has a fake one (`testkit.WithBrowser`), and the parity harness pins `KLOG_CHROMIUM_PATH=/usr/bin/false`.
 - A browser Klog starts to load a page reaches the network only through the capture proxy
   (`internal/clippings/proxy.go`), and is started with `proc.StartPiped`. What a killed server leaves running is found
   by its work folder (`proc.KillUsing`, Linux only) when the folder is swept.

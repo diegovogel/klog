@@ -1,10 +1,13 @@
 package netguard
 
 import (
+	"bytes"
+	"compress/flate"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -13,19 +16,22 @@ import (
 )
 
 // gstr is a golden string (go/tools/golden/php/lib.php): a JSON string, or
-// {"b64": ...} for bytes that are not UTF-8. None here is long enough to be
-// deflated.
+// an object holding its bytes where they are not UTF-8 ("b64") or are many
+// ("deflate").
 type gstr string
 
 func (g *gstr) UnmarshalJSON(b []byte) error {
 	if len(b) > 0 && b[0] == '"' {
 		return json.Unmarshal(b, (*string)(g))
 	}
-	var o struct{ B64 string }
+	var o struct{ B64, Deflate string }
 	if err := json.Unmarshal(b, &o); err != nil {
 		return err
 	}
-	raw, err := base64.StdEncoding.DecodeString(o.B64)
+	raw, err := base64.StdEncoding.DecodeString(o.B64 + o.Deflate)
+	if err == nil && o.Deflate != "" {
+		raw, err = io.ReadAll(flate.NewReader(bytes.NewReader(raw)))
+	}
 	*g = gstr(raw)
 	return err
 }
@@ -103,6 +109,13 @@ func TestURL_Golden(t *testing.T) {
 			In gstr
 			uriCase
 		}
+		Parts []struct {
+			In    gstr
+			Parts *struct {
+				Scheme, User, Pass, Host, Path, Query, Fragment *gstr
+				Port                                            *int
+			}
+		}
 		Redirects []struct {
 			Base     string
 			Location gstr
@@ -111,8 +124,40 @@ func TestURL_Golden(t *testing.T) {
 		}
 	}
 	golden(t, "url_check.json", &g)
-	if len(g.Urls) == 0 || len(g.Redirects) == 0 {
+	if len(g.Urls) == 0 || len(g.Parts) == 0 || len(g.Redirects) == 0 {
 		t.Fatal("empty golden")
+	}
+
+	for _, c := range g.Parts {
+		p, ok := parseURL(string(c.In))
+		if ok != (c.Parts != nil) {
+			t.Errorf("parseURL(%q) = %+v, %v; PHP's parse_url: %v", c.In, p, ok, c.Parts != nil)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		want := urlParts{}
+		for _, part := range []struct {
+			php *gstr
+			to  *string
+			has *bool
+		}{
+			{c.Parts.Scheme, &want.scheme, &want.hasScheme}, {c.Parts.User, &want.user, &want.hasUser},
+			{c.Parts.Pass, &want.pass, &want.hasPass}, {c.Parts.Host, &want.host, &want.hasHost},
+			{c.Parts.Path, &want.path, &want.hasPath}, {c.Parts.Query, &want.query, &want.hasQuery},
+			{c.Parts.Fragment, &want.fragment, &want.hasFragment},
+		} {
+			if part.php != nil {
+				*part.to, *part.has = string(*part.php), true
+			}
+		}
+		if c.Parts.Port != nil {
+			want.port, want.hasPort = *c.Parts.Port, true
+		}
+		if p != want {
+			t.Errorf("parseURL(%q) = %+v, PHP's parse_url %+v", c.In, p, want)
+		}
 	}
 
 	for _, c := range g.Urls {
@@ -201,7 +246,10 @@ func TestValidURL_AsPHP(t *testing.T) {
 }
 
 func FuzzValidURL(f *testing.F) {
-	for _, s := range []string{"http://a-./", "http://u@[::1]:80/x?y#z", "file:///x", "http://[", "a:1", ":1"} {
+	for _, s := range []string{"http://a-./", "http://u@[::1]:80/x?y#z", "file:///x", "http://[", "a:1", ":1",
+		// The bytes the property is about.
+		"http://a b/", " http://h/", "http://h/\t", "http://h/\x00", "http://h/\x7f", "http://é.invalid/", "http://h/\xff",
+	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

@@ -60,6 +60,7 @@ return golden_script(function (): array {
 
     $targeted = [
         '&#x0x41;', '&#X0X41;', '&#x0X41;', '&#x0x;', '&#x0xg;', '&#0x41;', '&#x00x41;', '&#xx41;',
+        '&#x041;', '&#x0041;', '&#x0x9;',
         '&#65', '&#65;', '&#065;', '&#0000000000065;', '&#99999999999999999999;', '&#x00000000000041;',
         '&#1114111;', '&#1114112;', '&#x10FFFF;', '&#x110000;', '&#xFFFFFFFFFFFFFFFFFFFF;',
         '&#xD800;', '&#55296;', '&#xDFFF;', '&#xFFFE;', '&#xFFFF;', '&#x1FFFE;', '&#xFDD0;', '&#xFDEF;', '&#xFDF0;',
@@ -97,6 +98,7 @@ return golden_script(function (): array {
     $special = array_merge($special, golden_seeded($bytes, 4000, 7), [
         "\xe2\x82\xac", "\xf0\x9f\x98\x80", "\xed\x9f\xbf", "\xed\xa0\x80", "\xef\xbf\xbf", "\xf4\x8f\xbf\xbf", "\xf4\x90\x80\x80",
         "\xe0\xa0\x80", "\xe0\x9f\xbf", "\xf0\x90\x80\x80", "\xf0\x8f\xbf\xbf", "Tom & \"Jerry\" <'x'>", "&amp;&lt;", "caf\u{e9}",
+        "\xf1\x80\x80\x80", "\xf3\xbf\xbf\xbf",
     ]);
     $specialCases = array_map(fn (string $s) => [
         golden_str($s),

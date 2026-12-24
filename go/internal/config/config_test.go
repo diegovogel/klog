@@ -268,7 +268,17 @@ func TestLoad_EmptyValueIsUnset(t *testing.T) {
 }
 
 func FuzzEnvFile(f *testing.F) {
-	f.Add("KLOG_URL=\"https://x\"\n# c\n")
+	for _, s := range []string{
+		"KLOG_URL=\"https://x\"\n# c\n",
+		"KLOG_URL", "=x", "KLOG BAD=1", "KLOG_URL=\"x", `KLOG_APP_NAME="a"b"`, "KLOG_APP_NAME=\"",
+		"KLOG_URL=a\nKLOG_URL=b", "KLOG_UNKNOWN=1\nPATH=/bin", "\ufeffKLOG_URL=x\r\n",
+		"KLOG_APP_NAME= \"a # no comment\" \nKLOG_LISTEN=\n",
+		"KLOG_SECRET=base64:!!\nKLOG_SESSION_LIFETIME=-1\nKLOG_UPLOAD_MAX_FILE_SIZE=99999999999999999999",
+		"KLOG_TRUSTED_PROXIES=10.0.0.0/8,,::1/129\nKLOG_URL=http://[",
+		"KLOG_APP_NAME=" + strings.Repeat("a", 1<<16), // past the line reader's limit
+	} {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, s string) {
 		p := filepath.Join(t.TempDir(), "e")
 		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {

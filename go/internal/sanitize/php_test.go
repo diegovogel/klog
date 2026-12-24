@@ -167,7 +167,7 @@ func TestMBStrToLower_Golden(t *testing.T) {
 }
 
 func TestLowerASCII(t *testing.T) {
-	for in, want := range map[string]string{"": "", "ABC": "abc", "aBc": "abc", "ÀBC": "Àbc", "HREF\xff": "href\xff", "already": "already"} {
+	for in, want := range map[string]string{"": "", "ABC": "abc", "aBc": "abc", "ÀBC": "Àbc", "HREF\xff": "href\xff", "already": "already", "Z": "z"} {
 		if got := LowerASCII(in); got != want {
 			t.Errorf("LowerASCII(%q) = %q, want %q", in, got, want)
 		}
@@ -184,6 +184,8 @@ func TestPHPInt_Table(t *testing.T) {
 		"-9223372036854775808": -9223372036854775808, "1e18": 1000000000000000000, "\f3": 3, "\v3": 3,
 		"\x003": 0, " - 3": 0, "3\x00": 3, "１": 0, "0.9999999999999999999": 1, "-0.5": 0,
 		"9.2233720368547758e18": 9223372036854775807, "1e308": 9223372036854775807,
+		"10": 10, "9007199254740993": 9007199254740993, "4611686018427387905": 4611686018427387905,
+		"5.e3": 5000, "1x5": 1,
 		strings.Repeat("9", 400): 0, ".": 0, "-": 0, "e5": 0, "3e+2": 300, "3e-1": 0,
 	} {
 		if got := PHPInt(in); got != want {

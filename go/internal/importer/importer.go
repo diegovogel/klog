@@ -28,6 +28,7 @@ import (
 	"github.com/diegovogel/klog/internal/secret"
 	"github.com/diegovogel/klog/internal/sqlite"
 	"github.com/diegovogel/klog/internal/store"
+	"github.com/diegovogel/klog/internal/validate"
 )
 
 // Options is one import.
@@ -80,6 +81,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		return nil, fmt.Errorf("APP_KEY: %w", err)
 	}
 	srcPath := databasePath(from, env)
+	rep.SourceDB = srcPath
 
 	// A first look, before anything is written: a folder that is plainly
 	// not new gets no lock file either.
@@ -165,7 +167,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		if errors.Is(err, errDecrypt) {
 			// Only what explains the failure: nothing was imported, so no
 			// job was queued and no content copied.
-			return &Report{ConfigLine: rep.ConfigLine, DecryptFailures: rep.DecryptFailures}, nil
+			return &Report{SourceDB: srcPath, ConfigLine: rep.ConfigLine, DecryptFailures: rep.DecryptFailures}, nil
 		}
 		return nil, err
 	}
@@ -383,13 +385,17 @@ func (c *copier) invites(ctx context.Context, tx *store.Tx) error {
 func (c *copier) memories(ctx context.Context, tx *store.Tx) error {
 	return eachRow(ctx, c.src, srcMemoriesSQL, func(r *sql.Rows) error {
 		var m store.Memory
-		if err := r.Scan(&m.ID, &m.Title, &m.Content, &m.CreatedAt, &m.UpdatedAt, &m.DeletedAt, &m.MemoryDate, &m.UserID); err != nil {
+		var dateType string
+		if err := r.Scan(&m.ID, &m.Title, &m.Content, &m.CreatedAt, &m.UpdatedAt, &m.DeletedAt, &m.MemoryDate, &m.UserID, &dateType); err != nil {
 			return err
 		}
 		if m.Content.Valid {
 			if _, ok := sanitize.StoredMemory(m.Content.V); !ok {
 				c.rep.UnsafeContent = append(c.rep.UnsafeContent, fmt.Sprintf("memory %d", m.ID))
 			}
+		}
+		if odd := c.oddDate(m.MemoryDate.V, dateType); odd != "" {
+			c.rep.OddDates = append(c.rep.OddDates, fmt.Sprintf("memory %d: %s", m.ID, odd))
 		}
 		return store.ImportMemory(ctx, tx, m)
 	})
@@ -399,6 +405,22 @@ func (c *copier) memories(ctx context.Context, tx *store.Tx) error {
 var mediableTypes = map[string]store.MediableType{
 	`App\Models\Memory`:      store.MediableMemory,
 	`App\Models\WebClipping`: store.MediableWebClipping,
+}
+
+// oddDate says how Go reads a memory_date differently from PHP, or "".
+// storedType is SQLite's typeof() of the value in Laravel's database: the
+// column is text in Klog's, so a number would be compared as text (D70).
+func (c *copier) oddDate(value, storedType string) string {
+	switch storedType {
+	case "null":
+		return "no memory_date"
+	case "integer", "real":
+		return "memory_date is stored as a number, not as text"
+	}
+	if _, ok := validate.ParseStoredDateTime(value, c.now); !ok {
+		return "memory_date is in a form Klog does not read"
+	}
+	return ""
 }
 
 func (c *copier) media(ctx context.Context, tx *store.Tx) error {
@@ -566,6 +588,7 @@ type TableCount struct {
 // Report is what the import found (step 7).
 type Report struct {
 	ConfigLine      string
+	SourceDB        string // the Laravel database read, which .env can put outside <from>
 	Counts          []TableCount
 	DecryptFailures []string
 	TwoFactorUsers  []int64
@@ -579,7 +602,11 @@ type Report struct {
 	// check (architecture 3.3, D26): Go prints them escaped, as text. Listed
 	// for review, not a failure.
 	UnsafeContent []string
-	Failures      []string
+	// OddDates are the memories whose memory_date Go reads differently from
+	// PHP (D63, D69, D70). Listed to be corrected in Laravel's database (PHP
+	// cannot edit a memory), not a failure.
+	OddDates []string
+	Failures []string
 }
 
 func (r *Report) countTables(ctx context.Context, src *sql.DB, dst *store.DB) error {
@@ -620,6 +647,7 @@ func (r *Report) OK() bool {
 func (r *Report) Print(w io.Writer) {
 	fmt.Fprintln(w, "Configuration:")
 	fmt.Fprintf(w, "  %s\n", r.ConfigLine)
+	fmt.Fprintf(w, "Laravel database read: %s\n", r.SourceDB)
 	if len(r.Counts) > 0 {
 		fmt.Fprintln(w, "Rows (Laravel, Go):")
 		for _, c := range r.Counts {
@@ -642,13 +670,14 @@ func (r *Report) Print(w io.Writer) {
 			fmt.Fprintf(w, "  %s\n", it)
 		}
 	}
-	list("2FA values that did not decrypt (nothing was imported)", r.DecryptFailures)
+	list("2FA values that neither APP_KEY nor APP_PREVIOUS_KEYS of the Laravel .env decrypts (nothing was imported)", r.DecryptFailures)
 	fmt.Fprintf(w, "Files copied and verified: %d\n", r.CopiedFiles)
-	list("Missing files", r.MissingFiles)
+	list("Missing files (put each back under storage/app/private, or delete its row from the Laravel database)", r.MissingFiles)
 	list("Files that did not match after copying", r.MismatchedFiles)
 	list("Files no row names (not copied)", r.ExtraFiles)
 	list("Incomplete upload sessions without chunks (copied as they are)", r.MissingChunks)
 	list("Content that fails the stored-content check (copied; shown escaped, as text)", r.UnsafeContent)
+	list("Memories whose memory_date Klog reads differently from PHP (copied; correct memory_date in the Laravel database, as YYYY-MM-DD HH:MM:SS text, then import again)", r.OddDates)
 	if len(r.TwoFactorUsers) > 0 {
 		ids := make([]string, len(r.TwoFactorUsers))
 		for i, id := range r.TwoFactorUsers {
@@ -663,6 +692,6 @@ func (r *Report) Print(w io.Writer) {
 	if r.OK() {
 		fmt.Fprintln(w, "Import complete.")
 	} else {
-		fmt.Fprintln(w, "Import FAILED: fix the cause, delete the new data folder and import again.")
+		fmt.Fprintln(w, "Import FAILED: fix the cause, delete everything in the new data folder and import again.")
 	}
 }

@@ -162,7 +162,8 @@ func challengeKey(userID int64) string {
 // to 8 bcrypt compares each).
 func (s *Service) ReserveChallenge(ctx context.Context, userID int64) (allowed bool, err error) {
 	d, err := s.reserve(ctx, challengeKey(userID), s.o.ChallengeMax, s.o.ChallengeDecay)
-	return d.Allowed, err
+	// An attempt whose count was not committed is not allowed.
+	return d.Allowed && err == nil, err
 }
 
 // ClearChallenge is TwoFactorService::clearRateLimit, in its own short

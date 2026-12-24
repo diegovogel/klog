@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/diegovogel/klog/internal/store"
 )
@@ -146,7 +147,8 @@ func ensureRoot(dir string) (*os.Root, error) {
 }
 
 // copyVerified copies one file between roots, so neither path can leave its
-// folder (a symlink in the source included), then reads the copy back.
+// folder (a symlink in the source included), keeps its modification time, then
+// reads the copy back.
 func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) error {
 	in, err := src.Open(srcName)
 	if err != nil {
@@ -172,6 +174,11 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(out, h), in)
 	if err == nil {
+		// The file's date and its Last-Modified stay the source's. The zero
+		// time leaves the access time alone.
+		err = dst.Chtimes(dstName, time.Time{}, st.ModTime())
+	}
+	if err == nil {
 		err = out.Sync()
 	}
 	if closeErr := out.Close(); err == nil {
@@ -182,7 +189,7 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 	}
 	want := h.Sum(nil)
 
-	back, err := dst.Open(dstName)
+	back, err := openCopy(dst, dstName)
 	if err != nil {
 		return err
 	}
@@ -197,6 +204,9 @@ func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) er
 	}
 	return nil
 }
+
+// openCopy opens a written copy to read it back; a test damages it first.
+var openCopy = (*os.Root).Open
 
 // syncPath is store.SyncPath; a test records the folders it is given.
 var syncPath = store.SyncPath

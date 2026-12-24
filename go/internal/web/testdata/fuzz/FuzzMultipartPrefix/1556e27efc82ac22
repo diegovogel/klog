@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("--B\r\nContent-Disposition: form-data; name=\"f\"H filename=\"x\"\r\n\r\nabc")

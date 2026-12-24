@@ -35,6 +35,10 @@ type Options struct {
 	// Target, when set, starts that app whatever -target says: a case that
 	// compares what the two apps store starts a PHP app beside the Go one.
 	Target string
+
+	// Prepare, when set, runs before a Go server starts, with its data folder
+	// still empty: an import writes the folder the server then serves.
+	Prepare func(*Instance)
 }
 
 // Instance is one running app with its own folder, database, mailbox and
@@ -163,6 +167,9 @@ func (i *Instance) startGo() (*process, error) {
 		return nil, err
 	}
 	i.Fixtures = w
+	if i.opts.Prepare != nil {
+		i.opts.Prepare(i)
+	}
 	return startProcess(processSpec{
 		argv:    []string{i.tpl.binary, "serve"},
 		dir:     i.Root,

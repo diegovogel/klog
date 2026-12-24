@@ -556,6 +556,14 @@ func FuzzMultipartPrefix(f *testing.F) {
 	f.Add([]byte("--B\r\nContent-Disposition: form-data; name=\"m[a][]\"; filename=\"\"\r\n\r\n\r\n--B"))
 	f.Add([]byte("garbage"))
 	f.Add([]byte{})
+	// Bare line feeds, a part with no name, a method override, the boundary
+	// inside a value, a quoted filename, an epilogue and an endless header.
+	f.Add([]byte("--B\nContent-Disposition: form-data; name=\"a\"\n\n1\n--B--\n"))
+	f.Add([]byte("--B\r\nContent-Disposition: form-data\r\n\r\n1\r\n--B--"))
+	f.Add([]byte("--B\r\nContent-Disposition: form-data; name=\"_method\"\r\n\r\nDELETE\r\n--B--\r\n"))
+	f.Add([]byte("--B\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\n--Bx\r\n--B junk\r\n--B--"))
+	f.Add([]byte("--B\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a;b\\\"c\"\r\n\r\n1\r\n--B--\r\nafter"))
+	f.Add([]byte("--B\r\nX: " + strings.Repeat("x", 8<<10)))
 	a := testkit.New(f, smallLimits(1<<16, 1<<20, 1<<20, 1<<12))
 	var got validate.Input
 	srv := server(f, a, inputRow(&got, nil))

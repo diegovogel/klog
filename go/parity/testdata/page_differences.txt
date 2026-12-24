@@ -1,0 +1,61 @@
+# Where the Go app's pages differ from PHP's on the same imported data, on purpose
+# (import_test.go). One entry per place: "== NUMBER PAGE-REGEXP" (PD<n>: planned
+# difference n of go-port.md; D<n>: a register row), why, then the lines only
+# PHP writes ("- ") and only Go writes ("+ "), as domLines reads them. An entry
+# covers exactly those lines on those pages, and one that meets nothing fails.
+
+== PD1 ^(member /settings/two-factor/authenticator/setup|unconfirmed authenticator setup)$
+The PHP checkout has no authenticator packages, so its setup page is not found. Klog always has it, and with no
+setup under way goes back to the settings.
+- status 404
+- location
++ status 302
++ location /settings
+
+== PD1 ^(member settings(, (account errors|password errors|enable without password|admin form|account, saved|password, saved|other devices, saved|email 2FA off, saved))?|admin /?settings.*|unconfirmed authenticator settings)$
+The button that turns authenticator 2FA on always shows while 2FA is off. The pages
+are those of a user without 2FA: on any other, the button is a difference.
++ <button class="btn btn--secondary" name="method" type="submit" value="authenticator">
++ "Enable with Authenticator App"
++ </button>
++ " "
+
+== PD2 ^admin /?settings
+The screenshot section checks for a Chromium instead of installing packages.
+- "Install toolchain"
++ "Check Chromium"
+
+== PD2 ^admin /?settings
+The section's text.
+- "Captures full-page screenshots of every web clipping. Adds a Chromium-based dependency."
++ "Captures full-page screenshots of every web clipping. Needs Chromium on this server."
+
+== PD2 ^admin /?settings
+The section's badge.
+- " Not installed "
++ " Chromium not ready "
+
+== PD10 ^admin /?settings
+The maintainer field's hint names Klog's setting (D114).
+- "MAINTAINER_EMAIL"
++ "KLOG_MAINTAINER_EMAIL"
+
+== PD2 ^admin settings, screenshots warning$
+The warning speaks of the Chromium check, not of installing packages.
+- " Screenshots are enabled but the Chromium toolchain isn't installed. Run the install below. "
++ " Screenshots are enabled but Chromium has not passed its check. Run the check below. "
+
+== PD2 ^admin settings, screenshots failed$
+The heading of a failed operation.
+- "Last operation failed."
++ "Last check failed."
+
+== PD2 ^admin settings, screenshots stuck$
+The heading of a stuck operation.
+- "Install job stuck."
++ "Chromium check stuck."
+
+== PD2 ^admin settings, screenshots stuck$
+There is no queue worker to start: the server runs the check itself.
+- "The job hasn't been picked up by a queue worker. Make sure a worker is running (`php artisan queue:work`) and try again."
++ "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve."

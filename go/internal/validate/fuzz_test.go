@@ -94,6 +94,8 @@ func FuzzJSONValuesAtMost(f *testing.F) {
 	for _, s := range []string{
 		``, `0`, `null`, `"a:b,c[d"`, `[]`, `{}`, `[1,2,[3,{"a":[4]}]]`,
 		`{"a":{"b":{"c":[true,false,null]}},"d":"e"}`, `[1,`, `{"a":1,}`, ` [ 1 , 2 ] `,
+		// Separators inside strings and escapes, a repeated key, broken lists.
+		`{"a\"b":"c\\","d":"\u002c"}`, `{"a":1,"a":2}`, `[[[[[[[[1]]]]]]]]`, `[,,,]`, `[1 2]`, `{"a" 1}`,
 	} {
 		f.Add([]byte(s))
 	}

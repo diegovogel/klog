@@ -180,6 +180,11 @@ added then.
 | D150 | A user name of 255 characters without a space makes the feed scroll sideways | `resources/css/components/memory-card.css` | Copy; later `overflow-wrap: anywhere` on the author label | n/a | n/a |
 | D151 | The search page shows no validation error: a `to` before `from`, or a hand-typed bad date, silently gives the unfiltered list | `resources/views/search/index.blade.php` | Copy; after cutover, show the errors beside the filters | n/a | n/a |
 | D152 | Pressing Enter twice while a file is still uploading sends the create form twice: the memory is saved, but the second answer is a 404 | `resources/js/components/media-upload.js`, submit handler | Copy; after cutover, ignore a submit while one already waits for uploads | n/a | n/a |
+| D153 | While a file is still uploading, Save with no child ticked shows `No children tagged. Submit again to confirm.` and saves anyway, without the second click | `resources/js/components/media-upload.js` (it sends the form itself once the uploads end, whatever another listener decided), `child-selector.js`; seen in headless Chromium | Copy: the memory is saved as typed, only the question is skipped. After cutover, wait for the uploads only when no other listener stopped the submit | n/a | n/a |
+| D154 | A PHP linked to a PCRE newer than 10.44 searches for letters Unicode added since, which Go's search takes for separators, so such a word finds nothing in Go. Measured with PCRE 10.47: 5,004 more code points in 27 ranges, none lost and `\s` the same; among them CJK extension I (U+2EBF0 to U+2EE5D), Egyptian hieroglyphs (U+13460 to U+143FA), Todhri, Garay and Tulu-Tigalari. Production's 10.49 is not measured | `SearchService::buildMatchQuery`; `memories/match_tables.go` | Before cutover, make `search_match.json` with a PHP linked to the server's PCRE (`go run ./tools/golden -only=search_match.json`, then `go generate ./internal/memories`), or accept | Cutover | n/a |
+| D155 | The last-admin guard counts an invitee with the admin role who never accepted (or whose invite expired) as an active admin, so `user:change-role` can demote the only admin who can sign in. On the settings page the signed-in admin always remains | `User::scopeActive`, `ChangeUserRoleCommand`, `UserManagementController`; `store.CountActiveAdmins` | Copy; after cutover, leave users with an unaccepted invite out of the count | n/a | n/a |
+| D156 | A line break made with Enter in the editor, and the breaks between pasted paragraphs, are lost on save: the browser writes block elements, the editor script sends them as they are and the sanitizer keeps only `strong`, `em`, `a` and `br`, so the lines run together. Seen in headless Chromium in both apps | `resources/js/components/rich-editor.js` (`sanitize`), `HtmlSanitizer` | Copy; fix both apps in a change of its own (the script turns block ends into `<br>` before the submit). Worth doing soon: it changes what a person typed | n/a | n/a |
+| D157 | The importer's `.env` reader is not phpdotenv: it does not expand `${VAR}`, does not undo escapes in a double-quoted value, ends a quoted value on its line (so a later line of a multiline value reads as a setting), does not take a quoted name or `export` before a tab, trims a trailing no-break space and takes lines phpdotenv refuses | `go/internal/importer/source.go` (`readLaravelEnv`), compared with `Dotenv::parse` | Accept: `key:generate` and plain hand-written values read the same, the report prints the database read, and the importer goes after cutover | Cutover | n/a |
 
 `go/parity/allowlist.tsv` holds only normalization (tokens, timestamps, absolute URLs, cookie names, and the
 transport-level cases the proxy answers in front of both apps, D36) and the rows of races between parallel requests (D18
@@ -2386,7 +2391,8 @@ each Eloquent insert commits on its own), and the clipping commands take the hea
 | Goldens | `testdata/golden/*.json` | PHP output | Byte-level fidelity of ports and messages |
 | Parity | `go/parity` | both targets over HTTP | Black-box equivalence, matrix, auth row effects, mail |
 | Gates | `archtest`, startup checks | source and route table | Rules that keep holding after the port |
-| Browser | Playwright script (plan) | both targets | JS flows |
+| Import and pages | `parity/import_test.go` | PHP on the original, Go on the import | The importer end to end, and every page compared (13.8) |
+| Browser | `parity/browser_test.go`, `parity/browser/flows.cjs` | both targets | The pages' own scripts |
 
 Screenshot tests use `testkit`'s browser, which fetches the page through the real capture proxy. The Chrome
 client is also tested against a fake browser speaking DevTools on fd 3 and 4, and against a real one
@@ -2394,25 +2400,83 @@ client is also tested against a fake browser speaking DevTools on fd 3 and 4, an
 test that runs the real `serve` or a command must not find the machine's browser: the parity harness pins
 `KLOG_CHROMIUM_PATH=/usr/bin/false`.
 
+Browser flows (plan, test strategy 7): `TestBrowser_Flows` starts each app through the harness, and
+`parity/browser/flows.cjs` drives it in the installed Playwright's headless shell: chunked uploads and the resize
+before them, the editor, the tag and child pickers, the URL check on blur, delete confirmation, a refused save's
+restored clippings and uploads, the settings page's status poll and the demo login. The test checks what was stored,
+and a flow also fails on a script or console error and on any request to another origin. `go test` runs them
+wherever Node, Playwright and its browser are installed, and skips them elsewhere. CI is elsewhere on purpose: its
+runners have Node and Google Chrome but no Playwright, so running them would mean installing a package on every run.
+Run them by hand on both targets after a change to a page's script.
+
 Commands: `go test -race -shuffle=on ./...` locally and in CI, plus `go vet ./...`, `gofmt -l` over every Go file
 outside `vendor/` (empty; `find . -name '*.go' -not -path '*/vendor/*' -exec gofmt -l {} +`, since the vendored
 upstream code is not ours to format), CI with
 `-mod=vendor`, `GOPROXY=off`, `GOTOOLCHAIN=local`. The parity job runs on Linux with both targets for every port PR
-(plan phase 2 CI job). Fuzz targets run for a fixed time in a nightly job; their corpora are committed.
+(plan phase 2 CI job).
 
-Coverage gate (plan, "Quality gates"): CI runs the suite with `-coverprofile` and `-coverpkg=./internal/...`, and a
-CI step over `go tool cover -func` fails when line coverage is below 85.4% overall, or below 95% for `auth`
-(invites included), `session`, `netguard` (host validation), `sanitize`, `importer` and the upload files of
-`media` (upload sessions and chunk assembly). Mutation testing (plan, phase 11): a CI job mutates `auth`, `session`,
-`secret`, `netguard`, `sanitize` and the upload files of `media` and records the score; the target is agreed after
-the first run, and from then on the job fails below it. The mutation tool is screened like any module and never
-enters the app's `go.mod` (section 16).
+Fuzzing: `.github/workflows/fuzz.yml`, weekly and by hand, never on pull requests. It finds every fuzz target with
+`go test -list '^Fuzz' ./...`, so a new one joins by itself, runs each for 2 minutes and uploads a failing input.
+A target's `f.Add` seeds hold its hard cases, and `go test` runs them every time. Under `testdata/fuzz` commit only
+an input that found a bug (with the fix) or one that reaches code the seeds do not. The repository is public, so a
+failed run's log and artifact are too: read a failure soon and treat what it shows as known to others.
+
+Coverage gate (plan, "Quality gates"): CI's one race run of the suite also writes a profile
+(`-coverpkg=./internal/...`), and `go run ./tools/covercheck` reads it and fails under 85.4% of statements overall,
+or under 95% for `auth` (invites included), `session`, `netguard` (host validation), `sanitize`, `importer` and the
+upload files of `media` (upload sessions, chunk assembly, type sniffing and file removal). A folder's figure takes in
+the packages under it. The tool names the upload files and fails when one is gone
+from the profile, so a rename cannot shrink the gate. `testkit` and `storetest` are left out of every figure. A test
+added for the bar checks what the code does, never only that it runs. Failure paths that only a failing disk
+reaches are tested with `storetest.Faults`, a driver that fails the nth database call: the operation is run once
+per call it makes, and must report the failure and leave nothing half done.
+
+Mutation testing (plan, phase 11): `go run ./tools/mutate [-n N] PACKAGE|FILE...`, standard library only, so there is
+no module to screen. It changes one place at a time (a comparison or its boundary, a negated condition, `&&` and
+`||`, `+` and `-`, a removed call that returns nothing, a returned error made nil, a boolean, an integer by one),
+gives the changed copy to `go test` with `-overlay` so the tree is never written, and runs the package's own tests
+under a time limit. A survivor no test can or should catch gets a row in `tools/mutate/accepted.tsv`: file,
+function, old line, new line and the reason. Rows name no line number and one row accepts one survivor, so where a
+line repeats in one function a row does not say which of them it was written for. A row the run has no use for fails
+it: its file or its code is gone, or the tests now catch its mutant. A reason that starts `arm64 only:` lets the
+row go unused on other machines. The score is caught over caught and unaccepted survivors. A mutant is caught only
+when a test fails or runs out of time: any other failure of `go test`, a full disk for one, ends the run, and a
+gated part fails when more than a tenth of its catches are by the time limit.
+
+| Part | Mutants | First score | Final score | Accepted | Bar |
+|---|---|---|---|---|---|
+| `auth` | 1539 | 81.0% | 100% | 74 | 99.0% |
+| `session` | 129 | 89.9% | 100% | 8 | 98.0% |
+| `secret` | 128 | 60.9% | 100% | 11 | 98.0% |
+| `netguard` | 1393 | 76.7% | 100% | 82 | 99.0% |
+| `sanitize` | 1137 | 86.0% | 100% | 117 | 98.5% |
+| `importer` | 531 | 78.2% | 100% | 33 | 98.0% |
+| `media`, the upload files but `sniff.go` | 434 | 77.2% | 100% | 36 | 98.0% |
+
+The first score is that of the tests as the coverage work left them, with no list of accepted survivors
+(`media`'s without `removals.go`, which joined in the review). `sniff.go` is not mutated, though the coverage gate
+counts it: a run left 98 of its 388 mutants alive, 83 of them in the rules that only choose which refused name a
+file that is no supported type gets (`textRules`, `looksText`, `searchFold`); the rest, byte boundaries of the
+binary rules among them, are untested by this measure. `covercheck`'s tests keep the two lists of upload files in
+step.
+
+The final score was measured on macOS on arm64. The bars leave room for what differs on CI's Linux (a float
+conversion saturates on arm64 only). The package's own tests are the floor: the accepted survivors were run against
+`web`'s tests too (`importer`'s against `cli`'s), once, when the list was made. They caught two, an invite whose
+address the index refuses, which `auth` now tests itself.
+
+A reason is a claim. For pure functions it was checked by running the mutant and the original on random inputs, which
+disproved four (one was in the cookie domain rule for a host that is an address); do the same before accepting one there.
+
+The whole run takes about an hour, so it is the `mutate` job of the weekly workflow, one runner per part, with a
+network of nothing but loopback (a mutant can undo the fake network a test relies on).
 
 ### 13.2 `testkit`
 
 ```go
 func New(t *testing.T, opts ...Option) *App // temp data folder, migrated DB, clock at 2026-01-15 12:00:00 UTC, seeded rand, bcrypt cost 4
 func WithDemo() Option
+func WithDriver(d sqlite.Driver) Option // storetest's Faults: fails the nth database call
 func WithConfig(fn func(*config.Config)) Option
 func NewInternet(t testing.TB, h http.Handler) *Internet // Set(host, addrs...), Down(addr), Requests(), Dialed()
 func WithInternet(i *Internet) Option                    // without it an app has no network
@@ -2509,7 +2573,7 @@ regenerating (skipped when the PHP tree is gone after cutover; the goldens stay 
 | `validation.json` | Every form, including the inline rules of `TwoFactorSettingsController.php`: inputs, error keys in order, messages, bag |
 | `trim.json`, `expects_json.json` | `TrimStrings` and `ConvertEmptyStringsToNull`; `expectsJson` per header set |
 | `sanitizer.json`, `extractor.json`, `entities.json`, `strip_tags.json`, `index_text.json` | From the HTML spike's corpus and generator, after PR 49 |
-| `search_match.json` | PCRE's `[\p{L}\p{N}]` and `\s` over every code point (`tools/matchtable` writes `memories/match_tables.go` from it), and `buildMatchQuery` over hand-picked edges (NBSP, final sigma, dotted capital I) and seeded random strings. PCRE's Unicode version decides it, so check the server's `PCRE_VERSION` against the golden's before cutover |
+| `search_match.json` | PCRE's `[\p{L}\p{N}]` and `\s` over every code point (`tools/matchtable` writes `memories/match_tables.go` from it), and `buildMatchQuery` over hand-picked edges (NBSP, final sigma, dotted capital I) and seeded random strings. PCRE's Unicode version decides it, so `TestSearch_PCRELettersAsGolden` asks the PHP in use for the same two lists. It fails where the same PCRE differs, where `\s` differs or where a newer PCRE has lost a letter, and lists the letters a newer one added (D154); CI's go job runs it with `-v`, which also prints the runner's `PCRE_VERSION` |
 | `search_page.json` | `GET /search` through the HTTP kernel over a fixed fixture: status, result ids and the page without its cards |
 | `bcrypt.json`, `laravel_crypt.json` | From the Laravel-compat spike |
 | `pagination.json`, `dates.json`, `mail.json` | Paginator grid; `diffForHumans`, `toDayDateTimeString`, formats; rendered mails |
@@ -2548,9 +2612,12 @@ letters is ignored, the query string and a multipart part never override), `Test
 (`feed_order.json`), `TestSession_SecureCookieFollowsSetting` (true, false, and unset on an HTTPS and a plain
 request, for all three cookies), `TestErrorMail_FullQueueDrops` (a full queue never blocks the logger),
 `TestScreenshot_OversizedPNGFails` (D39), `TestScreenshot_StrictCSPBlocksInjection` (Chromium job, phase 8),
-`TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDs`, `TestServe_ShutdownWithLongRequest`,
-`TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
-`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, and fuzz targets `FuzzSanitize`, `FuzzExtract`,
+`TestDemo_Usages`, `TestDemo_Matrix`, `TestDemo_ResetGivesSameIDsAndKeepsNoOldFile`,
+`TestServe_ShutdownWithLongRequest`, `TestCLI_DrainsErrorMail`, `TestBodyBudget_WaitsWhenShort`, `TestBodyBudget_ReleasedOnEveryPath`,
+`TestGolden_SourcesCurrent`, `TestTestmap_Complete`, `TestImport_EveryPageMatchesPHP` (13.8),
+`TestImport_PageComparisonSeesDifferences`, `TestBrowser_Flows`, `TestSearch_PCRELettersAsGolden`,
+`TestRequiredTests_Exist` (every name in this list is a test; it reads the source, so a test behind a build tag or one
+that always skips still counts), and fuzz targets `FuzzSanitize`, `FuzzExtract`,
 `FuzzStripTags`, `FuzzResolvePublic`, `FuzzMatchQuery` (the `buildMatchQuery` port), `FuzzSniff` (MIME sniffing),
 `FuzzChunkAssembly`, `FuzzLaravelDecrypt`, `FuzzCron`, `FuzzMultipartPrefix`, `FuzzInputShape` (PHP's bracket
 parsing, against `input_shape.json`), `FuzzRememberCookie`.
@@ -2598,6 +2665,33 @@ writes a row and its file; `WaitForMedia` waits until no row is pending or proce
 the picture (a 500 counts as that only when the row is `failed` and the log names the conversion): they skip
 locally without them and fail when `CI` is set.
 
+### 13.8 Import and page comparison
+
+`TestImport_EveryPageMatchesPHP` (plan, "Rendered page comparison" and "Importer tests"; run with `-target=go`, and
+it starts both apps itself):
+
+- `parity/testdata/import_source.php` builds the source with the PHP app's models and services: every case the plan
+  and section 14 name, and rows that are awkward to copy or to show. Upload sessions are made over HTTP. No database
+  is committed. A new table or column, or a new page state, gets its case here.
+- The built binary imports it: first without the key (exit 1, nothing written), then with the key as a previous
+  key. Every column of every domain row is compared as SQLite quotes it, then `sqlite_sequence`, the search index
+  and every file with its modification time, and the Laravel folder is hashed before and after. Every timestamp of
+  the source holds a value of its own, and no column is all NULL or a repeat of another, so a column the importer
+  swaps or leaves out shows.
+- PHP serves the original and Go the import, and both get the same requests: the pages and states the data can
+  show (those left out are listed at `browse` in the test), every media file, logins, second factors, and the
+  imported half-sent upload resumed and attached. A pair of demo instances adds what only that mode shows.
+- Two pages are compared by status, redirect, type, a few headers and their lines (`domLines` in `dom_test.go`:
+  tags with sorted, decoded attributes, and text with runs of white space as one). Only the CSRF token, the asset
+  version, the origin of an address, recovery codes, comments and white space are overlooked;
+  `TestImport_PageComparisonSeesDifferences` shows what is and is not seen.
+- A difference made on purpose has an entry in `parity/testdata/page_differences.txt`: a planned difference (`PD<n>`)
+  or register number, the pages, the reason and the exact lines. An unlisted difference fails, and so does an entry
+  that meets none.
+- With `KLOG_PARITY_PICTURES=DIR` (local only, about five minutes) `parity/browser/pictures.cjs` also draws every
+  HTML page of both at 1280 and 375 px in the installed Playwright's headless shell, and the test logs the pairs
+  whose pixels differ. Video and audio players are painted over.
+
 ---
 
 ## 14. Importer
@@ -2607,7 +2701,9 @@ cutover; the last version with it is tagged).
 
 1. Read only `APP_KEY`, `APP_PREVIOUS_KEYS` and `SESSION_SECURE_COOKIE` from `<from>/.env`, and the database path
    (`DB_DATABASE`, absolute or relative to `<from>`; default `storage/database.sqlite`, as `config/database.php` line
-   37). Never touch other values. The config step carries `SESSION_SECURE_COOKIE` over: the report prints the
+   37). Never touch other values. A byte order mark is dropped, as phpdotenv drops it; the other forms the
+   reader does not share with phpdotenv are D157. The config step carries `SESSION_SECURE_COOKIE` over: the
+   report prints the
    `KLOG_SESSION_SECURE_COOKIE` line for the Go env file, or says to leave it unset when PHP's is unset.
 2. Refuse when `--to` has a database, or when the source app may still be running: `<from>/storage/framework/down`
    must exist (the cutover runs `php artisan down` and stops the queue worker first; `down` also stops Laravel's
@@ -2650,18 +2746,22 @@ cutover; the last version with it is tagged).
      with no chunks), so the row is copied as it is, unusable in Go as in PHP, and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
    - Media with `processing_status` pending or processing get a new `optimize_media` job.
 5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
-   `<to>/media/`, then verify the size and SHA-256 of the copy against the source; a mismatch is reported by media
-   id and fails the import. Files no row names are listed, not copied.
+   `<to>/media/`, keeping its modification time (a file's date in the archive, and its `Last-Modified`), then verify
+   the size and SHA-256 of the copy against the source; a mismatch is reported by media id and fails the import. Files
+   no row names are listed, not copied.
 6. Rebuild the search index, run `CheckSearchIndex`, `PRAGMA integrity_check`, and the stored-content check over all
    memory and clipping content.
-7. Print the report: the config line of step 1, per-table row counts on both sides, media files missing, extra or
+7. Print the report: the config line of step 1, the Laravel database it read, per-table row counts on both
+   sides, media files missing, extra or
    not matching (size or SHA-256, by media id), decrypt failures, stored content that failed the check (row ids),
    users with 2FA, and the memories whose `memory_date` Go reads differently from PHP, by memory id: NULL (D63),
    not stored as text in the Laravel database (D70), or refused by `validate.ParseStoredDateTime` (D69). Those
-   rows do not fail the import (PHP serves the numeric and timelib-only ones; a NULL one already breaks PHP's feed, D63); the cutover fixes them in PHP first. Exit 0 only when
+   rows do not fail the import (PHP serves the numeric and timelib-only ones; a NULL one already breaks PHP's
+   feed, D63); the cutover fixes them in the Laravel database first (PHP cannot edit a memory). Exit 0 only when
    counts match and nothing failed.
 
-Tests (plan "Importer tests"): PHP seeds, the importer converts, PHP serves the original and Go the import;
+Tests (plan "Importer tests"; end to end in `TestImport_EveryPageMatchesPHP`, 13.8): PHP seeds, the importer
+converts, PHP serves the original and Go the import;
 row-level equality per domain column, comparing the stored bytes of both sides (read as text with `CAST`) and
 pinning literal Laravel strings such as `2026-01-15 00:00:00`; Laravel passwords verify; Laravel 2FA secrets and
 codes work; every media file has the same SHA-256 at its new path; an incomplete upload session resumes in Go and a
@@ -2732,8 +2832,8 @@ Reset (`app.ResetDemo`, which owns the worker and the maintenance flag, calling 
 
 A failure up to step 5 changes nothing and opens what was closed. A later one leaves maintenance on (D24): no task
 starts while the marker exists, so it takes a restart of `serve`, or `klog demo reset` with the server stopped.
-`TestDemo_ResetGivesSameIDs` resets twice, with a user added in between, and compares every id. `TestDemo_Matrix`
-(parity) runs the generated route matrix with demo on.
+`TestDemo_ResetGivesSameIDsAndKeepsNoOldFile` resets twice, with a user added in between, and compares every
+id. `TestDemo_Matrix` (parity) runs the generated route matrix with demo on.
 
 ---
 

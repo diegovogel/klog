@@ -186,3 +186,50 @@ func TestWriters_DropEndTagJunk(t *testing.T) {
 		t.Errorf("Extract = %q", got.String())
 	}
 }
+
+// Where the check's walk of an end tag and of a link could let a byte past.
+func TestStored_Edges(t *testing.T) {
+	rejected := []string{
+		// A token is no longer than it is.
+		"</em/><script>", "x</em/><script>", "</em junk><script>", "</em x><!--", "</em <",
+		// A NUL, or a "<" not followed by whitespace, in an end tag's junk.
+		"</em \x00>", "</em <x>", "</em <br>", "</em <x >",
+		// An open quote carries the tag past the end of the content.
+		`</em a="x>`, "</em a='x>",
+		// Bytes a link's value never holds, its first included.
+		`<a rel="<">`, `<a rel=">">`, `<a rel="'">`, `<a rel="&">`, "<a rel=\"a\x00\">",
+	}
+	// Each of HTML's whitespace characters ends an attribute name, an
+	// unquoted value and the space before a value.
+	for _, ws := range []string{" ", "\t", "\n", "\f", "\r"} {
+		rejected = append(rejected, "</em"+ws+`a=">`, "</em a="+ws+`">`, "</em a=b"+ws+`c=">`, "</em a"+ws+`=">`)
+	}
+	for _, in := range rejected {
+		if _, ok := StoredMemory(in); ok {
+			t.Errorf("accepted %q", in)
+		}
+	}
+	for _, in := range []string{`</em =">`, "</em a=>", "</em a=b>", "</em < >", "</em a=\"b\">"} {
+		if _, ok := StoredMemory(in); !ok {
+			t.Errorf("rejected %q", in)
+		}
+	}
+}
+
+func TestInRanges_Ends(t *testing.T) {
+	ranges := [][2]rune{{10, 20}, {30, 30}}
+	for r, want := range map[rune]bool{9: false, 10: true, 20: true, 21: false, 30: true, 31: false, 0x10FFFF: false} {
+		if InRanges(r, ranges) != want {
+			t.Errorf("InRanges(%d) != %v", r, want)
+		}
+	}
+}
+
+// A tag that nothing else follows is still found: its pattern must run.
+func TestHasTagOpen_ALoneTag(t *testing.T) {
+	for s, want := range map[string]bool{"<style": true, "a<STYLE>": true, "<p>x": false, "<": false, "": false} {
+		if got := hasTagOpen(s, "style"); got != want {
+			t.Errorf("%q: %v", s, got)
+		}
+	}
+}

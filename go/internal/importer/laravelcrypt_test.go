@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -138,6 +139,79 @@ func TestLaravelKeyring_NeverPrints(t *testing.T) {
 			strings.Contains(out, fmt.Sprint(cur[:4])[1:len(fmt.Sprint(cur[:4]))-1]) {
 			t.Errorf("key printed: %s", out)
 		}
+	}
+}
+
+// The envelope's fields as PHP's validPayload reads them: iv, value and mac
+// are required strings, tag may be left out or null, and nothing else may
+// stand in for a string.
+func TestLaravelDecrypt_EnvelopeFields(t *testing.T) {
+	key := bytes.Repeat([]byte{1}, 32)
+	kr, err := newKeyring("base64:"+base64.StdEncoding.EncodeToString(key), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var good map[string]any
+	raw, err := strictBase64.DecodeString(encryptForTest(key, bytes.Repeat([]byte{9}, 16), []byte("secret")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &good); err != nil {
+		t.Fatal(err)
+	}
+	const absent = "absent"
+	open := func(field string, value any) (string, error) {
+		m := maps.Clone(good)
+		if value == absent {
+			delete(m, field)
+		} else {
+			m[field] = value
+		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pt, err := kr.decrypt(base64.StdEncoding.EncodeToString(b))
+		return string(pt), err
+	}
+	for _, value := range []any{absent, nil, ""} {
+		if pt, err := open("tag", value); err != nil || pt != "secret" {
+			t.Errorf("tag %v: %q, %v", value, pt, err)
+		}
+	}
+	if _, err := open("tag", 5); !errors.Is(err, errCryptPayload) {
+		t.Errorf("a numeric tag: %v", err)
+	}
+	for _, field := range []string{"iv", "value", "mac"} {
+		for _, value := range []any{absent, nil, 5} {
+			if _, err := open(field, value); !errors.Is(err, errCryptPayload) {
+				t.Errorf("%s %v: %v", field, value, err)
+			}
+		}
+	}
+}
+
+// A padding byte larger than a block is refused, even where that many bytes
+// of it are there; and a value that does not open is an error, never an
+// empty list.
+func TestLaravelDecrypt_PaddingAndListErrors(t *testing.T) {
+	key := bytes.Repeat([]byte{1}, 32)
+	kr, err := newKeyring("base64:"+base64.StdEncoding.EncodeToString(key), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iv := bytes.Repeat([]byte{9}, 16)
+	ct := bytes.Repeat([]byte{17}, 32)
+	cipher.NewCBCEncrypter(block, iv).CryptBlocks(ct, ct)
+	if pt, err := kr.decrypt(payloadForTest(key, iv, ct)); !errors.Is(err, errCryptDecrypt) {
+		t.Errorf("a pad of 17: %q, %v", pt, err)
+	}
+	if list, err := kr.decryptStringList("not a payload"); err == nil {
+		t.Errorf("a bad payload read as %q", list)
 	}
 }
 
