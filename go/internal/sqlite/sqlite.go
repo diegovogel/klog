@@ -2,8 +2,8 @@
 // uses: how a data source name is written, FTS5 registration on every
 // connection, and how a unique-constraint or busy error is recognised
 // (architecture 4.1). Everything else talks database/sql through a Driver,
-// so storetest can run the same conformance suite against the fallback
-// driver (go/tools/moderncdb, from phase 11) without the app importing it.
+// so storetest could run the same conformance suite against a fallback
+// driver without the app importing it (architecture 19).
 package sqlite
 
 import (

@@ -227,6 +227,8 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
 
 - Klog is being ported to plain Go in `go/`. Plan: `docs/plans/go-port.md`; design: `docs/plans/go-port-architecture.md`.
   The PHP app stays the production app until cutover, and Go must match its observable behavior.
+- Moving the servers over follows `docs/plans/go-port-cutover.md`. A setting added or renamed in `config/`,
+  `.env.example` or the Go config goes into its table too.
 - Run in `go/` (append `/usr/local/go/bin` to `PATH` if `go` is not found):
 
   ```bash

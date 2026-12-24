@@ -1,7 +1,8 @@
 # Deploying the Go binary
 
 Notes for the server (architecture sections 4.6, 8.3, 9.2 and 9.5). The PHP app stays in production until
-cutover (plan, "Cutover"); these are what the Go binary needs when it takes over.
+cutover (plan, "Cutover"); these are what the Go binary needs when it takes over. The steps of the move itself,
+the ways back and the backup job are in `docs/plans/go-port-cutover.md`.
 
 ## Files here
 
@@ -159,7 +160,8 @@ converters together, so it would have to be so high that it protected little, or
   (`stdout_logfile_maxbytes` and `stdout_logfile_backups`; its defaults, 50 MB and 10, bound it at 550 MB). Check
   what Forge wrote in the program's configuration.
 - A database backup is the size of the database: about 45 MB for 5,400 memories with 1.5 KB of text each. Only
-  `deploy.sh` removes old ones, and only its own (`before-*`): whatever makes the others has to. With `--media` on the same file system the media are hard
+  `deploy.sh` removes old ones, and only its own (`before-*`): whatever makes the others has to (the runbook's
+  nightly job does). With `--media` on the same file system the media are hard
   links, which take no room and are no help against a failed disk: a copy has to leave the server.
 - A binary is about 37 MB, and `deploy.sh` keeps 5.
 

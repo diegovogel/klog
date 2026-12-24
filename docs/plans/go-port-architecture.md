@@ -181,7 +181,7 @@ added then.
 | D151 | The search page shows no validation error: a `to` before `from`, or a hand-typed bad date, silently gives the unfiltered list | `resources/views/search/index.blade.php` | Copy; after cutover, show the errors beside the filters | n/a | n/a |
 | D152 | Pressing Enter twice while a file is still uploading sends the create form twice: the memory is saved, but the second answer is a 404 | `resources/js/components/media-upload.js`, submit handler | Copy; after cutover, ignore a submit while one already waits for uploads | n/a | n/a |
 | D153 | While a file is still uploading, Save with no child ticked shows `No children tagged. Submit again to confirm.` and saves anyway, without the second click | `resources/js/components/media-upload.js` (it sends the form itself once the uploads end, whatever another listener decided), `child-selector.js`; seen in headless Chromium | Copy: the memory is saved as typed, only the question is skipped. After cutover, wait for the uploads only when no other listener stopped the submit | n/a | n/a |
-| D154 | A PHP linked to a PCRE newer than 10.44 searches for letters Unicode added since, which Go's search takes for separators, so such a word finds nothing in Go. Measured with PCRE 10.47: 5,004 more code points in 27 ranges, none lost and `\s` the same; among them CJK extension I (U+2EBF0 to U+2EE5D), Egyptian hieroglyphs (U+13460 to U+143FA), Todhri, Garay and Tulu-Tigalari. Production's 10.49 is not measured | `SearchService::buildMatchQuery`; `memories/match_tables.go` | Before cutover, make `search_match.json` with a PHP linked to the server's PCRE (`go run ./tools/golden -only=search_match.json`, then `go generate ./internal/memories`), or accept | Cutover | n/a |
+| D154 | A PHP linked to a PCRE newer than 10.44 searches for letters Unicode added since, which Go's search takes for separators, so such a word finds nothing in Go. Measured with PCRE 10.47: 5,004 more code points in 27 ranges, none lost and `\s` the same; among them CJK extension I (U+2EBF0 to U+2EE5D), Egyptian hieroglyphs (U+13460 to U+143FA), Todhri, Garay and Tulu-Tigalari. Production's 10.49 is not measured: CI's PHP, from the same packager, linked 10.47 on 2026-12-23, so CI cannot print production's table | `SearchService::buildMatchQuery`; `memories/match_tables.go` | Before cutover, make `search_match.json` with a PHP linked to the server's PCRE (`go run ./tools/golden -only=search_match.json`, then `go generate ./internal/memories`), or accept | Cutover | n/a |
 | D155 | The last-admin guard counts an invitee with the admin role who never accepted (or whose invite expired) as an active admin, so `user:change-role` can demote the only admin who can sign in. On the settings page the signed-in admin always remains | `User::scopeActive`, `ChangeUserRoleCommand`, `UserManagementController`; `store.CountActiveAdmins` | Copy; after cutover, leave users with an unaccepted invite out of the count | n/a | n/a |
 | D156 | A line break made with Enter in the editor, and the breaks between pasted paragraphs, are lost on save: the browser writes block elements, the editor script sends them as they are and the sanitizer keeps only `strong`, `em`, `a` and `br`, so the lines run together. Seen in headless Chromium in both apps | `resources/js/components/rich-editor.js` (`sanitize`), `HtmlSanitizer` | Copy; fix both apps in a change of its own (the script turns block ends into `<br>` before the submit). Worth doing soon: it changes what a person typed | n/a | n/a |
 | D157 | The importer's `.env` reader is not phpdotenv: it does not expand `${VAR}`, does not undo escapes in a double-quoted value, ends a quoted value on its line (so a later line of a multiline value reads as a setting), does not take a quoted name or `export` before a tab, trims a trailing no-break space and takes lines phpdotenv refuses | `go/internal/importer/source.go` (`readLaravelEnv`), compared with `Dotenv::parse` | Accept: `key:generate` and plain hand-written values read the same, the report prints the database read, and the importer goes after cutover | Cutover | n/a |
@@ -214,8 +214,6 @@ go/
                       ../database/seeders/demo-assets into internal/seed/demo-assets (until cutover;
                       //go:embed cannot reach outside its package directory)
     htmloracle/       nested module: HTML5-oracle check on sanitizer and extractor output (golang.org/x/net/html)
-    moderncdb/        nested module: runs storetest against modernc.org/sqlite (fallback driver check;
-                      phase 11, section 17)
   deploy/
     nginx-klog.conf   reviewed artifact (section 2.7)
     klog.env.example
@@ -256,7 +254,7 @@ imports no internal package (its tests read `web`'s embedded trees), and `media`
 | `importer` | `klog import-laravel`, Laravel decryption, the import report. Deletable after cutover | `web`, `cli`, `seed`, `app` |
 | `cli` | Subcommands, flags, prompts, exit codes, terminal echo off for password prompts (ioctls in `term_linux.go` and `term_darwin.go`) | (top of the tree) |
 | `testkit` | In-process app and client, fake clock, mail recorder, scripted runner, resolver and browser, fixture wrappers, log secret scan. Imported only by `_test.go` files | `cli`, `importer` |
-| `storetest` | Store conformance tests as a normal package (`storetest.Run(t, driver)`), so the modernc nested module can run them | `web`, `cli` |
+| `storetest` | Store conformance tests as a normal package (`storetest.Run(t, driver)`), so a module for another driver could run them | `web`, `cli` |
 | `archtest` | `_test.go` files only: import rules, API confinement, SQL and route rules, `testmap.tsv` completeness, all with `go/parser` | n/a |
 
 Naming rules: package names are one lowercase noun; no `util`, `common`, `helpers`, `models`, `services`, `base`,
@@ -995,10 +993,10 @@ func (db *DB) Write(ctx context.Context, fn func(tx *Tx) error) error // BEGIN I
   from SQLite each time.
 - A panic inside the store is recovered by whoever runs the work (request, worker, scheduler) and does not kill
   them.
-- Driver fallback: `storetest.Run(t, drv)` holds the store conformance tests; `tools/moderncdb` runs them against
-  `modernc.org/sqlite` v1.64.0 in CI without adding it to the app's `go.mod`. Phase 3 builds `storetest` and runs it
-  on the app's driver only; the nested module and its CI job arrive in phase 11 (section 17), because they vendor a
-  second, much larger SQLite translation.
+- Driver fallback: `storetest.Run(t, drv)` holds the store conformance tests, and takes any driver. CI runs them on
+  the app's driver only. A nested module `tools/moderncdb`, running them against `modernc.org/sqlite` v1.64.0
+  without adding it to the app's `go.mod`, was planned and is not built: it needs a module download and the owner's
+  approval. Whether to build it or drop it is open (section 19; recommended: drop).
 - The one exception to "SQL lives in `store`" is the importer: its statements read Laravel's schema, not Go's, so
   they are `const` strings named `...SQL` in `importer/read.go`, and `importer.TestLaravelReads_Prepare` prepares
   each of them against a database built from `schema.json`. The exception leaves with the importer after cutover.
@@ -2861,8 +2859,8 @@ id. `TestDemo_Matrix` (parity) runs the generated route matrix with demo on.
 Indirect, pulled by the driver: `github.com/ncruces/go-sqlite3-wasm/v6`, `github.com/ncruces/julianday`,
 `golang.org/x/sys`.
 
-Nested modules, never in the app's `go.mod`: `go/tools/htmloracle` (`golang.org/x/net/html`), `go/tools/moderncdb`
-(`modernc.org/sqlite` v1.64.0, the fallback driver's conformance run).
+Nested modules, never in the app's `go.mod`: `go/tools/htmloracle` (`golang.org/x/net/html`). The planned
+`go/tools/moderncdb` (`modernc.org/sqlite` v1.64.0, the fallback driver's conformance run) is not built (4.1, 19).
 
 Rules: `go.mod` has `go 1.27` and a `toolchain` line pinned to the patch release CI uses; `go/vendor/` is committed
 and builds use `-mod=vendor` with `GOPROXY=off` and `GOTOOLCHAIN=local`, so a build needs no network. A new module
@@ -2956,8 +2954,8 @@ file copies it into `go/` and gives it tests there:
 | 9 Settings and admin | Account, password, other devices, 2FA settings and authenticator setup, app settings, screenshots section, user management | D5, D44, D45, D48, D97 to D101 and D103 fixed in PHP before (phase 9a). Built (`GO_PHASE` 9): every route is ported, the settings parity cases pass on both targets and no `testmap.tsv` row is pending for phase 9. The QR code is read back by a second reader and `zbarimg` (3.3). Still open: D30, and Diego's review of the screenshots section |
 | 10 Operations | Error mail (a full queue drops the mail, never the log line, and the drain at every exit is bounded, D128), sent to what `mail.Maintainer` resolves (built in phase 9), scheduler and its six tasks plus housekeeping, demo policy, demo reset, `klog seed`, `klog demo reset` | From phase 8: the 02:00 screenshot task asks `App.ScreenshotsDue`, with a test that the scheduler runs or skips on it (the `ScreenshotScheduleGuard` rows of `testmap.tsv` test only that predicate until then). Built (`GO_PHASE` 10): no `testmap.tsv` row is pending, and the demo parity cases and `TestDemo_Matrix` pass on both targets. |
 
-Phase 11 (hardening) also adds `tools/moderncdb`, the nested module that runs `storetest` against
-`modernc.org/sqlite` v1.64.0 (4.1), with its CI job.
+Phase 11 (hardening) was to add `tools/moderncdb`, the nested module that runs `storetest` against
+`modernc.org/sqlite` v1.64.0 (4.1), with its CI job. It did not, and that is an open decision (section 19).
 
 Riskiest three, in order:
 
@@ -3053,7 +3051,7 @@ Riskiest three, in order:
 | Chromium sandbox default and a separate OS user for Chromium | Sandbox on (`KLOG_CHROMIUM_NO_SANDBOX=false`), same OS user as `klog` | Phase 8, on the server |
 | Production and demo time zone | UTC, as `config/app.php` | Phase 5 (dates on cards) |
 | Cloudflare ranges in `KLOG_TRUSTED_PROXIES` on the demo | Added on the demo only, listed in its env file | Phase 10 |
-| Who runs backups and how often | `klog backup` from a Forge scheduled job nightly (to a dated name, since it never overwrites), with `--media`, plus `KLOG_SECRET` and `KLOG_PREVIOUS_SECRETS` in the existing backup | Cutover |
+| Who runs backups and how often | A nightly database copy from a Forge scheduled job (`go-port-cutover.md`, "Backups"), the media folder copied off the server, `KLOG_SECRET` in a password manager. Where the off-server copy goes is the owner's | Cutover |
 | Forge daemon stop timeout | `stopwaitsecs=60` (8.3), set when the daemon is created | Cutover rehearsal (demo) |
 | The repository's "immutable releases" setting (16.1) | Recommended: switch it on. Nothing on a server depends on it. A pruned release's tag name can then never be used again | Before the first deploy |
 | Screenshots settings design | Built in phase 9, for Diego to review: two badges (Chromium ready or not, Enabled or Disabled), the enable switch, "Check Chromium" and its report. Texts: "Screenshots enabled. Checking Chromium now.", "Checking Chromium now.", "Screenshots are enabled but Chromium has not passed its check. Run the check below.", "Last check failed.", and "Chromium check stuck." with "The check hasn't finished. Klog may still be busy, for example converting media. Reload this page in a few minutes, and if nothing changes, restart klog serve." | Before cutover |
@@ -3061,3 +3059,4 @@ Riskiest three, in order:
 | ffmpeg arguments, forced demuxer, limits | ffmpeg-media spike, with PHP's output (plan, "Spike results") | Phase 6 |
 | Durable home for the spike prototypes | Archived on Diego's machine outside the repository (sources, logs and results; no databases, samples or binaries). Not pushed: the repository is public and the spikes hold copies of a local database | Done |
 | ncruces locking and crash safety on Linux CI | Run `storetest` and the concurrency tests on the Linux CI runner in phase 3; modernc is the fallback | Phase 3 |
+| The promised CI run of `storetest` against `modernc.org/sqlite` (4.1), never built because it needs a module download | Recommended: drop the promise. CI tests the driver that ships, on Linux; `storetest` still takes any driver, so the run can be added the day a fallback is wanted | Cutover |
