@@ -155,8 +155,10 @@ globally installed Playwright, and skip without them.
 Do steps 1 to 9 on desktop Chrome, then repeat 1, 4 and 6 on Safari, Firefox and the iPhone.
 
 1. Text only: title, date and formatted content (bold, italic, link: the editor has no other button). Saved
-   content matches what PHP stores for the same input. **(both)**
-2. Paste from Word or a web page into the editor. Stored HTML is the same minimal HTML as PHP. **(both)**
+   content matches what PHP stores for the same input. **(both)** Lines made with Enter and Shift+Enter, and empty
+   lines between them, show on the card as in the editor.
+2. Paste from Word or a web page into the editor. Stored HTML is the same minimal HTML as PHP. **(both)** Each
+   pasted paragraph, list item and table row is on its own line on the card.
 3. No title and no content but one photo: saves. A date and nothing else also saves, as in PHP: only the date
    is required.
 4. Add existing tags and a new tag. Add an existing child and a new child. All appear on the card, and the new ones
