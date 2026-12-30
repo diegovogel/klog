@@ -149,16 +149,13 @@ start() {
     for _ in $(seq 100); do [ "$(pid)" = 0 ] || return 0; command sleep 0.05; done
     return 7
 }
-[ "$1" = pid ] || [ "$2" = "DAEMON:*" ] || { echo "${2%:*}: ERROR (no such group)"; exit 4; }
+[ "$2" = "DAEMON:*" ] || { echo "${2%:*}: ERROR (no such group)"; exit 4; }
 case $1 in
 status)
     if [ "$(pid)" = 0 ]; then echo "DAEMON:DAEMON_00   STOPPED   Not started"; exit 3; fi
-    echo "DAEMON:DAEMON_00   RUNNING   pid $(pid), uptime 0:00:01" ;;
-pid)
-    [ ! -e "$state/pid-once" ] || { cat "$state/pid-once"; rm "$state/pid-once"; exit 0; }
-    [ ! -e "$state/pid-answer" ] || { cat "$state/pid-answer"; exit 0; }
-    [ "$2" = DAEMON:DAEMON_00 ] || { echo "No such process $2"; exit 1; }
-    pid; [ "$(pid)" != 0 ] ;;
+    [ ! -e "$state/starting" ] || { echo "DAEMON:DAEMON_00   STARTING  "; exit 3; }
+    echo "DAEMON:DAEMON_00   RUNNING   pid $(cat "$state/pid-answer" 2>/dev/null || pid), uptime 0:00:01" ;;
+pid) echo "sudo: a password is required" >&2; exit 1 ;; # as Forge's sudo rules have it
 stop) stop ;;
 start) [ "$(pid)" != 0 ] || start ;;
 restart)
@@ -757,14 +754,10 @@ func TestDeploy_SupervisorRefusals(t *testing.T) {
 	write(t, password, "", 0o600)
 	s.wantUnchanged(s.fails("b", "a password is required"), pid)
 	_ = os.Remove(password)
-	// Asked for the pid, it refuses, or names a process of another user.
+	// The daemon runs another program, or as another user.
 	answer := filepath.Join(s.state, "pid-answer")
-	write(t, answer, "not allowed", 0o600)
-	s.wantUnchanged(s.fails("b", "does not give the pid"), pid)
-	if _, err := os.Stat("/proc/1/exe"); err != nil {
-		write(t, answer, "1", 0o600)
-		s.wantUnchanged(s.fails("b", "it has to run as the user who deploys"), pid)
-	}
+	write(t, answer, "1", 0o600)
+	s.wantUnchanged(s.fails("b", "daemon-1 runs something else", "(process 1)"), pid)
 	_ = os.Remove(answer)
 	for want, daemon := range map[string]string{"set KLOG_DAEMON": "", "exactly one process for other": "other"} {
 		out, ok := s.deploy("b", "KLOG_DAEMON="+daemon)
@@ -776,12 +769,42 @@ func TestDeploy_SupervisorRefusals(t *testing.T) {
 	}
 }
 
+// Supervisor names no pid while a server is within its start seconds.
+func TestDeploy_WhileTheDaemonIsStarting(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	write(t, filepath.Join(s.state, "starting"), "", 0o600)
+	s.ok("b")
+}
+
+// A klog that somebody typed runs the same file as the server.
+func TestDeploy_AnotherKlogIsNotTheServer(t *testing.T) {
+	t.Parallel()
+	s := running(t, "b")
+	in, hold, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold.Close()
+	typed := exec.Command(filepath.Join(s.home, "klog"), "--env-file="+filepath.Join(s.home, "klog.env"),
+		"memories", "delete")
+	typed.Env, typed.Stdin = []string{"PATH=" + os.Getenv("PATH")}, in
+	if err := typed.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = typed.Process.Kill(); _ = typed.Wait() }()
+	s.ok("b")
+	if err := typed.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("the typed klog ended before the deploy did: %v", err)
+	}
+}
+
 // The process supervisorctl names may have ended when it is looked at, as one
 // of a klog that keeps ending does: that deploy, the repair, goes on.
 func TestDeploy_ProcessEndedSinceItWasAsked(t *testing.T) {
 	t.Parallel()
 	s := running(t, "b")
-	write(t, filepath.Join(s.state, "pid-once"), "999999999", 0o600)
+	write(t, filepath.Join(s.state, "pid-answer"), "999999999", 0o600)
 	s.ok("b")
 }
 

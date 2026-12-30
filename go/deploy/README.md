@@ -51,9 +51,10 @@ The server needs, once:
 - `/home/forge/klog/klog.env`, mode 600, owned by the user who deploys, with `KLOG_HEALTH_CHECK=true`: the script
   asks `/up` whether the new server works.
 - The daemon below, running as that same user: the script looks at what the daemon's process runs.
-- `sudo` without a password for `supervisorctl status`, `pid`, `restart` and `stop`, and `start` for the steps it
-  prints. It asks with `sudo -n`, so a server that wants a password fails at once. Prove this on the demo first.
-- `curl`, `git`, `flock`, `setsid`, `sha256sum`, `stat` and `timeout` (Ubuntu has them all).
+- `sudo` without a password for `supervisorctl status`, `restart` and `stop`, and `start` for the steps it prints:
+  what Forge's own rules allow. They leave out `supervisorctl pid`, so the script finds the server in `/proc`. It
+  asks with `sudo -n`, so a server that wants a password fails at once.
+- `curl`, `git`, `find`, `flock`, `setsid`, `sha256sum` and `timeout` (Ubuntu has them all).
 
 On a server with no klog yet, `KLOG_INSTALL_ONLY=true bash go/deploy/deploy.sh` fetches, checks and links the
 binary and starts nothing. Make the daemon after that.
