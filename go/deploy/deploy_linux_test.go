@@ -781,21 +781,29 @@ func TestDeploy_WhileTheDaemonIsStarting(t *testing.T) {
 func TestDeploy_AnotherKlogIsNotTheServer(t *testing.T) {
 	t.Parallel()
 	s := running(t, "b")
+	// In the order they started, so that the typed one comes before the server
+	// the deploy starts.
+	write(t, filepath.Join(s.bin, "find"), "#!/bin/sh\n/usr/bin/find \"$@\" | sort -V\n", 0o700)
 	in, hold, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer hold.Close()
 	typed := exec.Command(filepath.Join(s.home, "klog"), "--env-file="+filepath.Join(s.home, "klog.env"),
-		"memories", "delete")
+		"user", "create") // waits for a name
 	typed.Env, typed.Stdin = []string{"PATH=" + os.Getenv("PATH")}, in
 	if err := typed.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = typed.Process.Kill(); _ = typed.Wait() }()
+	ended := make(chan error, 1)
+	go func() { ended <- typed.Wait() }()
 	s.ok("b")
-	if err := typed.Process.Signal(syscall.Signal(0)); err != nil {
+	select {
+	case err := <-ended:
 		t.Fatalf("the typed klog ended before the deploy did: %v", err)
+	default:
+		_ = typed.Process.Kill()
+		<-ended
 	}
 }
 
