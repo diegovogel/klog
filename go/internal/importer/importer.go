@@ -315,6 +315,9 @@ type chunkSession struct {
 type fileRef struct {
 	owner string // "media 12" or "upload session <id>"
 	path  string // relative to storage/app/private and data/media
+	// upload is the file of a finished upload, not of a media row. PHP leaves
+	// such a row behind when the file is converted to another name.
+	upload bool
 }
 
 func (c *copier) copyRows(tx *store.Tx) error {
@@ -541,7 +544,7 @@ func (c *copier) uploads(ctx context.Context, tx *store.Tx) error {
 			return err
 		}
 		if u.Path.Valid {
-			c.files = append(c.files, fileRef{owner: "upload session " + u.ID, path: u.Path.V})
+			c.files = append(c.files, fileRef{owner: "upload session " + u.ID, path: u.Path.V, upload: true})
 		}
 		if !u.CompletedAt.Valid {
 			c.chunkSessions = append(c.chunkSessions, chunkSession{id: u.ID, indices: u.ReceivedChunkIndices})
@@ -612,7 +615,8 @@ type Report struct {
 	TwoFactorUsers  []int64
 	JobsQueued      int
 	CopiedFiles     int
-	MissingFiles    []string // by owning row
+	MissingFiles    []string // by media row
+	MissingUploads  []string // finished upload sessions whose file is gone
 	MismatchedFiles []string // by owning row
 	ExtraFiles      []string // not named by any row; listed, not copied
 	MissingChunks   []string // incomplete upload sessions without their chunk folder
@@ -650,7 +654,8 @@ func (r *Report) countTables(ctx context.Context, src *sql.DB, dst *store.DB) er
 }
 
 // OK is true when every count matches and nothing failed. Extra files and
-// upload sessions without chunks are listed but do not fail the import.
+// upload sessions without their chunks or file are listed but do not fail the
+// import.
 func (r *Report) OK() bool {
 	for _, c := range r.Counts {
 		if c.Note == "" && c.Source != c.Target {
@@ -694,6 +699,7 @@ func (r *Report) Print(w io.Writer) {
 	list("Files that did not match after copying", r.MismatchedFiles)
 	list("Files no row names (not copied)", r.ExtraFiles)
 	list("Incomplete upload sessions without chunks (copied as they are)", r.MissingChunks)
+	list("Finished uploads whose file is gone (copied as they are; no memory uses them)", r.MissingUploads)
 	list("Content that fails the stored-content check (copied; shown escaped, as text)", r.UnsafeContent)
 	list("Memories whose memory_date Klog reads differently from PHP (copied; correct memory_date in the Laravel database, as YYYY-MM-DD HH:MM:SS text, then import again)", r.OddDates)
 	if len(r.TwoFactorUsers) > 0 {

@@ -175,6 +175,13 @@ restart)
 *) echo "unknown: $*"; exit 2 ;;
 esac
 `
+	// On a server find cannot read other users' processes and exits 1. The order
+	// is the one the processes started in, so that a klog which already ran
+	// comes before the server a deploy starts.
+	fakeFind = `#!/bin/sh
+/usr/bin/find "$@" | sort -V
+case $1 in /proc/*) exit 1 ;; esac
+`
 	fakeRespawn = `state=STATE
 while [ "$(cat "$state/generation")" = "$1" ]; do
     env -i PATH="$PATH" GOMEMLIMIT=400MiB 'HOMEDIR/klog' --env-file='HOMEDIR/klog.env' serve >>"$state/daemon.log" 2>&1 &
@@ -241,6 +248,7 @@ func newServerIn(t *testing.T, home, data string) *server {
 	fill := strings.NewReplacer("STATE", s.state, "DAEMON", daemon, "HOMEDIR", s.home)
 	write(t, filepath.Join(s.bin, "sudo"), fill.Replace(fakeSudo), 0o700)
 	write(t, filepath.Join(s.bin, "supervisorctl"), fill.Replace(fakeSupervisorctl), 0o700)
+	write(t, filepath.Join(s.bin, "find"), fakeFind, 0o700)
 	write(t, filepath.Join(s.state, "respawn"), fill.Replace(fakeRespawn), 0o600)
 	t.Cleanup(s.shutDown)
 	return s
@@ -377,6 +385,9 @@ func (s *server) ok(name string, extra ...string) string {
 	out, passed := s.deploy(name, extra...)
 	if !passed {
 		s.t.Fatalf("deploy of %s failed:\n%s", name, out)
+	}
+	if strings.Contains(out, "FAILED") {
+		s.t.Errorf("a good deploy says that something failed:\n%s", out)
 	}
 	s.wantRunning(name)
 	s.wantLink("klog", name)
@@ -781,9 +792,6 @@ func TestDeploy_WhileTheDaemonIsStarting(t *testing.T) {
 func TestDeploy_AnotherKlogIsNotTheServer(t *testing.T) {
 	t.Parallel()
 	s := running(t, "b")
-	// In the order they started, so that the typed one comes before the server
-	// the deploy starts.
-	write(t, filepath.Join(s.bin, "find"), "#!/bin/sh\n/usr/bin/find \"$@\" | sort -V\n", 0o700)
 	in, hold, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

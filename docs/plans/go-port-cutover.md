@@ -419,8 +419,9 @@ cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --t
 - "Files copied and verified": the number of your files.
 - The first lines name the database that was read. It must be the site's.
 - If the report prints `KLOG_SESSION_SECURE_COOKIE=...`, add that line to `klog.env`.
-- "Files no row names", "Content that fails the stored-content check" and "Incomplete upload sessions" are for
-  reading, not failures. A memory with an odd `memory_date` is listed: the report says how to fix it.
+- "Files no row names", "Content that fails the stored-content check", "Incomplete upload sessions" and "Finished
+  uploads whose file is gone" are for reading, not failures. A memory with an odd `memory_date` is listed: the
+  report says how to fix it.
 
 If it failed, fix what it says, then put the half-made folder aside and import again:
 

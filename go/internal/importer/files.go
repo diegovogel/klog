@@ -60,6 +60,9 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 		}
 		named[f.path] = true
 		switch err := copyVerified(src, f.path, media, f.path); {
+		case errors.Is(err, fs.ErrNotExist) && f.upload:
+			rep.MissingUploads = append(rep.MissingUploads, fmt.Sprintf("%s: %s", f.owner, f.path))
+			delete(named, f.path) // a media row that names it too must still fail
 		case errors.Is(err, fs.ErrNotExist):
 			rep.MissingFiles = append(rep.MissingFiles, fmt.Sprintf("%s: %s", f.owner, f.path))
 		case errors.Is(err, errMismatch):
@@ -102,9 +105,9 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 			default:
 				rep.CopiedFiles++
 				copied[e.Name()] = true
+				dirs[filepath.Join(to, "chunks", id)] = true // made by the first copy
 			}
 		}
-		dirs[filepath.Join(to, "chunks", id)] = true
 		if !hasEveryChunk(cs.indices, copied) {
 			rep.MissingChunks = append(rep.MissingChunks, id)
 		}

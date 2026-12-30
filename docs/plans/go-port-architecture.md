@@ -2755,7 +2755,7 @@ cutover; the last version with it is tagged).
      session needs none, and its assembled file (its `path`) is copied like a media file in step 5. Every copied
      file is verified by size and SHA-256, and a mismatch fails the import. A missing folder or file does not: PHP
      can leave one behind (before D146, a crash between its chunk delete and its update left an incomplete session
-     with no chunks), so the row is copied as it is, unusable in Go as in PHP, and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
+     with no chunks, and a conversion to another file name leaves the finished session naming the old one), so the row is copied as it is, unusable in Go as in PHP, and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
    - Media with `processing_status` pending or processing get a new `optimize_media` job.
 5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
    `<to>/media/`, keeping its modification time (a file's date in the archive, and its `Last-Modified`), then verify

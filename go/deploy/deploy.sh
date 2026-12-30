@@ -114,7 +114,8 @@ running() {
             echo "$p"
             return 0
         fi
-    done < <(find /proc/[0-9]*/exe -maxdepth 0 -lname "$bins/*" 2>/dev/null)
+    # find fails, but goes on, at every process of another user.
+    done < <(find /proc/[0-9]*/exe -maxdepth 0 -lname "$bins/*" 2>/dev/null || true)
     echo 0
 }
 
