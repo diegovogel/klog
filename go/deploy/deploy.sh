@@ -100,7 +100,25 @@ klog() { env -i PATH="$PATH" HOME="${HOME:-/}" timeout -k 5 "$@"; }
 # for a password.
 supervisor() { timeout -k 5 90 sudo -n supervisorctl "$@"; }
 
-process=
+# running prints the process id of this folder's klog server, 0 when there is
+# none. It is found by the file it runs: Forge's sudo rules leave "supervisorctl
+# pid" out, and "status" names no pid before the daemon's start seconds are over.
+bins=$(realpath -m "$home/releases")
+running() {
+    local exe p
+    while IFS= read -r exe; do
+        p=${exe%/exe}
+        p=${p#/proc/}
+        # Not a klog that somebody typed, or a backup.
+        if [ "$({ tr '\0' '\n' <"/proc/$p/cmdline" | tail -n 1; } 2>/dev/null || true)" = serve ]; then
+            echo "$p"
+            return 0
+        fi
+    # find fails, but goes on, at every process of another user.
+    done < <(find /proc/[0-9]*/exe -maxdepth 0 -lname "$bins/*" 2>/dev/null || true)
+    echo 0
+}
+
 if [ "$install_only" = true ]; then
     [ ! -L "$home/klog" ] || fail "KLOG_INSTALL_ONLY is for a server with no klog yet"
 else
@@ -110,16 +128,11 @@ else
         $2 ~ /^(STOPPED|STARTING|RUNNING|BACKOFF|STOPPING|EXITED|FATAL|UNKNOWN)$/ { print $1 }' <<<"$status")
     [[ -n $process && $process != *$'\n'* ]] ||
         fail "supervisor does not show exactly one process for $daemon:"$'\n'"$status"
-    # The health check needs the pid, and to see which file it runs.
-    # Not 2>&1: sudo may warn there and still answer.
-    pid=$(supervisor pid "$process" 2>>"$log") || true
-    [[ $pid =~ ^[0-9]+$ ]] || fail "supervisorctl does not give the pid of $process: $pid (see $log)"
-    # A klog that keeps ending, the one a deploy is wanted for, may have ended
-    # since. Only a process of another user is a reason to stop here.
-    if [ "$pid" != 0 ] && [ ! -e "/proc/$pid/exe" ]; then
-        owner=$(stat -c %u "/proc/$pid" 2>/dev/null) || owner=
-        [ -z "$owner" ] || [ "$owner" = "$(id -u)" ] ||
-            fail "cannot see what $daemon runs: it has to run as the user who deploys"
+    # The health check has to see what the daemon runs. A klog that keeps ending,
+    # the one a deploy is wanted for, may have ended since status named it.
+    pid=$(awk -v p="$process" '$1 == p && $2 == "RUNNING" && $3 == "pid" { sub(/,$/, "", $4); print $4 }' <<<"$status")
+    if [ -n "$pid" ] && [ "$(running)" != "$pid" ] && [ -e "/proc/$pid" ]; then
+        fail "$daemon runs something else than $home/klog, or not as the user who deploys (process $pid)"
     fi
 fi
 
@@ -305,13 +318,6 @@ if [ -e "$db" ]; then
 fi
 
 # --- The switch ---------------------------------------------------------------
-
-# running prints the daemon's process id, 0 when it has none.
-running() {
-    local p
-    p=$(supervisor pid "$process" 2>/dev/null) || true
-    if [[ $p =~ ^[1-9][0-9]*$ ]]; then echo "$p"; else echo 0; fi
-}
 
 # restart has a session of its own and no pipe: supervisorctl stops and then
 # starts, and a deploy that is killed between the two must not leave klog

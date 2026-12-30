@@ -335,7 +335,8 @@ green.
 The steps, command by command, with the ways back: [go-port-cutover.md](go-port-cutover.md).
 
 1. Import a copy of production data locally and complete the manual procedure on it.
-2. Switch the demo site to the Go binary and let it run for at least two weeks.
+2. Switch the demo site to the Go binary and check it. Production follows as soon as that went well (Diego,
+   2026-12-30; it was two weeks before).
 3. Back up production. Stop the PHP app, run the importer, read its report, start the Go binary. Downtime is fine.
    Start it only when the report ends with "Import complete."; otherwise delete everything in the new data folder
    and import again.

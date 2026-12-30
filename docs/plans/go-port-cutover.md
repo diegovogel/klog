@@ -1,7 +1,7 @@
 # Go port: cutover runbook
 
-How to move the two Klog sites from PHP to the Go program. Do the **demo** first and leave it running for at least
-two weeks, then **production** (plan, "Cutover"). Server background is in `go/deploy/README.md`.
+How to move the two Klog sites from PHP to the Go program. Do the **demo** first and check it, then **production**
+(plan, "Cutover"). Server background is in `go/deploy/README.md`.
 
 ## Words and placeholders
 
@@ -142,8 +142,7 @@ The demo has `KLOG_DEMO=true`, `KLOG_TRUSTED_PROXIES=...`, usually `KLOG_MAIL_TR
    production's `KLOG_SMTP_*` and `KLOG_MAIL_*` lines in the rehearsal's settings, start klog again, invite an
    address of your own from Settings, see the mail arrive, then put the mail catcher back.
 4. In GitHub, Releases: check that there is a release `go-<id of the newest commit on main>` with
-   `klog-linux-amd64` and `SHA256SUMS`. If not, look at the "Release" workflow. **Not tried**: the workflow first
-   runs after the merge.
+   `klog-linux-amd64` and `SHA256SUMS`. If not, look at the "Release" workflow.
 
 ---
 
@@ -203,9 +202,9 @@ sudo -n -l
 ```
 
 See the list of processes, with **no password prompt**, then the rules of `sudo`: one without a password has to
-cover `supervisorctl` with `status`, `pid`, `restart`, `stop` and `start`. If either command says a password is
-required, or a rule allows only some of the five, stop here: the deploy script cannot work, and the fix is a change
-to the server's sudo rules, which is your decision. D4 runs all five on the demo. **Not tried.**
+cover `supervisorctl` with `status`, `restart`, `stop` and `start`, as Forge's own rules do. If either command says
+a password is required, or a rule allows only some of the four, stop here: the deploy script cannot work, and the fix
+is a change to the server's sudo rules, which is your decision. D4 runs all four on the demo.
 
 **S7. Write down** (you need them to go back): the PHP scheduler job's command, user and frequency; the queue worker
 daemon's settings; the whole deploy script; the whole nginx configuration (Forge, "Edit Nginx configuration").
@@ -250,8 +249,8 @@ with a real Forge file. Inside `server { }`:
 
 1. Delete the lines `root ...;`, `index ...;`, `error_page 404 /index.php;` and any `client_max_body_size ...;`
    (nginx refuses two).
-2. Delete the blocks `location / { try_files ... }`, `location = /favicon.ico`, `location = /robots.txt` and
-   `location ~ \.php$`. If the two small ones stay, the icon answers 404.
+2. Delete the blocks `location / { try_files ... }`, `location = /favicon.ico`, `location = /favicon.svg` (if there is
+   one), `location = /robots.txt` and `location ~ \.php$`. If the small ones stay, the icon answers 404.
 3. Paste in everything from `go/deploy/nginx-klog.conf` that is not a comment.
 4. Keep everything else: `listen`, `server_name`, the `ssl_` lines, every `include`, `add_header`, the log lines and
    `location ~ /\.(?!well-known)`.
@@ -322,7 +321,6 @@ prove the rest of what the deploy script asks of `sudo`, with the name that `sta
 
 ```sh
 sudo -n supervisorctl status 'daemon-ID:*'
-sudo -n supervisorctl pid daemon-ID:daemon-ID_00     # a number
 sudo -n supervisorctl restart 'daemon-ID:*'
 sudo -n supervisorctl stop 'daemon-ID:*'
 sudo -n supervisorctl start 'daemon-ID:*'
@@ -342,7 +340,7 @@ deploy now deploys klog. The demo needs no `demo:reset` line: klog resets at eve
 **D8.** Forge: delete the demo's PHP scheduler job, and **stop** the PHP queue worker daemon (D3 started it again).
 Delete that PHP queue worker in two weeks. klog's daemon stays.
 
-**D9.** Watch it for two weeks ("The first two weeks"). Also see that it resets on its schedule.
+**D9.** See that it resets on its schedule, then go on to production. Keep an eye on it ("The first two weeks").
 
 To go back: "Going back to PHP". Nothing on the demo is worth saving.
 
@@ -365,10 +363,9 @@ Free space must be well over twice the size.
 
 **P3. Search letters (register D154).** `php -r 'echo PCRE_VERSION, PHP_EOL;'`. See "Questions for you".
 
-**P4.** Check that the release you will install (C7) has run on the demo for two weeks without trouble. The demo
-takes every push, and C12 deploys the newest commit of `main`, not the one C7 installed. So merge nothing into
-`main` from the start of those two weeks until after C13. If something has to be merged (a security fix), C12
-deploys it and the two weeks start again.
+**P4.** Check that the release you will install (C7) runs on the demo without trouble. The demo takes every push, and
+C12 deploys the newest commit of `main`, not the one C7 installed. So merge nothing into `main` from the last check of
+the demo until after C13. If something has to be merged (a security fix), check the demo again first.
 
 ## The day
 
@@ -422,8 +419,9 @@ cd /home/forge/klog && ./klog --env-file=klog.env import-laravel --from=$APP --t
 - "Files copied and verified": the number of your files.
 - The first lines name the database that was read. It must be the site's.
 - If the report prints `KLOG_SESSION_SECURE_COOKIE=...`, add that line to `klog.env`.
-- "Files no row names", "Content that fails the stored-content check" and "Incomplete upload sessions" are for
-  reading, not failures. A memory with an odd `memory_date` is listed: the report says how to fix it.
+- "Files no row names", "Content that fails the stored-content check", "Incomplete upload sessions" and "Finished
+  uploads whose file is gone" are for reading, not failures. A memory with an odd `memory_date` is listed: the
+  report says how to fix it.
 
 If it failed, fix what it says, then put the half-made folder aside and import again:
 

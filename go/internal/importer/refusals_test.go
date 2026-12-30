@@ -293,6 +293,43 @@ func TestImport_CopiesAFileTwoRowsNameOnce(t *testing.T) {
 	}
 }
 
+// Production's database had both on the rehearsal of 2026-12-30: a finished
+// upload whose .mov became a .mp4, and an upload that left an empty folder.
+func TestImport_LeftoverUploadsDoNotFail(t *testing.T) {
+	const id = "0190a1b2-0000-7000-8000-00000000000"
+	a := newLaravelApp(t, laravelMigrations)
+	a.seed(t)
+	private := filepath.Join(a.root, "storage", "app", "private", "uploads")
+	for _, path := range []string{filepath.Join(private, "2026", "01", "done.jpg"), filepath.Join(private, "chunks", id+"1", "0.part")} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := Run(context.Background(), options(t, a, filepath.Join(t.TempDir(), "data")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.OK() || !slices.Equal(rep.MissingUploads, []string{"upload session " + id + "3: uploads/2026/01/done.jpg"}) ||
+		!slices.Contains(rep.MissingChunks, id+"1") {
+		t.Errorf("OK %v, uploads %v, chunks %v, failures %v", rep.OK(), rep.MissingUploads, rep.MissingChunks, rep.Failures)
+	}
+}
+
+// The same missing file fails the import when a media row names it as well,
+// whichever row is read first.
+func TestCopyFiles_AMissingFileOfAMediaRowFails(t *testing.T) {
+	media, upload := fileRef{owner: "media 1", path: "gone"}, fileRef{owner: "upload session s", path: "gone", upload: true}
+	for _, files := range [][]fileRef{{media, upload}, {upload, media}} {
+		rep := &Report{}
+		if err := copyFiles(context.Background(), t.TempDir(), t.TempDir(), files, nil, rep); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(rep.MissingFiles, []string{"media 1: gone"}) {
+			t.Errorf("%s first: missing files %v", files[0].owner, rep.MissingFiles)
+		}
+	}
+}
+
 // An app that never stored a file has no private disk.
 func TestImport_AnAppWithoutFiles(t *testing.T) {
 	a := newLaravelApp(t, laravelMigrations)
@@ -344,7 +381,7 @@ func TestReport_Print(t *testing.T) {
 		},
 		DecryptFailures: []string{"a secret"}, TwoFactorUsers: []int64{2, 31}, JobsQueued: 1, CopiedFiles: 7,
 		MissingFiles: []string{"a gone file"}, MismatchedFiles: []string{"a damaged file"}, ExtraFiles: []string{"a stray"},
-		MissingChunks: []string{"a session"}, UnsafeContent: []string{"memory 9", "memory 10"}, Failures: []string{"a failure"},
+		MissingChunks: []string{"a session"}, MissingUploads: []string{"an upload"}, UnsafeContent: []string{"memory 9", "memory 10"}, Failures: []string{"a failure"},
 		OddDates: []string{"a date"},
 	}).Print(&out)
 	want := `Configuration:
@@ -365,6 +402,8 @@ Files no row names (not copied) (1):
   a stray
 Incomplete upload sessions without chunks (copied as they are) (1):
   a session
+Finished uploads whose file is gone (copied as they are; no memory uses them) (1):
+  an upload
 Content that fails the stored-content check (copied; shown escaped, as text) (2):
   memory 9
   memory 10

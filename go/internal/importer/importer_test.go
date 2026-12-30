@@ -755,6 +755,13 @@ func TestImport_ADamagedCopyFailsTheReport(t *testing.T) {
 func TestImport_ACopyThatCannotBeReadBackFails(t *testing.T) {
 	for name, open := range map[string]func(*os.Root, string) (*os.File, error){
 		"no open": func(*os.Root, string) (*os.File, error) { return nil, errors.New("no open") },
+		// A finished upload's file may be missing in Laravel, never in the copy.
+		"gone": func(dst *os.Root, name string) (*os.File, error) {
+			if strings.HasSuffix(name, "done.jpg") {
+				return nil, fs.ErrNotExist
+			}
+			return dst.Open(name)
+		},
 		// A folder opens and does not read.
 		"no read": func(dst *os.Root, _ string) (*os.File, error) { return dst.Open(".") },
 	} {

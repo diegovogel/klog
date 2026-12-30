@@ -2755,7 +2755,7 @@ cutover; the last version with it is tagged).
      session needs none, and its assembled file (its `path`) is copied like a media file in step 5. Every copied
      file is verified by size and SHA-256, and a mismatch fails the import. A missing folder or file does not: PHP
      can leave one behind (before D146, a crash between its chunk delete and its update left an incomplete session
-     with no chunks), so the row is copied as it is, unusable in Go as in PHP, and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
+     with no chunks, and a conversion to another file name leaves the finished session naming the old one), so the row is copied as it is, unusable in Go as in PHP, and listed by session id. The 03:00 cleanup then treats every session as PHP's would.
    - Media with `processing_status` pending or processing get a new `optimize_media` job.
 5. Copy every file a `media.path` or an `upload_sessions.path` names from `<from>/storage/app/private/` to
    `<to>/media/`, keeping its modification time (a file's date in the archive, and its `Last-Modified`), then verify
@@ -2906,7 +2906,9 @@ Bash, so that a server needs nothing but what Ubuntu has. What it must keep true
 - **Healthy** means: a new process id, `/proc/<pid>/exe` is the linked file, `/up` answers 200 and `/login` (which
   reads and writes the database) 200, or 503 in a maintenance mode that was already on, and all of that for 65 s:
   past supervisor's `startsecs` of 60, before which a server that keeps ending is left stopped. No public route
-  says which commit runs. So the daemon runs as the deploying user, and `KLOG_HEALTH_CHECK` must be true.
+  says which commit runs. So the daemon runs as the deploying user, and `KLOG_HEALTH_CHECK` must be true. The process
+  is found in `/proc` by the file it runs: Forge's sudo rules leave out `supervisorctl pid`, and `status` shows no
+  process id within `startsecs`.
 - **What runs may be newer than `good`** (a deploy cut off in its health wait). Such a binary is watched like a new
   one before the switch, and becomes `good` when it passes: going back past it could need a restore.
 - **Going back** is to the last healthy binary (the `good` link), and only when the database's schema is one it

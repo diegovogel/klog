@@ -60,7 +60,10 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 		}
 		named[f.path] = true
 		switch err := copyVerified(src, f.path, media, f.path); {
-		case errors.Is(err, fs.ErrNotExist):
+		case errors.Is(err, errNoSource) && f.upload:
+			rep.MissingUploads = append(rep.MissingUploads, fmt.Sprintf("%s: %s", f.owner, f.path))
+			delete(named, f.path) // a media row that names it too must still fail
+		case errors.Is(err, errNoSource):
 			rep.MissingFiles = append(rep.MissingFiles, fmt.Sprintf("%s: %s", f.owner, f.path))
 		case errors.Is(err, errMismatch):
 			rep.MismatchedFiles = append(rep.MismatchedFiles, fmt.Sprintf("%s: %s", f.owner, f.path))
@@ -102,9 +105,9 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 			default:
 				rep.CopiedFiles++
 				copied[e.Name()] = true
+				dirs[filepath.Join(to, "chunks", id)] = true // made by the first copy
 			}
 		}
-		dirs[filepath.Join(to, "chunks", id)] = true
 		if !hasEveryChunk(cs.indices, copied) {
 			rep.MissingChunks = append(rep.MissingChunks, id)
 		}
@@ -137,7 +140,12 @@ func copyFiles(ctx context.Context, privateDir, to string, files []fileRef, chun
 	return nil
 }
 
-var errMismatch = errors.New("importer: copy does not match its source")
+var (
+	errMismatch = errors.New("importer: copy does not match its source")
+	// errNoSource is a missing file on Laravel's side only: a copy that is gone
+	// when it is read back was not verified.
+	errNoSource = errors.New("importer: the source has no such file")
+)
 
 func ensureRoot(dir string) (*os.Root, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -151,6 +159,9 @@ func ensureRoot(dir string) (*os.Root, error) {
 // reads the copy back.
 func copyVerified(src *os.Root, srcName string, dst *os.Root, dstName string) error {
 	in, err := src.Open(srcName)
+	if errors.Is(err, fs.ErrNotExist) {
+		return errNoSource
+	}
 	if err != nil {
 		return err
 	}
