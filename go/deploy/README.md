@@ -259,14 +259,14 @@ port 25 (many hosts block it) and a name of its own. Here `example.com` is the d
    ```
 
    `/etc/postfix/klog-bounces` has one line, `/@example\.com$/ forge@mail.example.com`: mail that comes back lands in
-   `/var/mail/forge`. That goes for everything sent to the domain, so if one of Klog's users has an address there,
-   leave out both `virtual_alias_` lines. A line `root: /dev/null` in `/etc/aliases` (then `newaliases`) drops the reports of cron.
+   `/var/mail/forge`. That goes for everything sent to the domain, so if one of Klog's users or
+   the maintainer has an address there, leave out both `virtual_alias_` lines. A line `root: /dev/null` in `/etc/aliases` (then `newaliases`) drops the reports of cron.
 5. **DNS**, TXT records: `example.com` with `v=spf1 ip4:ADDRESS -all`, `mail.example.com` with `v=spf1 a -all`,
    `klog._domainkey.example.com` with the key of `/etc/dkimkeys/klog.txt`, and `_dmarc.example.com` with
    `v=DMARC1; p=quarantine`.
 6. `systemctl restart opendkim postfix` (a reload is not enough for the addresses they listen on).
-7. In `klog.env`: `KLOG_MAIL_TRANSPORT=smtp`, `KLOG_SMTP_HOST=127.0.0.1`, `KLOG_SMTP_PORT=25`, no username and no
-   password. Restart the daemon and sign in with a mailed code.
+7. In `klog.env`: `KLOG_MAIL_TRANSPORT=smtp`, `KLOG_SMTP_HOST=127.0.0.1`, `KLOG_SMTP_PORT=25`, `KLOG_SMTP_TLS=none`,
+   no username and no password. Restart the daemon and sign in with a mailed code.
 
 `mailq` shows what waits, `journalctl -t postfix/smtp` (as root) what became of a mail. A new server has no
 reputation: iCloud took the first mails into the inbox, Gmail put them in spam although every check passed. There a
@@ -395,8 +395,9 @@ See `backup ok: ...`. Then Forge, the server, Scheduler, new job: command `bash 
 user `forge`, custom, `30 4 * * *`. The script on the server is a copy: a deploy does not change it.
 
 A copy of the whole `klog.env`, with `KLOG_SECRET`, goes in your password manager. To put data back from the bucket,
-download `database/nightly-DATE.sqlite` into a folder `backups` and `media/` into a folder `media` (`aws s3 cp`,
-`aws s3 sync`), side by side: that is the `COPY` below.
+make two folders side by side, `backups` and `media` (the second also when the bucket has no media), and download
+`database/nightly-DATE.sqlite` into the first (`aws s3 cp`) and `media/` into the second (`aws s3 sync`): that is the
+`COPY` below.
 
 **A full, consistent copy** (before any risky change):
 
