@@ -264,7 +264,8 @@ port 25 (many hosts block it) and a name of its own. Here `example.com` is the d
 5. **DNS**, TXT records: `example.com` with `v=spf1 ip4:ADDRESS -all`, `mail.example.com` with `v=spf1 a -all`,
    `klog._domainkey.example.com` with the key of `/etc/dkimkeys/klog.txt`, and `_dmarc.example.com` with
    `v=DMARC1; p=quarantine`.
-6. In `klog.env`: `KLOG_MAIL_TRANSPORT=smtp`, `KLOG_SMTP_HOST=127.0.0.1`, `KLOG_SMTP_PORT=25`, no username and no
+6. `systemctl restart opendkim postfix` (a reload is not enough for the addresses they listen on).
+7. In `klog.env`: `KLOG_MAIL_TRANSPORT=smtp`, `KLOG_SMTP_HOST=127.0.0.1`, `KLOG_SMTP_PORT=25`, no username and no
    password. Restart the daemon and sign in with a mailed code.
 
 `mailq` shows what waits, `journalctl -t postfix/smtp` (as root) what became of a mail. A new server has no

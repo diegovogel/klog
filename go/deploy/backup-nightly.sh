@@ -17,7 +17,7 @@ exec 3>&1
 finish() {
     code=$?
     if [ "$code" -ne 0 ]; then
-        setting() { sed -n "s/^$1=//p" klog.env 2>/dev/null | tr -d '"' || true; }
+        setting() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" klog.env 2>/dev/null | tr -d "\"'" || true; }
         to=$(setting KLOG_MAINTAINER_EMAIL) from=$(setting KLOG_MAIL_FROM)
         {
             printf 'From: Klog <%s>\nTo: %s\nSubject: Klog backup failed\n\n' "$from" "$to"
@@ -39,14 +39,18 @@ set +a
 s3() { aws ${BACKUP_ENDPOINT:+--endpoint-url "$BACKUP_ENDPOINT"} s3 "$@" --only-show-errors; }
 
 # The database and the media of one moment: a conversion that ends during the upload deletes the original of a file
-# that the database copy still names. The media are links, so this takes no room.
+# that the database copy still names. The media are links, so this takes no room. In a folder of its own, so that the
+# next run also clears what a snapshot that was cut off left beside it.
 rm -rf backups/nightly.partial
-./klog --env-file=klog.env backup --media backups/nightly.partial
-[ ! -d backups/nightly.partial/media ] || s3 sync backups/nightly.partial/media "$BACKUP_TARGET/media"
-# Last, so that every file the newest database copy names is there.
+mkdir backups/nightly.partial
+./klog --env-file=klog.env backup --media backups/nightly.partial/copy
+# Here first: the copy on this disk is good whatever becomes of the upload.
 db=backups/nightly-$(date -u +%Y-%m-%d).sqlite
-s3 cp backups/nightly.partial/klog.sqlite "$BACKUP_TARGET/database/${db##*/}"
-mv -f backups/nightly.partial/klog.sqlite "$db"
+mv -f backups/nightly.partial/copy/klog.sqlite "$db"
+# A .part file is an upload being put together, which no row names.
+[ ! -d backups/nightly.partial/copy/media ] || s3 sync backups/nightly.partial/copy/media "$BACKUP_TARGET/media" --exclude '*.part'
+# Last, so that every file the newest database copy names is there.
+s3 cp "$db" "$BACKUP_TARGET/database/${db##*/}"
 rm -rf backups/nightly.partial
 find backups -maxdepth 1 -type f -name 'nightly-*.sqlite' -mtime +30 -delete
 echo "backup ok: $db"
