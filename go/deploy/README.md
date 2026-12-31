@@ -1,14 +1,15 @@
 # Deploying the Go binary
 
-Notes for the server (architecture sections 4.6, 8.3, 9.2 and 9.5). The PHP app stays in production until
-cutover (plan, "Cutover"); these are what the Go binary needs when it takes over. The steps of the move itself and
-the ways back to PHP are in `docs/plans/go-port-cutover.md`.
+Notes for the server (architecture sections 4.6, 8.3, 9.2 and 9.5). Both sites have run
+the Go binary since 2026-12-31. The steps of the move and the ways back to PHP are in
+`docs/plans/go-port-cutover.md`.
 
 ## Files here
 
 - `klog.env.example`: every `KLOG_*` setting with its default. Copy it, fill in the required ones, `chmod 600`.
 - `nginx-klog.conf`: the reviewed nginx site (architecture 2.7).
 - `deploy.sh`: puts the klog of one commit on a server and restarts it (see "Deploying").
+- `backup-nightly.sh`: the nightly backup (see "Backups").
 - `build.sh`, `smoke.sh`, `publish.sh`: what GitHub Actions runs to make a release (below). Nothing on a server
   runs them.
 
@@ -206,6 +207,69 @@ Never set this on a family's server: a reset deletes every memory, account and f
   `demo reset`, and the cron tries again.
 - Set no `KLOG_MAINTAINER_EMAIL`: a visitor is an administrator and can read the settings page.
 
+## Mail
+
+Klog hands its mail to an SMTP server: a provider's, or one on the same machine. For its own, a server needs outgoing
+port 25 (many hosts block it) and a name of its own. Here `example.com` is the domain of `KLOG_MAIL_FROM` and
+`mail.example.com` the server.
+
+1. **The name.** An A record `mail.example.com` with the server's address, and the address's reverse record (PTR)
+   with the same name. At DigitalOcean the PTR is the droplet's name: rename the droplet, and never rename it again.
+   Behind Cloudflare the A record must not be proxied, so it shows the server's address to everybody.
+2. **The programs.** `apt-get install --no-install-recommends postfix opendkim opendkim-tools`, then
+   `opendkim-genkey -b 2048 -d example.com -s klog -D /etc/dkimkeys`, and make the key file `opendkim`'s, mode 600.
+3. `/etc/opendkim.conf`:
+
+   ```ini
+   Syslog yes
+   Mode s
+   Canonicalization relaxed/simple
+   Domain example.com
+   Selector klog
+   KeyFile /etc/dkimkeys/klog.private
+   OversignHeaders From
+   Socket inet:8891@127.0.0.1
+   UserID opendkim
+   ```
+
+4. `/etc/postfix/main.cf`. It takes mail from this machine only, and gives up after a day, since a sign-in code is
+   worthless by then:
+
+   ```ini
+   compatibility_level = 3.6
+   myhostname = mail.example.com
+   myorigin = $myhostname
+   mydestination = $myhostname, localhost
+   inet_interfaces = loopback-only
+   inet_protocols = ipv4
+   mynetworks = 127.0.0.0/8
+   smtpd_relay_restrictions = permit_mynetworks, reject
+   alias_maps = hash:/etc/aliases
+   alias_database = hash:/etc/aliases
+   smtpd_tls_security_level = none
+   smtp_tls_security_level = may
+   smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+   maximal_queue_lifetime = 1d
+   bounce_queue_lifetime = 1d
+   virtual_alias_domains = example.com
+   virtual_alias_maps = regexp:/etc/postfix/klog-bounces
+   smtpd_milters = inet:127.0.0.1:8891
+   non_smtpd_milters = $smtpd_milters
+   milter_default_action = accept
+   ```
+
+   `/etc/postfix/klog-bounces` has one line, `/@example\.com$/ forge@mail.example.com`: mail that comes back lands in
+   `/var/mail/forge`. A line `root: /dev/null` in `/etc/aliases` (then `newaliases`) drops the reports of cron.
+5. **DNS**, TXT records: `example.com` with `v=spf1 ip4:ADDRESS -all`, `mail.example.com` with `v=spf1 a -all`,
+   `klog._domainkey.example.com` with the key of `/etc/dkimkeys/klog.txt`, and `_dmarc.example.com` with
+   `v=DMARC1; p=quarantine`.
+6. In `klog.env`: `KLOG_MAIL_TRANSPORT=smtp`, `KLOG_SMTP_HOST=127.0.0.1`, `KLOG_SMTP_PORT=25`, no username and no
+   password. Restart the daemon and sign in with a mailed code.
+
+`mailq` shows what waits, `journalctl -t postfix/smtp` (as root) what became of a mail. A new server has no
+reputation: iCloud took the first mails into the inbox, Gmail put them in spam although every check passed. There a
+filter for the sender, "Never send it to Spam", helps.
+
 ## Error mail
 
 Whatever Klog logs at error it mails, once per message in 15 minutes, to the maintainer set on the settings page,
@@ -305,23 +369,32 @@ the older schema unchanged. `deploy.sh` does this itself.
 klog's database is small and can be copied while it runs. The media are large and nearly always only added to:
 deleting a memory on the site keeps its files, `klog memories delete` removes them.
 
-**Nightly database copy.** Make `/home/forge/klog/backup-nightly.sh`:
+**Every night.** A copy on the same disk does not survive the disk, so `backup-nightly.sh` copies the database and
+the new media files to an S3 bucket too, and mails the maintainer (`KLOG_MAINTAINER_EMAIL`) when it fails. It needs
+the `aws` command and a mail server on this machine (see "Mail"). It keeps 30 days of database copies in `backups/`
+and deletes nothing in the bucket.
 
 ```sh
-#!/bin/sh
-set -eu
-cd /home/forge/klog
-./klog --env-file=klog.env backup "backups/nightly-$(date -u +%Y-%m-%d).sqlite"
-find backups -maxdepth 1 -type f -name 'nightly-*.sqlite' -mtime +30 -delete
+cp $APP/go/deploy/backup-nightly.sh /home/forge/klog/ && cd /home/forge/klog &&
+(umask 077 && touch backup.env) && nano backup.env && bash backup-nightly.sh
 ```
 
-Forge, the server, Scheduler, new job: command `sh /home/forge/klog/backup-nightly.sh`, user `forge`, nightly.
-**The Forge job is not tried.** Next day, `ls -l /home/forge/klog/backups` shows the file.
+`backup.env`, with a key that reaches only this bucket (`BACKUP_ENDPOINT` only for a store that is not Amazon's):
 
-**Off the server.** A copy on the same disk does not survive the disk. Copy `/home/forge/klog/backups` and
-`/home/forge/klog/data/media` somewhere else every night, with whatever you use for that. Do not let it delete on the
-other side what was deleted here: an older database copy may still name those files. A copy of the whole `klog.env`,
-with `KLOG_SECRET`, goes in your password manager.
+```ini
+BACKUP_TARGET=s3://BUCKET/klog
+BACKUP_ENDPOINT=https://REGION.digitaloceanspaces.com
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_DEFAULT_REGION=us-east-1
+```
+
+See `backup ok: ...`. Then Forge, the server, Scheduler, new job: command `bash /home/forge/klog/backup-nightly.sh`,
+user `forge`, custom, `30 4 * * *`. The script on the server is a copy: a deploy does not change it.
+
+A copy of the whole `klog.env`, with `KLOG_SECRET`, goes in your password manager. To put data back from the bucket,
+download `database/nightly-DATE.sqlite` into a folder `backups` and `media/` into a folder `media` (`aws s3 cp`,
+`aws s3 sync`), side by side: that is the `COPY` below.
 
 **A full, consistent copy** (before any risky change):
 

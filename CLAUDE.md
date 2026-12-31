@@ -226,7 +226,9 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
 ## Go port (in progress)
 
 - Klog is being ported to plain Go in `go/`. Plan: `docs/plans/go-port.md`; design: `docs/plans/go-port-architecture.md`.
-  The PHP app stays the production app until cutover, and Go must match its observable behavior.
+  Since 2026-12-31 production and the demo run the Go app. The PHP app stays in the repository as the reference
+  (Go must match its observable behavior) and as the way back, until the repository cutover removes it. So a fix that
+  users need goes into Go, and into PHP too as long as the parity suite compares the two.
 - Moving the servers over follows `docs/plans/go-port-cutover.md`. A setting added or renamed in `config/`,
   `.env.example` or the Go config goes into its table too.
 - Run in `go/` (append `/usr/local/go/bin` to `PATH` if `go` is not found):
@@ -274,6 +276,7 @@ php artisan demo:reset                       # Public demo only (IS_DEMO=true): 
   `toolchain` line. A change to `serve`'s `listening on` line, `/up`, maintenance mode or the exit code on SIGTERM
   has to keep `smoke.sh` passing. The server's memory limit is `GOMEMLIMIT` in the daemon command, not a `KLOG_*`
   setting.
+- `go/deploy/backup-nightly.sh` runs on production as a copy: after a change to it, copy it to the server again.
 - `go/deploy/deploy.sh` is what a server runs to deploy (architecture 16.2). It reads lines of `klog version` and
   `klog config check`, runs `klog backup` and asks `/up` and `/login`, so a change to any of them has to keep it
   working. Its tests
