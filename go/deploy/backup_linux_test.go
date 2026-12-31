@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // backupRun is backup-nightly.sh in a folder with stand-ins for klog, aws and
@@ -17,7 +18,7 @@ type backupRun struct {
 
 func newBackupRun(t *testing.T) *backupRun {
 	b := &backupRun{t: t, home: t.TempDir(), bin: t.TempDir()}
-	for _, dir := range []string{"backups", "data/media"} {
+	for _, dir := range []string{"backups"} {
 		if err := os.MkdirAll(filepath.Join(b.home, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -25,7 +26,7 @@ func newBackupRun(t *testing.T) *backupRun {
 	calls := filepath.Join(b.home, "calls")
 	write(t, filepath.Join(b.home, "klog.env"), "KLOG_MAIL_FROM=klog@example.com\nKLOG_MAINTAINER_EMAIL=\"owner@example.com\"\n", 0o600)
 	write(t, filepath.Join(b.home, "backup.env"), "BACKUP_TARGET=s3://bucket/klog\nBACKUP_ENDPOINT=https://store.example.com\nAWS_ACCESS_KEY_ID=key-1\n", 0o600)
-	write(t, filepath.Join(b.home, "klog"), "#!/bin/sh\necho \"klog $*\" >>"+calls+"\necho copy >\"$3\"\n", 0o700)
+	write(t, filepath.Join(b.home, "klog"), "#!/bin/sh\n[ -z \"$KLOG_HOME\" ] || { echo unknown setting KLOG_HOME >&2; exit 1; }\n[ ! -e \"$4\" ] || { echo exists >&2; exit 1; }\necho \"klog $*\" >>"+calls+"\nmkdir -p \"$4/media\" && echo copy >\"$4/klog.sqlite\"\n", 0o700)
 	write(t, filepath.Join(b.bin, "aws"), "#!/bin/sh\necho \"aws $* as $AWS_ACCESS_KEY_ID\" >>"+calls+"\nif [ -e "+b.home+"/aws-fails ]; then echo 'upload failed: no such bucket' >&2; exit 1; fi\n", 0o700)
 	write(t, filepath.Join(b.bin, "sendmail"), "#!/bin/sh\necho \"$*\" >"+b.home+"/mail\ncat >>"+b.home+"/mail\n", 0o700)
 	return b
@@ -50,7 +51,7 @@ func (b *backupRun) read(name string) string {
 	return string(raw)
 }
 
-func TestBackup_CopiesTheDatabaseThenTheMedia(t *testing.T) {
+func TestBackup_CopiesTheMediaThenTheDatabase(t *testing.T) {
 	b := newBackupRun(t)
 	old, recent := filepath.Join(b.home, "backups", "nightly-old.sqlite"), filepath.Join(b.home, "backups", "nightly-recent.sqlite")
 	kept := filepath.Join(b.home, "backups", "before-deploy.sqlite")
@@ -60,26 +61,33 @@ func TestBackup_CopiesTheDatabaseThenTheMedia(t *testing.T) {
 			t.Fatalf("touch: %v %s", err, out)
 		}
 	}
-	// Twice: a second run of the day uploads the copy of the first.
+	// Twice, over what a run that was cut off left: every run takes a new copy.
+	write(t, filepath.Join(b.home, "backups", "nightly.partial"), "x", 0o600)
 	for range 2 {
 		if out, ok := b.run(); !ok || !strings.Contains(out, "backup ok: backups/nightly-") {
 			t.Fatalf("ok %v:\n%s", ok, out)
 		}
 	}
 	lines := strings.Split(strings.TrimSpace(b.read("calls")), "\n")
-	want := []string{"klog --env-file=klog.env backup backups/nightly-", "s3 cp backups/nightly-", "s3 sync data/media s3://bucket/klog/media", "s3 cp backups/nightly-", "s3 sync data/media s3://bucket/klog/media"}
+	want := []string{
+		"klog --env-file=klog.env backup --media backups/nightly.partial",
+		"s3 sync backups/nightly.partial/media s3://bucket/klog/media --only-show-errors",
+		"s3 cp backups/nightly.partial/klog.sqlite s3://bucket/klog/database/nightly-" + time.Now().UTC().Format("2006-01-02") + ".sqlite --only-show-errors",
+	}
+	want = append(want, want...)
 	if len(lines) != len(want) {
 		t.Fatalf("%d calls, want %d:\n%s", len(lines), len(want), b.read("calls"))
 	}
 	for i, line := range lines {
-		if !strings.Contains(line, want[i]) || i > 0 && !(strings.Contains(line, "--endpoint-url https://store.example.com") && strings.HasSuffix(line, " as key-1")) {
+		if !strings.Contains(line, want[i]) || i%3 > 0 && !(strings.Contains(line, "--endpoint-url https://store.example.com") && strings.HasSuffix(line, " as key-1")) {
 			t.Errorf("call %d is %q, want %q", i, line, want[i])
 		}
 		if strings.Contains(line, "--delete") {
 			t.Errorf("%q deletes off the server", line)
 		}
 	}
-	for file, want := range map[string]bool{old: false, recent: true, kept: true} {
+	today := filepath.Join(b.home, "backups", "nightly-"+time.Now().UTC().Format("2006-01-02")+".sqlite")
+	for file, want := range map[string]bool{old: false, recent: true, kept: true, today: true, filepath.Join(b.home, "backups", "nightly.partial"): false} {
 		if _, err := os.Stat(file); (err == nil) != want {
 			t.Errorf("%s is there: %v, want %v", filepath.Base(file), err == nil, want)
 		}
@@ -107,8 +115,23 @@ func TestBackup_AFailureIsMailed(t *testing.T) {
 			t.Errorf("no %q in the mail:\n%s", want, mail)
 		}
 	}
+	if strings.Contains(b.read("calls"), "/database/") {
+		t.Error("the database went up without its media")
+	}
 	if _, err := os.Stat(old); err != nil {
 		t.Error("a failed backup deleted an old copy")
+	}
+}
+
+// Without klog.env nobody can be mailed, and the reason still has to show.
+func TestBackup_NoKlogSettingsSaysWhy(t *testing.T) {
+	b := newBackupRun(t)
+	if err := os.Remove(filepath.Join(b.home, "klog.env")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(b.home, "klog"), "#!/bin/sh\necho no klog.env here >&2\nexit 1\n", 0o700)
+	if out, ok := b.run(); ok || !strings.Contains(out, "no klog.env here") {
+		t.Errorf("ok %v:\n%s", ok, out)
 	}
 }
 

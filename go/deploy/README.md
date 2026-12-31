@@ -259,7 +259,8 @@ port 25 (many hosts block it) and a name of its own. Here `example.com` is the d
    ```
 
    `/etc/postfix/klog-bounces` has one line, `/@example\.com$/ forge@mail.example.com`: mail that comes back lands in
-   `/var/mail/forge`. A line `root: /dev/null` in `/etc/aliases` (then `newaliases`) drops the reports of cron.
+   `/var/mail/forge`. That goes for everything sent to the domain, so if one of Klog's users has an address there,
+   leave out both `virtual_alias_` lines. A line `root: /dev/null` in `/etc/aliases` (then `newaliases`) drops the reports of cron.
 5. **DNS**, TXT records: `example.com` with `v=spf1 ip4:ADDRESS -all`, `mail.example.com` with `v=spf1 a -all`,
    `klog._domainkey.example.com` with the key of `/etc/dkimkeys/klog.txt`, and `_dmarc.example.com` with
    `v=DMARC1; p=quarantine`.
@@ -372,7 +373,7 @@ deleting a memory on the site keeps its files, `klog memories delete` removes th
 **Every night.** A copy on the same disk does not survive the disk, so `backup-nightly.sh` copies the database and
 the new media files to an S3 bucket too, and mails the maintainer (`KLOG_MAINTAINER_EMAIL`) when it fails. It needs
 the `aws` command and a mail server on this machine (see "Mail"). It keeps 30 days of database copies in `backups/`
-and deletes nothing in the bucket.
+and deletes nothing in the bucket. The database goes up last: every file that a copy in the bucket names is there.
 
 ```sh
 cp $APP/go/deploy/backup-nightly.sh /home/forge/klog/ && cd /home/forge/klog &&

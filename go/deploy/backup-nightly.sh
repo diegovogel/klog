@@ -8,6 +8,7 @@
 # that is not Amazon's, and the AWS_ settings of a key for it.
 set -euo pipefail
 cd "${KLOG_HOME:-/home/forge/klog}"
+unset KLOG_HOME # klog refuses a KLOG_ name it does not know
 # cron looks in few folders, and a snap's programs are in none of them.
 PATH=$PATH:/usr/sbin:/usr/local/bin:/snap/bin
 umask 077
@@ -16,7 +17,7 @@ exec 3>&1
 finish() {
     code=$?
     if [ "$code" -ne 0 ]; then
-        setting() { sed -n "s/^$1=//p" klog.env | tr -d '"'; }
+        setting() { sed -n "s/^$1=//p" klog.env 2>/dev/null | tr -d '"' || true; }
         to=$(setting KLOG_MAINTAINER_EMAIL) from=$(setting KLOG_MAIL_FROM)
         {
             printf 'From: Klog <%s>\nTo: %s\nSubject: Klog backup failed\n\n' "$from" "$to"
@@ -37,10 +38,15 @@ set -a
 set +a
 s3() { aws ${BACKUP_ENDPOINT:+--endpoint-url "$BACKUP_ENDPOINT"} s3 "$@" --only-show-errors; }
 
+# The database and the media of one moment: a conversion that ends during the upload deletes the original of a file
+# that the database copy still names. The media are links, so this takes no room.
+rm -rf backups/nightly.partial
+./klog --env-file=klog.env backup --media backups/nightly.partial
+[ ! -d backups/nightly.partial/media ] || s3 sync backups/nightly.partial/media "$BACKUP_TARGET/media"
+# Last, so that every file the newest database copy names is there.
 db=backups/nightly-$(date -u +%Y-%m-%d).sqlite
-[ -e "$db" ] || ./klog --env-file=klog.env backup "$db"
-s3 cp "$db" "$BACKUP_TARGET/database/"
-# After the database, so that every file its copy names is there.
-s3 sync data/media "$BACKUP_TARGET/media"
+s3 cp backups/nightly.partial/klog.sqlite "$BACKUP_TARGET/database/${db##*/}"
+mv -f backups/nightly.partial/klog.sqlite "$db"
+rm -rf backups/nightly.partial
 find backups -maxdepth 1 -type f -name 'nightly-*.sqlite' -mtime +30 -delete
 echo "backup ok: $db"
