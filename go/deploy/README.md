@@ -372,7 +372,8 @@ klog's database is small and can be copied while it runs. The media are large an
 deleting a memory on the site keeps its files, `klog memories delete` removes them.
 
 **Every night.** A copy on the same disk does not survive the disk, so `backup-nightly.sh` copies the database and
-the new media files to an S3 bucket too, and mails the maintainer (`KLOG_MAINTAINER_EMAIL`) when it fails. It needs
+the new media files to an S3 bucket too, and mails `KLOG_MAINTAINER_EMAIL` when it fails (set it: the
+address on the settings page is not enough, and without it the script stops). It needs
 the `aws` command and a mail server on this machine (see "Mail"). It keeps 30 days of database copies in `backups/`
 and deletes nothing in the bucket. The database goes up last: every file that a copy in the bucket names is there.
 
@@ -395,9 +396,9 @@ See `backup ok: ...`. Then Forge, the server, Scheduler, new job: command `bash 
 user `forge`, custom, `30 4 * * *`. The script on the server is a copy: a deploy does not change it.
 
 A copy of the whole `klog.env`, with `KLOG_SECRET`, goes in your password manager. To put data back from the bucket,
-make two folders side by side, `backups` and `media` (the second also when the bucket has no media), and download
-`database/nightly-DATE.sqlite` into the first (`aws s3 cp`) and `media/` into the second (`aws s3 sync`): that is the
-`COPY` below.
+run `umask 077`, make a new folder, and in it two more, `backups` and `media` (the second also when the bucket has no
+media). Download `database/nightly-DATE.sqlite` into the first (`aws s3 cp`) and `media/` into the second
+(`aws s3 sync`): the new folder is the `COPY` below.
 
 **A full, consistent copy** (before any risky change):
 

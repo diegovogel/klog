@@ -73,7 +73,7 @@ func TestBackup_CopiesTheMediaThenTheDatabase(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(b.read("calls")), "\n")
 	want := []string{
 		"klog --env-file=klog.env backup --media backups/nightly.partial/copy",
-		"s3 sync backups/nightly.partial/copy/media s3://bucket/klog/media --exclude *.part --only-show-errors",
+		"s3 sync backups/nightly.partial/copy/media s3://bucket/klog/media --only-show-errors",
 		"s3 cp backups/nightly-2027-01-02.sqlite s3://bucket/klog/database/nightly-2027-01-02.sqlite --only-show-errors",
 	}
 	want = append(want, want...)
@@ -140,8 +140,7 @@ func TestBackup_NoKlogSettingsSaysWhy(t *testing.T) {
 	if err := os.Remove(filepath.Join(b.home, "klog.env")); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(b.home, "klog"), "#!/bin/sh\necho no klog.env here >&2\nexit 1\n", 0o700)
-	if out, ok := b.run(); ok || !strings.Contains(out, "no klog.env here") {
+	if out, ok := b.run(); ok || !strings.Contains(out, "in klog.env") {
 		t.Errorf("ok %v:\n%s", ok, out)
 	}
 }
@@ -159,10 +158,23 @@ func TestBackup_NoSettingsIsAFailure(t *testing.T) {
 // Bash shows the line it cannot read, and that line can hold the key.
 func TestBackup_AMistakeInTheSettingsShowsNoKey(t *testing.T) {
 	b := newBackupRun(t)
-	write(t, filepath.Join(b.home, "backup.env"), "AWS_SECRET_ACCESS_KEY=(secret-1\n", 0o600)
-	out, ok := b.run()
-	if mail := b.read("mail"); ok || !strings.Contains(mail, "while reading backup.env") || strings.Contains(out+mail, "secret-1") {
-		t.Errorf("ok %v:\n%s\nmail:\n%s", ok, out, mail)
+	for _, settings := range []string{"AWS_SECRET_ACCESS_KEY=(secret-1\n", "AWS_SECRET_ACCESS_KEY = secret-1\nBACKUP_TARGET=s3://bucket/klog\n"} {
+		write(t, filepath.Join(b.home, "backup.env"), settings, 0o600)
+		out, ok := b.run()
+		if mail := b.read("mail"); ok || !strings.Contains(mail, "while reading backup.env") || !strings.Contains(out, "while reading backup.env") || strings.Contains(out+mail, "secret-1") {
+			t.Errorf("%q: ok %v:\n%s\nmail:\n%s", settings, ok, out, mail)
+		}
+	}
+	if calls := b.read("calls"); calls != "" {
+		t.Errorf("it went on:\n%s", calls)
+	}
+}
+
+func TestBackup_NobodyToMailIsAFailure(t *testing.T) {
+	b := newBackupRun(t)
+	write(t, filepath.Join(b.home, "klog.env"), "KLOG_MAIL_FROM=klog@example.com\nKLOG_MAINTAINER_EMAIL=\n", 0o600)
+	if out, ok := b.run(); ok || !strings.Contains(out, "while looking for KLOG_MAINTAINER_EMAIL") || b.read("calls") != "" {
+		t.Errorf("ok %v:\n%s", ok, out)
 	}
 }
 
