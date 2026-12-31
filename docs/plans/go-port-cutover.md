@@ -23,8 +23,17 @@ On 2026-12-23, with made-up data: the PHP site from this repository in a zero-do
 in with an imported password, a recovery code and a mailed code, a memory written after the switch, both ways back to
 PHP, the backups and both restores, the demo start, and the nginx edit in front of klog with nginx 1.30.
 
-Not tried anywhere: Forge, `sudo`, a real supervisor, the two servers, amd64, `apt`, Google Chrome on Linux, a real
-release download on a server, real iPhone files, a real mail provider.
+**Both sites were moved with this runbook**, the demo on 2026-12-30 and production on 2026-12-31. That tried the rest:
+Forge (daemon, nginx, deploy script, scheduler), `sudo`, supervisor, a server restart, both servers, the release
+download, `apt`, Google Chrome on Linux, a sign-in with a mailed code, an iPhone photo and a large video. The "not
+tried" marks below are from before.
+
+Still not tried: every way back to PHP from step C9 on, putting a backup back on a server, and a real renewal of a
+certificate (a test file at the address Let's Encrypt asks for was served).
+
+What was different on the day: mail comes from the server itself (`go/deploy/README.md`, "Mail"), the mail provider's
+login was tested before C3 (it had expired, and a mailed code would have locked its owner out: do that test), and
+the backups were set up before C11.
 
 ## How long the site is down
 

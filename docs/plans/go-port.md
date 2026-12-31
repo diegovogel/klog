@@ -336,10 +336,10 @@ The steps, command by command, with the ways back: [go-port-cutover.md](go-port-
 
 1. Import a copy of production data locally and complete the manual procedure on it.
 2. Switch the demo site to the Go binary and check it. Production follows as soon as that went well (Diego,
-   2026-12-30; it was two weeks before).
+   2026-12-30; it was two weeks before). **Done 2026-12-30.**
 3. Back up production. Stop the PHP app, run the importer, read its report, start the Go binary. Downtime is fine.
    Start it only when the report ends with "Import complete."; otherwise delete everything in the new data folder
-   and import again.
+   and import again. **Done 2026-12-31**, about 50 seconds offline.
 4. After a quiet period, the repository cutover PR: tag `php-final`, delete the PHP app, move `go/` to the root,
    rewrite the README, CLAUDE.md, CI and Dependabot config. The parity suite keeps running against Go only, and
    `testmap.tsv` is frozen as a record. A later PR removes the importer.
