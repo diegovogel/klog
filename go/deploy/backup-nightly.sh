@@ -8,7 +8,6 @@
 # that is not Amazon's, and the AWS_ settings of a key for it.
 set -euo pipefail
 cd "${KLOG_HOME:-/home/forge/klog}"
-unset KLOG_HOME # klog refuses a KLOG_ name it does not know
 # cron looks in few folders, and a snap's programs are in none of them.
 PATH=$PATH:/usr/sbin:/usr/local/bin:/snap/bin
 umask 077
@@ -25,7 +24,7 @@ finish() {
             # Not the messages themselves: they can name files, or show a line of a settings file.
             printf 'The nightly backup of Klog failed (exit %s) while %s.\n' "$code" "$step"
             printf 'The messages are in the output of the scheduled job on the server.\n'
-        } | sendmail -i -f "$from" "$to" || echo "the mail about it could not be sent" >&3
+        } | sendmail -i -f "$from" -- "$to" || echo "the mail about it could not be sent" >&3
         # Links left here would keep deleted media on the disk.
         [ -z "$locked" ] || rm -rf backups/nightly.partial || true
     fi
@@ -54,7 +53,8 @@ s3() { aws ${BACKUP_ENDPOINT:+--endpoint-url "$BACKUP_ENDPOINT"} s3 "$@" --only-
 step="copying the database and the media"
 rm -rf backups/nightly.partial
 mkdir backups/nightly.partial
-./klog --env-file=klog.env backup --media backups/nightly.partial/copy
+# A KLOG_ setting of the shell would win over klog.env, and could name another data folder.
+env -i PATH="$PATH" ./klog --env-file=klog.env backup --media backups/nightly.partial/copy
 # Here first: the copy on this disk is good whatever becomes of the upload.
 db=backups/nightly-$(date -u +%Y-%m-%d).sqlite
 mv -f backups/nightly.partial/copy/klog.sqlite "$db"

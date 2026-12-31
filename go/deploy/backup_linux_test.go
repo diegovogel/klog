@@ -26,7 +26,7 @@ func newBackupRun(t *testing.T) *backupRun {
 	write(t, filepath.Join(b.home, "klog.env"), "KLOG_MAIL_FROM=klog@example.com\nKLOG_MAINTAINER_EMAIL = \"o'wner@example.com\" \n", 0o600)
 	write(t, filepath.Join(b.bin, "date"), "#!/bin/sh\necho 2027-01-02\n", 0o700)
 	write(t, filepath.Join(b.home, "backup.env"), "BACKUP_TARGET=s3://bucket/klog\nBACKUP_ENDPOINT=https://store.example.com\nAWS_ACCESS_KEY_ID=key-1\n", 0o600)
-	write(t, filepath.Join(b.home, "klog"), "#!/bin/sh\n[ -z \"$KLOG_HOME\" ] || { echo unknown setting KLOG_HOME >&2; exit 1; }\n[ ! -e \"$4\" ] || { echo exists >&2; exit 1; }\necho \"klog $*\" >>"+calls+"\nmkdir -p \"$4/media\" && echo copy >\"$4/klog.sqlite\"\n", 0o700)
+	write(t, filepath.Join(b.home, "klog"), "#!/bin/sh\n[ -z \"$KLOG_HOME$KLOG_DATA_DIR\" ] || { echo settings of the shell >&2; exit 1; }\n[ ! -e \"$4\" ] || { echo exists >&2; exit 1; }\necho \"klog $*\" >>"+calls+"\nmkdir -p \"$4/media\" && echo copy >\"$4/klog.sqlite\"\n", 0o700)
 	write(t, filepath.Join(b.bin, "aws"), "#!/bin/sh\necho \"aws $* as $AWS_ACCESS_KEY_ID\" >>"+calls+"\nif [ -e "+b.home+"/aws-fails ]; then echo 'upload failed: no such bucket' >&2; exit 1; fi\n", 0o700)
 	write(t, filepath.Join(b.bin, "sendmail"), "#!/bin/sh\necho \"$*\" >"+b.home+"/mail\ncat >>"+b.home+"/mail\n", 0o700)
 	return b
@@ -38,7 +38,7 @@ func (b *backupRun) run() (out string, ok bool) {
 		b.t.Fatal(err)
 	}
 	cmd := exec.Command("bash", script)
-	cmd.Env = append(os.Environ(), "KLOG_HOME="+b.home, "PATH="+b.bin+":"+os.Getenv("PATH"))
+	cmd.Env = append(os.Environ(), "KLOG_HOME="+b.home, "KLOG_DATA_DIR=/rehearsal", "PATH="+b.bin+":"+os.Getenv("PATH"))
 	raw, err := cmd.CombinedOutput()
 	return string(raw), err == nil
 }
@@ -112,7 +112,7 @@ func TestBackup_AFailureIsMailed(t *testing.T) {
 		t.Errorf("ok %v:\n%s", ok, out)
 	}
 	mail := b.read("mail")
-	for _, want := range []string{"-i -f klog@example.com o'wner@example.com\n", "To: o'wner@example.com\n", "Subject: Klog backup failed\n", "failed (exit 1) while uploading the media."} {
+	for _, want := range []string{"-i -f klog@example.com -- o'wner@example.com\n", "To: o'wner@example.com\n", "Subject: Klog backup failed\n", "failed (exit 1) while uploading the media."} {
 		if !strings.Contains(mail, want) {
 			t.Errorf("no %q in the mail:\n%s", want, mail)
 		}

@@ -380,7 +380,7 @@ and deletes nothing in the bucket. The database goes up last: every file that a 
 
 ```sh
 cp $APP/go/deploy/backup-nightly.sh /home/forge/klog/ && cd /home/forge/klog &&
-(umask 077 && touch backup.env) && nano backup.env && bash backup-nightly.sh
+touch backup.env && chmod 600 backup.env && nano backup.env && bash backup-nightly.sh
 ```
 
 `backup.env`, with a key that reaches only this bucket (`BACKUP_ENDPOINT` only for a store that is not Amazon's):
