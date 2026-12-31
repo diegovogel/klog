@@ -261,7 +261,8 @@ port 25 (many hosts block it) and a name of its own. Here `example.com` is the d
    `/etc/postfix/klog-bounces` has one line, `/@example\.com$/ forge@mail.example.com`: mail that comes back lands in
    `/var/mail/forge`. That goes for everything sent to the domain, so if one of Klog's users or
    the maintainer has an address there, leave out both `virtual_alias_` lines. A line `root: /dev/null` in `/etc/aliases` (then `newaliases`) drops the reports of cron.
-5. **DNS**, TXT records: `example.com` with `v=spf1 ip4:ADDRESS -all`, `mail.example.com` with `v=spf1 a -all`,
+5. **DNS**, TXT records: `example.com` with `v=spf1 ip4:ADDRESS -all` (a domain may have only one SPF record: if it
+   has one, for another sender, add `ip4:ADDRESS` to that one), `mail.example.com` with `v=spf1 a -all`,
    `klog._domainkey.example.com` with the key of `/etc/dkimkeys/klog.txt`, and `_dmarc.example.com` with
    `v=DMARC1; p=quarantine`.
 6. `systemctl restart opendkim postfix` (a reload is not enough for the addresses they listen on).
@@ -395,10 +396,16 @@ AWS_DEFAULT_REGION=us-east-1
 See `backup ok: ...`. Then Forge, the server, Scheduler, new job: command `bash /home/forge/klog/backup-nightly.sh`,
 user `forge`, custom, `30 4 * * *`. The script on the server is a copy: a deploy does not change it.
 
-A copy of the whole `klog.env`, with `KLOG_SECRET`, goes in your password manager. To put data back from the bucket,
-run `umask 077`, make a new folder, and in it two more, `backups` and `media` (the second also when the bucket has no
-media). Download `database/nightly-DATE.sqlite` into the first (`aws s3 cp`) and `media/` into the second
-(`aws s3 sync`): the new folder is the `COPY` below.
+A copy of the whole `klog.env`, with `KLOG_SECRET`, goes in your password manager. If `backup.env` is lost with the
+server, make a new key for the bucket at its provider and write the file again.
+
+To put data back from the bucket, download it into a new folder. That folder is the `COPY` below:
+
+```sh
+(umask 077 && set -a && . /home/forge/klog/backup.env && mkdir -p COPY/backups COPY/media &&
+s3() { aws ${BACKUP_ENDPOINT:+--endpoint-url "$BACKUP_ENDPOINT"} s3 "$@" --only-show-errors; } &&
+s3 cp "$BACKUP_TARGET/database/nightly-DATE.sqlite" COPY/backups/ && s3 sync "$BACKUP_TARGET/media" COPY/media && echo OK)
+```
 
 **A full, consistent copy** (before any risky change):
 
